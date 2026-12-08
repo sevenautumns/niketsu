@@ -16,18 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// What each file under `client/` still says of the "Never say" column.
-const ALLOWED: &[(&str, &[&str])] = &[
-    ("ui/iced/src/main_window/mod.rs", &["request"]),
-    (
-        "ui/iced/src/widget/database/mod.rs",
-        &["database", "file", "file database", "files", "update"],
-    ),
-    ("ui/iced/src/widget/file_search/mod.rs", &["file", "files"]),
-    (
-        "ui/iced/src/widget/settings/mod.rs",
-        &["auto connect", "connect", "directories"],
-    ),
-];
+const ALLOWED: &[(&str, &[&str])] = &[("ui/iced/src/widget/settings/mod.rs", &["connect"])];
 
 /// Macros whose text goes to the log, into an error or into a panic.
 const NOT_SHOWN_MACROS: &[&str] = &[

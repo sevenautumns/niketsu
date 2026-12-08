@@ -7,21 +7,24 @@ use iced::keyboard::key::Named;
 use iced::mouse::Cursor;
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, Container, button, row, text};
-use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
+use iced::{Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
 use niketsu_core::file_database::FileStore;
 use niketsu_core::playlist::{Playlist, *};
+use niketsu_core::ui::{Action, PlaylistRow, Tone};
 use tracing::trace;
 
 use self::message::*;
-use crate::TEXT_SIZE;
 use crate::message::Message;
-use crate::styling::{ModalContainer, PlaylistEntry};
+use crate::styling::{self, space as gap, text_size, width};
 
 pub mod message;
 
 // TODO make configurable
 pub const MAX_DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(500);
-pub const PLAYLIST_SPACING: f32 = 2.0;
+/// The space between two rows, which the line of a drag is drawn into.
+const BETWEEN_ROWS: f32 = gap::XS;
+/// The middle of something is half of it.
+const HALF: f32 = 0.5;
 
 /// How far the cursor has to travel from the press before it counts as
 /// a drag (shows the insert hint, moves the entry on release).
@@ -39,36 +42,66 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
         .as_ref()
         .map(|v| v.video.as_str())
         .unwrap_or_default();
-    let play_button = button(
-        text("Play")
-            .width(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Center),
-    )
-    .on_press(ContextPlay.into())
-    .width(Length::Fill);
-    let remove_button = button(
-        text("Remove")
-            .width(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Center),
-    )
-    .on_press(ContextRemove.into())
-    .width(Length::Fill)
-    .style(iced::widget::button::danger);
-    let close_button = button("Close")
-        .on_press(CloseContext.into())
-        .style(iced::widget::button::secondary);
-    let top_row = row!(text(video).width(Length::Fill), close_button).spacing(5);
+    let wide = |action: Action| button(text(action.label()).width(Length::Fill).center());
+    let play_button = wide(Action::Play)
+        .style(styling::primary)
+        .on_press(ContextPlay.into())
+        .width(Length::Fill);
+    let remove_button = wide(Action::Remove)
+        .style(styling::destructive)
+        .on_press(ContextRemove.into())
+        .width(Length::Fill);
+    let close_button = button(Action::Back.label())
+        .style(styling::plain)
+        .on_press(CloseContext.into());
+    let top_row = row!(text(video).width(Length::Fill), close_button)
+        .spacing(gap::S)
+        .align_y(Alignment::Center);
     let base = Column::new()
         .push(top_row)
         .push(play_button)
         .push(remove_button)
-        .spacing(5)
-        .padding(5)
-        .width(Length::Fixed(250.0));
+        .spacing(gap::S)
+        .padding(gap::M)
+        .width(width::MENU);
 
     let base: Element<'_, PlaylistWidgetMessage> =
-        Container::new(base).style(ModalContainer::theme).into();
+        Container::new(base).style(styling::modal).into();
     base.map(Message::from)
+}
+
+/// A video of the playlist as core describes it: the mark of the playing
+/// one, the name, and at the end of the row what core notes about it. A
+/// name too long for the row is cut, so that the note is read.
+fn video<'a>(row: &'a PlaylistRow, picked: bool) -> Element<'a, PlaylistWidgetMessage> {
+    let playing = match row.playing {
+        true => PlaylistRow::PLAYING,
+        false => "",
+    };
+    // A slot of its own, so that no name moves when another video plays.
+    let mark = text(playing)
+        .width(text_size::BODY)
+        .center()
+        .style(styling::tone(Tone::Accent));
+    let name = text(row.name.as_str())
+        .wrapping(Wrapping::None)
+        .style(styling::tone(row.tone()));
+    let mut line = row![mark, Container::new(name).width(Length::Fill).clip(true)]
+        .spacing(gap::S)
+        .align_y(Alignment::Center);
+    if let Some((note, tone)) = row.note() {
+        line = line.push(
+            text(note)
+                .wrapping(Wrapping::None)
+                .style(styling::tone(tone)),
+        );
+    }
+    button(line)
+        .clip(true)
+        .padding(gap::XS)
+        .width(Length::Fill)
+        .style(styling::list_row(picked))
+        .into()
 }
 
 pub struct PlaylistWidget<'a> {
@@ -77,36 +110,18 @@ pub struct PlaylistWidget<'a> {
 }
 
 impl<'a> PlaylistWidget<'a> {
-    pub fn new(state: &'a PlaylistWidgetState, playing: Option<Video>) -> Self {
-        let mut file_btns = vec![];
-        for f in state.playlist.iter() {
-            let pressed = state.selected.as_ref().is_some_and(|f_i| f.eq(&f_i.video));
-            let mut available = f.is_url();
-            if !available {
-                available = state.file_store.find_file(f.as_str()).is_some();
-            }
-            let is_playing = playing.as_ref().is_some_and(|p| f.eq(p));
-            // A fixed-width marker slot, so labels don't shift when
-            // playback moves to another entry.
-            let marker = text(if is_playing { "▶" } else { "" })
-                .width(Length::Fixed(TEXT_SIZE + 2.0))
-                .align_x(iced::alignment::Horizontal::Center);
-            let label = text(f.as_str().to_string()).wrapping(Wrapping::None);
-            file_btns.push(
-                button(row!(marker, label))
-                    .clip(true)
-                    .padding(2)
-                    .style(PlaylistEntry::theme(pressed, available, is_playing))
-                    .into(),
-            );
-        }
+    pub fn new(state: &'a PlaylistWidgetState) -> Self {
+        let rows = state.playlist.iter().zip(&state.rows).map(|(name, row)| {
+            let picked = state.selected.as_ref().is_some_and(|s| name.eq(&s.video));
+            video(row, picked)
+        });
 
         Self {
             state,
-            base: Column::with_children(file_btns)
-                .spacing(PLAYLIST_SPACING)
+            base: Column::with_children(rows)
+                .spacing(BETWEEN_ROWS)
+                .width(Length::Fill)
                 .clip(true)
-                // .width(Length::Fill)
                 .into(),
         }
     }
@@ -349,18 +364,19 @@ impl iced::advanced::Widget<PlaylistWidgetMessage, Theme, Renderer> for Playlist
             && let Some(Index { position: pos, .. }) =
                 self.closest_index(layout, inner_state.cursor_position)
         {
-            // Move point up by half the spacing
+            // The line lies in the middle of the space between two rows.
             let pos = Point {
-                y: pos.y - (PLAYLIST_SPACING / 2.0),
+                y: pos.y - (BETWEEN_ROWS + styling::BORDER) * HALF,
                 ..pos
             };
+            let line = Size::new(layout.bounds().width, styling::BORDER);
             iced::advanced::Renderer::fill_quad(
                 renderer,
                 iced::advanced::renderer::Quad {
-                    bounds: Rectangle::new(pos, Size::new(layout.bounds().width, 1.0)),
+                    bounds: Rectangle::new(pos, line),
                     ..Default::default()
                 },
-                theme.palette().text,
+                styling::insert_hint(theme),
             );
         }
     }
@@ -572,6 +588,9 @@ struct InnerState {
 pub struct PlaylistWidgetState {
     playlist: Playlist,
     file_store: FileStore,
+    playing: Option<Video>,
+    /// The playlist as core describes it, a row for a video of `playlist`.
+    rows: Vec<PlaylistRow>,
     selected: Option<VideoIndex>,
     interaction: FileInteraction,
     /// The entry whose right-click actions modal is open.
@@ -599,6 +618,17 @@ impl FileInteraction {
 impl PlaylistWidgetState {
     pub fn move_video(&mut self, video: &Video, index: usize) {
         self.playlist.move_video(video, index);
+        self.describe();
+    }
+
+    /// Asks core how the playlist reads, whenever something it reads from
+    /// has changed.
+    fn describe(&mut self) {
+        self.rows = PlaylistRow::all(&self.playlist, self.playing.as_ref(), &self.file_store);
+    }
+
+    pub fn rows(&self) -> &[PlaylistRow] {
+        &self.rows
     }
 
     pub fn file_interaction(&mut self, video: Option<VideoIndex>, interaction: FileInteraction) {
@@ -608,6 +638,7 @@ impl PlaylistWidgetState {
 
     pub fn delete_video(&mut self, video: &Video) {
         self.playlist.remove_by_video(video);
+        self.describe();
     }
 
     pub fn replace_playlist(&mut self, playlist: Playlist) {
@@ -619,10 +650,17 @@ impl PlaylistWidgetState {
             self.selected = None;
             self.interaction = FileInteraction::None;
         }
+        self.describe();
     }
 
     pub fn update_file_store(&mut self, store: FileStore) {
-        self.file_store = store
+        self.file_store = store;
+        self.describe();
+    }
+
+    pub fn set_playing(&mut self, playing: Option<Video>) {
+        self.playing = playing;
+        self.describe();
     }
 
     pub fn context_active(&self) -> bool {

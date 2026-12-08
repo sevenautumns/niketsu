@@ -1,62 +1,61 @@
-use iced::widget::{Column, Container, Id, Row, Scrollable, Space, Text, row};
+use iced::widget::{Column, Id, Row, Scrollable, Text};
 use iced::{Element, Length};
-use niketsu_core::room::UserList;
-use niketsu_core::user::UserStatus;
+use niketsu_core::ui::{Pane, RoomStatus, Tone, UserRow};
 
+use super::{Heading, pane};
 use crate::message::Message;
+use crate::styling::{self, space as gap};
 
-pub fn view<'a>(
-    state: &'a UsersWidgetState,
-    this_user: &UserStatus,
-    is_host: bool,
-) -> Element<'a, Message> {
-    let elements: Vec<_> = state
-        .users
-        .iter()
-        .map(|u| {
-            let label = u.to_text(this_user, is_host);
-            let content = Container::new(label).padding(2).width(Length::Fill);
-            row!(Space::new().width(Length::Fixed(5.0)), content).into()
-        })
-        .collect();
+pub fn view(state: &UsersWidgetState) -> Element<'_, Message> {
+    let users = Column::with_children(state.rows.iter().map(user))
+        .spacing(gap::XS)
+        .width(Length::Fill);
+    let heading = Heading::new(Pane::Users.title())
+        .count(state.rows.len())
+        .note(Some((state.room.phrase(), state.room.tone())));
+    pane(
+        heading,
+        Scrollable::new(users)
+            .id(Id::new("rooms"))
+            .height(Length::Fill)
+            .width(Length::Fill),
+    )
+    .into()
+}
 
-    Scrollable::new(Column::with_children(elements).width(Length::Fill))
-        .id(Id::new("rooms"))
-        .height(Length::Fill)
-        .width(Length::Fill)
+/// A user of the room: the name, what marks them, `alice (you, host)`,
+/// and at the end of the row whether they are ready.
+fn user<'a>(row: &'a UserRow) -> Element<'a, Message> {
+    let mut name = Row::new()
+        .push(Text::new(row.name.as_str()))
+        .width(Length::Fill);
+    let markers: Vec<&str> = row.markers().collect();
+    if !markers.is_empty() {
+        let markers = format!(" ({})", markers.join(", "));
+        name = name.push(Text::new(markers).style(styling::tone(Tone::Muted)));
+    }
+    Row::new()
+        .push(name)
+        .push(Text::new(row.status()).style(styling::tone(row.tone())))
+        .spacing(gap::M)
+        .padding(gap::XS)
         .into()
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct UsersWidgetState {
-    users: UserList,
+    rows: Vec<UserRow>,
+    room: RoomStatus,
 }
 
 impl UsersWidgetState {
-    pub fn replace_users(&mut self, users: UserList) {
-        self.users = users;
+    /// Shows the users of the room as core describes them, and the room.
+    pub fn set_users(&mut self, rows: Vec<UserRow>, room: RoomStatus) {
+        self.rows = rows;
+        self.room = room;
     }
 
-    pub fn room_name(&self) -> &str {
-        self.users.get_room_name()
-    }
-}
-
-trait UserStatusExt {
-    fn to_text<'a>(&self, user: &UserStatus, is_host: bool) -> Row<'a, Message>;
-}
-
-impl UserStatusExt for UserStatus {
-    fn to_text<'a>(&self, user: &UserStatus, is_host: bool) -> Row<'a, Message> {
-        let mut row = Row::new();
-        if self.name.eq(&user.name) {
-            let role = if is_host { "host" } else { "client" };
-            row = row.push(Text::new(format!("(me, {role}) ")));
-        }
-        let ready = match self.ready {
-            true => Text::new("Ready").style(iced::widget::text::success),
-            false => Text::new("Not Ready").style(iced::widget::text::danger),
-        };
-        row.push(Text::new(format!("{}: ", self.name))).push(ready)
+    pub fn rows(&self) -> &[UserRow] {
+        &self.rows
     }
 }
