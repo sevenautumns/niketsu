@@ -1,0 +1,28 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Database shows numbers of files available from all media paths           │
+│Database─────────────────────────────────────────────────────────────────│
+│ Description                       Control                               │
+│ Reload files                      ␣ + s <Space + s>                     │
+│ Stop loading                      ␣ + p <Space + p>                     │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└← →: navigate tabs───────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+   21  0..150 fg:Magenta

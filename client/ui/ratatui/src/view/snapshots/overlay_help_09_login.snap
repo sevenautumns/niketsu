@@ -1,0 +1,28 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Login to a room                                                          │
+│Login────────────────────────────────────────────────────────────────────│
+│ Description                       Control                               │
+│ Move up field                     ↑ <Arrow Up> | <BackTab>              │
+│ Move down field                   ↓ <Arrow Down> | <Tab>                │
+│ Try connecting                    ⏎ <Enter>                             │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└← →: navigate tabs───────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+   21  0..150 fg:Magenta

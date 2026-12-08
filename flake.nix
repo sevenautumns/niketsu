@@ -145,6 +145,7 @@
             cargo-outdated
             cargo-udeps
             cargo-nextest
+            cargo-insta
             cargo-tarpaulin
             cargo-watch
             treefmt

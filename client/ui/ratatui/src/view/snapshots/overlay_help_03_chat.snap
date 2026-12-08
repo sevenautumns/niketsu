@@ -1,0 +1,28 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Chat consists of scrollable list of messages and chat input              │
+│Chat─────────────────────────────────────────────────────────────────────│
+│ Description                       Control                               │
+│ Goto first message                ⇱ <Home>                              │
+│ Goto last message                 ⇲ <End>                               │
+│ Move up                           ↑ <Arrow Up>                          │
+│ Move down                         ↓ <Arrow Down>                        │
+│ Move up 5 messages                ⇞ <Page Up>                           │
+│ Move down 5 messages              ⇟ <Page Down>                         │
+│ Send message (input)              ⏎ <Enter>                             │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└← →: navigate tabs───────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+   21  0..150 fg:Magenta

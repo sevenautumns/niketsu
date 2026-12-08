@@ -217,6 +217,18 @@ impl PlaylistBrowser {
     }
 }
 
+/// The given playlists, each under its room, in the order given.
+impl FromIterator<NamedPlaylist> for PlaylistBrowser {
+    fn from_iter<T: IntoIterator<Item = NamedPlaylist>>(iter: T) -> Self {
+        let mut playlist_map = BTreeMap::<RoomName, Vec<NamedPlaylist>>::new();
+        for playlist in iter {
+            let room = playlist.room.clone();
+            playlist_map.entry(room).or_default().push(playlist);
+        }
+        Self { playlist_map }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct NamedPlaylist {
     pub name: String,

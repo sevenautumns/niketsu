@@ -40,6 +40,14 @@ pub struct UserList {
 }
 
 impl UserList {
+    /// The users of `room`.
+    pub fn new(room: RoomName, users: impl IntoIterator<Item = UserStatus>) -> Self {
+        Self {
+            room,
+            list: users.into_iter().collect(),
+        }
+    }
+
     pub fn iter(&'_ self) -> std::collections::btree_set::Iter<'_, UserStatus> {
         self.list.iter()
     }
@@ -492,10 +500,10 @@ impl CoreModel {
             ready: user.ready,
             offers: video.and_then(|video| user.offer_of(video)).cloned(),
         };
-        UserList {
-            room: self.state.room.clone().unwrap_or_default(),
-            list: self.state.users.values().map(shown).collect(),
-        }
+        UserList::new(
+            self.state.room.clone().unwrap_or_default(),
+            self.state.users.values().map(shown),
+        )
     }
 }
 

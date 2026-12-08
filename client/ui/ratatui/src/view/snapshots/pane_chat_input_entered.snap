@@ -1,0 +1,15 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Message here─────────────────────────────────────────────────────────────┐
+│back in a minute                                                         │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ any key: input, esc: back
+
+styles, by row and columns
+    0  0..75 fg:Cyan
+    1  0..1 fg:Cyan | 17..18 fg:Cyan | 74..75 fg:Cyan
+    2  0..1 fg:Cyan | 74..75 fg:Cyan
+    3  0..75 fg:Cyan
+    4  0..150 fg:Cyan

@@ -1,0 +1,28 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Room is a scrollable list of users                                       │
+│Room─────────────────────────────────────────────────────────────────────│
+│ Description                       Control                               │
+│ Move up                           ↑ <Arrow Up>                          │
+│ Move down                         ↓ <Arrow Down>                        │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└← →: navigate tabs───────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+   21  0..150 fg:Magenta

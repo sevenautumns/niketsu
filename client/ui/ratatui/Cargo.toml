@@ -24,3 +24,7 @@ enum_dispatch ="0.3"
 delegate = "0.13"
 gag = "1.0"
 arboard = { version = "3.6.1", features = ["wayland-data-control"] }
+
+[dev-dependencies]
+chrono.workspace = true
+insta = "1"

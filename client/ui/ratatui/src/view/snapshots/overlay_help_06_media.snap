@@ -1,0 +1,28 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Media paths to directory for scanning (database)                         │
+│Media────────────────────────────────────────────────────────────────────│
+│ Description                       Control                               │
+│ Goto first path                   ⇱ <Home>                              │
+│ Goto last path                    ⇲ <End>                               │
+│ Move up                           ↑ <Arrow Up>                          │
+│ Move down                         ↓ <Arrow Down>                        │
+│ Move up 5 paths                   ⇞ <Page Up>                           │
+│ Move down 5 paths                 ⇟ <Page Down>                         │
+│ Add path                          ⏎ <Enter>                             │
+│ Remove path                       ˆ + d <Control + d>                   │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└← →: navigate tabs───────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+   21  0..150 fg:Magenta

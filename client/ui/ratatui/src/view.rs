@@ -23,7 +23,7 @@ use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::room::RoomName;
 use niketsu_core::ui::{RoomChange, SettingsChange, UiModel, UserInterface};
-use ratatui::layout::{Constraint, Layout};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::CrosstermBackend;
 use ratatui::{Frame, Terminal};
 use tokio::task::JoinHandle;
@@ -54,6 +54,9 @@ use crate::widget::search::SearchWidgetState;
 use crate::widget::settings::SettingsWidgetState;
 use crate::widget::users::{UsersWidget, UsersWidgetState};
 
+#[cfg(test)]
+mod tests;
+
 pub struct RatatuiView {
     pub app: App,
     pub model: UiModel,
@@ -72,6 +75,52 @@ pub enum Mode {
     Normal,
     Inspecting,
     Overlay,
+}
+
+/// Where the panes of the main screen are drawn.
+struct Panes {
+    users: Rect,
+    chat: Rect,
+    chat_input: Rect,
+    database: Rect,
+    recently: Rect,
+    playlist: Rect,
+    footer: Rect,
+}
+
+impl Panes {
+    fn of(area: Rect) -> Self {
+        let [main, footer] =
+            Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+
+        let [left, right] =
+            Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
+                .areas(main);
+
+        let [users, chat, chat_input] = Layout::vertical([
+            Constraint::Percentage(25),
+            Constraint::Min(5),
+            Constraint::Length(4),
+        ])
+        .areas(left);
+
+        let [database, recently, playlist] = Layout::vertical([
+            Constraint::Length(3),
+            Constraint::Percentage(25),
+            Constraint::Min(3),
+        ])
+        .areas(right);
+
+        Self {
+            users,
+            chat,
+            chat_input,
+            database,
+            recently,
+            playlist,
+            footer,
+        }
+    }
 }
 
 pub struct App {
@@ -105,11 +154,19 @@ pub struct App {
 
 impl App {
     fn new(config: Config) -> App {
-        let theme_config = RatatuiConfig::load_or_default();
+        Self::with(
+            config,
+            RatatuiConfig::load_or_default(),
+            Clipboard::new().ok(),
+        )
+    }
+
+    /// An app that takes what it would read from its surroundings as
+    /// arguments, so the same arguments always give the same screen.
+    fn with(config: Config, theme_config: RatatuiConfig, clipboard: Option<Clipboard>) -> App {
         let theme = theme_config.theme_selection.theme();
 
         App {
-            theme_config: RatatuiConfig::load_or_default(),
             chat_widget_state: ChatWidgetState::new(theme),
             database_widget_state: DatabaseWidgetState::new(theme),
             users_widget_state: UsersWidgetState::new(theme),
@@ -144,7 +201,8 @@ impl App {
             },
             current_browser_search: None,
             current_playlist_search: None,
-            clipboard: Clipboard::new().ok(),
+            clipboard,
+            theme_config,
             state: State::from(Playlist {}),
             prev_state: None,
             mode: Mode::Normal,
@@ -449,67 +507,33 @@ impl RatatuiView {
     }
 
     fn render(f: &mut Frame, app: &mut App) {
-        let area = f.area();
-        let main_vertical_chunks =
-            Layout::vertical([Constraint::Min(0), Constraint::Length(1)].as_ref()).split(area);
-
-        let horizontal_chunks =
-            Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)].as_ref())
-                .split(main_vertical_chunks[0]);
-
-        let vertical_left_chunks = Layout::vertical(
-            [
-                Constraint::Percentage(25),
-                Constraint::Min(5),
-                Constraint::Length(4),
-            ]
-            .as_ref(),
-        )
-        .split(horizontal_chunks[0]);
-
-        let vertical_right_chunks = Layout::vertical(
-            [
-                Constraint::Length(3),
-                Constraint::Percentage(25),
-                Constraint::Min(3),
-            ]
-            .as_ref(),
-        )
-        .split(horizontal_chunks[1]);
+        let panes = Panes::of(f.area());
 
         f.render_stateful_widget(
             DatabaseWidget,
-            vertical_right_chunks[0],
+            panes.database,
             &mut app.database_widget_state,
         );
 
         f.render_stateful_widget(
             RecentlyWidget,
-            vertical_right_chunks[1],
+            panes.recently,
             &mut app.recently_widget_state,
         );
 
         f.render_stateful_widget(
             PlaylistWidget,
-            vertical_right_chunks[2],
+            panes.playlist,
             &mut app.playlist_widget_state,
         );
 
-        f.render_stateful_widget(
-            UsersWidget,
-            vertical_left_chunks[0],
-            &mut app.users_widget_state,
-        );
+        f.render_stateful_widget(UsersWidget, panes.users, &mut app.users_widget_state);
 
-        f.render_stateful_widget(
-            ChatWidget {},
-            vertical_left_chunks[1],
-            &mut app.chat_widget_state,
-        );
+        f.render_stateful_widget(ChatWidget {}, panes.chat, &mut app.chat_widget_state);
 
         f.render_stateful_widget(
             ChatInputWidget {},
-            vertical_left_chunks[2],
+            panes.chat_input,
             &mut app.chat_input_widget_state,
         );
 
@@ -518,19 +542,11 @@ impl RatatuiView {
                 overlay.clone().render(f, app);
             }
             (Mode::Overlay, Some(overlay)) => {
-                f.render_stateful_widget(
-                    FooterWidget,
-                    main_vertical_chunks[1],
-                    &mut app.footer_widget_state,
-                );
+                f.render_stateful_widget(FooterWidget, panes.footer, &mut app.footer_widget_state);
                 overlay.clone().render(f, app);
             }
             _ => {
-                f.render_stateful_widget(
-                    FooterWidget,
-                    main_vertical_chunks[1],
-                    &mut app.footer_widget_state,
-                );
+                f.render_stateful_widget(FooterWidget, panes.footer, &mut app.footer_widget_state);
             }
         }
     }

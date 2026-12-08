@@ -1,0 +1,28 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│General instructions for moving between the widgets                      │
+│General──────────────────────────────────────────────────────────────────│
+│ Description                       Control                               │
+│ Move left                         ← <Arrow Left>                        │
+│ Move right                        → <Arrow Right>                       │
+│ Move up                           ↑ <Arrow Up>                          │
+│ Move down                         ↓ <Arrow Down>                        │
+│ Move next                         <Tab>                                 │
+│ Move previous                     <BackTab>                             │
+│ Enter options                     ␣ <Space>                             │
+│ Enter widget selection            ⏎ <Enter>                             │
+│ Exit widget selection             ⎋ <Esc>                               │
+│ Exit application                  ↵ <q>                                 │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└← →: navigate tabs───────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+   21  0..150 fg:Magenta

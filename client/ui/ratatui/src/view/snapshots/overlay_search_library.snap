@@ -1,0 +1,46 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Database Search───────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Enter your search                                                                                                    │
+│Results────────────────────────────────────────────────────────────────────────────────────────────────────────────6/6│
+│ > Harbour Lights - 01.mkv                                                                                            │
+│   Harbour Lights - 02.mkv                                                                                            │
+│   Harbour Lights - 03.mkv                                                                                            │
+│   Señorita Ōkami - 01.mkv                                                                                            │
+│   The Extraordinarily Long Title of a Video That Does Not Fit Into One Row of the Playlist Pane - 01.mkv             │
+│   Winter Garden.mkv                                                                                                  │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ ↑ ↓: navigate, enter: select, ctrl + x: extend, esc: back
+
+styles, by row and columns
+    1  1..2 fg:Cyan BOLD | 2..119 fg:DarkGray
+    3  2..119 fg:Cyan BOLD
+  4-6  2..4 fg:Gray | 27..119 fg:Gray
+    7  2..4 fg:Gray | 106..119 fg:Gray
+    8  2..4 fg:Gray | 21..119 fg:Gray
+   34  0..150 fg:Magenta

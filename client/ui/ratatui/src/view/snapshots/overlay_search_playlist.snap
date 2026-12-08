@@ -1,0 +1,45 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Playlist Search───────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│harb                                                                                                                  │
+│Results────────────────────────────────────────────────────────────────────────────────────────────────────────────4/7│
+│ > Harbour Lights - 01.mkv                                                                                            │
+│   Harbour Lights - 02.mkv                                                                                            │
+│   Harbour Lights - 03.mkv                                                                                            │
+│   https://example.org/watch?v=harbour                                                                                │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ ↑ ↓: navigate, enter: move, ctrl + x: extend, ctrl + d: remove, ctrl + j: jump, esc: back
+
+styles, by row and columns
+    1  5..6 fg:Cyan BOLD
+    3  2..119 fg:Cyan BOLD
+  4-5  2..4 fg:Gray | 4..8 fg:Yellow | 27..119 fg:Gray
+    6  2..4 fg:Gray | 32..36 fg:Yellow | 39..119 fg:Gray
+   34  0..150 fg:Magenta

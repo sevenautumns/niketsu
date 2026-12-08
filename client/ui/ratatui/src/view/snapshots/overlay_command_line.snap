@@ -1,0 +1,7 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+:w hello
+
+styles, by row and columns
+    0  8..9 fg:Cyan BOLD

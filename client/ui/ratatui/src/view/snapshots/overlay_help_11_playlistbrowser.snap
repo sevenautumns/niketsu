@@ -1,0 +1,28 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Browser for recent playlists                                             │
+│PlaylistBrowser──────────────────────────────────────────────────────────│
+│ Description                       Control                               │
+│ Move up                           ↑ <Arrow Up>                          │
+│ Move down                         ↓ <Arrow Down>                        │
+│ Select playlist                   ⏎ <Enter>                             │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└← →: navigate tabs───────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+   21  0..150 fg:Magenta

@@ -1,0 +1,28 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Shows recently added videos (monthly, weekly or daily)                   │
+│Recently─────────────────────────────────────────────────────────────────│
+│ Description                       Control                               │
+│ Next timespan                     → <Arrow Right>                       │
+│ Previous timespan                 ← <Arrow Left>                        │
+│ Goto first file                   ⇱ <Home>                              │
+│ Goto last file                    ⇲ <End>                               │
+│ Move up                           ↑ <Arrow Up>                          │
+│ Move down                         ↓ <Arrow Down>                        │
+│ Move up 5 files                   ⇞ <Page Up>                           │
+│ Move down 5 files                 ⇟ <Page Down>                         │
+│ Move to next timespan             <Tab>                                 │
+│ Move selection down               <x>                                   │
+│ Push selection into playlist      ⏎ <Enter>                             │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└← →: navigate tabs───────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+   21  0..150 fg:Magenta

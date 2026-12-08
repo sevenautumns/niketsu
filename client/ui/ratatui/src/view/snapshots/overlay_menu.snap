@@ -1,0 +1,17 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Options─────────────────────┐
+│ h     Show help            │
+│ l     Open login           │
+│ c     Show settings        │
+│ /     Open search          │
+│ m     Open media paths     │
+│ b     Open playlist browser│
+│ r     Toggle ready         │
+│ f     Toggle file share    │
+│ x     Start file request   │
+│ s     Start file db update │
+└────────────────────────────┘
+
+styles, by row and columns

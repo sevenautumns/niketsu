@@ -1,0 +1,11 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Database─────────────────────────────────────────────────────────────────┐
+│  ███████████████████████████6 files loaded                              │
+└─────────────────────────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+    1  3..30 fg:Green | 30..44 fg:Black bg:Green | 44..72 fg:Green
+    3  0..150 fg:Magenta

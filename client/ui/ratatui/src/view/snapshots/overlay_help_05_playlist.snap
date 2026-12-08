@@ -1,0 +1,28 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Playlist shows list of files and current file selection                  │
+│Playlist─────────────────────────────────────────────────────────────────│
+│ Description                       Control                               │
+│ Goto first file                   ⇱ <Home>                              │
+│ Goto last file                    ⇲ <End>                               │
+│ Move up                           ↑ <Arrow Up>                          │
+│ Move down                         ↓ <Arrow Down>                        │
+│ Move up 5 files                   ⇞ <Page Up>                           │
+│ Move down 5 files                 ⇟ <Page Down>                         │
+│ Select video                      ⏎ <Enter>                             │
+│ Goto current file                 ⌫ <Backspace>                         │
+│ Playlist search                   /                                     │
+│ Move selection down               <x>                                   │
+│ Delete selection (clipboard)      <d>                                   │
+│ Yank selection (clipboard)        <y>                                   │
+│ Paste selection (clipboard)       <p>                                   │
+│ Reverse selection                 <r>                                   │
+│ Highlight current file            <f>                                   │
+│                                                                         │
+└← →: navigate tabs───────────────────────────────────────────────────────┘
+ ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+
+styles, by row and columns
+   21  0..150 fg:Magenta
