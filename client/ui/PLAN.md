@@ -67,10 +67,12 @@ iced has no such harness yet: its sessions need a person to look at the window.
 | 7 | iced: look | iced | 4 | large |
 | 8 | iced: settings and plumbing | iced | 7 | medium |
 | 9 | Copy, book, clean-up | book, core | 6, 8 | small |
+| 10 | Core: who hosts | core, communicator (+ snapshots) | 9 | medium |
 | F1–F5 | iced features | iced, core | 9 | one each |
 
 Sessions 2 and 3 can run side by side; so can 5 and 4, and 6 and 7. They
-touch different crates.
+touch different crates. Session 10 can run beside F2 to F5; F1 touches the
+same rows of the users.
 
 Why this cut: a session ends where the tree is consistent and a reviewer can
 judge it alone. Core is cut in two because the first half only adds pure code
@@ -575,11 +577,74 @@ from the "no" rows of §3. Remove the "target, not the code" caveat from the
 
 **Hand-off:** _to be written_
 
+## Session 10 — Core: who hosts
+
+Not a UI session: it gives both front ends a fact they are built to draw
+and do not get. `UserRow.is_host` is drawn by the TUI since session 6 and
+by iced from session 7 on, and is true on the host's own screen only: a
+core that follows a room knows *that* it follows, not *whom*. This closes
+the entries of sessions 3 and 4 under "Found along the way".
+
+Nothing changes on the wire. A room state lists its users by peer id
+already (`RoomStateMsg.users`), and a client's communicator knows the
+host's peer id, because it opens its room stream to it
+(`session.net.host` in `client/communicator/src/p2p/client.rs`). The one
+thing missing is that it tells core only `ConnectedMsg { is_host: false }`.
+
+- [ ] `ConnectedMsg` names the host: `ConnectedMsg { host: PeerId }` in
+      place of `is_host`. The host's communicator sends its own peer id
+      (`p2p/host.rs`), a client's the peer it joined
+      (`on_stream_event`, `StreamEvent::Opened`). Whether this core hosts
+      is `host == CoreModel::me()`; decide it in one function, not at
+      each use.
+- [ ] Core keeps whom it follows: the host's peer id goes into
+      `Role::Follower`, next to its `ClientSync`. `Role::Authority` needs
+      nothing new: `hosting` says the host is this core, and a core in no
+      room is a room of one that nobody hosts.
+- [ ] `CoreModel::user_list` (`client/core/src/room.rs`) marks the host's
+      row: `UserStatus` gains `hosts: bool`, set from the peer id the user
+      is listed under. Keep the rule in a pure function of the users, the
+      host and the selected video, tested next to it like `RoomState`.
+- [ ] `UserRow::all` reads `user.hosts` and loses its `hosting` argument.
+      `RoomStatus::InRoom { hosting }` stays what it is: whether *this*
+      user hosts.
+- [ ] The user list is shown again when the host changes. Today
+      `CoreModel::follow` republishes it when the users, the room or the
+      selected video change; a new session with the same users and
+      another host has to count as well.
+- [ ] The dance harness (`client/core/tests/dance/harness.rs`, `admit`,
+      `connect_client`, and where a client takes over as host) delivers
+      the host's peer with `ConnectedMsg`. Scenarios: a client's user list
+      marks the host and nobody else; after the host is lost and another
+      member hosts, every user list marks the new host; a user in no room
+      is marked on no row.
+- [ ] TUI: `show_users` of `view.rs` drops the `hosting` it reads from
+      `RoomStatus`; a snapshot of the users pane on a client's screen with
+      the host marked on another row (`pane_users_hosting` shows the
+      host's own screen today). iced: the same one-line change where it
+      builds its user rows.
+- [ ] The mock core of the examples (`client/examples/core_mock.rs`)
+      publishes a `RoomStatus` and a host, so the TUI run from it shows
+      both. This closes the entry of session 6 under "Found along the
+      way".
+- [ ] `DESIGN.md` §3: the row "Users: name, ready or not, which one is
+      you, who hosts, how many" loses "the host only on their own screen".
+
+Not here: any change to who hosts or how a room finds a new host, any
+new message between peers, anything a host may do that a client may not.
+
+Done when: on a client's screen `host` stands on the host's row, in both
+front ends, and moves when the room gets another host; no code asks a
+`bool` whether this core hosts where it could compare with the host.
+
+**Hand-off:** _to be written_
+
 ---
 
 ## Feature sessions — iced catches up
 
-Start these fresh, after session 9, one feature per session. By then each is
+Start these fresh, after session 9, one feature per session; session 10
+is not needed for any of them. By then each is
 mostly a view: the behaviour and the words exist in core, the tokens and
 tones exist in iced. Each session turns "no" rows of `DESIGN.md` §3 into
 "yes" and follows `DESIGN.md` §9.
@@ -592,7 +657,8 @@ tones exist in iced. Each session turns "no" rows of `DESIGN.md` §3 into
 | F4 | Recently added videos | move the filter from ratatui `widget/recently` into core |
 | F5 | Saved playlists: browse and load. Help generated from `Action` | none |
 
-Done when no "no" is left in `DESIGN.md` §3; then delete this file.
+Done when no "no" is left in `DESIGN.md` §3 and session 10 is merged; then
+delete this file.
 
 ---
 
