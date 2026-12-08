@@ -52,7 +52,20 @@ already running gives a new session its own environment, not the one of
 the shell that asks for it, and the TUI then writes into the real config
 directory. Look at `/proc/<pid>/environ` of the running TUI before
 pressing a key that saves.
-iced has no such harness yet: its sessions need a person to look at the window.
+The iced window runs on the same mock core, and writes `iced.toml` into
+that config directory when it closes:
+
+```bash
+XDG_CONFIG_HOME=$(mktemp -d) \
+  cargo run -p niketsu --no-default-features --features iced --example iced
+```
+
+It has no screen tests: its sessions need a person to look at the window.
+Without one at the screen, it runs under `xvfb-run` with
+`ICED_BACKEND=tiny-skia`, `xdotool` clicks and types, and `import -window
+root` of ImageMagick takes the picture (`nix shell --inputs-from .
+nixpkgs#xvfb-run nixpkgs#imagemagick nixpkgs#xdotool`, inside `nix
+develop`).
 
 ## The sessions
 
@@ -516,25 +529,78 @@ in the vocabulary allowlist; lint ban on; the ratatui crate writes no
 Needs a person to look at the window. Show the maintainer before/after
 screenshots before the session is merged into `dev/ui`.
 
-- [ ] `styling.rs` becomes the tokens (spacing, text, border, radius), the
+- [x] `styling.rs` becomes the tokens (spacing, text, border, radius), the
       three button roles and one tone → palette function. Replace every
       literal (about 45 `spacing`/`padding`/`size`/`Fixed` sites). Then the
       lint ban: `iced::widget::button::{success, danger, secondary}` and
       `iced::Color` outside the tokens.
-- [ ] Views render the shared view models: chat lines, user rows (`host`,
+- [x] Views render the shared view models: chat lines, user rows (`host`,
       count), playlist rows, library status, room status.
-- [ ] Settings / Search library openers become plain buttons. Ready becomes a
+- [x] Settings / Search library openers become plain buttons. Ready becomes a
       toggle. Sharing and streaming become verb buttons, the second disabled
       unless core says it is available.
-- [ ] Labels are text, not disabled buttons. No border inside a border.
-- [ ] All labels from `Action::label()`.
+- [x] Labels are text, not disabled buttons. No border inside a border.
+- [x] All labels from `Action::label()`.
 
 Not here: the settings modal's behaviour, message handling.
 
 Done when: no iced entry left in the vocabulary allowlist except the settings
 modal; lint ban on; screenshots reviewed against `DESIGN.md` §7.
 
-**Hand-off:** _to be written_
+**Hand-off:**
+
+- *Landed.* `styling.rs` is the tokens (`space`, `text_size`, `width`,
+  `BORDER`, `RADIUS`), `tone(Tone)` for text, the button roles `primary`,
+  `plain` and `destructive`, `list_row` for a row that can be picked, and
+  the frames `pane` and `modal`; the crate root denies the lints of
+  `clippy.toml` and allows them on `mod styling` alone. The views draw
+  `ChatLine`, `UserRow`, `PlaylistRow`, `LibraryStatus` and `RoomStatus`,
+  described anew in `ViewModel::update_from_inner_model` when a value they
+  are made of changed (`show_chat`, `show_users`, `show_library`; the
+  playlist's rows in `PlaylistWidgetState::describe`, because iced edits
+  its own copy of the playlist until session 8). A pane is `pane(Heading,
+  content)` of `widget/mod.rs`. Ready is a switch; sharing is a button
+  that says "Share this video" or "Stop sharing"; the one to stream is
+  disabled unless `can_stream_from_user` says yes, its first caller. Every
+  word outside the settings modal comes from core, and the allowlist holds
+  one entry, "connect" of that modal. The body text is 14 px for the whole
+  window (`Settings::default_text_size`); it was iced's 16.
+- *Deviated.* The maintainer has not yet seen the screenshots; they were
+  taken without a person at the screen, as the top of this file now says,
+  of a scratch example that shows the scene of the TUI's snapshots. An
+  example was added for looking at the window, `--example iced`, on the
+  mock core. Open point 2 went by its proposal. `DESIGN.md` §7 gained
+  three widths, the heading of a pane, the picked row and how a tone
+  becomes a colour: the palette's colours are moved away from the
+  background until they read as text (contrast 4.5), because "Ready" in
+  the success green of the Dark theme could not be read on it. `Muted` is
+  the text colour at 60 %, not iced's secondary colour, which is too close
+  to the background as well. The library is a row without a frame, level
+  with the buttons to its left. A playlist row is as wide as its pane,
+  with the note at its end; it marks a video by text and tone where it
+  filled the row with a colour. A log line of level INFO is muted like any
+  other (session 3 said so). The settings modal got its look only: labels
+  as text, a form of rows, the words core has ("Join on start", "Library
+  folders", "Add folder", "Remove folder", the fields' labels and
+  placeholders); "General", "Reset", "Apply", "Connect" and the two "&
+  Save" stay literals, and "Connect" is its primary button. A modal is
+  closed by a button that says "Back" (`Action::Back`), where it said
+  "Close" in red. The tooltip of the scan button went: it repeated its
+  control. `DESIGN.md` §3 says "yes" for iced in three rows that came with
+  the view models: the room, the count of the users, and who shares the
+  playing video, which was half of F1.
+- *Next sessions must know.* A view names no number, no colour and no
+  word: a size is a token, a colour a `tone` or a role, a word a label of
+  `Action`, `TextField` or `Pane`. Session 8: the settings modal still
+  keeps its own `Config` and writes it; `field(label, control)` is the row
+  of its form, and its last literals go with its buttons. The playlist
+  widget keeps `playlist`, `file_store` and `playing` only to describe its
+  rows after an edit of its own; with the playlist commands of core it can
+  take the rows from `ViewModel` like the other panes. `Id::new` strings
+  are read by the vocabulary test too. F1: who shares the playing video
+  is shown; relay, port and keep sharing are left. Session 9: the scratch
+  scene that the screenshots came from is not in the tree; the book's
+  screenshots need it, or the mock core of session 10.
 
 ## Session 8 — iced: settings and plumbing
 
@@ -671,7 +737,9 @@ Proposals made while planning, not decisions. Settle before the session named.
    only with "& Save". Kept as is unless decided otherwise. Session 4 went
    by that: core writes it on every join, from either UI. Still open.
 2. **Token values** (before 7). iced headings drop from 29/39 px to 18/24 px,
-   borders from 2 px to 1 px.
+   borders from 2 px to 1 px. Session 7 went by that, and the body text
+   dropped from 16 px to 14 px with it. Settled once the maintainer has
+   seen the screenshots.
 
 ## Found along the way
 
@@ -805,3 +873,26 @@ _Things a session noticed and did not do._
 - **Session 6.** tui-textarea draws a placeholder one cell to the right
   of where typed text starts, so an empty field and a filled one are not
   flush in a form.
+- **Session 7.** In iced a found video is added by Enter or a double
+  click, a video is pasted by Ctrl+V and removed by Delete, and nothing on
+  screen says so: `DESIGN.md` §2 rule 9 asks for a visible control. The
+  search of the library has no primary button for that reason.
+- **Session 7.** "Share this video" can be pressed when nothing plays or
+  the user is in no room; core answers in the chat. Core says when there
+  is something to stream (`can_stream_from_user`) and not when there is
+  something to share.
+- **Session 7.** The main window has no primary button: none of its
+  actions is the main one. The join form of session 8 has one.
+- **Session 7.** iced makes a `ChatLine` of every message it keeps each
+  time one arrives, as the TUI does (see session 6).
+- **Session 7.** The palette of iced's themes is made for the ground of a
+  button. Moving a colour until it reads as text keeps its hue but not its
+  exact value: the red of an error on the Dark theme is brighter than the
+  red of "Remove".
+- **Session 7.** The mock core of the examples never plays a video, has no
+  video that is not in the library and no chat line but a user's, so the
+  window run from it shows little of what session 7 drew. Session 10
+  gives it a room; a fixed scene like the one of the TUI's snapshots would
+  show the rest.
+- **Session 7.** The dependency `palette` of the iced crate is still
+  unused (see session 1).

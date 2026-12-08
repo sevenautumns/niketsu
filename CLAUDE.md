@@ -84,9 +84,9 @@ The rules that most often get broken:
 - **The normal state shows no badge**; a button is named by its verb, not by the current state.
 - **A key of the TUI is a row in its keymap** (`client/ui/ratatui/src/keymap.rs`), answered in `RatatuiView::perform`. Footer, help, menu and command line are written from that table; no other file names a key.
 
-Three checks hold this up. The TUI's screens are snapshots (`client/ui/ratatui/src/view/tests.rs`, `insta`): a change to a screen fails until its snapshot is reviewed and committed. `client/core/tests/vocabulary.rs` fails on a string that says a word of DESIGN.md §4's "Never say" column; its allowlist only shrinks. Each UI crate has a `clippy.toml` that bans literal colours: on in the TUI, where only `theme.rs` names one, and switched on for iced by session 7 of `PLAN.md`.
+Three checks hold this up. The TUI's screens are snapshots (`client/ui/ratatui/src/view/tests.rs`, `insta`): a change to a screen fails until its snapshot is reviewed and committed. `client/core/tests/vocabulary.rs` fails on a string that says a word of DESIGN.md §4's "Never say" column; its allowlist only shrinks. Each UI crate has a `clippy.toml` that bans literal colours, and in iced the button styles that show a state: only `theme.rs` (TUI) and `styling.rs` (iced) name one.
 
-To look at the TUI without mpv or a relay: `cargo run -p niketsu --no-default-features --features ratatui --example ratatui` (mock core). Set `XDG_CONFIG_HOME` to a scratch directory first — the UI writes its theme there. Inside tmux, set it in the session's own command (`tmux new-session -d … "env XDG_CONFIG_HOME=… cargo run …"`): a tmux server that is already running does not pass on the environment of the shell that asks for the session.
+To look at the TUI without mpv or a relay: `cargo run -p niketsu --no-default-features --features ratatui --example ratatui` (mock core). Set `XDG_CONFIG_HOME` to a scratch directory first — the UI writes its theme there. The iced window runs on the same mock core with `--features iced --example iced`; it writes `iced.toml` there when it closes. Inside tmux, set it in the session's own command (`tmux new-session -d … "env XDG_CONFIG_HOME=… cargo run …"`): a tmux server that is already running does not pass on the environment of the shell that asks for the session.
 
 ## Code style
 

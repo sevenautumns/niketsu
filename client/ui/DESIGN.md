@@ -64,14 +64,14 @@ core set, with the same words and the same result. *How* it is triggered
 | Capability | iced | ratatui |
 |---|---|---|
 | Join a room (username, room, password); asked for on start unless joining automatically | yes | yes |
-| See whether you are in a room, and which | partly | yes |
+| See whether you are in a room, and which | yes | yes |
 | Settings: relay, port, join on start, keep sharing | relay, port, keep sharing missing | yes |
 | Library folders: add, remove | yes | yes |
 | Library: file count, scan progress, rescan, stop | yes | yes |
 | Search the library, matches marked | yes | yes |
 | Add from search: several at once | single only | yes |
 | Chat: read, scroll, send | yes | yes |
-| Users: name, ready or not, which one is you, who hosts, how many | no count | the host only on their own screen |
+| Users: name, ready or not, which one is you, who hosts, how many | the host only on their own screen | the host only on their own screen |
 | Set yourself ready / not ready | yes | yes |
 | Playlist: play, remove, reorder | yes | yes |
 | Playlist: which video plays, which are not in your library | yes | yes |
@@ -79,7 +79,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Playlist: select several, act on all | no | yes |
 | Playlist: search and go to a found video, jump to the playing video | no | yes |
 | Share the playing video, stop sharing | yes | yes |
-| See who shares the playing video; stream it from them | stream only, blind | yes |
+| See who shares the playing video; stream it from them | yes | yes |
 | Recently added videos | no | yes |
 | Saved playlists: browse, load | no | yes |
 | Choose a theme | yes | yes |
@@ -164,14 +164,31 @@ and saved playlists. Only a drag puts a video where it is dropped.
 ### iced
 
 - Spacing: `XS 2`, `S 5`, `M 10`, `L 20`. Text: `BODY 14`, `HEADING 18`,
-  `TITLE 24`. Border `1`, radius `5`.
+  `TITLE 24`. Border `1`, radius `5`. Widths that are not left to the
+  content: `LABEL 150` for the labels of a form, `MENU 250` for the menu of
+  a playlist video, `FORM 600` for a modal with a form, at most.
+- All of these, the colour of a tone, the button roles and the frames are in
+  `styling.rs`, and nowhere else. A tone is a colour of the theme's palette,
+  moved away from the background until it reads as text; `Muted` is the
+  text colour, fainter.
 - Borders frame the panes of the main window and the modal surface. Nothing
   bordered sits inside something bordered; inside a pane, space and headings
-  separate.
+  separate. The library is one row above the panes and has no frame.
+- A pane says above its content what it is, how many rows it holds, and on
+  the right what is not the normal state: the room on the users, "Sharing"
+  on the playlist.
 - Buttons: `primary` for the one main action of a view, at most one; `plain`
   for the rest; `destructive` for removal only. A button's colour never shows
   state.
-- A label is text, not a disabled button.
+- A label is text, not a disabled button. Ready is a switch. Sharing and
+  streaming are buttons named by what they do; the one to stream is
+  disabled unless core says there is something to stream.
+- The picked row of a list stands on a ground of its own and keeps its
+  tones. A playlist row is `▶` if it plays, the name, and at the end of the
+  row what core notes about the video; a name too long for the row is cut
+  so that the note is read.
+- A chat line is its time, who wrote it, and what was said; a line too long
+  for the pane goes on below what was said, not below the time.
 
 ### ratatui
 
