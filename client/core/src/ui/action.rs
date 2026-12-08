@@ -192,7 +192,9 @@ impl Action {
                 "Go on sharing with each new playing video that is in your library."
             }
             Action::ChooseTheme => "Choose the colours of niketsu.",
-            Action::RestoreDefaults => "Set every setting back to what niketsu starts with.",
+            Action::RestoreDefaults => {
+                "Set the settings back to what niketsu starts with; your library folders stay."
+            }
             Action::OpenHelp => "Show every action and how to trigger it.",
             Action::OpenMenu => "Show the actions that belong to no pane.",
             Action::OpenCommandLine => "Type an action instead of pressing its key.",

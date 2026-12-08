@@ -11,7 +11,7 @@ use crate::room::{Authority, Followed, Role, RoomState};
 use crate::ui::UserInterfaceTrait;
 use crate::user::User;
 use crate::video_provider::VideoProviderTrait;
-use crate::{Core, CoreModel, PlaylistSaver, SavedPlaylistLoader};
+use crate::{ConfigSaver, Core, CoreModel, PlaylistSaver, SavedPlaylistLoader};
 
 #[derive(TypedBuilder)]
 #[builder(build_method(into = Core))]
@@ -28,6 +28,9 @@ pub struct CoreBuilder {
     saved_playlist: SavedPlaylistLoader,
     #[builder(default = PlaylistBrowser::save)]
     save_playlist: PlaylistSaver,
+    /// Has no default, so that whoever builds a core says where its config
+    /// goes: [`Config::save`] in the program, somewhere harmless in a test.
+    save_config: ConfigSaver,
 }
 
 impl From<CoreBuilder> for CoreModel {
@@ -48,8 +51,10 @@ impl From<CoreBuilder> for CoreModel {
             player: builder.player,
             ui: builder.ui,
             config: builder.config,
+            given_name: None,
             saved_playlist: builder.saved_playlist,
             save_playlist: builder.save_playlist,
+            save_config: builder.save_config,
             chat_logger: builder.chat_logger,
             video_provider: builder.video_provider,
             ready: false,

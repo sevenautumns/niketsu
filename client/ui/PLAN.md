@@ -260,24 +260,24 @@ Changes what core does and what every test mocks. Keep the old `UiModel`
 methods working beside the new ones; sessions 6 and 8 move the UIs over,
 session 9 deletes the old ones.
 
-- [ ] Playlist commands on `UiModel`: `add_videos(videos, after:
+- [x] Playlist commands on `UiModel`: `add_videos(videos, after:
       Option<usize>)`, `remove_videos(range)`, `move_videos(range, to)`,
       `play(video)`. `add_videos` is the insertion rule of `DESIGN.md` §7:
       after the selection, else at the end. The optimistic update of the
       playlist lives here and only here.
-- [ ] Core publishes `RoomStatus` (new `Observed` in `UiModel`, set in
+- [x] Core publishes `RoomStatus` (new `Observed` in `UiModel`, set in
       `connected` / `disconnected`). `is_host` stays until session 9.
-- [ ] `UiModel` exposes `config: Observed<Config>`, kept current by core.
-- [ ] Implicit saving: the handlers of `RoomChange`, `UserChange` (name),
+- [x] `UiModel` exposes `config: Observed<Config>`, kept current by core.
+- [x] Implicit saving: the handlers of `RoomChange`, `UserChange` (name),
       `SettingsChange` and `FileDatabaseChange::ChangePaths` update
       `model.config` and save it. A failed save is an `Error` chat line.
-- [ ] Saving goes through something a test can replace (a path or a store
+- [x] Saving goes through something a test can replace (a path or a store
       handed to `CoreBuilder`), so no test writes the real
       `~/.config/niketsu/config.toml`. Decide this first; everything else in
       the session depends on it.
-- [ ] `Action::RestoreDefaults` handled in core; it replaces the two different
+- [x] `Action::RestoreDefaults` handled in core; it replaces the two different
       "Reset"s.
-- [ ] `Action::StreamFromUser` is available only when someone shares the
+- [x] `Action::StreamFromUser` is available only when someone shares the
       playing video and it is not in the library; core says so (a function on
       the view models), UIs do not work it out.
 
@@ -287,7 +287,49 @@ Done when: the dance suite and core tests pass; a test proves each of the four
 handlers saves; a test proves the insertion rule for "selected" and "nothing
 selected".
 
-**Hand-off:** _to be written_
+**Hand-off:**
+
+- *Landed.* Saving is a `ConfigSaver` (`fn(&Config) -> Result<()>`) that
+  `CoreBuilder` takes as `save_config` and has no default for: `Config::save`
+  in `main.rs`, `|_| Ok(())` in the harnesses, a recorder in core's tests.
+  `CoreModel::commit` changes the config, shows it to the UI
+  (`UserInterfaceTrait::config`, `UiModel.config`) and saves it; a failed
+  save is the `Error` line "Your settings could not be saved: …". The four
+  handlers and the new event `RestoreDefaults` go through it. `UiModel` has
+  `add_videos`, `remove_videos`, `move_videos`, `play` and
+  `restore_defaults`, the first three over the pure `Playlist::{add_after,
+  remove_at, move_to}`, and `room_status`, set in `connected` and
+  `disconnected`. `can_stream_from_user(&[PlaylistRow], &[UserRow])` says
+  whether `Action::StreamFromUser` has anything to do.
+- *Deviated.* `commit` saves only what changed: `UserChange` also comes
+  with every ready toggle, and joining the same room again changes nothing.
+  A name the room gives a user was written into core's `config.username`
+  and would have been saved with it; it is `CoreModel.given_name` now,
+  `CoreModel::name()` is the name the user goes by, and the config keeps
+  the one they chose. Restore defaults sets relay, port and the two
+  switches back, not the library folders and not what was typed to join;
+  the description of the action says so. Both are in `DESIGN.md` §6 now.
+  Open point 1 was not decided, so its default holds: core writes the
+  password on every join, which is new for iced's plain "Connect".
+  `change_video` calls `play`; the tests of `ui/mod.rs` get their model
+  from `UserInterface::new` instead of twelve literals.
+- *Next sessions must know.* A core is built with `.save_config(…)`, and an
+  implementation of `UserInterfaceTrait` has `config` and `room_status`.
+  Until sessions 6 and 8 a UI crate still writes `config.toml` next to
+  core. `UiModel.config` holds the name the user chose, `UiModel.user` the
+  one they go by: a join form fills from the first. `remove_videos` and
+  `move_videos` take any range (`from..=to`) and ignore what lies beyond
+  the playlist; `to` counts in the playlist before the move, and its
+  length is the end. An edit that changes nothing sends nothing.
+  `add_videos` leaves a video the playlist already holds where it is, so
+  pasting videos that were copied, not removed, has to be a `move_videos`.
+  Session 6: `insert`, `insert_range` and `append_at` become `add_videos`
+  with the selected index, `remove_range` and `move_to` become
+  `remove_videos` and `move_videos`; `reverse_range` and the playlist
+  search have no command yet (see "Found along the way"). A UI answers
+  `Action::RestoreDefaults` with `UiModel::restore_defaults()` and its own
+  default theme. `UiModel.is_host` is still set, next to `room_status`.
+
 
 ## Session 5 — TUI: one keymap
 
@@ -431,7 +473,8 @@ Proposals made while planning, not decisions. Settle before the session named.
 
 1. **Passwords on disk** (before 4). Implicit saving writes the room password
    to `config.toml` in plain text on every join. The TUI does this today; iced
-   only with "& Save". Kept as is unless decided otherwise.
+   only with "& Save". Kept as is unless decided otherwise. Session 4 went
+   by that: core writes it on every join, from either UI. Still open.
 2. **Token values** (before 7). iced headings drop from 29/39 px to 18/24 px,
    borders from 2 px to 1 px.
 
@@ -493,3 +536,28 @@ _Things a session noticed and did not do._
 - **Session 3.** The words `DESIGN.md` §8 rules out beyond §4 (client,
   peer, provider, …) are now tested for the labels and descriptions of
   `Action` (`ui/action.rs`), and still for nothing else.
+- **Session 4.** Who hosts is still not published. `ConnectedMsg` says
+  only whether this core hosts, and a room state does not say whose it is:
+  the communicator has to name the host's peer before `RoomStatus` or a
+  `UserRow` can. Not a change to core alone, so not done here.
+- **Session 4.** Two things the TUI does to the playlist have no command:
+  reversing a selection, and removing or moving the results of the
+  playlist search, which need not lie together. Session 6 cannot drop
+  `reverse_range`, `remove` and `move_range` from `view.rs` until core has
+  `UiModel` commands for them (by index list or by video).
+- **Session 4.** `Playlist::append_at`, which the TUI pastes with, looks
+  for a video only in front of the place it pastes to, so a paste can put
+  a video into the playlist twice. `add_after` does not; the old one goes
+  with the TUI's helpers.
+- **Session 4.** `UserChange` carries name and ready state together, and
+  a UI sends it for either. Core tells a new name from a ready toggle by
+  comparing with the name the user goes by. An event for each would say
+  it; so would one command for joining, which is `change_username` and
+  `change_room` today and saves twice.
+- **Session 4.** `--auto-connect` on the command line changes the config
+  core holds, so the next save writes it to `config.toml`. Both UIs did
+  the same before.
+- **Session 4.** `CoreBuilder` still has a default for `save_playlist`,
+  the real `PlaylistBrowser::save`. No unit test of core reaches it today;
+  one that changes the playlist without replacing it would write into the
+  user's data directory, as it was with the config.

@@ -145,7 +145,10 @@ The TUI's `space` menu is called **Menu**.
 - Each UI keeps only what is its own (theme, pane split) in its own file, and
   writes it when it changes.
 - There is no "Apply", no "Save", no "& Save". "Restore defaults" is an action
-  like any other.
+  like any other: core sets relay, port and the two switches back, each UI
+  its theme. Library folders and what was typed to join a room stay.
+- A name the room gives a user because theirs is taken is shown, not saved:
+  the config keeps the name they chose.
 
 ## 7. Layout
 

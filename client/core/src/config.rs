@@ -12,7 +12,7 @@ use crate::communicator::EndpointInfo;
 use crate::room::RoomName;
 
 #[serde_as]
-#[derive(Deserialize, Serialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     #[serde(default = "get_username")]
     pub username: ArcStr,
@@ -135,5 +135,47 @@ impl Config {
     pub fn with_defaults(&mut self) {
         self.relay = bootstrap_relay();
         self.port = bootstrap_port();
+    }
+
+    /// Sets the settings back to what niketsu starts with: the relay, its
+    /// port and the two switches. Who the user is, the room they join and
+    /// their library folders are not settings with a default, and stay.
+    pub fn restore_defaults(&mut self) {
+        let defaults = Self::default();
+        self.relay = defaults.relay;
+        self.port = defaults.port;
+        self.auto_connect = defaults.auto_connect;
+        self.auto_share = defaults.auto_share;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restoring_defaults_keeps_the_user_the_room_and_the_library_folders() {
+        let mut config = Config {
+            username: "alice".into(),
+            media_dirs: vec!["/videos".to_string()],
+            relay: "example.org".to_string(),
+            port: 1234,
+            peer_id: None,
+            room: "lounge".into(),
+            password: "secret".to_string(),
+            auto_connect: true,
+            auto_share: true,
+        };
+
+        config.restore_defaults();
+
+        let expected = Config {
+            username: "alice".into(),
+            media_dirs: vec!["/videos".to_string()],
+            room: "lounge".into(),
+            password: "secret".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(config, expected);
     }
 }

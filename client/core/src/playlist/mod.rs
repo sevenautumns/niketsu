@@ -1,4 +1,4 @@
-use std::ops::{Deref, Range, RangeBounds};
+use std::ops::{Bound, Deref, Range, RangeBounds};
 use std::slice::{Iter, SliceIndex};
 use std::sync::Arc;
 
@@ -225,6 +225,54 @@ impl Playlist {
         self.playlist.extend(rest);
     }
 
+    /// Adds `videos` below the video at `after`, in the order given, and at
+    /// the end when no video is there: where an added video lands is
+    /// `client/ui/DESIGN.md` §7. A video the playlist holds already stays
+    /// where it is, and one given twice is added once.
+    pub fn add_after(&mut self, videos: impl IntoIterator<Item = Video>, after: Option<usize>) {
+        let len = self.playlist.len();
+        let index = after.map_or(len, |after| after.saturating_add(1).min(len));
+        let mut added: Vec<Video> = Vec::new();
+        for video in videos {
+            if !self.playlist.contains(&video) && !added.contains(&video) {
+                added.push(video);
+            }
+        }
+        self.playlist.splice(index..index, added);
+    }
+
+    /// Takes the videos at `range` off the playlist. What of the range lies
+    /// beyond the end of the playlist is nothing to take off.
+    pub fn remove_at(&mut self, range: impl RangeBounds<usize>) -> Vec<Video> {
+        let range = self.within(range);
+        self.remove_range(range)
+    }
+
+    /// Moves the videos at `range`, in their order, in front of the video
+    /// that is at `to` before the move; to the end when `to` is beyond it.
+    /// Moved to a place among themselves they stay where they are.
+    pub fn move_to(&mut self, range: impl RangeBounds<usize>, to: usize) {
+        let range = self.within(range);
+        self.move_range(range, to.min(self.playlist.len()));
+    }
+
+    /// What of `range` the playlist holds.
+    fn within(&self, range: impl RangeBounds<usize>) -> Range<usize> {
+        let len = self.playlist.len();
+        let start = match range.start_bound() {
+            Bound::Included(&start) => start,
+            Bound::Excluded(&start) => start.saturating_add(1),
+            Bound::Unbounded => 0,
+        };
+        let end = match range.end_bound() {
+            Bound::Included(&end) => end.saturating_add(1),
+            Bound::Excluded(&end) => end,
+            Bound::Unbounded => len,
+        };
+        let start = start.min(len);
+        start..end.clamp(start, len)
+    }
+
     pub fn remove_range<R: RangeBounds<usize>>(&mut self, range: R) -> Vec<Video> {
         self.playlist.drain(range).collect_vec()
     }
@@ -258,6 +306,106 @@ impl FuzzySearchable<Video> for Playlist {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn names(playlist: &Playlist) -> Vec<&str> {
+        playlist.iter().map(|video| video.as_str()).collect()
+    }
+
+    fn videos<const N: usize>(names: [&str; N]) -> Vec<Video> {
+        names.into_iter().map(Video::from).collect()
+    }
+
+    #[test]
+    fn added_videos_land_below_the_selected_one_in_the_order_given() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c"]);
+        playlist.add_after(videos(["x", "y"]), Some(0));
+        assert_eq!(names(&playlist), ["a", "x", "y", "b", "c"]);
+
+        playlist.add_after(videos(["z"]), Some(4));
+        assert_eq!(names(&playlist), ["a", "x", "y", "b", "c", "z"]);
+    }
+
+    #[test]
+    fn added_videos_land_at_the_end_with_nothing_selected() {
+        let mut playlist = Playlist::from_iter(["a", "b"]);
+        playlist.add_after(videos(["x", "y"]), None);
+        assert_eq!(names(&playlist), ["a", "b", "x", "y"]);
+
+        let mut empty = Playlist::default();
+        empty.add_after(videos(["x", "y"]), None);
+        assert_eq!(names(&empty), ["x", "y"]);
+    }
+
+    #[test]
+    fn added_videos_land_at_the_end_when_the_selected_one_is_gone() {
+        let mut playlist = Playlist::from_iter(["a", "b"]);
+        playlist.add_after(videos(["x"]), Some(7));
+        assert_eq!(names(&playlist), ["a", "b", "x"]);
+
+        playlist.add_after(videos(["y"]), Some(usize::MAX));
+        assert_eq!(names(&playlist), ["a", "b", "x", "y"]);
+    }
+
+    #[test]
+    fn a_video_is_in_the_playlist_once_however_often_it_is_added() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c"]);
+        playlist.add_after(videos(["c", "x", "a", "x"]), Some(0));
+        assert_eq!(names(&playlist), ["a", "x", "b", "c"]);
+    }
+
+    #[test]
+    fn videos_are_removed_by_where_they_are() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
+        assert_eq!(playlist.remove_at(1..=2), videos(["b", "c"]));
+        assert_eq!(names(&playlist), ["a", "d"]);
+
+        assert_eq!(playlist.remove_at(1..2), videos(["d"]));
+        assert_eq!(names(&playlist), ["a"]);
+    }
+
+    #[test]
+    fn removing_beyond_the_end_removes_what_is_there() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c"]);
+        assert_eq!(playlist.remove_at(2..9), videos(["c"]));
+        assert_eq!(playlist.remove_at(5..=7), videos([]));
+        assert_eq!(playlist.remove_at(..=usize::MAX), videos(["a", "b"]));
+        assert!(playlist.is_empty());
+        assert_eq!(playlist.remove_at(..), videos([]));
+    }
+
+    #[test]
+    fn videos_move_in_front_of_the_one_at_the_target() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c", "d", "e"]);
+        playlist.move_to(0..=1, 4);
+        assert_eq!(names(&playlist), ["c", "d", "a", "b", "e"]);
+
+        playlist.move_to(2..4, 0);
+        assert_eq!(names(&playlist), ["a", "b", "c", "d", "e"]);
+
+        playlist.move_to(1..=1, 5);
+        assert_eq!(names(&playlist), ["a", "c", "d", "e", "b"]);
+    }
+
+    #[test]
+    fn videos_moved_among_themselves_or_nowhere_stay() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
+        for to in 1..=3 {
+            playlist.move_to(1..=2, to);
+            assert_eq!(names(&playlist), ["a", "b", "c", "d"], "to {to}");
+        }
+        playlist.move_to(7..9, 0);
+        assert_eq!(names(&playlist), ["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn a_move_beyond_the_end_ends_at_the_end() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c"]);
+        playlist.move_to(0..1, 99);
+        assert_eq!(names(&playlist), ["b", "c", "a"]);
+
+        playlist.move_to(1..99, 0);
+        assert_eq!(names(&playlist), ["c", "a", "b"]);
+    }
 
     #[test]
     fn test_is_url() {
