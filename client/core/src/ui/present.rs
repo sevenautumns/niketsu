@@ -66,6 +66,115 @@ impl Pane {
     }
 }
 
+/// A field the user types into. A front end shows its label where the
+/// field has one, and its placeholder while it is empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+pub enum TextField {
+    Username,
+    Room,
+    Password,
+    Relay,
+    Port,
+    /// A chat message.
+    Message,
+    /// A library folder to add.
+    LibraryFolder,
+    LibrarySearch,
+    PlaylistSearch,
+    SavedPlaylistSearch,
+    /// An action typed by its name.
+    CommandLine,
+}
+
+impl TextField {
+    /// Every text field.
+    pub const ALL: &'static [TextField] = <TextField as VariantArray>::VARIANTS;
+
+    /// The name of the field.
+    pub const fn label(self) -> &'static str {
+        match self {
+            TextField::Username => "Username",
+            TextField::Room => "Room",
+            TextField::Password => "Password",
+            TextField::Relay => Action::SetRelay.label(),
+            TextField::Port => Action::SetPort.label(),
+            TextField::Message => Pane::Message.title(),
+            TextField::LibraryFolder => "Folder",
+            TextField::LibrarySearch => Action::SearchLibrary.label(),
+            TextField::PlaylistSearch => Action::SearchPlaylist.label(),
+            TextField::SavedPlaylistSearch => Action::OpenSavedPlaylists.label(),
+            TextField::CommandLine => Action::OpenCommandLine.label(),
+        }
+    }
+
+    /// What to type, shown while the field is empty.
+    pub const fn placeholder(self) -> &'static str {
+        match self {
+            TextField::Username => "Your name in the room",
+            TextField::Room => "Room name",
+            TextField::Password => "Room password, if it has one",
+            TextField::Relay => "Address, like autumnal.de",
+            TextField::Port => "Number, like 7766",
+            TextField::Message => "Message to the room",
+            TextField::LibraryFolder => "Folder with videos",
+            TextField::LibrarySearch | TextField::PlaylistSearch => "Part of a name",
+            TextField::SavedPlaylistSearch => "Part of a room or playlist name",
+            TextField::CommandLine => "Name of an action",
+        }
+    }
+}
+
+/// How far back the recently added videos go.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+pub enum Timespan {
+    Day,
+    Week,
+    #[default]
+    Month,
+}
+
+impl Timespan {
+    /// Every time span, from the shortest to the longest.
+    pub const ALL: &'static [Timespan] = <Timespan as VariantArray>::VARIANTS;
+
+    /// The time span in words.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Timespan::Day => "Past day",
+            Timespan::Week => "Past week",
+            Timespan::Month => "Past month",
+        }
+    }
+
+    /// How long ago a video may have come into the library to count.
+    pub const fn duration(self) -> Duration {
+        const DAY: u64 = 24 * 60 * 60;
+        match self {
+            Timespan::Day => Duration::from_secs(DAY),
+            Timespan::Week => Duration::from_secs(7 * DAY),
+            Timespan::Month => Duration::from_secs(30 * DAY),
+        }
+    }
+}
+
+/// Whether a switch of the settings is on, in words.
+pub const fn switch(on: bool) -> &'static str {
+    match on {
+        true => "On",
+        false => "Off",
+    }
+}
+
+/// What a front end shows while this user shares the playing video, and
+/// the tone to show it in. Nothing while they do not: that is the normal
+/// state.
+pub const fn sharing_note(sharing: bool) -> Option<(&'static str, Tone)> {
+    match sharing {
+        true => Some(("Sharing", Tone::Good)),
+        false => None,
+    }
+}
+
 /// A position in a video the way a person reads it: `12:34`, and
 /// `1:02:03` from an hour on.
 pub fn clock(position: Duration) -> String {
@@ -308,6 +417,15 @@ impl RoomStatus {
             Self::InRoom { name, .. } => format!("Room {name}"),
         }
     }
+
+    /// The tone of [`phrase`](Self::phrase): being in no room is the
+    /// exception.
+    pub const fn tone(&self) -> Tone {
+        match self {
+            Self::NotInRoom => Tone::Warning,
+            Self::InRoom { .. } => Tone::Normal,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -343,6 +461,53 @@ mod tests {
             assert!(title.starts_with(char::is_uppercase), "{title:?}");
             assert!(title.ends_with(char::is_alphanumeric), "{title:?}");
         }
+    }
+
+    #[test]
+    fn a_placeholder_says_what_to_type() {
+        for field in TextField::ALL {
+            let (label, placeholder) = (field.label(), field.placeholder());
+            assert!(label.starts_with(char::is_uppercase), "{label:?}");
+            assert!(
+                placeholder.starts_with(char::is_uppercase),
+                "{placeholder:?}"
+            );
+            assert_ne!(label, placeholder, "{field:?} repeats its label");
+            // what to type, not that one may type
+            let first = placeholder.split(' ').next().expect("a word");
+            assert!(
+                !["Enter", "Type", "Write", "Choose"].contains(&first),
+                "{placeholder:?} tells the user to type"
+            );
+            assert!(
+                placeholder.ends_with(char::is_alphanumeric),
+                "{placeholder:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn time_spans_grow_and_each_has_its_words() {
+        let mut labels = std::collections::HashSet::new();
+        for span in Timespan::ALL {
+            assert!(labels.insert(span.label()), "{span:?} shares its label");
+        }
+        let durations: Vec<Duration> = Timespan::ALL.iter().map(|span| span.duration()).collect();
+        assert!(durations.is_sorted_by(|shorter, longer| shorter < longer));
+        assert_eq!(Timespan::Day.duration(), Duration::from_secs(86_400));
+        assert_eq!(Timespan::default(), Timespan::Month);
+    }
+
+    #[test]
+    fn a_switch_is_on_or_off() {
+        assert_eq!(switch(true), "On");
+        assert_eq!(switch(false), "Off");
+    }
+
+    #[test]
+    fn sharing_shows_only_while_sharing() {
+        assert_eq!(sharing_note(true), Some(("Sharing", Tone::Good)));
+        assert_eq!(sharing_note(false), None);
     }
 
     fn user(name: &str, ready: bool) -> UserStatus {
@@ -610,12 +775,14 @@ mod tests {
     #[test]
     fn room_status_in_words() {
         assert_eq!(RoomStatus::NotInRoom.phrase(), "Not in a room");
+        assert_eq!(RoomStatus::NotInRoom.tone(), Tone::Warning);
         for hosting in [false, true] {
             let status = RoomStatus::InRoom {
                 name: "lounge".into(),
                 hosting,
             };
             assert_eq!(status.phrase(), "Room lounge");
+            assert_eq!(status.tone(), Tone::Normal);
         }
     }
 }

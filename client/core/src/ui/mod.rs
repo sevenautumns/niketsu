@@ -28,7 +28,8 @@ pub mod present;
 
 pub use action::{Action, Scope};
 pub use present::{
-    ChatLine, LibraryStatus, Pane, PlaylistRow, RoomStatus, Tone, UserRow, can_stream_from_user,
+    ChatLine, LibraryStatus, Pane, PlaylistRow, RoomStatus, TextField, Timespan, Tone, UserRow,
+    can_stream_from_user, sharing_note, switch,
 };
 
 #[cfg_attr(test, mockall::automock)]
@@ -537,6 +538,28 @@ impl UiModel {
     pub fn move_videos(&self, range: impl RangeBounds<usize>, to: usize) {
         trace!(to, "move videos");
         self.edit_playlist(|playlist| playlist.move_to(range, to));
+    }
+
+    /// Takes each of `videos` off the playlist, wherever it is: for videos
+    /// that need not lie together, like the ones a search found.
+    pub fn remove_each(&self, videos: &[Video]) {
+        trace!("remove each video");
+        self.edit_playlist(|playlist| playlist.remove_each(videos));
+    }
+
+    /// Puts `videos` below the video at `after`, and at the end when the
+    /// user has selected none. Unlike [`add_videos`](Self::add_videos) it
+    /// moves a video the playlist holds already: for what the user copied
+    /// or found in the playlist and wants in another place.
+    pub fn place_videos(&self, videos: Vec<Video>, after: Option<usize>) {
+        trace!(?after, "place videos");
+        self.edit_playlist(|playlist| playlist.place_after(videos, after));
+    }
+
+    /// Turns the order of the videos at `range` around.
+    pub fn reverse_videos(&self, range: impl RangeBounds<usize>) {
+        trace!("reverse videos");
+        self.edit_playlist(|playlist| playlist.reverse_at(range));
     }
 
     /// Plays `video` for the room.
@@ -1331,6 +1354,42 @@ mod tests {
         model.move_videos(0..1, 3);
 
         let playlist = Playlist::from_iter(["b", "c", "a"]);
+        assert_eq!(model.playlist.get_inner(), playlist);
+        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
+    }
+
+    #[test]
+    fn videos_are_removed_wherever_they_are() {
+        let (model, mut events) = model(&Config::default());
+        model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
+
+        model.remove_each(&videos(["c", "a"]));
+
+        let playlist = Playlist::from_iter(["b"]);
+        assert_eq!(model.playlist.get_inner(), playlist);
+        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
+    }
+
+    #[test]
+    fn videos_are_placed_below_the_selected_one_whether_new_or_not() {
+        let (model, mut events) = model(&Config::default());
+        model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
+
+        model.place_videos(videos(["c", "x"]), Some(0));
+
+        let playlist = Playlist::from_iter(["a", "c", "x", "b"]);
+        assert_eq!(model.playlist.get_inner(), playlist);
+        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
+    }
+
+    #[test]
+    fn a_selection_of_videos_is_turned_around() {
+        let (model, mut events) = model(&Config::default());
+        model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
+
+        model.reverse_videos(1..=2);
+
+        let playlist = Playlist::from_iter(["a", "c", "b"]);
         assert_eq!(model.playlist.get_inner(), playlist);
         assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
     }

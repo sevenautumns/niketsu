@@ -256,6 +256,41 @@ impl Playlist {
         self.move_range(range, to.min(self.playlist.len()));
     }
 
+    /// Takes each of `videos` off the playlist, wherever it is. One the
+    /// playlist does not hold is nothing to take off.
+    pub fn remove_each(&mut self, videos: &[Video]) {
+        self.playlist.retain(|video| !videos.contains(video));
+    }
+
+    /// Puts `videos` below the video at `after`, in the order given, and at
+    /// the end when no video is there. A video the playlist holds already
+    /// is moved there, which [`add_after`](Self::add_after) would leave
+    /// where it is; one given twice is put there once.
+    ///
+    /// `after` counts in the playlist as it is before: of the videos up to
+    /// it, those that stay are the ones the placed videos land below.
+    pub fn place_after(&mut self, videos: impl IntoIterator<Item = Video>, after: Option<usize>) {
+        let mut placed: Vec<Video> = Vec::new();
+        for video in videos {
+            if !placed.contains(&video) {
+                placed.push(video);
+            }
+        }
+        let len = self.playlist.len();
+        let upto = after.map_or(len, |after| after.saturating_add(1).min(len));
+        let stays = |video: &&Video| !placed.contains(video);
+        let index = self.playlist[..upto].iter().filter(stays).count();
+        self.playlist.retain(|video| !placed.contains(video));
+        self.playlist.splice(index..index, placed);
+    }
+
+    /// Turns the order of the videos at `range` around. What of the range
+    /// lies beyond the end of the playlist is nothing to turn.
+    pub fn reverse_at(&mut self, range: impl RangeBounds<usize>) {
+        let range = self.within(range);
+        self.playlist[range].reverse();
+    }
+
     /// What of `range` the playlist holds.
     fn within(&self, range: impl RangeBounds<usize>) -> Range<usize> {
         let len = self.playlist.len();
@@ -405,6 +440,60 @@ mod tests {
 
         playlist.move_to(1..99, 0);
         assert_eq!(names(&playlist), ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn videos_are_removed_by_what_they_are() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
+        playlist.remove_each(&videos(["d", "b", "x"]));
+        assert_eq!(names(&playlist), ["a", "c"]);
+
+        playlist.remove_each(&[]);
+        assert_eq!(names(&playlist), ["a", "c"]);
+    }
+
+    #[test]
+    fn placed_videos_land_below_the_selected_one_wherever_they_were() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
+        // one from behind, one that is new, one from in front
+        playlist.place_after(videos(["d", "x", "a"]), Some(1));
+        assert_eq!(names(&playlist), ["b", "d", "x", "a", "c"]);
+
+        // below itself: it stays
+        playlist.place_after(videos(["x"]), Some(2));
+        assert_eq!(names(&playlist), ["b", "d", "x", "a", "c"]);
+
+        // the selected one is placed as well: below what stays in front
+        playlist.place_after(videos(["d", "c"]), Some(1));
+        assert_eq!(names(&playlist), ["b", "d", "c", "x", "a"]);
+    }
+
+    #[test]
+    fn placed_videos_land_at_the_end_with_nothing_selected() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c"]);
+        playlist.place_after(videos(["a", "x", "a"]), None);
+        assert_eq!(names(&playlist), ["b", "c", "a", "x"]);
+
+        playlist.place_after(videos(["b"]), Some(9));
+        assert_eq!(names(&playlist), ["c", "a", "x", "b"]);
+
+        let mut empty = Playlist::default();
+        empty.place_after(videos(["x", "y"]), Some(0));
+        assert_eq!(names(&empty), ["x", "y"]);
+    }
+
+    #[test]
+    fn a_selection_is_turned_around_where_it_is() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
+        playlist.reverse_at(1..=2);
+        assert_eq!(names(&playlist), ["a", "c", "b", "d"]);
+
+        playlist.reverse_at(2..9);
+        assert_eq!(names(&playlist), ["a", "c", "d", "b"]);
+
+        playlist.reverse_at(7..=8);
+        playlist.reverse_at(1..=1);
+        assert_eq!(names(&playlist), ["a", "c", "d", "b"]);
     }
 
     #[test]
