@@ -13,6 +13,8 @@ To start a session: **"Do session N of `client/ui/PLAN.md`."**
 | Parity target | A defined core set (`DESIGN.md` §3). Both UIs offer all of it. iced catches up last, in the feature sessions. |
 | Saving | Implicit. Core applies and writes; no save action in any UI (`DESIGN.md` §6). |
 | Where added videos land | After the selected playlist entry; at the end when nothing is selected (`DESIGN.md` §7). |
+| Vocabulary | `DESIGN.md` §4 as written. Changing a word later is one line in core. |
+| What is a capability | Recently added videos and saved playlists are core set. Reversing a selection, the yank register, the command line and copying a name are TUI-only (`DESIGN.md` §3). |
 
 ## Rules for every session
 
@@ -194,23 +196,23 @@ Additions only: plain values and pure functions, tested next to the code in
 the style of `RoomState::apply`. Nothing changes behaviour; both UIs build
 untouched. `client/core/src/ui.rs` becomes a module `ui/`.
 
-- [ ] `ui/action.rs`: `enum Action`, every thing a user can do (`JoinRoom`,
+- [x] `ui/action.rs`: `enum Action`, every thing a user can do (`JoinRoom`,
       `SetReady`, `ShareVideo`, `StopSharing`, `StreamFromUser`,
       `RescanLibrary`, `StopScan`, `SearchLibrary`, `AddToPlaylist`, `Play`,
       `Remove`, `RestoreDefaults`, …). `label()`, `description()`, `ALL`,
       written to `DESIGN.md` §4 and §8. Cover every row of `DESIGN.md` §3 and
       every TUI-only extra listed below it.
-- [ ] `ui/present.rs`: `Tone` (`DESIGN.md` §5).
-- [ ] `ChatLine { time, author, text, tone, own }` from `PlayerMessage`: the
+- [x] `ui/present.rs`: `Tone` (`DESIGN.md` §5).
+- [x] `ChatLine { time, author, text, tone, own }` from `PlayerMessage`: the
       one mapping of source and level to tone.
-- [ ] `UserRow { name, is_me, is_host, ready, shares_playing }` from `UserList`
+- [x] `UserRow { name, is_me, is_host, ready, shares_playing }` from `UserList`
       and the own `UserStatus` (`offers` is read by neither UI today).
-- [ ] `PlaylistRow { name, playing, in_library }` from `Playlist`, the playing
+- [x] `PlaylistRow { name, playing, in_library }` from `Playlist`, the playing
       video and `FileStore`.
-- [ ] `LibraryStatus { Scanning(percent) | Ready { files } }` and
+- [x] `LibraryStatus { Scanning(percent) | Ready { files } }` and
       `RoomStatus { NotInRoom | InRoom { name, hosting } }`, with their status
       phrases as functions, so no UI formats them.
-- [ ] Core's own lines rewritten to `DESIGN.md` §8: "Filedatabase update
+- [x] Core's own lines rewritten to `DESIGN.md` §8: "Filedatabase update
       complete", "Can not provide video if none is loaded", "No providers
       found for the requested file", "connected to the room", and
       `seeked to {position:?}`, which prints a debug-formatted duration.
@@ -221,7 +223,36 @@ Not here: `UiModel`, `UserInterfaceTrait`, any handler, any UI crate.
 Done when: every type has tests for each tone and each status; the labels of
 all `Action`s pass the vocabulary test without an allowlist entry.
 
-**Hand-off:** _to be written_
+**Hand-off:**
+
+- *Landed.* `client/core/src/ui/` with `action.rs` (`Action`: `label()`,
+  `description()`, `ALL`, and `scope()`, which says whether an action is
+  core set, an extra of the TUI, or a way to move around) and `present.rs`
+  (`Tone`, `ChatLine::new`, `UserRow::all`, `PlaylistRow::all`,
+  `LibraryStatus::new`, `RoomStatus`, and `clock` for a position). All are
+  re-exported from `niketsu_core::ui`. Core's chat lines are reworded and
+  core has no entry left in the vocabulary allowlist. The two open points
+  due before this session were decided by the maintainer and moved to
+  "Decided".
+- *Deviated.* More lines were reworded than the five named, the ones
+  session 1 found among them, because an allowlist entry goes only when
+  every line saying the word goes; the tests quoting them changed with
+  them. `Action` also holds the ways to move around (`MoveUp` … `Back`):
+  the footer and help of session 5 are generated from `Action::label()`,
+  and no other place has words for them. `ChatLine.time` is text, "20:15",
+  so no UI formats it. `LibraryStatus::Ready` counts `videos`, not `files`.
+  `UserRow.is_host` is true on the own row of a host only: the user list
+  does not say who hosts. Core depends on `strum` for `Action::ALL`.
+- *Next sessions must know.* Nothing calls the new code yet. The words of a
+  row are constants and functions of its type: `UserRow::{YOU, HOST,
+  SHARES}`, `markers()`, `status()`, `tone()`; `PlaylistRow::{PLAYING,
+  NOT_IN_LIBRARY}`, `note()`, `tone()`. Session 4: `LibraryStatus::new`
+  takes the ratio `file_database_status` holds, and `RoomStatus` is not
+  published yet; saved playlists have no action of their own, adding from
+  one is `Action::AddToPlaylist`. Session 5: bind by `Action`, and test
+  "every action of the core set is bound" with `scope() ==
+  Scope::CoreSet`. A new action must be added to all three matches of
+  `action.rs`; its tests hold the labels to `DESIGN.md` §8.
 
 ## Session 4 — Core: behaviour
 
@@ -401,13 +432,8 @@ Proposals made while planning, not decisions. Settle before the session named.
 1. **Passwords on disk** (before 4). Implicit saving writes the room password
    to `config.toml` in plain text on every join. The TUI does this today; iced
    only with "& Save". Kept as is unless decided otherwise.
-2. **Vocabulary** (before 3). `DESIGN.md` §4: Library, Join room, Stream from
-   another user, Menu. Changing a word later is one line in core.
-3. **Token values** (before 7). iced headings drop from 29/39 px to 18/24 px,
+2. **Token values** (before 7). iced headings drop from 29/39 px to 18/24 px,
    borders from 2 px to 1 px.
-4. **What is a capability** (before 3). Reversing a selection, the yank
-   register, the command line and copying a name are TUI-only. Recently added
-   and saved playlists are core set.
 
 ## Found along the way
 
@@ -446,3 +472,24 @@ _Things a session noticed and did not do._
 - **Session 2.** The help of the settings does not list Ctrl+D (reset) or
   Left and Right (theme), which the handler has. Session 2 only took out
   keys that do not exist; session 5 generates the help.
+- **Session 3.** A client cannot show who hosts. `UserList` holds names,
+  ready states and offers, and `is_host` says only whether this core
+  hosts, so `UserRow.is_host` marks nobody for a user who is not the host.
+  The row "who hosts" of `DESIGN.md` §3 needs core to publish the host's
+  name; session 4, which publishes `RoomStatus`, is the place.
+- **Session 3.** Some words a UI shows have no home in core yet: the
+  labels and placeholders of text fields (Username, Room, Password,
+  "Room name"), the titles of panes (Chat, Users, Playlist, Library), the
+  time spans of the recently added videos (Daily, Weekly, Monthly), the
+  column heads of the help, the names of the themes. Sessions 5 to 7 need
+  them from core to hold rule 1 of `DESIGN.md` §2.
+- **Session 3.** Core's lines do not agree on a full stop: the errors are
+  sentences and end in one ("Nobody in the room shares this video."), a
+  status or what a user did has none ("Library scan finished", "alice
+  paused playback"). Session 9 should settle it for all of them.
+- **Session 3.** `MessageLevel::Success` is only what an INFO log line
+  gets. `ChatLine` shows it muted like any log line; iced colours it as a
+  success today, which goes when session 7 renders `ChatLine`.
+- **Session 3.** The words `DESIGN.md` §8 rules out beyond §4 (client,
+  peer, provider, …) are now tested for the labels and descriptions of
+  `Action` (`ui/action.rs`), and still for nothing else.
