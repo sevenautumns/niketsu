@@ -1,51 +1,29 @@
 use std::cmp::Reverse;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use delegate::delegate;
 use niketsu_core::file_database::{FileEntry, FileStore};
+use niketsu_core::ui::{Pane, Timespan, Tone};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Stylize;
 use ratatui::text::Line;
-use ratatui::widgets::{Block, Borders, List, ListItem, StatefulWidget};
-use strum::{Display, EnumCount, EnumIter, FromRepr};
+use ratatui::widgets::{List, ListItem, StatefulWidget};
 
 use super::nav::ListNavigationState;
+use super::{count_line, note_line, pane};
 use crate::keymap::Step;
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
-#[derive(Debug, Default, Clone, Copy, Display, FromRepr, EnumIter, EnumCount)]
-enum Frequency {
-    #[default]
-    Daily,
-    Weekly,
-    Monthly,
-}
-
-impl Frequency {
-    fn as_duration(&self) -> Duration {
-        match self {
-            Frequency::Daily => Duration::from_secs(24 * 60 * 60),
-            Frequency::Weekly => Duration::from_secs(7 * 24 * 60 * 60),
-            Frequency::Monthly => Duration::from_secs(30 * 24 * 60 * 60),
-        }
-    }
-
-    fn next(&self) -> Frequency {
-        match self {
-            Frequency::Daily => Frequency::Weekly,
-            Frequency::Weekly => Frequency::Monthly,
-            Frequency::Monthly => Frequency::Daily,
-        }
-    }
-
-    fn previous(&self) -> Frequency {
-        match self {
-            Frequency::Daily => Frequency::Monthly,
-            Frequency::Weekly => Frequency::Daily,
-            Frequency::Monthly => Frequency::Weekly,
-        }
-    }
+/// The time span `step` leads to from `timespan`: on from the longest it
+/// is the shortest, and the other way round.
+fn stepped(timespan: Timespan, step: Step) -> Timespan {
+    let all = Timespan::ALL;
+    let at = all.iter().position(|span| *span == timespan).unwrap_or(0);
+    let to = match step {
+        Step::Forward => at + 1,
+        Step::Back => at + all.len() - 1,
+    };
+    all[to % all.len()]
 }
 
 #[derive(Debug, Default, Clone)]
@@ -53,7 +31,7 @@ pub struct RecentlyWidget;
 
 #[derive(Debug, Default, Clone)]
 pub struct RecentlyWidgetState {
-    frequency: Frequency,
+    timespan: Timespan,
     file_database: FileStore,
     recent_videos: Vec<FileEntry>,
     nav_state: ListNavigationState,
@@ -69,7 +47,6 @@ impl ThemedWidget for RecentlyWidgetState {
 impl RecentlyWidgetState {
     pub fn new(theme: Theme) -> Self {
         Self {
-            frequency: Frequency::Monthly,
             theme: ThemeWrapper::new(theme),
             ..Default::default()
         }
@@ -77,10 +54,7 @@ impl RecentlyWidgetState {
 
     /// Steps on to the next time span, or back to the one before.
     pub fn step_timespan(&mut self, step: Step) {
-        self.frequency = match step {
-            Step::Forward => self.frequency.next(),
-            Step::Back => self.frequency.previous(),
-        };
+        self.timespan = stepped(self.timespan, step);
         self.nav_state.reset_offset();
         self.update_database()
     }
@@ -105,7 +79,7 @@ impl RecentlyWidgetState {
             .into_iter()
             .filter(|f| match f.modified() {
                 Some(ts) => match now.duration_since(*ts) {
-                    Ok(diff) => diff <= self.frequency.as_duration(),
+                    Ok(diff) => diff <= self.timespan.duration(),
                     Err(_) => false,
                 },
                 None => false,
@@ -153,54 +127,52 @@ impl StatefulWidget for RecentlyWidget {
     type State = RecentlyWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let style = state.theme.style();
+        let theme = state.theme.inner();
 
-        let recently_added: Vec<ListItem> = match state.nav_state.selection_range() {
-            Some(range) => state
-                .recent_videos
-                .iter()
-                .take(range.lower)
-                .map(|v| ListItem::from(v.file_name()).style(style))
-                .chain(
-                    state
-                        .recent_videos
-                        .iter()
-                        .skip(range.lower)
-                        .take(range.len().saturating_add(1))
-                        .map(|v| {
-                            ListItem::from(vec![Line::style(
-                                v.file_name().into(),
-                                state.theme.highlight(),
-                            )])
-                        }),
-                )
-                .chain(
-                    state
-                        .recent_videos
-                        .iter()
-                        .skip(range.upper.saturating_add(1))
-                        .map(|v| ListItem::from(v.file_name()).style(style)),
-                )
-                .collect(),
-            None => state
-                .recent_videos
-                .iter()
-                .map(|v| ListItem::from(v.file_name()).style(style))
-                .collect(),
+        let selection = state.nav_state.selection_range();
+        let style = |index: usize| {
+            let selected = selection
+                .as_ref()
+                .is_some_and(|range| (range.lower..=range.upper).contains(&index));
+            match selected {
+                true => theme.cursor(),
+                false => theme.base(),
+            }
         };
+        let recently_added: Vec<ListItem> = state
+            .recent_videos
+            .iter()
+            .enumerate()
+            .map(|(index, video)| {
+                ListItem::new(Line::styled(video.file_name().to_string(), style(index)))
+            })
+            .collect();
 
-        let list_block = Block::default()
-            .title_bottom(Line::from(format!("({})", state.len())).right_aligned())
-            .borders(Borders::ALL)
-            .style(state.theme.style())
-            .title(format!("Recently added videos ({})", state.frequency));
+        let timespan = note_line(state.timespan.label(), Tone::Muted, theme);
+        let block = pane(Pane::RecentlyAdded.title(), &state.theme)
+            .title_top(timespan.right_aligned())
+            .title_bottom(count_line(state.len(), theme));
 
         let video_list = List::new(recently_added)
-            .gray()
-            .block(list_block)
-            .highlight_symbol("> ")
-            .highlight_style(state.theme.highlight());
+            .block(block)
+            .highlight_symbol(CURSOR)
+            .highlight_style(theme.cursor());
 
         StatefulWidget::render(video_list, area, buf, state.nav_state.inner());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_span_steps_in_a_circle() {
+        for span in Timespan::ALL {
+            assert_eq!(stepped(stepped(*span, Step::Forward), Step::Back), *span);
+        }
+        let (first, last) = (Timespan::ALL[0], Timespan::ALL[Timespan::ALL.len() - 1]);
+        assert_eq!(stepped(last, Step::Forward), first);
+        assert_eq!(stepped(first, Step::Back), last);
     }
 }

@@ -1,11 +1,10 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Database─────────────────────────────────────────────────────────────────┐
-│  ███████████████████████████6 files loaded                              │
+┌Library──────────────────────────────────────────────────────────────────┐
+│ Scanning 40% ────────────────────────────────────────────────────────── │
 └─────────────────────────────────────────────────────────────────────────┘
  Tab: Next, Enter: Open, Space: Menu, ?: Help, q: Quit
 
 styles, by row and columns
-    1  3..30 fg:Green | 30..44 fg:Black bg:Green | 44..72 fg:Green
-    3  0..150 fg:Magenta
+    1  15..38 fg:Magenta | 38..73 fg:DarkGray

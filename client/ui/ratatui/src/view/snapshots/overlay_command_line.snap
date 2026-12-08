@@ -4,4 +4,4 @@ source: client/ui/ratatui/src/view/tests.rs
 :send message hello
 
 styles, by row and columns
-    0  19..20 fg:Cyan BOLD
+    0  19..20 fg:Magenta REVERSED

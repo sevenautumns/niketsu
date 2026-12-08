@@ -19,3 +19,6 @@ source: client/ui/ratatui/src/view/tests.rs
 └────────────────────────────────┘
 
 styles, by row and columns
+    0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..34 fg:Magenta
+ 1-14  0..1 fg:Magenta | 33..34 fg:Magenta
+   15  0..34 fg:Magenta

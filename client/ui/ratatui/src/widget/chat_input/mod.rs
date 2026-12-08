@@ -1,9 +1,10 @@
+use niketsu_core::ui::{Pane, TextField};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::widgets::StatefulWidget;
+use ratatui::widgets::{StatefulWidget, Widget};
 use tui_textarea::Input;
 
-use super::TextAreaWrapper;
+use super::{TextAreaWrapper, pane};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 #[derive(Debug, Default, Clone)]
@@ -25,12 +26,8 @@ impl ChatInputWidgetState {
     pub fn new(theme: Theme) -> Self {
         Self {
             theme: ThemeWrapper::new(theme),
-            input_field: Self::empty_field(theme),
+            input_field: TextAreaWrapper::default(),
         }
-    }
-
-    fn empty_field(theme: Theme) -> TextAreaWrapper {
-        TextAreaWrapper::new(Some("Message here".to_string()), None, theme, true)
     }
 
     pub fn input(&mut self, event: impl Into<Input>) {
@@ -42,7 +39,7 @@ impl ChatInputWidgetState {
     }
 
     pub fn reset(&mut self) {
-        self.input_field = Self::empty_field(self.theme.inner());
+        self.input_field = TextAreaWrapper::default();
     }
 }
 
@@ -50,12 +47,14 @@ impl StatefulWidget for ChatInputWidget {
     type State = ChatInputWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let input_field = state
-            .input_field
-            .with_style(state.theme.inner())
-            .with_placeholder("Write a message");
-        input_field.highlight(state.theme.style(), state.theme.style());
+        let block = pane(Pane::Message.title(), &state.theme);
+        let field = block.inner(area);
+        block.render(area, buf);
 
-        input_field.render(area, buf);
+        let typing = state.theme.entered();
+        let theme = state.theme.inner();
+        state
+            .input_field
+            .render(field, buf, theme, TextField::Message, typing);
     }
 }

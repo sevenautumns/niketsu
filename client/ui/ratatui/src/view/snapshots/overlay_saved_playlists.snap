@@ -1,44 +1,46 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Playlists─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Enter a path separated by /                                │ Harbour Lights - 01.mkv                                 │
-│Results────────────────────────────────────────────────3/3  │ Harbour Lights - 02.mkv                                 │
-│ > lounge/2026-01-02_201500.yaml                            │ Harbour Lights - 03.mkv                                 │
-│   lounge/2025-12-24_190000.yaml                            │                                                         │
-│   matinee/2025-11-30_140000.yaml                           │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
-│                                                            │                                                         │
+┌Saved playlists───────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Part of a room or playlist name                           │ Harbour Lights - 01.mkv                                  │
+│────────────────────────────────────────────────────────3/3│ Harbour Lights - 02.mkv                                  │
+│ > lounge/2026-01-02_201500.yaml                           │ Harbour Lights - 03.mkv                                  │
+│   lounge/2025-12-24_190000.yaml                           │                                                          │
+│   matinee/2025-11-30_140000.yaml                          │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
+│                                                           │                                                          │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  Enter: Add to playlist, Esc: Back
 
 styles, by row and columns
-    1  1..2 fg:Cyan BOLD | 2..59 fg:DarkGray | 63..119 fg:Gray
-    2  63..119 fg:Gray
-    3  2..59 fg:Cyan BOLD | 63..119 fg:Gray
-   34  0..150 fg:Magenta
+    0  0..1 fg:Magenta | 1..16 fg:Magenta BOLD | 16..120 fg:Magenta
+    1  0..1 fg:Magenta | 1..2 fg:Magenta REVERSED | 2..60 fg:DarkGray | 119..120 fg:Magenta
+    2  0..1 fg:Magenta | 57..60 fg:DarkGray | 119..120 fg:Magenta
+    3  0..1 fg:Magenta | 2..60 fg:Magenta BOLD | 119..120 fg:Magenta
+ 4-32  0..1 fg:Magenta | 119..120 fg:Magenta
+   33  0..120 fg:Magenta

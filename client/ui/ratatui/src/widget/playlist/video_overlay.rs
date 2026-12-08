@@ -1,11 +1,12 @@
 use std::cmp::max;
 
+use niketsu_core::ui::Action;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::widgets::{Block, Borders, Paragraph, StatefulWidget, Widget, Wrap};
+use ratatui::widgets::{Paragraph, StatefulWidget, Widget, Wrap};
 
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
-use crate::widget::OverlayWidgetState;
+use crate::widget::{OverlayWidgetState, overlay};
 
 pub struct VideoNameWidget;
 
@@ -75,13 +76,10 @@ impl StatefulWidget for VideoNameWidget {
     type State = VideoNameWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let video_block = Block::default()
-            .title("Full video name")
-            .borders(Borders::ALL)
-            .style(state.theme.style());
-
+        let theme = state.theme.inner();
         let video = Paragraph::new(state.name.clone())
-            .block(video_block)
+            .block(overlay(Action::ShowFullName.label(), theme))
+            .style(theme.base())
             .wrap(Wrap { trim: false });
         video.render(area, buf);
     }

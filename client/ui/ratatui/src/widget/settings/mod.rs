@@ -1,13 +1,14 @@
 use crossterm::event::KeyEvent;
 use niketsu_core::config::Config;
+use niketsu_core::ui::{Action, TextField, switch};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::text::Text;
-use ratatui::widgets::{Block, Borders, Paragraph, StatefulWidget, Widget};
+use ratatui::text::Line;
+use ratatui::widgets::{StatefulWidget, Widget};
 
-use super::{OverlayWidgetState, TextAreaWrapper};
+use super::{OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, overlay};
 use crate::keymap::Step;
-use crate::theme::{Theme, ThemeSelection, ThemeWrapper, ThemedWidget};
+use crate::theme::{ThemeSelection, ThemeWrapper, ThemedWidget};
 
 pub struct SettingsWidget;
 
@@ -20,6 +21,28 @@ pub enum Field {
     JoinOnStart,
     KeepSharing,
     Theme,
+}
+
+/// The fields of the form, from the top.
+const FIELDS: [Field; 5] = [
+    Field::Relay,
+    Field::Port,
+    Field::JoinOnStart,
+    Field::KeepSharing,
+    Field::Theme,
+];
+
+impl Field {
+    /// What the form calls the field: the label of the action that sets it.
+    const fn label(self) -> &'static str {
+        match self {
+            Field::Relay => TextField::Relay.label(),
+            Field::Port => TextField::Port.label(),
+            Field::JoinOnStart => Action::SetJoinOnStart.label(),
+            Field::KeepSharing => Action::SetKeepSharing.label(),
+            Field::Theme => Action::ChooseTheme.label(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -62,8 +85,8 @@ impl SettingsWidgetState {
     /// Shows the settings of `config`, in place of whatever was typed.
     pub fn fill(&mut self, config: &Config) {
         self.saved = (config.relay.clone(), config.port.to_string());
-        self.relay = self.text_field("Relay", &self.saved.0);
-        self.port = self.text_field("Port", &self.saved.1);
+        self.relay = TextAreaWrapper::filled(&self.saved.0);
+        self.port = TextAreaWrapper::filled(&self.saved.1);
         self.auto_connect = config.auto_connect;
         self.auto_share = config.auto_share;
     }
@@ -73,19 +96,14 @@ impl SettingsWidgetState {
     pub fn follow(&mut self, config: &Config) {
         let saved = (config.relay.clone(), config.port.to_string());
         if self.relay.get_input() == self.saved.0 {
-            self.relay = self.text_field("Relay", &saved.0);
+            self.relay = TextAreaWrapper::filled(&saved.0);
         }
         if self.port.get_input() == self.saved.1 {
-            self.port = self.text_field("Port", &saved.1);
+            self.port = TextAreaWrapper::filled(&saved.1);
         }
         self.saved = saved;
         self.auto_connect = config.auto_connect;
         self.auto_share = config.auto_share;
-    }
-
-    fn text_field(&self, title: &str, content: &str) -> TextAreaWrapper {
-        let (title, content) = (title.to_string(), content.to_string());
-        TextAreaWrapper::new(Some(title), Some(content), self.theme.inner(), true)
     }
 
     pub fn set_theme_selection(&mut self, theme_selection: ThemeSelection) {
@@ -169,7 +187,7 @@ impl SettingsWidgetState {
 
 impl OverlayWidgetState for SettingsWidgetState {
     fn area(&self, r: Rect) -> Rect {
-        self.default_area(r)
+        self.form_area(r, FIELDS.len() as u16)
     }
 }
 
@@ -177,106 +195,38 @@ impl StatefulWidget for SettingsWidget {
     type State = SettingsWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let options_block = Block::default()
-            .title("Settings")
-            .borders(Borders::ALL)
-            .style(state.theme.style());
+        let theme = state.theme.inner();
+        let outer_block = overlay(Action::OpenSettings.label(), theme);
+        let rows =
+            Layout::vertical(FIELDS.map(|_| Constraint::Length(1))).split(outer_block.inner(area));
+        outer_block.render(area, buf);
 
-        let layout = Layout::default()
-            .constraints(
-                [
-                    Constraint::Min(2),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                ]
-                .as_ref(),
-            )
-            .margin(1)
-            .split(area);
+        let labels = FIELDS.map(Field::label);
+        let width = form_label_width(&labels);
+        for (field, row) in FIELDS.into_iter().zip(rows.iter()) {
+            let on_it = field == state.field;
+            let [label, value] =
+                Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(*row);
+            form_label(field.label(), on_it, width.into(), theme).render(label, buf);
 
-        let auto_connect = create_bool_button(
-            state.auto_connect,
-            state.field == Field::JoinOnStart,
-            "Auto connect",
-            state.theme.inner(),
-        );
-        let auto_share = create_bool_button(
-            state.auto_share,
-            state.field == Field::KeepSharing,
-            "Auto share",
-            state.theme.inner(),
-        );
-        let theme = create_selection_button(
-            state.theme_selection.to_string(),
-            "Color scheme",
-            state.field == Field::Theme,
-            state.theme.inner(),
-        );
-        let relay_field = state
-            .relay
-            .with_style(state.theme.inner())
-            .with_placeholder("Relay");
-        let port_field = state
-            .port
-            .with_style(state.theme.inner())
-            .with_placeholder("Port");
-
-        let block_style = state.theme.highlight_fg();
-        let cursor_style = state.theme.highlight();
-        match state.field {
-            Field::Relay => relay_field.highlight(block_style, cursor_style),
-            Field::Port => port_field.highlight(block_style, cursor_style),
-            _ => {}
-        }
-
-        options_block.render(area, buf);
-        relay_field.render(layout[1], buf);
-        port_field.render(layout[2], buf);
-        auto_connect.render(layout[3], buf);
-        auto_share.render(layout[4], buf);
-        theme.render(layout[5], buf);
-    }
-}
-
-fn create_bool_button<'a>(
-    condition: bool,
-    highlight: bool,
-    title: &'a str,
-    theme: Theme,
-) -> Paragraph<'a> {
-    let mut block = Block::default().title(title).borders(Borders::ALL);
-    if highlight {
-        block = block.border_style(theme.highlight_fg());
-    }
-
-    match condition {
-        true => {
-            block = block.style(theme.base().green());
-            Paragraph::new(Text::raw("On")).block(block)
-        }
-        false => {
-            block = block.style(theme.base().red());
-            Paragraph::new(Text::raw("Off")).block(block)
+            // a switch and the theme say what they are set to; the relay
+            // and the port are typed
+            let set_to = |set_to: String| Line::styled(set_to, theme.base());
+            match field {
+                Field::Relay => state
+                    .relay
+                    .render(value, buf, theme, TextField::Relay, on_it),
+                Field::Port => state.port.render(value, buf, theme, TextField::Port, on_it),
+                Field::JoinOnStart => {
+                    set_to(switch(state.auto_connect).to_string()).render(value, buf)
+                }
+                Field::KeepSharing => {
+                    set_to(switch(state.auto_share).to_string()).render(value, buf)
+                }
+                Field::Theme => set_to(state.theme_selection.to_string()).render(value, buf),
+            }
         }
     }
-}
-
-fn create_selection_button<'a>(
-    name: String,
-    title: &'a str,
-    highlight: bool,
-    theme: Theme,
-) -> Paragraph<'a> {
-    let mut block = Block::default().title(title).borders(Borders::ALL);
-    if highlight {
-        block = block.style(theme.highlight_fg());
-    } else {
-        block = block.style(theme.base());
-    }
-    Paragraph::new(Text::raw(name)).block(block)
 }
 
 #[cfg(test)]

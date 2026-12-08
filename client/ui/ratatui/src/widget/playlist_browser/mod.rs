@@ -1,17 +1,18 @@
 use delegate::delegate;
 use niketsu_core::playlist::Playlist;
 use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
+use niketsu_core::ui::TextField;
 use niketsu_core::util::FuzzyResult;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Style, Stylize};
+use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, List, ListItem, Padding, StatefulWidget, Widget};
 use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
-use super::{OverlayWidgetState, TextAreaWrapper, color_hits};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use super::{OverlayWidgetState, TextAreaWrapper, mark_hits, overlay, rule};
+use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub struct PlaylistBrowserWidget;
 
@@ -35,7 +36,7 @@ impl PlaylistBrowserWidgetState {
     pub fn new(theme: Theme) -> Self {
         let mut widget = Self {
             theme: ThemeWrapper::new(theme),
-            input_field: TextAreaWrapper::borderless(theme),
+            input_field: TextAreaWrapper::default(),
             num_files: None,
             fuzzy_result: Default::default(),
             nav_state: Default::default(),
@@ -75,7 +76,7 @@ impl PlaylistBrowserWidgetState {
 
     pub fn reset_all(&mut self) {
         self.select(Some(0));
-        self.input_field = TextAreaWrapper::borderless(self.theme.inner());
+        self.input_field = TextAreaWrapper::default();
         self.fuzzy_result = self.playlist_browser.fuzzy_search("");
     }
 
@@ -111,101 +112,56 @@ impl StatefulWidget for PlaylistBrowserWidget {
     type State = PlaylistBrowserWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let style = state.theme.style();
-        let highlight_style = state.theme.highlight();
+        let theme = state.theme.inner();
+        let field = TextField::SavedPlaylistSearch;
+        let outer_block = overlay(field.label(), theme);
 
-        let outer_block = Block::default()
-            .title("Playlists")
-            .borders(Borders::ALL)
-            .style(style);
-
-        let horizontal_blocks =
-            Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)].as_ref())
-                .split(area);
-
-        let left_layout = Layout::default()
-            .constraints(
-                [
-                    Constraint::Length(1),
-                    Constraint::Length(1),
-                    Constraint::Min(3),
-                ]
-                .as_ref(),
-            )
-            .horizontal_margin(1)
-            .split(horizontal_blocks[0]);
-
-        let right_layout = Layout::default()
-            .constraints([Constraint::Min(3)].as_ref())
-            .horizontal_margin(1)
-            .vertical_margin(1)
-            .split(horizontal_blocks[1]);
+        // the saved playlists on the left, the videos of the one under the
+        // cursor on the right
+        let [left, right] =
+            Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
+                .areas(outer_block.inner(area));
+        let [input, found] =
+            Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(left);
 
         let playlists: Vec<ListItem> = state
             .fuzzy_result
             .iter()
-            .map(|playlist| color_playlist_hits(playlist, style))
+            .map(|playlist| mark_playlist_hits(playlist, theme.base()))
             .collect();
 
         let filtered_files = state.fuzzy_result.len();
         let num_files = state.num_files.unwrap_or_default();
-        let playlists_block = List::new(playlists)
-            .block(
-                Block::default()
-                    .style(style)
-                    .title("Results")
-                    .title_top(Line::from(format!("{filtered_files}/{num_files}")).right_aligned())
-                    .borders(Borders::TOP)
-                    .padding(Padding::new(1, 0, 0, 1)),
-            )
-            .highlight_style(highlight_style)
-            .highlight_symbol("> ");
+        let playlists = List::new(playlists)
+            .block(rule(format!("{filtered_files}/{num_files}"), theme).padding(Padding::left(1)))
+            .highlight_style(theme.cursor())
+            .highlight_symbol(CURSOR);
 
-        let mut playlist_content = Vec::<ListItem>::new();
-        if let Some(pos) = state.selected() {
-            let current_video = state.fuzzy_result.get(pos);
-            if let Some(v) = current_video {
-                playlist_content = v
-                    .entry
-                    .playlist
-                    .get_playlist()
-                    .iter()
-                    .map(|video| ListItem::new(Line::from(video.as_str().to_string())))
-                    .collect();
-            }
-        }
-
-        let playlist_content_block = List::new(playlist_content)
-            .gray()
-            .block(
-                Block::default()
-                    .style(style)
-                    .borders(Borders::LEFT)
-                    .padding(Padding::new(1, 0, 0, 1)),
-            )
-            .highlight_style(highlight_style)
-            .highlight_symbol("> ");
-
-        let input_field = state
-            .input_field
-            .with_style(state.theme.inner())
-            .with_placeholder("Enter a path separated by /");
-        input_field.highlight(state.theme.base(), highlight_style);
+        let under_cursor = state
+            .selected()
+            .and_then(|position| state.fuzzy_result.get(position));
+        let videos: Vec<ListItem> = under_cursor
+            .map(|saved| saved.entry.playlist.get_playlist())
+            .iter()
+            .flat_map(|playlist| playlist.iter())
+            .map(|video| ListItem::new(Line::styled(video.as_str().to_string(), theme.base())))
+            .collect();
+        let videos = List::new(videos).block(
+            Block::default()
+                .style(theme.base())
+                .borders(Borders::LEFT)
+                .padding(Padding::left(1)),
+        );
 
         outer_block.render(area, buf);
-        input_field.render(left_layout[1], buf);
-        StatefulWidget::render(
-            playlists_block,
-            left_layout[2],
-            buf,
-            state.nav_state.inner(),
-        );
-        Widget::render(playlist_content_block, right_layout[0], buf);
+        state.input_field.render(input, buf, theme, field, true);
+        StatefulWidget::render(playlists, found, buf, state.nav_state.inner());
+        Widget::render(videos, right, buf);
     }
 }
 
-fn color_playlist_hits(result: &FuzzyResult<NamedPlaylist>, style: Style) -> ListItem<'static> {
+fn mark_playlist_hits(result: &FuzzyResult<NamedPlaylist>, style: Style) -> ListItem<'static> {
     // what the search of `PlaylistBrowser` matches against
     let name = format!("{}/{}", result.entry.room, result.entry.name);
-    ListItem::new(color_hits(&name, &result.hits, style))
+    ListItem::new(mark_hits(&name, &result.hits, style))
 }

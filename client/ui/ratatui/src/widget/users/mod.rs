@@ -1,25 +1,25 @@
-use niketsu_core::room::UserList;
-use niketsu_core::user::UserStatus;
+use niketsu_core::ui::{Pane, RoomStatus, Tone, UserRow};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::text::Line;
-use ratatui::widgets::{Block, Borders, List, ListItem, ScrollbarState, StatefulWidget};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{List, ListItem, ScrollbarState, StatefulWidget};
 
 use super::nav::{Navigate, PAGE};
-use super::{ListStateWrapper, render_scrollbar};
+use super::{ListStateWrapper, count_line, note_line, pane, render_scrollbar};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+
+/// How far a user's status is from the widest name.
+const STATUS_GAP: usize = 2;
 
 #[derive(Debug, Default, Clone)]
 pub struct UsersWidget;
 
 #[derive(Debug, Default, Clone)]
 pub struct UsersWidgetState {
-    user_list: UserList,
-    user: UserStatus,
-    is_host: bool,
+    rows: Vec<UserRow>,
+    room: RoomStatus,
     list_state: ListStateWrapper,
     vertical_scroll_state: ScrollbarState,
-    scroll_length: usize,
     theme: ThemeWrapper,
     active: bool,
 }
@@ -38,25 +38,10 @@ impl UsersWidgetState {
         }
     }
 
-    pub fn set_user_list(&mut self, user_list: UserList) {
-        self.user_list = user_list;
-        self.scroll_length = self.scroll_length()
-    }
-
-    fn scroll_length(&self) -> usize {
-        self.user_list.len()
-    }
-
-    pub fn set_user(&mut self, user: UserStatus) {
-        self.user = user;
-    }
-
-    pub fn set_is_host(&mut self, is_host: bool) {
-        self.is_host = is_host;
-    }
-
-    pub fn toggle_ready(&mut self) {
-        self.user.ready = !self.user.ready;
+    /// Shows the users of the room as core describes them, and the room.
+    pub fn set_users(&mut self, rows: Vec<UserRow>, room: RoomStatus) {
+        self.rows = rows;
+        self.room = room;
     }
 
     /// The cursor has moved: the scrollbar follows it, and it shows.
@@ -79,7 +64,7 @@ impl Navigate for UsersWidgetState {
     }
 
     fn down(&mut self) {
-        self.list_state.down(self.scroll_length);
+        self.list_state.down(self.rows.len());
         self.moved();
     }
 
@@ -89,7 +74,7 @@ impl Navigate for UsersWidgetState {
     }
 
     fn page_down(&mut self) {
-        self.list_state.jump_down(PAGE, self.scroll_length);
+        self.list_state.jump_down(PAGE, self.rows.len());
         self.moved();
     }
 
@@ -100,59 +85,50 @@ impl Navigate for UsersWidgetState {
 
     fn last(&mut self) {
         self.list_state
-            .select(Some(self.scroll_length.saturating_sub(1)));
+            .select(Some(self.rows.len().saturating_sub(1)));
         self.moved();
     }
+}
+
+/// The name of a user and what marks them: `alice (you, host)`.
+fn name(row: &UserRow, theme: Theme) -> Line<'static> {
+    let mut name = Line::from(Span::styled(row.name.to_string(), theme.base()));
+    let markers: Vec<&str> = row.markers().collect();
+    if !markers.is_empty() {
+        let markers = format!(" ({})", markers.join(", "));
+        name.push_span(Span::styled(markers, theme.tone(Tone::Muted)));
+    }
+    name
 }
 
 impl StatefulWidget for UsersWidget {
     type State = UsersWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let style = state.theme.style();
+        let theme = state.theme.inner();
 
-        let rooms: Vec<ListItem> = state
-            .user_list
-            .iter()
-            .map(|u| {
-                let name = match u.eq(&state.user) {
-                    true => arcstr::format!("{} (me)", u.name),
-                    false => u.name.clone(),
-                };
+        // ready or not is said in a column of its own, behind the names
+        let names: Vec<Line> = state.rows.iter().map(|row| name(row, theme)).collect();
+        let widest = names.iter().map(Line::width).max().unwrap_or(0);
+        let users = names.into_iter().zip(&state.rows).map(|(mut line, row)| {
+            let gap = widest - line.width() + STATUS_GAP;
+            line.push_span(Span::styled(" ".repeat(gap), theme.base()));
+            line.push_span(Span::styled(row.status(), theme.tone(row.tone())));
+            ListItem::new(line)
+        });
 
-                match u.ready {
-                    true => ListItem::new(vec![Line::styled(name.to_string(), style.green())]),
-                    false => ListItem::new(vec![Line::styled(name.to_string(), style.red())]),
-                }
-            })
-            .collect();
+        let room = note_line(state.room.phrase(), state.room.tone(), theme);
+        let block = pane(Pane::Users.title(), &state.theme)
+            .title_top(room.right_aligned())
+            .title_bottom(count_line(state.rows.len(), theme));
 
-        let room = state.user_list.get_room_name();
-        // outside a room there is no name, and nobody to host or to follow
-        let title = match room.is_empty() {
-            true => "Not in a room".to_string(),
-            false => format!(
-                "Users in room {room} [{}]",
-                if state.is_host { "HOST" } else { "CLIENT" }
-            ),
-        };
-        let messages_block = Block::default()
-            .style(style)
-            .title(title)
-            .title_bottom(Line::from(format!("({})", state.user_list.len())).right_aligned())
-            .borders(Borders::ALL);
-
-        let mut rooms_list = List::new(rooms).block(messages_block);
-
+        let mut users = List::new(users).block(block);
         if state.active {
-            rooms_list = rooms_list.highlight_style(state.theme.highlight());
+            users = users.highlight_style(theme.cursor());
         }
+        StatefulWidget::render(users, area, buf, state.list_state.inner());
 
-        StatefulWidget::render(rooms_list, area, buf, state.list_state.inner());
-
-        let scroll_state = state
-            .vertical_scroll_state
-            .content_length(state.scroll_length);
-        render_scrollbar(area, buf, scroll_state, state.scroll_length);
+        let scroll_state = state.vertical_scroll_state.content_length(state.rows.len());
+        render_scrollbar(area, buf, scroll_state, state.rows.len());
     }
 }

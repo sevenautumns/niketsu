@@ -1,15 +1,14 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Message here─────────────────────────────────────────────────────────────┐
+┌Message──────────────────────────────────────────────────────────────────┐
 │back in a minute                                                         │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
  Enter: Send message, Esc: Back
 
 styles, by row and columns
-    0  0..75 fg:Cyan
-    1  0..1 fg:Cyan | 17..18 fg:Cyan | 74..75 fg:Cyan
-    2  0..1 fg:Cyan | 74..75 fg:Cyan
-    3  0..75 fg:Cyan
-    4  0..150 fg:Cyan
+    0  0..1 fg:Magenta | 1..8 fg:Magenta BOLD | 8..75 fg:Magenta
+    1  0..1 fg:Magenta | 17..18 fg:Magenta REVERSED | 74..75 fg:Magenta
+    2  0..1 fg:Magenta | 74..75 fg:Magenta
+    3  0..75 fg:Magenta

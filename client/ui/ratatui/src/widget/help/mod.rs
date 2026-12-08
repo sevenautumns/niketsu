@@ -2,14 +2,12 @@ use niketsu_core::ui::Action;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
-use ratatui::widgets::{
-    Block, Borders, Padding, Paragraph, Row, StatefulWidget, Table, TableState, Widget,
-};
+use ratatui::widgets::{Padding, Paragraph, Row, StatefulWidget, Table, TableState, Widget};
 
-use super::OverlayWidgetState;
 use super::nav::{Navigate, PAGE};
+use super::{OverlayWidgetState, overlay, rule};
 use crate::keymap::{self, Binding, Context};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub struct HelpWidget;
 
@@ -114,17 +112,10 @@ impl StatefulWidget for HelpWidget {
     type State = HelpWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let style = state.theme.style();
-        let help_block = Block::default()
-            .title(Action::OpenHelp.label())
-            .borders(Borders::ALL)
-            .style(style);
-
-        let layout = Layout::default()
-            .constraints([Constraint::Length(1), Constraint::Min(3)].as_ref())
-            .horizontal_margin(1)
-            .vertical_margin(1)
-            .split(area);
+        let theme = state.theme.inner();
+        let help_block = overlay(Action::OpenHelp.label(), theme);
+        let [said, listed] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
+            .areas(help_block.inner(area));
 
         let bindings = state.bindings();
         // what the action under the cursor does
@@ -132,7 +123,7 @@ impl StatefulWidget for HelpWidget {
             .get(state.selected())
             .map(|binding| binding.action.description())
             .unwrap_or_default();
-        let description = Paragraph::new(description).style(style);
+        let description = Paragraph::new(description).style(theme.base());
 
         let keys: Vec<String> = bindings
             .iter()
@@ -153,19 +144,17 @@ impl StatefulWidget for HelpWidget {
         let table = Table::new(rows, widths)
             .column_spacing(2)
             .block(
-                Block::default()
-                    .title(state.tab.title())
-                    .title_top(Line::from(format!("{tab}/{tabs}")).right_aligned())
-                    .borders(Borders::TOP)
-                    .padding(Padding::new(1, 0, 0, 1)),
+                rule(format!("{tab}/{tabs}"), theme)
+                    .title(Line::styled(state.tab.title(), theme.base()))
+                    .padding(Padding::left(1)),
             )
-            .style(style)
-            .row_highlight_style(state.theme.highlight())
-            .highlight_symbol("> ");
+            .style(theme.base())
+            .row_highlight_style(theme.cursor())
+            .highlight_symbol(CURSOR);
 
         help_block.render(area, buf);
-        description.render(layout[0], buf);
-        StatefulWidget::render(table, layout[1], buf, &mut state.table);
+        description.render(said, buf);
+        StatefulWidget::render(table, listed, buf, &mut state.table);
     }
 }
 
