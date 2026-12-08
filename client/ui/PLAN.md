@@ -659,10 +659,12 @@ _Things a session noticed and did not do._
   a space in it: the second word is the password.
 - **Session 5.** `App.prev_state` is written and never read, and
   `UsersWidgetState::toggle_ready` has no caller.
-- **After session 5.** A text field that is filled has its cursor at the
-  start: opening the settings or the join form and typing puts the
-  letters in front of what is there (`TextAreaWrapper::new`). Seen while
-  writing the tests of saving; they say so where they type.
+- **After session 5.** A text field that is filled had its cursor at the
+  start: opening the settings or the join form and typing put the letters
+  in front of what was there. Fixed on the maintainer's word (branch
+  `ui/tui-cursor-behind-text`): the cursor is behind the text
+  (`TextAreaWrapper`), which moved one cell in the snapshots of the join
+  form and of the settings.
 - **After session 5.** Removing a library folder does not tell the list
   its new length (`MediaDirWidgetState::remove_path`); it is right again
   once core has answered with the config.

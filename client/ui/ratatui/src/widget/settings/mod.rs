@@ -327,7 +327,7 @@ mod tests {
         let mut state = SettingsWidgetState::new(&config, &ThemeSelection::default());
         // an edit of the relay; the port is as the config has it
         state.input(KeyCode::Char('x').into());
-        let edited = format!("x{}", config.relay);
+        let edited = format!("{}x", config.relay);
 
         let changed = Config {
             relay: "relay.example.org".to_string(),

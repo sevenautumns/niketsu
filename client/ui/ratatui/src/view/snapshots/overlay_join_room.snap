@@ -26,7 +26,7 @@ source: client/ui/ratatui/src/view/tests.rs
 
 styles, by row and columns
    11  1..74 fg:Cyan
-   12  1..2 fg:Cyan | 2..3 fg:Cyan BOLD | 73..74 fg:Cyan
+   12  1..2 fg:Cyan | 7..8 fg:Cyan BOLD | 73..74 fg:Cyan
    13  1..74 fg:Cyan
    15  2..73 DIM
    18  2..73 DIM

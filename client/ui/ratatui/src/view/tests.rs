@@ -861,8 +861,7 @@ fn settings(config: &Config, change: impl FnOnce(&mut SettingsChange)) -> UserIn
 async fn joining_asks_core_for_the_room_and_the_name() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('l'));
-    // the form holds what the config holds; the name gets a letter more,
-    // in front, where the cursor of a filled field is
+    // the form holds what the config holds; the name gets a letter more
     tui.type_text("x").press(KeyCode::Enter);
 
     let room = RoomChange {
@@ -870,7 +869,7 @@ async fn joining_asks_core_for_the_room_and_the_name() {
         password: "secret".to_string(),
     };
     let name = UserChange {
-        name: format!("x{ME}").into(),
+        name: format!("{ME}x").into(),
         ready: false,
     };
     assert_eq!(tui.asked(), [room.into(), name.into()]);
@@ -944,7 +943,7 @@ async fn the_relay_and_the_port_are_saved_when_confirmed() {
 
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
     tui.type_text("x").press(KeyCode::Enter);
-    let relay = settings(&config, |settings| settings.relay.insert(0, 'x'));
+    let relay = settings(&config, |settings| settings.relay.push('x'));
     assert_eq!(tui.asked(), [relay]);
     assert_eq!(tui.context(), Context::Panes);
 }
@@ -1011,7 +1010,7 @@ async fn restore_defaults_sets_back_the_settings_in_core_and_the_theme_here() {
         .press(KeyCode::Right)
         .press(KeyCode::Down);
     tui.type_text("x");
-    assert!(tui.overlay().contains("xrelay.example.org"));
+    assert!(tui.overlay().contains("relay.example.orgx"));
 
     tui.press_ctrl('d');
     assert_eq!(tui.asked(), [RestoreDefaults.into()]);
