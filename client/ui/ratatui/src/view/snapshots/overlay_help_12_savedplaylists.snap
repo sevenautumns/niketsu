@@ -5,12 +5,12 @@ source: client/ui/ratatui/src/view/tests.rs
 │Add the videos to the playlist, below the current one or at the end.     │
 │Saved playlists─────────────────────────────────────────────────────13/16│
 │ > Enter      Add to playlist                                            │
-│   Up         Up                                                         │
-│   Down       Down                                                       │
-│   Page Up    Page up                                                    │
-│   Page Down  Page down                                                  │
-│   Home       First                                                      │
-│   End        Last                                                       │
+│   Up         Move up                                                    │
+│   Down       Move down                                                  │
+│   Page Up    Move up a page                                             │
+│   Page Down  Move down a page                                           │
+│   Home       Move to first                                              │
+│   End        Move to last                                               │
 │   Esc        Back                                                       │
 │                                                                         │
 │                                                                         │

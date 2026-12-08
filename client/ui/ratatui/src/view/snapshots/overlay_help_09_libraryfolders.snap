@@ -6,8 +6,8 @@ source: client/ui/ratatui/src/view/tests.rs
 │Library folders─────────────────────────────────────────────────────10/16│
 │ > Enter   Add folder                                                    │
 │   Ctrl+D  Remove folder                                                 │
-│   Up      Up                                                            │
-│   Down    Down                                                          │
+│   Up      Move up                                                       │
+│   Down    Move down                                                     │
 │   Esc     Back                                                          │
 │                                                                         │
 │                                                                         │

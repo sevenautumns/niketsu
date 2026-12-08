@@ -4,10 +4,10 @@ source: client/ui/ratatui/src/view/tests.rs
 ┌Help─────────────────────────────────────────────────────────────────────┐
 │Move up by one.                                                          │
 │Panes────────────────────────────────────────────────────────────────1/16│
-│ > Up         Up                                                         │
-│   Down       Down                                                       │
-│   Left       Left                                                       │
-│   Right      Right                                                      │
+│ > Up         Move up                                                    │
+│   Down       Move down                                                  │
+│   Left       Move left                                                  │
+│   Right      Move right                                                 │
 │   Tab        Next                                                       │
 │   Shift+Tab  Previous                                                   │
 │   Enter      Open                                                       │
