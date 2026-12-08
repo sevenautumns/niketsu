@@ -47,3 +47,7 @@ name = "ratatui"
 [[example]]
 name = "iced"
 required-features = ["iced"]
+
+[[example]]
+name = "iced_scene"
+required-features = ["iced"]
