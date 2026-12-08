@@ -5,14 +5,14 @@ source: client/ui/ratatui/src/view/tests.rs
 │Media paths to directory for scanning (database)                         │
 │Media────────────────────────────────────────────────────────────────────│
 │ Description                       Control                               │
-│ Goto first path                   ⇱ <Home>                              │
-│ Goto last path                    ⇲ <End>                               │
 │ Move up                           ↑ <Arrow Up>                          │
 │ Move down                         ↓ <Arrow Down>                        │
-│ Move up 5 paths                   ⇞ <Page Up>                           │
-│ Move down 5 paths                 ⇟ <Page Down>                         │
 │ Add path                          ⏎ <Enter>                             │
 │ Remove path                       ˆ + d <Control + d>                   │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │

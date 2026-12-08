@@ -13,9 +13,9 @@ source: client/ui/ratatui/src/view/tests.rs
 │ Move down                         ↓ <Arrow Down>                        │
 │ Move up 5 files                   ⇞ <Page Up>                           │
 │ Move down 5 files                 ⇟ <Page Down>                         │
-│ Move to next timespan             <Tab>                                 │
 │ Move selection down               <x>                                   │
 │ Push selection into playlist      ⏎ <Enter>                             │
+│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │

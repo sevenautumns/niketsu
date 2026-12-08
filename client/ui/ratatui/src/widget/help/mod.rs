@@ -30,7 +30,7 @@ static GENERAL: Lazy<HelpTab> = Lazy::new(|| HelpTab {
             "⏎ <Enter>".to_string(),
         ],
         vec!["Exit widget selection".to_string(), "⎋ <Esc>".to_string()],
-        vec!["Exit application".to_string(), "↵ <q>".to_string()],
+        vec!["Exit application".to_string(), "<q>".to_string()],
     ],
 });
 
@@ -80,7 +80,6 @@ static RECENTLY: Lazy<HelpTab> = Lazy::new(|| HelpTab {
         vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
         vec!["Move up 5 files".to_string(), "⇞ <Page Up>".to_string()],
         vec!["Move down 5 files".to_string(), "⇟ <Page Down>".to_string()],
-        vec!["Move to next timespan".to_string(), "<Tab>".to_string()],
         vec!["Move selection down".to_string(), "<x>".to_string()],
         vec![
             "Push selection into playlist".to_string(),
@@ -124,12 +123,8 @@ static PLAYLIST: Lazy<HelpTab> = Lazy::new(|| HelpTab {
 static MEDIA: Lazy<HelpTab> = Lazy::new(|| HelpTab {
     description: "Media paths to directory for scanning (database)".to_string(),
     items: vec![
-        vec!["Goto first path".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last path".to_string(), "⇲ <End>".to_string()],
         vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
         vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 paths".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 paths".to_string(), "⇟ <Page Down>".to_string()],
         vec!["Add path".to_string(), "⏎ <Enter>".to_string()],
         vec!["Remove path".to_string(), "ˆ + d <Control + d>".to_string()],
     ],
