@@ -7,7 +7,7 @@ use ratatui::widgets::{
     Block, Borders, ListState, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget,
     Widget,
 };
-use tui_textarea::{Input, TextArea};
+use tui_textarea::{CursorMove, Input, TextArea};
 
 use crate::theme::Theme;
 
@@ -171,8 +171,12 @@ impl Clone for TextAreaWrapper {
 
 impl From<(Option<String>, Option<String>, bool)> for TextAreaWrapper {
     fn from(value: (Option<String>, Option<String>, bool)) -> Self {
+        // the cursor goes behind the text a field is filled with: what is
+        // typed carries it on, and Backspace takes its end away
+        let mut inner = TextArea::from(value.1);
+        inner.move_cursor(CursorMove::End);
         TextAreaWrapper {
-            inner: TextArea::from(value.1),
+            inner,
             title: value.0,
             borders: value.2,
         }
@@ -303,6 +307,8 @@ fn color_hits(name: &str, hits: &[usize], style: Style) -> Line<'static> {
 
 #[cfg(test)]
 mod tests {
+    use tui_textarea::Key;
+
     use super::*;
 
     fn marked(line: &Line) -> String {
@@ -311,6 +317,40 @@ mod tests {
             .filter(|span| span.style.add_modifier.contains(Modifier::UNDERLINED))
             .map(|span| span.content.as_ref())
             .collect()
+    }
+
+    fn filled(content: &str) -> TextAreaWrapper {
+        TextAreaWrapper::new(None, Some(content.to_string()), Theme::default(), true)
+    }
+
+    #[test]
+    fn a_filled_field_is_typed_into_behind_its_text() {
+        let mut field = filled("autumnal.de");
+        field.input(Input {
+            key: Key::Char('x'),
+            ..Default::default()
+        });
+        assert_eq!(field.get_input(), "autumnal.dex");
+
+        field.input(Input {
+            key: Key::Backspace,
+            ..Default::default()
+        });
+        field.input(Input {
+            key: Key::Backspace,
+            ..Default::default()
+        });
+        assert_eq!(field.get_input(), "autumnal.d");
+    }
+
+    #[test]
+    fn an_empty_field_is_typed_into_from_its_start() {
+        let mut field = filled("");
+        field.input(Input {
+            key: Key::Char('x'),
+            ..Default::default()
+        });
+        assert_eq!(field.get_input(), "x");
     }
 
     #[test]
