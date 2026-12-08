@@ -212,7 +212,8 @@ fn color_selection<'a>(
             highlight_color = state.theme.highlight().yellow();
         }
 
-        let video_text = format!("> {}", video.as_str());
+        // not the cursor's `>`: both can be on one row
+        let video_text = format!("▶ {}", video.as_str());
         return ListItem::new(vec![Line::styled(video_text, highlight_color)]);
     }
 

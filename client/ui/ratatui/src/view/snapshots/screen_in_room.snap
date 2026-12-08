@@ -16,7 +16,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │alice joined the room                                                    │└──────────────────────────────────────────────────────────────────────(4)┘
 │bob at 20:15:07:                                                         │┌Playlist──────────────────────────────────────────────────────not sharing┐
 │ready when you are                                                       ││> Harbour Lights - 01.mkv                                                █
-│alice at 20:15:12:                                                       ││  > Harbour Lights - 02.mkv                                              █
+│alice at 20:15:12:                                                       ││  ▶ Harbour Lights - 02.mkv                                              █
 │one minute, getting tea                                                  █│  Harbour Lights - 03.mkv                                                █
 │carol at 20:15:30:                                                       █│  Señorita Ōkami - 01.mkv                                                █
 │I have only seen the first one, and that was years ago, so do not expect █│  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro█
