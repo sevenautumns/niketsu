@@ -76,6 +76,7 @@ mod tests {
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())
+            .save_config(|_| Ok(()))
             .build();
         core.model.role = Role::Follower(ClientSync::default());
 
@@ -97,6 +98,7 @@ mod tests {
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())
+            .save_config(|_| Ok(()))
             .build();
 
         Heartbeat.handle(&mut core.model);

@@ -1,3 +1,4 @@
+use arcstr::ArcStr;
 use config::Config;
 use directories::ProjectDirs;
 use enum_dispatch::enum_dispatch;
@@ -50,6 +51,11 @@ pub type SavedPlaylistLoader = fn(&RoomName) -> Option<PlaylistHandler>;
 /// Where this core persists the playlist of a room after every change.
 pub type PlaylistSaver = fn(&RoomName, &PlaylistHandler);
 
+/// Where this core writes its config when the user changed it:
+/// [`Config::save`] in the program. A test hands in its own, so none
+/// writes the user's `config.toml`.
+pub type ConfigSaver = fn(&Config) -> anyhow::Result<()>;
+
 #[derive(Debug)]
 pub struct CoreModel {
     pub communicator: Box<dyn CommunicatorTrait>,
@@ -59,6 +65,10 @@ pub struct CoreModel {
     pub video_provider: Box<dyn VideoProviderTrait>,
     chat_logger: Option<ChatLogger>,
     pub config: Config,
+    /// The name the room gave this user because another user went by the
+    /// one they chose. It is not theirs, so it is not in the config, which
+    /// is saved.
+    pub(crate) given_name: Option<ArcStr>,
     pub ready: bool,
     pub running: bool,
     /// The room's state: the only word on its playlist, selection, play
@@ -69,9 +79,29 @@ pub struct CoreModel {
     pub(crate) followed: Followed,
     pub(crate) saved_playlist: SavedPlaylistLoader,
     pub(crate) save_playlist: PlaylistSaver,
+    pub(crate) save_config: ConfigSaver,
 }
 
 impl CoreModel {
+    /// The user changed the config: the UI is shown it and it is written
+    /// down. Nobody has to ask for the writing, and nobody else does it.
+    pub(crate) fn save_config(&mut self) {
+        self.ui.config(self.config.clone());
+        if let Err(error) = (self.save_config)(&self.config) {
+            let line = format!("Your settings could not be saved: {error}");
+            self.ui.player_message(PlayerMessage::error(line));
+        }
+    }
+
+    /// Changes the config and saves it, if that changed anything.
+    pub(crate) fn commit(&mut self, change: impl FnOnce(&mut Config)) {
+        let before = self.config.clone();
+        change(&mut self.config);
+        if self.config != before {
+            self.save_config();
+        }
+    }
+
     /// Persist the room's playlist and selection for the configured room.
     pub fn save_playlist(&self) {
         let playlist = self.state.playlist.clone();

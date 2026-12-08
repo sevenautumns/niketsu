@@ -1087,6 +1087,11 @@ async fn the_host_resolves_username_collisions() {
     assert_ne!(renamed, "bob", "the joiner must not keep a taken name");
     assert!(renamed.starts_with("bob_"));
     assert_eq!(room.peer(bob).name(), "bob", "the first bob keeps his name");
+    assert_eq!(
+        room.peer(impostor).model.config.username,
+        "bob",
+        "the name the host gave is not the one the user chose, which is saved"
+    );
 
     let expected = users(&[("alice", false), ("bob", false), (renamed.as_str(), false)]);
     for who in [alice, bob, impostor] {
@@ -1101,6 +1106,7 @@ async fn the_host_resolves_username_collisions() {
     room.pump();
     let bob_now = room.peer(bob).name();
     assert!(bob_now.starts_with("alice_"), "got {bob_now}");
+    assert_eq!(room.peer(bob).model.config.username, "alice");
     assert_eq!(room.peer(alice).name(), "alice");
     assert_eq!(room.peer(alice).ui.state().users.len(), 3);
 }
@@ -2166,4 +2172,37 @@ async fn a_core_in_no_room_selects_plays_and_seeks_locally() {
             "alice started playback",
         ]
     );
+}
+
+/// A user is shown the room they are in and whether they host it, and that
+/// they are in none before they join and after their session ended.
+#[tokio::test(start_paused = true)]
+async fn a_user_is_shown_the_room_they_are_in() {
+    let in_room = |hosting| ui::RoomStatus::InRoom {
+        name: RoomName::from("dance"),
+        hosting,
+    };
+    let alone = Peer::in_no_room("alice", &[]);
+    assert_eq!(alone.ui.state().room, ui::RoomStatus::NotInRoom);
+
+    let mut room = Room::new();
+    let alice = room.join("alice", &[]);
+    let bob = room.join("bob", &[]);
+    room.pump();
+    assert_eq!(room.peer(alice).ui.state().room, in_room(true));
+    assert_eq!(room.peer(bob).ui.state().room, in_room(false));
+
+    room.lose_connection(bob);
+    room.pump();
+    assert_eq!(room.peer(bob).ui.state().room, ui::RoomStatus::NotInRoom);
+    assert_eq!(room.peer(alice).ui.state().room, in_room(true));
+
+    room.reconnect(bob);
+    room.pump();
+    assert_eq!(room.peer(bob).ui.state().room, in_room(false));
+
+    room.rehost(bob);
+    room.pump();
+    assert_eq!(room.peer(bob).ui.state().room, in_room(true));
+    assert_eq!(room.peer(alice).ui.state().room, in_room(false));
 }

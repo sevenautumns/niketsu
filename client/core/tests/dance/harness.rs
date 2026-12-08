@@ -22,7 +22,7 @@ use niketsu_core::player::{
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    MessageSource, PlayerMessage, UserChange, UserInterfaceEvent, UserInterfaceTrait,
+    MessageSource, PlayerMessage, RoomStatus, UserChange, UserInterfaceEvent, UserInterfaceTrait,
 };
 use niketsu_core::video_provider::{VideoProviderEvent, VideoProviderTrait};
 use niketsu_core::{CoreModel, EventHandler, SavedPlaylistLoader};
@@ -241,6 +241,7 @@ pub struct UiState {
     pub playing_video: Option<Video>,
     pub video_share: bool,
     pub is_host: bool,
+    pub room: RoomStatus,
     pub users: UserList,
     /// The chat lines about what users did in the room, in order.
     pub actions: Vec<String>,
@@ -314,6 +315,12 @@ impl UserInterfaceTrait for FakeUi {
     fn is_host(&mut self, is_host: bool) {
         self.0.lock().unwrap().is_host = is_host;
     }
+
+    fn room_status(&mut self, status: RoomStatus) {
+        self.0.lock().unwrap().room = status;
+    }
+
+    fn config(&mut self, _config: Config) {}
 
     async fn event(&mut self) -> UserInterfaceEvent {
         std::future::pending().await
@@ -511,6 +518,7 @@ impl Peer {
             // what earlier runs saved
             .saved_playlist(saved)
             .save_playlist(|_, _| {})
+            .save_config(|_| Ok(()))
             .build();
         Self {
             model: core.model,
@@ -531,7 +539,7 @@ impl Peer {
     /// The name this peer currently goes by, which the host may have
     /// forced.
     pub fn name(&self) -> ArcStr {
-        self.model.config.username.clone()
+        self.model.name()
     }
 
     /// A core that is in no room, with nothing saved for any.

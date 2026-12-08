@@ -19,7 +19,7 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::stream::{Cancel, ReadError, Reader};
 use niketsu_core::ui::{
-    PlayerMessage, UserChange, UserInterfaceEvent, UserInterfaceTrait, UserMessage,
+    PlayerMessage, RoomStatus, UserChange, UserInterfaceEvent, UserInterfaceTrait, UserMessage,
 };
 use niketsu_core::user::UserStatus;
 use niketsu_core::video_provider::VideoProvider;
@@ -389,6 +389,9 @@ impl UserInterfaceTrait for FakeUi {
         self.lock().is_host = Some(is_host);
     }
 
+    fn room_status(&mut self, _status: RoomStatus) {}
+    fn config(&mut self, _config: Config) {}
+
     async fn event(&mut self) -> UserInterfaceEvent {
         match self.events.recv().await {
             Some(event) => event,
@@ -505,6 +508,7 @@ impl Peer {
             .config(config)
             .saved_playlist(|_| None)
             .save_playlist(|_, _| {})
+            .save_config(|_| Ok(()))
             .build();
         Self {
             player: player_handle,

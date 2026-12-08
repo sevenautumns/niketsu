@@ -21,7 +21,7 @@ use crate::player::Source;
 use crate::player::offset::{ALIGNMENT, Offset};
 use crate::playlist::{Playlist, Video, VideoInner};
 use crate::sync::ClientSync;
-use crate::ui::PlayerMessage;
+use crate::ui::{PlayerMessage, RoomStatus};
 use crate::user::{User, UserStatus};
 
 mod state;
@@ -143,6 +143,13 @@ impl CoreModel {
         matches!(self.role, Role::Authority(_))
     }
 
+    /// The name this core's user goes by: the one they chose, or the one
+    /// the room gave them.
+    pub fn name(&self) -> ArcStr {
+        let chosen = || self.config.username.clone();
+        self.given_name.clone().unwrap_or_else(chosen)
+    }
+
     /// This core's own peer id, under which the room knows its user.
     pub(crate) fn me(&self) -> PeerId {
         self.communicator.peer()
@@ -160,6 +167,10 @@ impl CoreModel {
         let now = Instant::now();
         let room = self.config.room.clone();
         let followed = self.state.room.as_ref() == Some(&room);
+        self.ui.room_status(RoomStatus::InRoom {
+            name: room.clone(),
+            hosting: is_host,
+        });
         self.state.room = Some(room);
         // the first position of a session is taken exactly
         self.followed.jumps = None;
@@ -183,6 +194,7 @@ impl CoreModel {
             return;
         }
         self.role = Role::Authority(Authority::default());
+        self.ui.room_status(RoomStatus::NotInRoom);
         self.alone();
         self.follow(Instant::now());
     }
@@ -257,7 +269,7 @@ impl CoreModel {
             Role::Authority(_) => self.state.users.get(&self.me()).map_or(0, |me| me.handled),
         };
         User {
-            name: self.config.username.clone(),
+            name: self.name(),
             ready: self.ready,
             loaded: player.filter(|_| self.followed.loaded),
             offers: self.video_provider.offered(),
@@ -361,15 +373,16 @@ impl CoreModel {
 
     /// This core's user goes by the name the room knows it by, which is
     /// another than the one it asked for when another user goes by that.
+    /// The config keeps the name the user chose.
     fn take_given_name(&mut self) {
         let Some(user) = self.state.users.get(&self.me()) else {
             return;
         };
-        if user.name == self.config.username {
+        if user.name == self.name() {
             return;
         }
         let name = user.name.clone();
-        self.config.username = name.clone();
+        self.given_name = Some(name.clone()).filter(|name| *name != self.config.username);
         self.ui.username_change(name.clone());
         self.ui.player_message(PlayerMessage::renamed(&name));
     }

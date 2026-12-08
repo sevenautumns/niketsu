@@ -59,6 +59,7 @@ async fn run_app(args: Args) -> Result<()> {
         .video_provider(Box::new(video_provider))
         .chat_logger(chat_logger)
         .config(config)
+        .save_config(Config::save)
         .build();
 
     tokio::task::spawn(async move { core.run().await });
