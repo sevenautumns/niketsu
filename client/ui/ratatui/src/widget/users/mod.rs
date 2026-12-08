@@ -104,13 +104,18 @@ impl StatefulWidget for UsersWidget {
             })
             .collect();
 
+        let room = state.user_list.get_room_name();
+        // outside a room there is no name, and nobody to host or to follow
+        let title = match room.is_empty() {
+            true => "Not in a room".to_string(),
+            false => format!(
+                "Users in room {room} [{}]",
+                if state.is_host { "HOST" } else { "CLIENT" }
+            ),
+        };
         let messages_block = Block::default()
             .style(style)
-            .title(format!(
-                "Users in room {} [{}]",
-                state.user_list.get_room_name(),
-                if state.is_host { "HOST" } else { "CLIENT" }
-            ))
+            .title(title)
             .title_bottom(Line::from(format!("({})", state.user_list.len())).right_aligned())
             .borders(Borders::ALL);
 
