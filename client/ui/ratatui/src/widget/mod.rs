@@ -1,10 +1,8 @@
-use niketsu_core::fuzzy::FuzzyEntry;
-use niketsu_core::util::FuzzyResult;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Flex, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, ListItem, ListState, Widget};
+use ratatui::widgets::{Block, Borders, ListState, Widget};
 use tui_textarea::{Input, TextArea};
 
 use crate::theme::Theme;
@@ -266,22 +264,47 @@ impl TextAreaWrapper {
     }
 }
 
-fn color_hits<E>(result: &'_ FuzzyResult<E>, style: Style) -> ListItem<'_>
-where
-    E: FuzzyEntry,
-{
-    let mut text = Vec::new();
-    let name = result.entry.key();
-    let hits = &result.hits;
-    let mut hits_index = 0;
-    let hits_len = hits.len();
-    for (index, char) in name.char_indices() {
-        if hits_index < hits_len && index == hits[hits_index] {
-            text.push(Span::styled(char.to_string(), style.fg(Color::Yellow)));
-            hits_index += 1;
-        } else {
-            text.push(Span::styled(char.to_string(), style));
-        }
+/// `name` with the characters a search matched marked. `hits` counts
+/// characters, in rising order, as the matcher gives them.
+///
+/// A match is underlined as well as coloured: the colour is lost on the row
+/// under the cursor, where the list sets its own.
+fn color_hits(name: &str, hits: &[usize], style: Style) -> Line<'static> {
+    let hit_style = style.fg(Color::Yellow).add_modifier(Modifier::UNDERLINED);
+    let mut hits = hits.iter().copied().peekable();
+    let spans = name
+        .chars()
+        .enumerate()
+        .map(|(index, char)| match hits.next_if_eq(&index) {
+            Some(_) => Span::styled(char.to_string(), hit_style),
+            None => Span::styled(char.to_string(), style),
+        });
+    Line::from_iter(spans)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn marked(line: &Line) -> String {
+        line.spans
+            .iter()
+            .filter(|span| span.style.add_modifier.contains(Modifier::UNDERLINED))
+            .map(|span| span.content.as_ref())
+            .collect()
     }
-    ListItem::new(Line::from(text))
+
+    #[test]
+    fn hits_are_counted_in_characters() {
+        // ñ and Ō take two bytes each
+        let line = color_hits("Señorita Ōkami - 01.mkv", &[17, 18], Style::default());
+        assert_eq!(marked(&line), "01");
+        assert_eq!(line.to_string(), "Señorita Ōkami - 01.mkv");
+    }
+
+    #[test]
+    fn no_hits_mark_nothing() {
+        let line = color_hits("Winter Garden.mkv", &[], Style::default());
+        assert_eq!(marked(&line), "");
+    }
 }

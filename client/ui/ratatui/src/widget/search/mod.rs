@@ -191,24 +191,27 @@ where
             .horizontal_margin(1)
             .split(area);
 
+        let hits = |result: &FuzzyResult<E>, style| {
+            ListItem::new(color_hits(result.entry.key(), &result.hits, style))
+        };
         let search_result: Vec<ListItem> = match &state.current_result {
             Some(result) => match state.nav_state.selection_range() {
                 Some(range) => result
                     .iter()
                     .take(range.lower)
-                    .map(|r| color_hits(r, state.theme.style()))
+                    .map(|r| hits(r, state.theme.style()))
                     .chain(
                         result
                             .iter()
                             .skip(range.lower)
                             .take(range.len().saturating_add(1))
-                            .map(|r| color_hits(r, state.theme.highlight())),
+                            .map(|r| hits(r, state.theme.highlight())),
                     )
                     .chain(
                         result
                             .iter()
                             .skip(range.upper.saturating_add(1))
-                            .map(|r| color_hits(r, state.theme.style())),
+                            .map(|r| hits(r, state.theme.style())),
                     )
                     .collect(),
                 None => Vec::default(),
