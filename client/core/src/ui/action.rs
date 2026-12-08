@@ -1,0 +1,403 @@
+//! Everything a user can do, and the words for it.
+//!
+//! A front end binds an [`Action`] to a key or a control and shows its
+//! [`label`](Action::label); it writes no word of its own. The words follow
+//! `client/ui/DESIGN.md` §4 and §8.
+
+use strum::VariantArray;
+
+/// Something a user can do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+pub enum Action {
+    // the room
+    JoinRoom,
+    SetReady,
+    SendMessage,
+
+    // the playing video
+    ShareVideo,
+    StopSharing,
+    StreamFromUser,
+
+    // the playlist
+    Play,
+    Remove,
+    Move,
+    AddToPlaylist,
+    AddFromClipboard,
+    ExtendSelection,
+    SearchPlaylist,
+    GoToPlaying,
+
+    // the library
+    OpenLibraryFolders,
+    AddLibraryFolder,
+    RemoveLibraryFolder,
+    RescanLibrary,
+    StopScan,
+    SearchLibrary,
+    ShowRecentlyAdded,
+    ChooseTimespan,
+    OpenSavedPlaylists,
+
+    // settings
+    OpenSettings,
+    SetRelay,
+    SetPort,
+    SetJoinOnStart,
+    SetKeepSharing,
+    ChooseTheme,
+    RestoreDefaults,
+
+    OpenHelp,
+
+    // what only the TUI offers
+    OpenMenu,
+    OpenCommandLine,
+    CopyVideos,
+    PasteVideos,
+    ReverseSelection,
+    CopyName,
+    ShowFullName,
+    Quit,
+
+    // moving around
+    MoveUp,
+    MoveDown,
+    MoveLeft,
+    MoveRight,
+    PageUp,
+    PageDown,
+    MoveToFirst,
+    MoveToLast,
+    FocusNext,
+    FocusPrevious,
+    Open,
+    Confirm,
+    Back,
+}
+
+/// Who has to offer an [`Action`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Part of the core set of `client/ui/DESIGN.md` §3: both front ends
+    /// offer it.
+    CoreSet,
+    /// An extra of the TUI. It uses core's words like any other.
+    Ratatui,
+    /// Moving the cursor or the focus. Every front end has its own way to
+    /// do that, and the TUI names its keys for it with these words.
+    Movement,
+}
+
+impl Action {
+    /// Every action.
+    pub const ALL: &'static [Action] = <Action as VariantArray>::VARIANTS;
+
+    /// The name of the action, as a control or a list of keys shows it.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Action::JoinRoom => "Join room",
+            Action::SetReady => "Ready",
+            Action::SendMessage => "Send message",
+            Action::ShareVideo => "Share this video",
+            Action::StopSharing => "Stop sharing",
+            Action::StreamFromUser => "Stream from another user",
+            Action::Play => "Play",
+            Action::Remove => "Remove",
+            Action::Move => "Move",
+            Action::AddToPlaylist => "Add to playlist",
+            Action::AddFromClipboard => "Add from clipboard",
+            Action::ExtendSelection => "Extend selection",
+            Action::SearchPlaylist => "Search playlist",
+            Action::GoToPlaying => "Go to playing video",
+            Action::OpenLibraryFolders => "Library folders",
+            Action::AddLibraryFolder => "Add folder",
+            Action::RemoveLibraryFolder => "Remove folder",
+            Action::RescanLibrary => "Rescan library",
+            Action::StopScan => "Stop scan",
+            Action::SearchLibrary => "Search library",
+            Action::ShowRecentlyAdded => "Recently added videos",
+            Action::ChooseTimespan => "Time span",
+            Action::OpenSavedPlaylists => "Saved playlists",
+            Action::OpenSettings => "Settings",
+            Action::SetRelay => "Relay",
+            Action::SetPort => "Port",
+            Action::SetJoinOnStart => "Join on start",
+            Action::SetKeepSharing => "Keep sharing when the video changes",
+            Action::ChooseTheme => "Theme",
+            Action::RestoreDefaults => "Restore defaults",
+            Action::OpenHelp => "Help",
+            Action::OpenMenu => "Menu",
+            Action::OpenCommandLine => "Command line",
+            Action::CopyVideos => "Copy",
+            Action::PasteVideos => "Paste",
+            Action::ReverseSelection => "Reverse selection",
+            Action::CopyName => "Copy name",
+            Action::ShowFullName => "Show full name",
+            Action::Quit => "Quit",
+            Action::MoveUp => "Up",
+            Action::MoveDown => "Down",
+            Action::MoveLeft => "Left",
+            Action::MoveRight => "Right",
+            Action::PageUp => "Page up",
+            Action::PageDown => "Page down",
+            Action::MoveToFirst => "First",
+            Action::MoveToLast => "Last",
+            Action::FocusNext => "Next",
+            Action::FocusPrevious => "Previous",
+            Action::Open => "Open",
+            Action::Confirm => "Confirm",
+            Action::Back => "Back",
+        }
+    }
+
+    /// What the action does, in a sentence, as the help shows it.
+    pub const fn description(self) -> &'static str {
+        match self {
+            Action::JoinRoom => "Enter a room with a username, a room name and a password.",
+            Action::SetReady => "Tell the room whether you are ready to watch.",
+            Action::SendMessage => "Send what you wrote to the chat.",
+            Action::ShareVideo => "Offer your copy of the playing video to the room.",
+            Action::StopSharing => "Stop offering your copy of the playing video.",
+            Action::StreamFromUser => {
+                "Watch the playing video from a copy someone in the room shares."
+            }
+            Action::Play => "Play this video for the room.",
+            Action::Remove => "Take the videos off the playlist.",
+            Action::Move => "Move the videos to another place in the playlist.",
+            Action::AddToPlaylist => {
+                "Add the videos to the playlist, below the current one or at the end."
+            }
+            Action::AddFromClipboard => "Add the name or URL in the clipboard to the playlist.",
+            Action::ExtendSelection => "Take the next video into the selection as well.",
+            Action::SearchPlaylist => "Find videos in the playlist by a part of their name.",
+            Action::GoToPlaying => "Move to the video that is playing.",
+            Action::OpenLibraryFolders => "Choose the folders your library is scanned from.",
+            Action::AddLibraryFolder => "Add a folder to scan for videos.",
+            Action::RemoveLibraryFolder => "Stop scanning this folder.",
+            Action::RescanLibrary => "Scan your library folders again.",
+            Action::StopScan => "Stop the running scan.",
+            Action::SearchLibrary => "Find videos in your library by a part of their name.",
+            Action::ShowRecentlyAdded => "Show the videos that came into your library lately.",
+            Action::ChooseTimespan => {
+                "Choose how far back recently added videos go: a day, a week or a month."
+            }
+            Action::OpenSavedPlaylists => "Browse the playlists saved from your rooms.",
+            Action::OpenSettings => "Change how niketsu joins, shares and looks.",
+            Action::SetRelay => "The address of the relay that rooms are found through.",
+            Action::SetPort => "The port of the relay.",
+            Action::SetJoinOnStart => "Join the last room when niketsu starts.",
+            Action::SetKeepSharing => {
+                "Go on sharing with each new playing video that is in your library."
+            }
+            Action::ChooseTheme => "Choose the colours of niketsu.",
+            Action::RestoreDefaults => "Set every setting back to what niketsu starts with.",
+            Action::OpenHelp => "Show every action and how to trigger it.",
+            Action::OpenMenu => "Show the actions that belong to no pane.",
+            Action::OpenCommandLine => "Type an action instead of pressing its key.",
+            Action::CopyVideos => "Copy the videos to paste them elsewhere in the playlist.",
+            Action::PasteVideos => "Add the copied or removed videos below the current one.",
+            Action::ReverseSelection => "Turn the order of the videos in the selection around.",
+            Action::CopyName => "Copy the name of the video to the clipboard.",
+            Action::ShowFullName => "Show a name that is cut off in full.",
+            Action::Quit => "Leave niketsu.",
+            Action::MoveUp => "Move up by one.",
+            Action::MoveDown => "Move down by one.",
+            Action::MoveLeft => "Move to the left.",
+            Action::MoveRight => "Move to the right.",
+            Action::PageUp => "Move up by several.",
+            Action::PageDown => "Move down by several.",
+            Action::MoveToFirst => "Move to the first.",
+            Action::MoveToLast => "Move to the last.",
+            Action::FocusNext => "Move on to the next pane or field.",
+            Action::FocusPrevious => "Move back to the previous pane or field.",
+            Action::Open => "Go into the pane to act on what it holds.",
+            Action::Confirm => "Take over what you typed.",
+            Action::Back => "Leave where you are and drop what you typed.",
+        }
+    }
+
+    /// Who has to offer the action.
+    pub const fn scope(self) -> Scope {
+        match self {
+            Action::JoinRoom
+            | Action::SetReady
+            | Action::SendMessage
+            | Action::ShareVideo
+            | Action::StopSharing
+            | Action::StreamFromUser
+            | Action::Play
+            | Action::Remove
+            | Action::Move
+            | Action::AddToPlaylist
+            | Action::AddFromClipboard
+            | Action::ExtendSelection
+            | Action::SearchPlaylist
+            | Action::GoToPlaying
+            | Action::OpenLibraryFolders
+            | Action::AddLibraryFolder
+            | Action::RemoveLibraryFolder
+            | Action::RescanLibrary
+            | Action::StopScan
+            | Action::SearchLibrary
+            | Action::ShowRecentlyAdded
+            | Action::ChooseTimespan
+            | Action::OpenSavedPlaylists
+            | Action::OpenSettings
+            | Action::SetRelay
+            | Action::SetPort
+            | Action::SetJoinOnStart
+            | Action::SetKeepSharing
+            | Action::ChooseTheme
+            | Action::RestoreDefaults
+            | Action::OpenHelp => Scope::CoreSet,
+            Action::OpenMenu
+            | Action::OpenCommandLine
+            | Action::CopyVideos
+            | Action::PasteVideos
+            | Action::ReverseSelection
+            | Action::CopyName
+            | Action::ShowFullName
+            | Action::Quit => Scope::Ratatui,
+            Action::MoveUp
+            | Action::MoveDown
+            | Action::MoveLeft
+            | Action::MoveRight
+            | Action::PageUp
+            | Action::PageDown
+            | Action::MoveToFirst
+            | Action::MoveToLast
+            | Action::FocusNext
+            | Action::FocusPrevious
+            | Action::Open
+            | Action::Confirm
+            | Action::Back => Scope::Movement,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    /// The words `client/ui/DESIGN.md` §8 rules out on top of the "Never
+    /// say" column of §4, which `tests/vocabulary.rs` checks.
+    const WORDS_OF_THE_CODE: [&str; 7] = [
+        "client",
+        "peer",
+        "provider",
+        "internal",
+        "notification",
+        "widget",
+        "core",
+    ];
+
+    fn words(text: &str) -> Vec<String> {
+        text.split(|c: char| !c.is_alphabetic())
+            .filter(|word| !word.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    }
+
+    #[test]
+    fn every_action_has_a_label_of_its_own() {
+        let mut labels = HashSet::new();
+        for action in Action::ALL {
+            assert!(labels.insert(action.label()), "{action:?} shares its label");
+        }
+    }
+
+    #[test]
+    fn labels_are_names_in_sentence_case() {
+        for action in Action::ALL {
+            let label = action.label();
+            let mut words = label.split(' ');
+            let first = words.next().expect("a word");
+            assert!(
+                first.starts_with(char::is_uppercase),
+                "{label:?} starts in lower case"
+            );
+            for word in words {
+                // a name like URL aside, only the first word is capitalised
+                let shouts = word.chars().all(char::is_uppercase);
+                assert!(
+                    shouts || word.starts_with(char::is_lowercase),
+                    "{label:?} is in title case"
+                );
+            }
+            assert!(
+                label.ends_with(char::is_alphanumeric),
+                "{label:?} ends in punctuation"
+            );
+        }
+    }
+
+    #[test]
+    fn descriptions_are_plain_sentences() {
+        for action in Action::ALL {
+            let description = action.description();
+            assert!(
+                description.starts_with(char::is_uppercase),
+                "{description:?} starts in lower case"
+            );
+            assert!(
+                description.ends_with('.'),
+                "{description:?} does not end in a full stop"
+            );
+            assert!(!description.contains('!'), "{description:?} exclaims");
+        }
+    }
+
+    #[test]
+    fn no_word_of_the_code_is_shown() {
+        for action in Action::ALL {
+            for text in [action.label(), action.description()] {
+                for word in words(text) {
+                    assert!(
+                        !WORDS_OF_THE_CODE.contains(&word.as_str()),
+                        "{text:?} says {word:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_vocabulary_names_the_actions() {
+        // the "Say" column of `client/ui/DESIGN.md` §4, where it names an
+        // action
+        let said = [
+            (Action::JoinRoom, "Join room"),
+            (Action::OpenLibraryFolders, "Library folders"),
+            (Action::RescanLibrary, "Rescan library"),
+            (Action::StopScan, "Stop scan"),
+            (Action::SearchLibrary, "Search library"),
+            (Action::Play, "Play"),
+            (Action::Remove, "Remove"),
+            (Action::AddToPlaylist, "Add to playlist"),
+            (Action::ShareVideo, "Share this video"),
+            (Action::StopSharing, "Stop sharing"),
+            (Action::StreamFromUser, "Stream from another user"),
+            (Action::SetJoinOnStart, "Join on start"),
+            (
+                Action::SetKeepSharing,
+                "Keep sharing when the video changes",
+            ),
+            (Action::OpenSettings, "Settings"),
+            (Action::OpenMenu, "Menu"),
+        ];
+        for (action, label) in said {
+            assert_eq!(action.label(), label);
+        }
+    }
+
+    #[test]
+    fn every_scope_has_actions() {
+        for scope in [Scope::CoreSet, Scope::Ratatui, Scope::Movement] {
+            assert!(Action::ALL.iter().any(|action| action.scope() == scope));
+        }
+    }
+}

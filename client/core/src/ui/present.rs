@@ -1,0 +1,514 @@
+//! What a front end shows, worked out once: how a chat line reads, what a
+//! row of the users or of the playlist says, the phrases for the state of
+//! the library and of the room. A front end draws these values and decides
+//! nothing about them. They follow `client/ui/DESIGN.md` §4, §5 and §8.
+
+use std::time::Duration;
+
+use arcstr::ArcStr;
+
+use super::{MessageLevel, MessageSource, PlayerMessage};
+use crate::file_database::FileStore;
+use crate::playlist::{Playlist, Video};
+use crate::room::{RoomName, UserList};
+use crate::user::UserStatus;
+
+/// What a colour means. Each front end maps a tone to its theme once, and
+/// never shows a meaning by colour alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Tone {
+    /// Nothing special: chat messages, list rows.
+    Normal,
+    /// Context, not content: timestamps, what a user did, log lines.
+    Muted,
+    /// Where you are: the focus, the cursor, the playing video.
+    Accent,
+    /// As it should be: ready, an active share.
+    Good,
+    /// Needs attention soon: not ready, not in your library, warnings.
+    Warning,
+    /// It did not work.
+    Error,
+}
+
+/// A position in a video the way a person reads it: `12:34`, and
+/// `1:02:03` from an hour on.
+pub fn clock(position: Duration) -> String {
+    let seconds = position.as_secs();
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    match hours {
+        0 => format!("{minutes}:{seconds:02}"),
+        _ => format!("{hours}:{minutes:02}:{seconds:02}"),
+    }
+}
+
+/// A line of the chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatLine {
+    /// When the line was written, as the hour and minute of the day.
+    pub time: String,
+    /// Who wrote it, if a user wrote it.
+    pub author: Option<ArcStr>,
+    pub text: String,
+    pub tone: Tone,
+    /// Whether this front end's user wrote it.
+    pub own: bool,
+}
+
+impl ChatLine {
+    /// How `message` reads to the user called `me`. Where a line comes from
+    /// shows in its tone and its author, never in a heading of its own.
+    pub fn new(message: &PlayerMessage, me: &str) -> Self {
+        let author = match &message.source {
+            MessageSource::UserMessage(name) => Some(name.clone()),
+            MessageSource::UserAction(_) | MessageSource::Room | MessageSource::Internal => None,
+        };
+        Self {
+            time: message.timestamp.format("%H:%M").to_string(),
+            own: author.as_ref().is_some_and(|author| author.as_str() == me),
+            author,
+            text: message.message.clone(),
+            tone: Self::tone(&message.source, message.level),
+        }
+    }
+
+    /// The one mapping of where a line comes from, and how grave it is, to
+    /// a tone.
+    fn tone(source: &MessageSource, level: MessageLevel) -> Tone {
+        match (level, source) {
+            (MessageLevel::Error, _) => Tone::Error,
+            (MessageLevel::Warn, _) => Tone::Warning,
+            (
+                MessageLevel::Normal
+                | MessageLevel::Success
+                | MessageLevel::Debug
+                | MessageLevel::Trace,
+                MessageSource::UserMessage(_),
+            ) => Tone::Normal,
+            // what a user did, and what the room or niketsu reports
+            (
+                MessageLevel::Normal
+                | MessageLevel::Success
+                | MessageLevel::Debug
+                | MessageLevel::Trace,
+                MessageSource::UserAction(_) | MessageSource::Room | MessageSource::Internal,
+            ) => Tone::Muted,
+        }
+    }
+}
+
+/// A user of the room, as a row of the user list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserRow {
+    pub name: ArcStr,
+    pub is_me: bool,
+    pub is_host: bool,
+    pub ready: bool,
+    /// Whether the user shares the playing video.
+    pub shares_playing: bool,
+}
+
+impl UserRow {
+    /// Marks the row of this front end's user.
+    pub const YOU: &'static str = "you";
+    /// Marks the row of the user the room follows.
+    pub const HOST: &'static str = "host";
+    /// Marks the row of a user who shares the playing video.
+    pub const SHARES: &'static str = "shares this video";
+
+    /// The rows of `users`, for the user `me`, who is `hosting` the room
+    /// or not.
+    ///
+    /// The user list does not say who hosts, so the host's row is marked
+    /// only for the host themselves.
+    pub fn all(users: &UserList, me: &UserStatus, hosting: bool) -> Vec<Self> {
+        users
+            .iter()
+            .map(|user| {
+                let is_me = user == me;
+                Self {
+                    name: user.name.clone(),
+                    is_me,
+                    is_host: is_me && hosting,
+                    ready: user.ready,
+                    shares_playing: user.offers.is_some(),
+                }
+            })
+            .collect()
+    }
+
+    /// Whether the user is ready, in words.
+    pub const fn status(&self) -> &'static str {
+        match self.ready {
+            true => "Ready",
+            false => "Not ready",
+        }
+    }
+
+    /// The tone of [`status`](Self::status).
+    pub const fn tone(&self) -> Tone {
+        match self.ready {
+            true => Tone::Good,
+            false => Tone::Warning,
+        }
+    }
+
+    /// What marks the row besides its name and status, in the order to
+    /// show it.
+    pub fn markers(&self) -> impl Iterator<Item = &'static str> {
+        [
+            (self.is_me, Self::YOU),
+            (self.is_host, Self::HOST),
+            (self.shares_playing, Self::SHARES),
+        ]
+        .into_iter()
+        .filter_map(|(applies, marker)| applies.then_some(marker))
+    }
+}
+
+/// A video of the playlist, as a row of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistRow {
+    pub name: String,
+    pub playing: bool,
+    /// Whether this user has the video. A video that is a URL counts as in
+    /// the library: there is nothing to have.
+    pub in_library: bool,
+}
+
+impl PlaylistRow {
+    /// Marks the playing video. Never the cursor's mark.
+    pub const PLAYING: &'static str = "▶";
+    /// Marks a video this user has nothing to play from.
+    pub const NOT_IN_LIBRARY: &'static str = "not in your library";
+
+    /// The rows of `playlist` while `playing` plays, for a user with
+    /// `library`.
+    pub fn all(playlist: &Playlist, playing: Option<&Video>, library: &FileStore) -> Vec<Self> {
+        playlist
+            .iter()
+            .map(|video| Self {
+                name: video.as_str().to_string(),
+                playing: playing == Some(video),
+                in_library: video.is_url() || library.find_file(video.as_str()).is_some(),
+            })
+            .collect()
+    }
+
+    /// The tone of the row's name.
+    pub const fn tone(&self) -> Tone {
+        match self.playing {
+            true => Tone::Accent,
+            false => Tone::Normal,
+        }
+    }
+
+    /// What the row says besides its name, with the tone to say it in.
+    /// Nothing for a video that is where it should be.
+    pub const fn note(&self) -> Option<(&'static str, Tone)> {
+        match self.in_library {
+            true => None,
+            false => Some((Self::NOT_IN_LIBRARY, Tone::Warning)),
+        }
+    }
+}
+
+/// What the library is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LibraryStatus {
+    /// A scan of the library folders is running and this many percent
+    /// done.
+    Scanning(u8),
+    /// The library holds this many videos.
+    Ready { videos: usize },
+}
+
+impl LibraryStatus {
+    /// The status of a library that holds `videos` videos, with `progress`
+    /// of a scan done: a ratio, 1 once the scan has finished.
+    pub fn new(progress: f32, videos: usize) -> Self {
+        if progress >= 1.0 || progress.is_nan() {
+            return Self::Ready { videos };
+        }
+        Self::Scanning((progress.max(0.0) * 100.0) as u8)
+    }
+
+    /// The status in words.
+    pub fn phrase(&self) -> String {
+        match self {
+            Self::Scanning(percent) => format!("Scanning {percent}%"),
+            Self::Ready { videos: 1 } => "1 video".to_string(),
+            Self::Ready { videos } => format!("{videos} videos"),
+        }
+    }
+}
+
+/// Whether this user is in a room, and in which.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RoomStatus {
+    NotInRoom,
+    InRoom {
+        name: RoomName,
+        /// Whether this user hosts the room. It shows on their row of the
+        /// user list, not in the phrase.
+        hosting: bool,
+    },
+}
+
+impl RoomStatus {
+    /// The status in words.
+    pub fn phrase(&self) -> String {
+        match self {
+            Self::NotInRoom => "Not in a room".to_string(),
+            Self::InRoom { name, .. } => format!("Room {name}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use chrono::{Local, TimeZone};
+
+    use super::*;
+    use crate::file_database::FileEntry;
+    use crate::ui::PlayerMessageInner;
+
+    fn message(source: MessageSource, level: MessageLevel) -> PlayerMessage {
+        let timestamp = Local
+            .with_ymd_and_hms(2026, 1, 2, 20, 15, 42)
+            .single()
+            .expect("a time that exists once");
+        PlayerMessageInner {
+            message: "ready when you are".to_string(),
+            source,
+            level,
+            timestamp,
+        }
+        .into()
+    }
+
+    fn user(name: &str, ready: bool) -> UserStatus {
+        UserStatus {
+            name: name.into(),
+            ready,
+            offers: None,
+        }
+    }
+
+    #[test]
+    fn clock_reads_as_minutes_and_seconds() {
+        assert_eq!(clock(Duration::ZERO), "0:00");
+        assert_eq!(clock(Duration::from_millis(754_123)), "12:34");
+        assert_eq!(clock(Duration::from_secs(59 * 60 + 59)), "59:59");
+    }
+
+    #[test]
+    fn clock_has_hours_from_an_hour_on() {
+        assert_eq!(clock(Duration::from_secs(3600)), "1:00:00");
+        assert_eq!(clock(Duration::from_secs(3723)), "1:02:03");
+    }
+
+    #[test]
+    fn chat_message_has_its_author_and_no_tone() {
+        let line = ChatLine::new(
+            &message(
+                MessageSource::UserMessage("bob".into()),
+                MessageLevel::Normal,
+            ),
+            "alice",
+        );
+        assert_eq!(
+            line,
+            ChatLine {
+                time: "20:15".to_string(),
+                author: Some("bob".into()),
+                text: "ready when you are".to_string(),
+                tone: Tone::Normal,
+                own: false,
+            }
+        );
+    }
+
+    #[test]
+    fn chat_message_of_the_user_is_their_own() {
+        let source = MessageSource::UserMessage("alice".into());
+        let line = ChatLine::new(&message(source, MessageLevel::Normal), "alice");
+        assert!(line.own);
+    }
+
+    #[test]
+    fn what_a_user_did_is_muted_and_has_no_author() {
+        let source = MessageSource::UserAction("alice".into());
+        let line = ChatLine::new(&message(source, MessageLevel::Normal), "alice");
+        assert_eq!(line.tone, Tone::Muted);
+        assert_eq!(line.author, None);
+        assert!(!line.own);
+    }
+
+    #[test]
+    fn what_the_room_or_niketsu_reports_is_muted() {
+        for source in [MessageSource::Room, MessageSource::Internal] {
+            for level in [
+                MessageLevel::Normal,
+                MessageLevel::Success,
+                MessageLevel::Debug,
+                MessageLevel::Trace,
+            ] {
+                let line = ChatLine::new(&message(source.clone(), level), "alice");
+                assert_eq!(line.tone, Tone::Muted, "{source:?} at {level:?}");
+                assert_eq!(line.author, None);
+            }
+        }
+    }
+
+    #[test]
+    fn warnings_and_errors_have_their_tone_wherever_they_come_from() {
+        let sources = [
+            MessageSource::UserMessage("bob".into()),
+            MessageSource::UserAction("bob".into()),
+            MessageSource::Room,
+            MessageSource::Internal,
+        ];
+        for source in sources {
+            let warning = ChatLine::new(&message(source.clone(), MessageLevel::Warn), "alice");
+            assert_eq!(warning.tone, Tone::Warning, "{source:?}");
+            let error = ChatLine::new(&message(source.clone(), MessageLevel::Error), "alice");
+            assert_eq!(error.tone, Tone::Error, "{source:?}");
+        }
+    }
+
+    #[test]
+    fn user_rows_mark_the_user_and_what_they_host() {
+        let users = UserList::new("lounge".into(), [user("alice", false), user("bob", true)]);
+
+        let rows = UserRow::all(&users, &user("alice", false), true);
+        let marks: Vec<(&str, bool, bool)> = rows
+            .iter()
+            .map(|row| (row.name.as_str(), row.is_me, row.is_host))
+            .collect();
+        assert_eq!(marks, [("alice", true, true), ("bob", false, false)]);
+
+        let rows = UserRow::all(&users, &user("alice", false), false);
+        assert!(rows.iter().all(|row| !row.is_host));
+    }
+
+    #[test]
+    fn user_row_says_ready_or_not_in_words_and_tone() {
+        let users = UserList::new("lounge".into(), [user("alice", false), user("bob", true)]);
+        let rows = UserRow::all(&users, &user("alice", false), false);
+        let said: Vec<(&str, Tone)> = rows.iter().map(|row| (row.status(), row.tone())).collect();
+        assert_eq!(said, [("Not ready", Tone::Warning), ("Ready", Tone::Good)]);
+    }
+
+    #[test]
+    fn user_row_is_marked_in_one_order() {
+        let row = UserRow {
+            name: "alice".into(),
+            is_me: true,
+            is_host: true,
+            ready: true,
+            shares_playing: true,
+        };
+        let markers: Vec<&str> = row.markers().collect();
+        assert_eq!(markers, ["you", "host", "shares this video"]);
+
+        let row = UserRow {
+            is_me: false,
+            is_host: false,
+            shares_playing: false,
+            ..row
+        };
+        assert_eq!(row.markers().count(), 0);
+    }
+
+    #[test]
+    fn playlist_rows_mark_the_playing_video_and_what_is_not_in_the_library() {
+        let library = FileStore::from_iter([FileEntry::new(
+            "ep1.mkv".to_string(),
+            PathBuf::from("/videos/ep1.mkv"),
+            None,
+        )]);
+        let playlist = Playlist::from_iter(["ep1.mkv", "ep2.mkv", "https://example.org/ep3"]);
+        let playing = Video::from("ep2.mkv");
+
+        let rows = PlaylistRow::all(&playlist, Some(&playing), &library);
+        let marks: Vec<(&str, bool, bool)> = rows
+            .iter()
+            .map(|row| (row.name.as_str(), row.playing, row.in_library))
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                ("ep1.mkv", false, true),
+                ("ep2.mkv", true, false),
+                ("https://example.org/ep3", false, true),
+            ]
+        );
+    }
+
+    #[test]
+    fn playlist_row_has_a_tone_and_a_note_only_for_the_exception() {
+        let library = FileStore::default();
+        let playlist = Playlist::from_iter(["ep1.mkv", "https://example.org/ep2"]);
+        let playing = Video::from("https://example.org/ep2");
+        let rows = PlaylistRow::all(&playlist, Some(&playing), &library);
+
+        assert_eq!(rows[0].tone(), Tone::Normal);
+        assert_eq!(rows[0].note(), Some(("not in your library", Tone::Warning)));
+        assert_eq!(rows[1].tone(), Tone::Accent);
+        assert_eq!(rows[1].note(), None);
+    }
+
+    #[test]
+    fn nothing_plays_in_a_playlist_without_a_playing_video() {
+        let playlist = Playlist::from_iter(["ep1.mkv"]);
+        let rows = PlaylistRow::all(&playlist, None, &FileStore::default());
+        assert!(!rows[0].playing);
+    }
+
+    #[test]
+    fn library_is_scanning_until_the_scan_is_done() {
+        assert_eq!(LibraryStatus::new(0.0, 0), LibraryStatus::Scanning(0));
+        assert_eq!(LibraryStatus::new(0.4, 12), LibraryStatus::Scanning(40));
+        assert_eq!(LibraryStatus::new(0.999, 12), LibraryStatus::Scanning(99));
+        assert_eq!(
+            LibraryStatus::new(1.0, 12),
+            LibraryStatus::Ready { videos: 12 }
+        );
+    }
+
+    #[test]
+    fn library_takes_a_progress_no_scan_reports() {
+        assert_eq!(LibraryStatus::new(-0.5, 0), LibraryStatus::Scanning(0));
+        assert_eq!(
+            LibraryStatus::new(1.5, 3),
+            LibraryStatus::Ready { videos: 3 }
+        );
+        assert_eq!(
+            LibraryStatus::new(f32::NAN, 3),
+            LibraryStatus::Ready { videos: 3 }
+        );
+    }
+
+    #[test]
+    fn library_status_in_words() {
+        assert_eq!(LibraryStatus::Scanning(40).phrase(), "Scanning 40%");
+        assert_eq!(LibraryStatus::Ready { videos: 0 }.phrase(), "0 videos");
+        assert_eq!(LibraryStatus::Ready { videos: 1 }.phrase(), "1 video");
+        assert_eq!(LibraryStatus::Ready { videos: 12 }.phrase(), "12 videos");
+    }
+
+    #[test]
+    fn room_status_in_words() {
+        assert_eq!(RoomStatus::NotInRoom.phrase(), "Not in a room");
+        for hosting in [false, true] {
+            let status = RoomStatus::InRoom {
+                name: "lounge".into(),
+                hosting,
+            };
+            assert_eq!(status.phrase(), "Room lounge");
+        }
+    }
+}

@@ -324,11 +324,11 @@ async fn two_peers_reaching_the_end_advance_the_playlist_once() {
         assert_eq!(player.video, Some(Video::from("ep2")), "peer {who}");
         assert_eq!(player.position, 40 * SECOND, "peer {who}");
     }
-    let selections = |line: &&String| line.contains("selected");
+    let selections = |line: &&String| line.contains("switched to");
     let actions = room.peer(alice).ui.state().actions;
     assert_eq!(
         actions.iter().filter(selections).collect::<Vec<_>>(),
-        ["alice selected ep1", "alice selected ep2"]
+        ["alice switched to ep1", "alice switched to ep2"]
     );
 }
 
@@ -1617,7 +1617,7 @@ async fn a_fresh_host_tells_its_chat_what_it_restored() {
     room.pump();
     assert_eq!(
         room.peer(alice).ui.state().actions,
-        ["alice changed playlist", "alice selected ep2"]
+        ["alice changed playlist", "alice switched to ep2"]
     );
 
     let mut room = Room::new();
@@ -1642,7 +1642,7 @@ async fn every_peer_sees_an_action_line_once_the_actor_included() {
         video: Video::from("ep1"),
     });
     room.pump();
-    let expected = ["alice changed playlist", "bob selected ep1"];
+    let expected = ["alice changed playlist", "bob switched to ep1"];
     for who in [alice, bob, charlie] {
         assert_eq!(room.peer(who).ui.state().actions, expected);
     }
@@ -1659,7 +1659,7 @@ async fn every_peer_sees_an_action_line_once_the_actor_included() {
 
     let expected = [
         "alice changed playlist",
-        "bob selected ep1",
+        "bob switched to ep1",
         "bob started playback",
         "alice changed playback speed to 1.5",
     ];
@@ -1992,8 +1992,8 @@ async fn one_clients_intents_reach_the_host_in_the_order_sent() {
         assert_eq!(
             peer.ui.state().actions[before..],
             [
-                "bob seeked to 100s",
-                "bob seeked to 200s",
+                "bob jumped to 1:40",
+                "bob jumped to 3:20",
                 "bob paused playback"
             ],
             "peer {who}"
@@ -2159,10 +2159,10 @@ async fn a_core_in_no_room_selects_plays_and_seeks_locally() {
         alice.ui.state().actions,
         [
             "alice changed playlist",
-            "alice selected ep1",
+            "alice switched to ep1",
             "alice started playback",
-            "alice seeked to 300s",
-            "alice selected ep2",
+            "alice jumped to 5:00",
+            "alice switched to ep2",
             "alice started playback",
         ]
     );

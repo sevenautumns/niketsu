@@ -4217,6 +4217,7 @@ dependencies = [
  "serde_millis",
  "serde_with",
  "serde_yaml",
+ "strum 0.28.0",
  "tempfile",
  "tokio",
  "toml",

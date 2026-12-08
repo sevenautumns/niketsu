@@ -50,7 +50,7 @@ pub struct UpdateComplete;
 impl From<UpdateComplete> for PlayerMessage {
     fn from(_: UpdateComplete) -> Self {
         PlayerMessage::new(
-            "Filedatabase update complete",
+            "Library scan finished",
             MessageSource::Internal,
             MessageLevel::Normal,
         )
