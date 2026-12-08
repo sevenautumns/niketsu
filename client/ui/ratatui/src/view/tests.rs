@@ -78,15 +78,18 @@ struct Tui {
 }
 
 impl Tui {
-    /// The TUI of a user in no room: core has published a room of one.
+    /// The TUI of a user in no room, who has left the join form it starts
+    /// with.
     fn not_in_a_room() -> Self {
-        let config = Config {
-            username: ME.into(),
-            room: ROOM.into(),
-            password: "secret".into(),
-            media_dirs: vec!["/videos/shows".into(), "/videos/films".into()],
-            ..Default::default()
-        };
+        let mut tui = Self::started(config());
+        assert_eq!(tui.context(), Context::JoinRoom);
+        tui.press(KeyCode::Esc);
+        tui
+    }
+
+    /// The TUI as it starts with `config`: core has published a room of
+    /// one.
+    fn started(config: Config) -> Self {
         let core = UserInterface::new(&config);
         SAVED_THEMES.with_borrow_mut(Vec::clear);
         let app = App::with(config, RatatuiConfig::default(), save_theme, None);
@@ -231,6 +234,17 @@ impl Tui {
         } else {
             picture(&buffer, &[area, footer])
         }
+    }
+}
+
+/// The config of the tests' user, who does not join on start.
+fn config() -> Config {
+    Config {
+        username: ME.into(),
+        room: ROOM.into(),
+        password: "secret".into(),
+        media_dirs: vec!["/videos/shows".into(), "/videos/films".into()],
+        ..Default::default()
     }
 }
 
@@ -415,6 +429,32 @@ fn assert_screen(name: &str, picture: String) {
     }, {
         insta::assert_snapshot!(name, picture);
     });
+}
+
+#[test]
+fn screen_on_start() {
+    let mut tui = Tui::started(config());
+    assert_screen("screen_on_start", tui.screen());
+}
+
+#[test]
+fn a_room_is_asked_for_on_start_unless_it_is_joined_on_start() {
+    let mut asks = Tui::started(config());
+    assert_eq!(asks.context(), Context::JoinRoom);
+    // joined with as the form stands, or left: the panes are next
+    asks.press(KeyCode::Enter);
+    assert_eq!(asks.context(), Context::Panes);
+    let room = RoomChange {
+        room: ROOM.into(),
+        password: "secret".to_string(),
+    };
+    assert!(asks.asked().contains(&room.into()));
+
+    let joins = Tui::started(Config {
+        auto_connect: true,
+        ..config()
+    });
+    assert_eq!(joins.context(), Context::Panes);
 }
 
 #[test]

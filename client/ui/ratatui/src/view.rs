@@ -28,6 +28,7 @@ use tracing::warn;
 
 use super::widget::playlist::PlaylistWidget;
 use crate::config::{RatatuiConfig, ThemeSaver};
+use crate::handler::login::Login;
 use crate::handler::{OverlayState, RenderHandler, State};
 use crate::keymap::Context;
 use crate::theme::{ThemeSelection, ThemeState, ThemedWidget};
@@ -164,8 +165,9 @@ impl App {
         clipboard: Option<Clipboard>,
     ) -> App {
         let theme = theme_config.theme_selection.theme();
+        let joins_on_start = config.auto_connect;
 
-        App {
+        let mut app = App {
             chat_widget_state: ChatWidgetState::new(theme),
             database_widget_state: DatabaseWidgetState::new(theme),
             users_widget_state: UsersWidgetState::new(theme),
@@ -201,7 +203,12 @@ impl App {
             prev_state: None,
             mode: Mode::Normal,
             prev_mode: None,
+        };
+        // a room is asked for on start, unless niketsu joins one itself
+        if !joins_on_start {
+            app.open(OverlayState::from(Login {}));
         }
+        app
     }
 
     pub fn set_current_state(&mut self, state: State) {
