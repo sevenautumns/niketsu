@@ -18,13 +18,17 @@ To start a session: **"Do session N of `client/ui/PLAN.md`."**
 
 1. Read `DESIGN.md` in full, then your session below, then the hand-off notes
    of every session before yours. Nothing else is assumed known.
-2. One session, one branch off `main`, one pull request. Do only what the
-   session lists. Something else you find goes under "Found along the way" at
-   the end of this file, not into the diff.
+2. All of this lives on the branch `dev/ui`, apart from `main`, until the
+   last session is done. One session, one branch off `dev/ui`, merged back
+   into `dev/ui` when it is finished. Nothing is merged into `main` and no
+   session opens a pull request: the one pull request, `dev/ui` into `main`,
+   is opened by the maintainer at the end. `dev/ui` starts where session 1
+   ended. Do only what the session lists. Something else you find goes
+   under "Found along the way" at the end of this file, not into the diff.
 3. File and line references were true at commit `990fd61`. Find the code by
    the symbol named, not by the number.
 4. If a rule in `DESIGN.md` turns out wrong, change `DESIGN.md` in the same
-   pull request and say so in the hand-off. Never work around it silently.
+   session and say so in the hand-off. Never work around it silently.
 5. Finish with `cargo nextest run`, `treefmt` and `nix flake check` green.
 6. Last step: tick your boxes here and write the hand-off note of your session
    (three lines: what landed, what deviated from this plan, what the next
@@ -44,7 +48,7 @@ iced has no such harness yet: its sessions need a person to look at the window.
 
 ## The sessions
 
-| # | Session | Crates | Needs merged | Size |
+| # | Session | Crates | Needs in `dev/ui` | Size |
 |---|---|---|---|---|
 | 1 | Guardrails | repo, ratatui (tests) | — | medium |
 | 2 | TUI defects | ratatui | 1 | small |
@@ -158,7 +162,8 @@ fails before the fix. All but the last two were seen in the running TUI.
 
 Not here: wording, colours, key bindings.
 
-Done when: every item has a test; snapshot diffs are in the pull request.
+Done when: every item has a test; the snapshot diffs are in the session's
+commits.
 
 **Hand-off:** _to be written_
 
@@ -283,8 +288,8 @@ in the vocabulary allowlist; lint ban on; the ratatui crate writes no
 
 ## Session 7 — iced: look
 
-Needs a person to look at the window. Put before/after screenshots in the
-pull request.
+Needs a person to look at the window. Show the maintainer before/after
+screenshots before the session is merged into `dev/ui`.
 
 - [ ] `styling.rs` becomes the tokens (spacing, text, border, radius), the
       three button roles and one tone → palette function. Replace every
@@ -322,7 +327,7 @@ modal; lint ban on; screenshots reviewed against `DESIGN.md` §7.
       `request_redraw()` on every event in `update`); request a redraw only
       while dragging.
 - [ ] Screen tests: evaluate iced's headless test crate for 0.14; if it does
-      not fit, say so in the hand-off and keep screenshots per pull request.
+      not fit, say so in the hand-off and keep screenshots per session.
 
 Done when: vocabulary allowlist has no iced entry; nothing in iced asks the
 user to save.
