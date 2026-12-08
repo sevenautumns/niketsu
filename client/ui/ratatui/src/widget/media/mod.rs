@@ -69,7 +69,7 @@ impl MediaDirWidgetState {
 
     pub fn reset_all(&mut self) {
         self.select(Some(0));
-        self.input_field = TextAreaWrapper::bordered(self.theme.inner());
+        self.input_field = TextAreaWrapper::borderless(self.theme.inner());
     }
 
     pub fn input(&mut self, event: impl Into<Input>) {

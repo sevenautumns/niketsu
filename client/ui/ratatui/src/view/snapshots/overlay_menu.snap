@@ -12,6 +12,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │ f     Toggle file share    │
 │ x     Start file request   │
 │ s     Start file db update │
+│ p     Stop file db update  │
 └────────────────────────────┘
 
 styles, by row and columns

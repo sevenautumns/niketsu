@@ -2,12 +2,12 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Users in room lounge [HOST]──────────────────────────────────────────────┐
-│alice                                                                    █
-│bob                                                                      █
-│carol                                                                    █
-│                                                                         █
-│                                                                         █
-│                                                                         █
+│alice                                                                    │
+│bob                                                                      │
+│carol                                                                    │
+│                                                                         │
+│                                                                         │
+│                                                                         │
 │                                                                         │
 │                                                                         │
 └──────────────────────────────────────────────────────────────────────(3)┘

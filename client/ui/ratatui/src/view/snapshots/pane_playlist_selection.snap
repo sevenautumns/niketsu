@@ -3,27 +3,27 @@ source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Playlist──────────────────────────────────────────────────────not sharing┐
 │  Harbour Lights - 01.mkv                                                │
-│> > Harbour Lights - 02.mkv                                              █
-│  Harbour Lights - 03.mkv                                                █
-│  Señorita Ōkami - 01.mkv                                                █
-│  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro█
-│  https://example.org/watch?v=harbour                                    █
-│  Lost Reel.mkv                                                          █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
+│> ▶ Harbour Lights - 02.mkv                                              │
+│  Harbour Lights - 03.mkv                                                │
+│  Señorita Ōkami - 01.mkv                                                │
+│  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro│
+│  https://example.org/watch?v=harbour                                    │
+│  Lost Reel.mkv                                                          │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │

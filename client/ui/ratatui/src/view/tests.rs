@@ -28,7 +28,8 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    MessageLevel, MessageSource, PlayerMessageInner, UserChange, UserInterface, UserInterfaceTrait,
+    MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, UserChange, UserInterface,
+    UserInterfaceTrait,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -105,20 +106,8 @@ impl Tui {
         core.file_database_status(1.0);
         core.playlist(playlist());
         core.video_change(Some(Video::from(PLAYING)));
-        for (second, source, level, message) in chat() {
-            let timestamp = Local
-                .with_ymd_and_hms(2026, 1, 2, 20, 15, second)
-                .single()
-                .expect("a time that exists once");
-            core.player_message(
-                PlayerMessageInner {
-                    message: message.to_string(),
-                    source,
-                    level,
-                    timestamp,
-                }
-                .into(),
-            );
+        for (second, source, level, text) in chat() {
+            core.player_message(message(second, source, level, text));
         }
         tui.published().await;
         tui.view
@@ -214,6 +203,21 @@ fn user(name: &str, ready: bool) -> UserStatus {
     UserChange {
         name: name.into(),
         ready,
+    }
+    .into()
+}
+
+/// A chat line written at `second` of a fixed minute.
+fn message(second: u32, source: MessageSource, level: MessageLevel, text: &str) -> PlayerMessage {
+    let timestamp = Local
+        .with_ymd_and_hms(2026, 1, 2, 20, 15, second)
+        .single()
+        .expect("a time that exists once");
+    PlayerMessageInner {
+        message: text.to_string(),
+        source,
+        level,
+        timestamp,
     }
     .into()
 }
@@ -523,5 +527,88 @@ async fn overlay_help() {
         let name = format!("overlay_help_{position:02}_{tab}").to_lowercase();
         assert_screen(&name, tui.overlay());
         tui.press(KeyCode::Right);
+    }
+}
+
+#[tokio::test]
+async fn command_line_writes_a_message_with_its_spaces() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(':'))
+        .type_text("w hello big world")
+        .press(KeyCode::Enter);
+    let messages = tui.view.model.messages.get_inner_arc();
+    let last = messages.get(messages.len() - 1).expect("a message");
+    assert_eq!(last.message, "hello big world");
+}
+
+#[tokio::test]
+async fn chat_input_is_the_same_after_a_message_is_sent() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Left)
+        .press(KeyCode::Down)
+        .press(KeyCode::Enter);
+    let empty = tui.pane(|panes| panes.chat_input);
+
+    tui.type_text("back in a minute").press(KeyCode::Enter);
+    assert_eq!(tui.pane(|panes| panes.chat_input), empty);
+}
+
+#[tokio::test]
+async fn library_folders_are_the_same_when_opened_again() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    let first = tui.overlay();
+
+    tui.press(KeyCode::Esc)
+        .press(KeyCode::Char(' '))
+        .press(KeyCode::Char('m'));
+    assert_eq!(tui.overlay(), first);
+}
+
+/// Whether a scrollbar is drawn on the right border of `pane`.
+fn has_scrollbar(buffer: &Buffer, pane: Rect) -> bool {
+    pane.rows()
+        .any(|row| buffer[(row.right() - 1, row.y)].symbol() == "█")
+}
+
+#[tokio::test]
+async fn scrollbar_only_where_the_content_overflows() {
+    let mut tui = Tui::in_room().await;
+    let panes = Panes::of(SCREEN);
+    let buffer = tui.draw();
+    assert!(!has_scrollbar(&buffer, panes.users));
+    assert!(!has_scrollbar(&buffer, panes.chat));
+    assert!(!has_scrollbar(&buffer, panes.playlist));
+
+    // more of each than a pane has rows
+    let names: Vec<String> = (0..SCREEN.height)
+        .map(|n| format!("number {n:02}"))
+        .collect();
+    let names = || names.iter().map(String::as_str);
+    let core = &mut tui.core;
+    core.user_list(UserList::new(
+        ROOM.into(),
+        names().map(|name| user(name, true)),
+    ));
+    core.playlist(Playlist::from_iter(names()));
+    for name in names() {
+        core.player_message(message(0, MessageSource::Room, MessageLevel::Normal, name));
+    }
+    tui.published().await;
+    let buffer = tui.draw();
+    assert!(has_scrollbar(&buffer, panes.users));
+    assert!(has_scrollbar(&buffer, panes.chat));
+    assert!(has_scrollbar(&buffer, panes.playlist));
+}
+
+#[test]
+fn terminal_keeps_its_mouse() {
+    let mut asked = Vec::new();
+    RatatuiView::enter_screen(&mut asked).expect("writing to a vector");
+    RatatuiView::leave_screen(&mut asked).expect("writing to a vector");
+    let asked = String::from_utf8(asked).expect("escape sequences in ASCII");
+    // the modes a terminal reports the mouse in
+    for mode in ["?1000", "?1002", "?1003", "?1006", "?1015"] {
+        assert!(!asked.contains(mode), "asked for mode {mode}");
     }
 }

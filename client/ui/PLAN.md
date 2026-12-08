@@ -132,31 +132,31 @@ test runs in CI and passes with its allowlist.
 Twelve small fixes, no design decision. Each gets a test or a snapshot that
 fails before the fix. All but the last two were seen in the running TUI.
 
-- [ ] Menu cuts off its last entry: height is `lines + 1`, needs `+ 2`
+- [x] Menu cuts off its last entry: height is `lines + 1`, needs `+ 2`
       (`widget/options/mod.rs`, `OptionsWidgetState::new`).
-- [ ] `:w hello big world` sends `hellobigworld`: `msg.concat()` →
+- [x] `:w hello big world` sends `hellobigworld`: `msg.concat()` →
       `msg.join(" ")` (`view.rs`, `parse_commands`).
-- [ ] Chat input loses its title after the first message: `reset()` rebuilds
+- [x] Chat input loses its title after the first message: `reset()` rebuilds
       the field without it (`widget/chat_input/mod.rs`).
-- [ ] Library folders overlay: after Esc the input row becomes a border
+- [x] Library folders overlay: after Esc the input row becomes a border
       fragment: `reset_all()` uses `bordered`, `new()` uses `borderless`
       (`widget/media/mod.rs`).
-- [ ] Long chat lines lose characters at the right edge: wrap to the inner
+- [x] Long chat lines lose characters at the right edge: wrap to the inner
       width minus the scrollbar (`widget/chat/mod.rs`, `textwrap::fill`).
-- [ ] Playing row under the cursor renders `> > name`; playing gets `▶`
+- [x] Playing row under the cursor renders `> > name`; playing gets `▶`
       (`widget/playlist/mod.rs`, `color_selection`).
-- [ ] Join overlay opens on Password, the last field (`widget/login/mod.rs`,
+- [x] Join overlay opens on Password, the last field (`widget/login/mod.rs`,
       `State` default).
-- [ ] Search marks no match in a name with non-ASCII characters:
+- [x] Search marks no match in a name with non-ASCII characters:
       `char_indices()` gives byte offsets, the matcher gives character
       indices. One `color_hits` for both callers (`widget/mod.rs`,
       `widget/playlist_browser/mod.rs`). The selected row shows matches too.
-- [ ] Title reads "Users in room  [CLIENT]" before joining.
-- [ ] Scrollbars are drawn when nothing overflows.
-- [ ] Help lists keys the handlers do not have (Home/End/PageUp/PageDown for
+- [x] Title reads "Users in room  [CLIENT]" before joining.
+- [x] Scrollbars are drawn when nothing overflows.
+- [x] Help lists keys the handlers do not have (Home/End/PageUp/PageDown for
       library folders; Tab as "next timespan"; `↵` for `q`). Correct the
       tables only; session 5 replaces them.
-- [ ] Mouse capture is on and no mouse event is handled; it only blocks the
+- [x] Mouse capture is on and no mouse event is handled; it only blocks the
       terminal's own text selection. Remove it (`view.rs`, `setup_terminal`,
       `restore_terminal`).
 
@@ -165,7 +165,28 @@ Not here: wording, colours, key bindings.
 Done when: every item has a test; the snapshot diffs are in the session's
 commits.
 
-**Hand-off:** _to be written_
+**Hand-off:**
+
+- *Landed.* The twelve fixes, one commit each. Six came with a new test in
+  `view/tests.rs` (command line, chat input, library folders, scrollbars,
+  mouse) or next to the code (`color_hits`); the other six show as the
+  changed snapshots in their commits. All three scrollbars go through
+  `render_scrollbar`, both search lists through `color_hits(name, hits,
+  style)`, both in `widget/mod.rs`.
+- *Deviated.* Chat lines wrap to the width between the borders, with
+  nothing taken off for the scrollbar: it is drawn on the border. A match is
+  now underlined as well as yellow, because the list colours the row under
+  the cursor itself and no colour of a match survives there; the underline
+  is what `DESIGN.md` §5 asks for, the yellow stays until session 6. The
+  plan named no title for the users pane outside a room: it reads "Not in a
+  room"; in a room it is as before. `TextAreaWrapper::bordered` lost its
+  last caller and is gone.
+- *Next sessions must know.* Session 5: the footers were not touched, and
+  the one of the recently added videos still calls Tab "navigate tab".
+  Session 6: "Not in a room" is a literal in `widget/users/mod.rs` until
+  `RoomStatus` says it, and `color_hits` still names a colour.
+  `RatatuiView::enter_screen` and `leave_screen` write to what they are
+  given, so a test can read what the terminal is asked for.
 
 ## Session 3 — Core: words and view models
 
@@ -413,3 +434,15 @@ _Things a session noticed and did not do._
   nothing shows it.
 - **Session 1.** The iced crate does not use its dependency `palette`
   (cargo warns on every build).
+- **Session 2.** No snapshot shows "(me)" on the own row of the users pane.
+  `handle_notify` takes `model.user` only when it changes, and it is set
+  when the model is made, so the TUI seems not to know its own user until
+  the name or the ready state changes: no "(me)", and the own name in the
+  chat is not coloured. Read from the code, not seen in the running TUI.
+  Session 6 puts `UserRow.is_me` there and should set it from the start.
+- **Session 2.** In the recently added videos, Right calls
+  `previous_frequency` and Left `next_frequency`, and the help calls Right
+  "Next timespan". Session 5 names them when it writes the keymap.
+- **Session 2.** The help of the settings does not list Ctrl+D (reset) or
+  Left and Right (theme), which the handler has. Session 2 only took out
+  keys that do not exist; session 5 generates the help.

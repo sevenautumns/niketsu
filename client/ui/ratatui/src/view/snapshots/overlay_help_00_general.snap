@@ -14,7 +14,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │ Enter options                     ␣ <Space>                             │
 │ Enter widget selection            ⏎ <Enter>                             │
 │ Exit widget selection             ⎋ <Esc>                               │
-│ Exit application                  ↵ <q>                                 │
+│ Exit application                  <q>                                   │
 │                                                                         │
 │                                                                         │
 │                                                                         │

@@ -5,26 +5,26 @@ source: client/ui/ratatui/src/view/tests.rs
 │Room notification at 20:15:01:                                           │
 │alice joined the room                                                    │
 │bob at 20:15:07:                                                         │
-│ready when you are                                                       █
-│alice at 20:15:12:                                                       █
-│one minute, getting tea                                                  █
-│carol at 20:15:30:                                                       █
-│I have only seen the first one, and that was years ago, so do not expect █
-│to remember who anybody is or why they are on that boat                  █
-│User action of bob at 20:15:41:                                          █
-│bob started playback                                                     █
-│Room notification at 20:15:42:                                           █
-│Username changed to alice_synergy                                        █
-│Internal notification at 20:15:55:                                       █
-│Nobody in the room shares this video.                                    █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
-│                                                                         █
+│ready when you are                                                       │
+│alice at 20:15:12:                                                       │
+│one minute, getting tea                                                  │
+│carol at 20:15:30:                                                       │
+│I have only seen the first one, and that was years ago, so do not expect │
+│me to remember who anybody is or why they are on that boat               │
+│User action of bob at 20:15:41:                                          │
+│bob started playback                                                     │
+│Room notification at 20:15:42:                                           │
+│Username changed to alice_synergy                                        │
+│Internal notification at 20:15:55:                                       │
+│Nobody in the room shares this video.                                    │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
 │                                                                         │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘

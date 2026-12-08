@@ -25,8 +25,12 @@ impl ChatInputWidgetState {
     pub fn new(theme: Theme) -> Self {
         Self {
             theme: ThemeWrapper::new(theme),
-            input_field: TextAreaWrapper::new(Some("Message here".to_string()), None, theme, true),
+            input_field: Self::empty_field(theme),
         }
+    }
+
+    fn empty_field(theme: Theme) -> TextAreaWrapper {
+        TextAreaWrapper::new(Some("Message here".to_string()), None, theme, true)
     }
 
     pub fn input(&mut self, event: impl Into<Input>) {
@@ -38,7 +42,7 @@ impl ChatInputWidgetState {
     }
 
     pub fn reset(&mut self) {
-        self.input_field = TextAreaWrapper::bordered(self.theme.inner());
+        self.input_field = Self::empty_field(self.theme.inner());
     }
 }
 

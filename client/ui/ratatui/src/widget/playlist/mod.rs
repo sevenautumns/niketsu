@@ -1,15 +1,13 @@
 use delegate::delegate;
 use niketsu_core::playlist::{Playlist, Video};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Margin, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::Stylize;
-use ratatui::symbols::scrollbar;
 use ratatui::text::Line;
-use ratatui::widgets::{
-    Block, Borders, List, ListItem, Scrollbar, ScrollbarOrientation, StatefulWidget,
-};
+use ratatui::widgets::{Block, Borders, List, ListItem, StatefulWidget};
 
 use super::nav::ListNavigationState;
+use super::render_scrollbar;
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 pub(crate) mod video_overlay;
@@ -178,24 +176,13 @@ impl StatefulWidget for PlaylistWidget {
             .highlight_style(state.theme.highlight())
             .highlight_symbol("> ");
 
-        let scrollbar = Scrollbar::default()
-            .orientation(ScrollbarOrientation::VerticalRight)
-            .symbols(scrollbar::VERTICAL)
-            .begin_symbol(None)
-            .end_symbol(None);
-
         StatefulWidget::render(list, area, buf, state.nav_state.inner());
 
-        let mut state = state.nav_state.vertical_scroll_state();
-        state = state.content_length(playlist_len);
-        scrollbar.render(
-            area.inner(Margin {
-                vertical: 1,
-                horizontal: 0,
-            }),
-            buf,
-            &mut state,
-        );
+        let scroll_state = state
+            .nav_state
+            .vertical_scroll_state()
+            .content_length(playlist_len);
+        render_scrollbar(area, buf, scroll_state, playlist_len);
     }
 }
 
@@ -212,7 +199,8 @@ fn color_selection<'a>(
             highlight_color = state.theme.highlight().yellow();
         }
 
-        let video_text = format!("> {}", video.as_str());
+        // not the cursor's `>`: both can be on one row
+        let video_text = format!("▶ {}", video.as_str());
         return ListItem::new(vec![Line::styled(video_text, highlight_color)]);
     }
 

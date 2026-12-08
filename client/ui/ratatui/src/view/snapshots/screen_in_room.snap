@@ -2,12 +2,12 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Users in room lounge [CLIENT]────────────────────────────────────────────┐┌Database─────────────────────────────────────────────────────────────────┐
-│alice                                                                    █│  ███████████████████████████6 files loaded ███████████████████████████  │
-│bob                                                                      █└─────────────────────────────────────────────────────────────────────────┘
-│carol                                                                    █┌Recently added videos (Monthly)──────────────────────────────────────────┐
-│                                                                         █│> Harbour Lights - 01.mkv                                                │
-│                                                                         █│  Harbour Lights - 02.mkv                                                │
-│                                                                         █│  Harbour Lights - 03.mkv                                                │
+│alice                                                                    ││  ███████████████████████████6 files loaded ███████████████████████████  │
+│bob                                                                      │└─────────────────────────────────────────────────────────────────────────┘
+│carol                                                                    │┌Recently added videos (Monthly)──────────────────────────────────────────┐
+│                                                                         ││> Harbour Lights - 01.mkv                                                │
+│                                                                         ││  Harbour Lights - 02.mkv                                                │
+│                                                                         ││  Harbour Lights - 03.mkv                                                │
 │                                                                         ││  Señorita Ōkami - 01.mkv                                                │
 │                                                                         ││                                                                         │
 └──────────────────────────────────────────────────────────────────────(3)┘│                                                                         │
@@ -15,28 +15,28 @@ source: client/ui/ratatui/src/view/tests.rs
 │Room notification at 20:15:01:                                           ││                                                                         │
 │alice joined the room                                                    │└──────────────────────────────────────────────────────────────────────(4)┘
 │bob at 20:15:07:                                                         │┌Playlist──────────────────────────────────────────────────────not sharing┐
-│ready when you are                                                       ││> Harbour Lights - 01.mkv                                                █
-│alice at 20:15:12:                                                       ││  > Harbour Lights - 02.mkv                                              █
-│one minute, getting tea                                                  █│  Harbour Lights - 03.mkv                                                █
-│carol at 20:15:30:                                                       █│  Señorita Ōkami - 01.mkv                                                █
-│I have only seen the first one, and that was years ago, so do not expect █│  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro█
-│to remember who anybody is or why they are on that boat                  █│  https://example.org/watch?v=harbour                                    █
-│User action of bob at 20:15:41:                                          █│  Lost Reel.mkv                                                          █
-│bob started playback                                                     █│                                                                         █
-│Room notification at 20:15:42:                                           █│                                                                         █
-│Username changed to alice_synergy                                        █│                                                                         █
-│Internal notification at 20:15:55:                                       █│                                                                         █
-│Nobody in the room shares this video.                                    █│                                                                         █
-│                                                                         █│                                                                         █
-│                                                                         █│                                                                         █
-│                                                                         █│                                                                         █
-│                                                                         █│                                                                         █
-│                                                                         █│                                                                         █
-│                                                                         █│                                                                         █
-│                                                                         █│                                                                         █
-│                                                                         █│                                                                         █
-│                                                                         █│                                                                         █
-│                                                                         █│                                                                         │
+│ready when you are                                                       ││> Harbour Lights - 01.mkv                                                │
+│alice at 20:15:12:                                                       ││  ▶ Harbour Lights - 02.mkv                                              │
+│one minute, getting tea                                                  ││  Harbour Lights - 03.mkv                                                │
+│carol at 20:15:30:                                                       ││  Señorita Ōkami - 01.mkv                                                │
+│I have only seen the first one, and that was years ago, so do not expect ││  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro│
+│me to remember who anybody is or why they are on that boat               ││  https://example.org/watch?v=harbour                                    │
+│User action of bob at 20:15:41:                                          ││  Lost Reel.mkv                                                          │
+│bob started playback                                                     ││                                                                         │
+│Room notification at 20:15:42:                                           ││                                                                         │
+│Username changed to alice_synergy                                        ││                                                                         │
+│Internal notification at 20:15:55:                                       ││                                                                         │
+│Nobody in the room shares this video.                                    ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘│                                                                         │
 ┌Message here─────────────────────────────────────────────────────────────┐│                                                                         │
 │ Write a message                                                         ││                                                                         │

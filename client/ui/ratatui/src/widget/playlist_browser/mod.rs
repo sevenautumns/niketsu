@@ -4,13 +4,13 @@ use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
 use niketsu_core::util::FuzzyResult;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Style, Stylize};
-use ratatui::text::{Line, Span};
+use ratatui::style::{Style, Stylize};
+use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, List, ListItem, Padding, StatefulWidget, Widget};
 use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
-use super::{OverlayWidgetState, TextAreaWrapper};
+use super::{OverlayWidgetState, TextAreaWrapper, color_hits};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 pub struct PlaylistBrowserWidget;
@@ -205,21 +205,8 @@ impl StatefulWidget for PlaylistBrowserWidget {
     }
 }
 
-fn color_playlist_hits(result: &FuzzyResult<NamedPlaylist>, style: Style) -> ListItem<'_> {
-    let full = format!("{}/{}", result.entry.room, result.entry.name);
-    let hits = &result.hits;
-    let mut hits_index = 0;
-    let spans: Vec<Span> = full
-        .chars()
-        .enumerate()
-        .map(|(i, ch)| {
-            if hits_index < hits.len() && i == hits[hits_index] {
-                hits_index += 1;
-                Span::styled(ch.to_string(), style.fg(Color::Yellow))
-            } else {
-                Span::styled(ch.to_string(), style)
-            }
-        })
-        .collect();
-    ListItem::new(Line::from(spans))
+fn color_playlist_hits(result: &FuzzyResult<NamedPlaylist>, style: Style) -> ListItem<'static> {
+    // what the search of `PlaylistBrowser` matches against
+    let name = format!("{}/{}", result.entry.room, result.entry.name);
+    ListItem::new(color_hits(&name, &result.hits, style))
 }

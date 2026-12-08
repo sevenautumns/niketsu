@@ -38,9 +38,9 @@ impl OptionsWidgetState {
             Line::from(vec![Span::raw(" s     Start file db update")]),
             Line::from(vec![Span::raw(" p     Stop file db update")]),
         ]);
-        // borders need to be considered
+        // a border on each side
         let width = options.width().saturating_add(2);
-        let height = options.height().saturating_add(1);
+        let height = options.height().saturating_add(2);
         Self {
             theme: ThemeWrapper::new(theme),
             options,

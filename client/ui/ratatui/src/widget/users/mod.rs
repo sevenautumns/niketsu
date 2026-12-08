@@ -1,14 +1,11 @@
 use niketsu_core::room::UserList;
 use niketsu_core::user::UserStatus;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Margin, Rect};
-use ratatui::symbols::scrollbar;
+use ratatui::layout::Rect;
 use ratatui::text::Line;
-use ratatui::widgets::{
-    Block, Borders, List, ListItem, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget,
-};
+use ratatui::widgets::{Block, Borders, List, ListItem, ScrollbarState, StatefulWidget};
 
-use super::ListStateWrapper;
+use super::{ListStateWrapper, render_scrollbar};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 #[derive(Debug, Default, Clone)]
@@ -104,13 +101,18 @@ impl StatefulWidget for UsersWidget {
             })
             .collect();
 
+        let room = state.user_list.get_room_name();
+        // outside a room there is no name, and nobody to host or to follow
+        let title = match room.is_empty() {
+            true => "Not in a room".to_string(),
+            false => format!(
+                "Users in room {room} [{}]",
+                if state.is_host { "HOST" } else { "CLIENT" }
+            ),
+        };
         let messages_block = Block::default()
             .style(style)
-            .title(format!(
-                "Users in room {} [{}]",
-                state.user_list.get_room_name(),
-                if state.is_host { "HOST" } else { "CLIENT" }
-            ))
+            .title(title)
             .title_bottom(Line::from(format!("({})", state.user_list.len())).right_aligned())
             .borders(Borders::ALL);
 
@@ -120,23 +122,11 @@ impl StatefulWidget for UsersWidget {
             rooms_list = rooms_list.highlight_style(state.theme.highlight());
         }
 
-        let scrollbar = Scrollbar::default()
-            .orientation(ScrollbarOrientation::VerticalRight)
-            .symbols(scrollbar::VERTICAL)
-            .begin_symbol(None)
-            .end_symbol(None);
-
         StatefulWidget::render(rooms_list, area, buf, state.list_state.inner());
 
-        let mut scroll_state = state.vertical_scroll_state;
-        scroll_state = scroll_state.content_length(state.scroll_length);
-        scrollbar.render(
-            area.inner(Margin {
-                vertical: 1,
-                horizontal: 0,
-            }),
-            buf,
-            &mut scroll_state,
-        );
+        let scroll_state = state
+            .vertical_scroll_state
+            .content_length(state.scroll_length);
+        render_scrollbar(area, buf, scroll_state, state.scroll_length);
     }
 }
