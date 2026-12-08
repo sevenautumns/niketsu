@@ -4,12 +4,12 @@ source: client/ui/ratatui/src/view/tests.rs
 ┌Help─────────────────────────────────────────────────────────────────────┐
 │Move up by one.                                                          │
 │Chat─────────────────────────────────────────────────────────────────3/16│
-│ > Up         Up                                                         │
-│   Down       Down                                                       │
-│   Page Up    Page up                                                    │
-│   Page Down  Page down                                                  │
-│   Home       First                                                      │
-│   End        Last                                                       │
+│ > Up         Move up                                                    │
+│   Down       Move down                                                  │
+│   Page Up    Move up a page                                             │
+│   Page Down  Move down a page                                           │
+│   Home       Move to first                                              │
+│   End        Move to last                                               │
 │   Tab        Next                                                       │
 │   Shift+Tab  Previous                                                   │
 │   Space      Menu                                                       │

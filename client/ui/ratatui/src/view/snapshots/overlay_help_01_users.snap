@@ -4,8 +4,8 @@ source: client/ui/ratatui/src/view/tests.rs
 ┌Help─────────────────────────────────────────────────────────────────────┐
 │Move up by one.                                                          │
 │Users────────────────────────────────────────────────────────────────2/16│
-│ > Up         Up                                                         │
-│   Down       Down                                                       │
+│ > Up         Move up                                                    │
+│   Down       Move down                                                  │
 │   Tab        Next                                                       │
 │   Shift+Tab  Previous                                                   │
 │   Space      Menu                                                       │

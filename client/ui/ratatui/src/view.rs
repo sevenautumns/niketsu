@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 use arboard::Clipboard;
-use arcstr::ArcStr;
 use crossterm::event::{Event, EventStream, KeyEventKind};
 use crossterm::execute;
 use crossterm::terminal::{
@@ -19,8 +18,7 @@ use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::PlaylistBrowser;
-use niketsu_core::room::RoomName;
-use niketsu_core::ui::{SettingsChange, UiModel, UserInterface};
+use niketsu_core::ui::{UiModel, UserInterface};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::CrosstermBackend;
 use ratatui::{Frame, Terminal};
@@ -28,7 +26,7 @@ use tokio::task::JoinHandle;
 use tracing::warn;
 
 use super::widget::playlist::PlaylistWidget;
-use crate::config::RatatuiConfig;
+use crate::config::{RatatuiConfig, ThemeSaver};
 use crate::handler::{OverlayState, RenderHandler, State};
 use crate::keymap::Context;
 use crate::theme::{ThemeSelection, ThemeState, ThemedWidget};
@@ -55,7 +53,6 @@ mod tests;
 pub struct RatatuiView {
     pub app: App,
     pub model: UiModel,
-    pub config: Config,
     pub running: bool,
 }
 
@@ -119,6 +116,7 @@ impl Panes {
 
 pub struct App {
     pub theme_config: RatatuiConfig,
+    save_theme: ThemeSaver,
     pub chat_widget_state: ChatWidgetState,
     pub database_widget_state: DatabaseWidgetState,
     pub users_widget_state: UsersWidgetState,
@@ -151,13 +149,19 @@ impl App {
         Self::with(
             config,
             RatatuiConfig::load_or_default(),
+            RatatuiConfig::save,
             Clipboard::new().ok(),
         )
     }
 
     /// An app that takes what it would read from its surroundings as
     /// arguments, so the same arguments always give the same screen.
-    fn with(config: Config, theme_config: RatatuiConfig, clipboard: Option<Clipboard>) -> App {
+    fn with(
+        config: Config,
+        theme_config: RatatuiConfig,
+        save_theme: ThemeSaver,
+        clipboard: Option<Clipboard>,
+    ) -> App {
         let theme = theme_config.theme_selection.theme();
 
         App {
@@ -197,6 +201,7 @@ impl App {
             current_playlist_search: None,
             clipboard,
             theme_config,
+            save_theme,
             state: State::Playlist,
             prev_state: None,
             mode: Mode::Normal,
@@ -322,11 +327,10 @@ impl RatatuiView {
         Pin<Box<dyn Future<Output = anyhow::Result<()>>>>,
     ) {
         let ui = UserInterface::new(&config);
-        let app = App::new(config.clone());
+        let app = App::new(config);
         let mut view = Self {
             app,
             model: ui.model().clone(),
-            config,
             running: true,
         };
         let handle = Box::pin(async move { view.run().await });
@@ -490,6 +494,13 @@ impl RatatuiView {
         self.model.video_share.on_change(|sharing| {
             self.app.playlist_widget_state.set_video_share(sharing);
         });
+
+        // the forms that stay open after a change show what core has made
+        // of it; the join form is filled when it opens
+        self.model.config.on_change(|config| {
+            self.app.settings_widget_state.follow(&config);
+            self.app.media_widget_state.set_paths(config.media_dirs);
+        });
     }
 
     fn render(f: &mut Frame, app: &mut App) {
@@ -629,48 +640,18 @@ impl RatatuiView {
         self.model.change_db_paths(paths)
     }
 
-    pub fn save_login_info(&mut self, password: String, room: RoomName, username: ArcStr) {
-        self.config.password = password;
-        self.config.room = room;
-        self.config.username = username;
-        _ = self.config.save();
-    }
-
-    pub fn save_settings(
-        &mut self,
-        relay: String,
-        port: u16,
-        auto_connect: bool,
-        auto_share: bool,
-        theme_selection: ThemeSelection,
-    ) {
-        self.config.relay = relay;
-        self.config.port = port;
-        self.config.auto_connect = auto_connect;
-        self.config.auto_share = auto_share;
+    /// Changes the theme: the screen takes it and it is written down, in
+    /// the TUI's own file. Nothing else of the settings is the TUI's to
+    /// save.
+    pub fn set_theme(&mut self, theme_selection: ThemeSelection) {
+        self.app
+            .settings_widget_state
+            .set_theme_selection(theme_selection.clone());
         self.app.theme_config = theme_selection.into();
-        _ = self.config.save();
-        _ = self.app.theme_config.save();
+        if let Err(error) = (self.app.save_theme)(&self.app.theme_config) {
+            warn!(%error, "the theme could not be saved");
+        }
         self.update_theme();
-    }
-
-    pub fn reset_settings(&mut self) {
-        self.config.with_defaults();
-        self.model.change_settings(SettingsChange {
-            relay: self.config.relay.clone(),
-            port: self.config.port,
-            auto_connect: self.config.auto_connect,
-            auto_share: self.config.auto_share,
-        });
-        let theme_selection: ThemeSelection = self.app.theme_config.clone().into();
-        self.save_settings(
-            self.config.relay.clone(),
-            self.config.port,
-            self.config.auto_connect,
-            self.config.auto_share,
-            theme_selection.clone(),
-        );
-        self.app.settings_widget_state = SettingsWidgetState::new(&self.config, &theme_selection)
     }
 
     //TODO: consider putting this into some globally mutable state?
@@ -695,25 +676,5 @@ impl RatatuiView {
         self.app.set_footer();
         self.app.video_name_widget_state.set_theme(theme);
         self.app.settings_widget_state.set_theme(theme);
-    }
-
-    pub fn save_media_dir(&mut self, paths: Vec<String>) {
-        self.config.media_dirs = paths;
-        _ = self.config.save();
-    }
-
-    pub fn handle_settings_change(
-        &mut self,
-        relay: String,
-        port: u16,
-        auto_connect: bool,
-        auto_share: bool,
-    ) {
-        self.model.change_settings(SettingsChange {
-            relay,
-            port,
-            auto_connect,
-            auto_share,
-        });
     }
 }

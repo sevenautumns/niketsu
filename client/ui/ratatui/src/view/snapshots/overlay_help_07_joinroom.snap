@@ -2,7 +2,7 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Help─────────────────────────────────────────────────────────────────────┐
-│Move back to the previous pane or field.                                 │
+│Move back to the previous pane, field or tab.                            │
 │Join room────────────────────────────────────────────────────────────8/16│
 │ > Up, Shift+Tab  Previous                                               │
 │   Down, Tab      Next                                                   │

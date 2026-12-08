@@ -15,11 +15,11 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Ctrl+V     Add from clipboard                                         │
 │   Ctrl+C     Copy name                                                  │
 │   f          Show full name                                             │
-│   Up         Up                                                         │
-│   Down       Down                                                       │
-│   Page Up    Page up                                                    │
-│   Page Down  Page down                                                  │
-│   Home       First                                                      │
+│   Up         Move up                                                    │
+│   Down       Move down                                                  │
+│   Page Up    Move up a page                                             │
+│   Page Down  Move down a page                                           │
+│   Home       Move to first                                              │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
