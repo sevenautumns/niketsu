@@ -2,13 +2,12 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Help─────────────────────────────────────────────────────────────────────┐
-│Media paths to directory for scanning (database)                         │
-│Media────────────────────────────────────────────────────────────────────│
-│ Description                       Control                               │
-│ Move up                           ↑ <Arrow Up>                          │
-│ Move down                         ↓ <Arrow Down>                        │
-│ Add path                          ⏎ <Enter>                             │
-│ Remove path                       ˆ + d <Control + d>                   │
+│Send what you wrote to the chat.                                         │
+│Message──────────────────────────────────────────────────────────────4/16│
+│ > Enter      Send message                                               │
+│   Tab        Next                                                       │
+│   Shift+Tab  Previous                                                   │
+│   Esc        Back                                                       │
 │                                                                         │
 │                                                                         │
 │                                                                         │
@@ -21,8 +20,10 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 │                                                                         │
-└← →: navigate tabs───────────────────────────────────────────────────────┘
- ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
 
 styles, by row and columns
+    3  2..74 fg:Cyan BOLD
    21  0..150 fg:Magenta

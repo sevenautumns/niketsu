@@ -2,13 +2,12 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Help─────────────────────────────────────────────────────────────────────┐
-│Settings to configure                                                    │
-│Settings─────────────────────────────────────────────────────────────────│
-│ Description                       Control                               │
-│ Move up field                     ↑ <Arrow Up> | <BackTab>              │
-│ Move down field                   ↓ <Arrow Down> | <Tab>                │
-│ Toggle on/off                     ␣ <Space>                             │
-│ Save settings                     ⏎ <Enter>                             │
+│Move back to the previous pane or field.                                 │
+│Join room────────────────────────────────────────────────────────────8/16│
+│ > Up, Shift+Tab  Previous                                               │
+│   Down, Tab      Next                                                   │
+│   Enter          Join room                                              │
+│   Esc            Back                                                   │
 │                                                                         │
 │                                                                         │
 │                                                                         │
@@ -21,8 +20,10 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 │                                                                         │
-└← →: navigate tabs───────────────────────────────────────────────────────┘
- ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
 
 styles, by row and columns
+    3  2..74 fg:Cyan BOLD
    21  0..150 fg:Magenta

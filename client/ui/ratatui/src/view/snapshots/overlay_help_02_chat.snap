@@ -1,0 +1,29 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Move up by one.                                                          │
+│Chat─────────────────────────────────────────────────────────────────3/16│
+│ > Up         Up                                                         │
+│   Down       Down                                                       │
+│   Page Up    Page up                                                    │
+│   Page Down  Page down                                                  │
+│   Home       First                                                      │
+│   End        Last                                                       │
+│   Tab        Next                                                       │
+│   Shift+Tab  Previous                                                   │
+│   Space      Menu                                                       │
+│   :          Command line                                               │
+│   ?          Help                                                       │
+│   Esc        Back                                                       │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
+
+styles, by row and columns
+    3  2..74 fg:Cyan BOLD
+   21  0..150 fg:Magenta

@@ -2,27 +2,28 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Help─────────────────────────────────────────────────────────────────────┐
-│Shows recently added videos (monthly, weekly or daily)                   │
-│Recently─────────────────────────────────────────────────────────────────│
-│ Description                       Control                               │
-│ Next timespan                     → <Arrow Right>                       │
-│ Previous timespan                 ← <Arrow Left>                        │
-│ Goto first file                   ⇱ <Home>                              │
-│ Goto last file                    ⇲ <End>                               │
-│ Move up                           ↑ <Arrow Up>                          │
-│ Move down                         ↓ <Arrow Down>                        │
-│ Move up 5 files                   ⇞ <Page Up>                           │
-│ Move down 5 files                 ⇟ <Page Down>                         │
-│ Move selection down               <x>                                   │
-│ Push selection into playlist      ⏎ <Enter>                             │
+│Add the videos to the playlist, below the current one or at the end.     │
+│Recently added videos────────────────────────────────────────────────5/16│
+│ > Enter        Add to playlist                                          │
+│   x            Extend selection                                         │
+│   Left, Right  Time span                                                │
+│   Up           Up                                                       │
+│   Down         Down                                                     │
+│   Page Up      Page up                                                  │
+│   Page Down    Page down                                                │
+│   Home         First                                                    │
+│   End          Last                                                     │
+│   Tab          Next                                                     │
+│   Shift+Tab    Previous                                                 │
+│   Space        Menu                                                     │
+│   :            Command line                                             │
+│   ?            Help                                                     │
+│   Esc          Back                                                     │
 │                                                                         │
 │                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-└← →: navigate tabs───────────────────────────────────────────────────────┘
- ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+└─────────────────────────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
 
 styles, by row and columns
+    3  2..74 fg:Cyan BOLD
    21  0..150 fg:Magenta

@@ -1,0 +1,29 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Move back to the previous pane or field.                                 │
+│Settings─────────────────────────────────────────────────────────────9/16│
+│ > Up, Shift+Tab  Previous                                               │
+│   Down, Tab      Next                                                   │
+│                  Relay                                                  │
+│                  Port                                                   │
+│   Space          Join on start                                          │
+│   Space          Keep sharing when the video changes                    │
+│   Left, Right    Theme                                                  │
+│   Enter          Confirm                                                │
+│   Ctrl+D         Restore defaults                                       │
+│   Esc            Back                                                   │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
+
+styles, by row and columns
+    3  2..74 fg:Cyan BOLD
+   21  0..150 fg:Magenta

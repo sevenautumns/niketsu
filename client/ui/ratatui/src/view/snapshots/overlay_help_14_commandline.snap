@@ -2,11 +2,10 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Help─────────────────────────────────────────────────────────────────────┐
-│Room is a scrollable list of users                                       │
-│Room─────────────────────────────────────────────────────────────────────│
-│ Description                       Control                               │
-│ Move up                           ↑ <Arrow Up>                          │
-│ Move down                         ↓ <Arrow Down>                        │
+│Take over what you typed.                                                │
+│Command line────────────────────────────────────────────────────────15/16│
+│ > Enter  Confirm                                                        │
+│   Esc    Back                                                           │
 │                                                                         │
 │                                                                         │
 │                                                                         │
@@ -21,8 +20,10 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 │                                                                         │
-└← →: navigate tabs───────────────────────────────────────────────────────┘
- ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
 
 styles, by row and columns
+    3  2..74 fg:Cyan BOLD
    21  0..150 fg:Magenta

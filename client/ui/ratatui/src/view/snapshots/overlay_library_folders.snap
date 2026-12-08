@@ -35,7 +35,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                                                                      │
 │                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- ↑ ↓: navigate, enter: add, ctrl + d: remove, esc: back
+ Enter: Add folder, Ctrl+D: Remove folder, Esc: Back
 
 styles, by row and columns
     1  1..2 fg:Cyan BOLD | 2..119 fg:DarkGray

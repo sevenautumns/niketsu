@@ -5,6 +5,7 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, List, ListItem, ScrollbarState, StatefulWidget};
 
+use super::nav::{Navigate, PAGE};
 use super::{ListStateWrapper, render_scrollbar};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
@@ -58,16 +59,8 @@ impl UsersWidgetState {
         self.user.ready = !self.user.ready;
     }
 
-    pub fn next(&mut self) {
-        self.list_state.next();
-        if let Some(i) = self.list_state.selected() {
-            self.vertical_scroll_state = self.vertical_scroll_state.position(i);
-        }
-        self.set_active(true);
-    }
-
-    pub fn previous(&mut self) {
-        self.list_state.limited_previous(self.scroll_length);
+    /// The cursor has moved: the scrollbar follows it, and it shows.
+    fn moved(&mut self) {
         if let Some(i) = self.list_state.selected() {
             self.vertical_scroll_state = self.vertical_scroll_state.position(i);
         }
@@ -76,6 +69,39 @@ impl UsersWidgetState {
 
     pub fn set_active(&mut self, active: bool) {
         self.active = active;
+    }
+}
+
+impl Navigate for UsersWidgetState {
+    fn up(&mut self) {
+        self.list_state.up();
+        self.moved();
+    }
+
+    fn down(&mut self) {
+        self.list_state.down(self.scroll_length);
+        self.moved();
+    }
+
+    fn page_up(&mut self) {
+        self.list_state.jump_up(PAGE);
+        self.moved();
+    }
+
+    fn page_down(&mut self) {
+        self.list_state.jump_down(PAGE, self.scroll_length);
+        self.moved();
+    }
+
+    fn first(&mut self) {
+        self.list_state.select(Some(0));
+        self.moved();
+    }
+
+    fn last(&mut self) {
+        self.list_state
+            .select(Some(self.scroll_length.saturating_sub(1)));
+        self.moved();
     }
 }
 

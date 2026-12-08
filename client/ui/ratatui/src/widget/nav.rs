@@ -12,6 +12,19 @@ pub struct ListNavigationState {
     upper_offset: usize,
 }
 
+/// How far Page Up and Page Down move the cursor.
+pub(super) const PAGE: usize = 5;
+
+/// A list the cursor moves in.
+pub trait Navigate {
+    fn up(&mut self);
+    fn down(&mut self);
+    fn page_up(&mut self);
+    fn page_down(&mut self);
+    fn first(&mut self);
+    fn last(&mut self);
+}
+
 pub struct Selection {
     pub lower: usize,
     pub upper: usize,
@@ -32,39 +45,6 @@ impl ListNavigationState {
 
     pub fn vertical_scroll_state(&self) -> ScrollbarState {
         self.vertical_scroll_state
-    }
-
-    pub fn next(&mut self) {
-        self.reset_offset();
-        self.list_state.overflowing_next(self.list_len);
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn previous(&mut self) {
-        self.reset_offset();
-        self.list_state.overflowing_previous(self.list_len);
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_next(&mut self, offset: usize) {
-        self.list_state.jump_next(offset);
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_previous(&mut self, offset: usize) {
-        self.list_state.limited_jump_previous(offset, self.list_len);
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_start(&mut self) {
-        self.list_state.select(Some(0));
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_end(&mut self) {
-        self.list_state
-            .select(Some(self.list_len.saturating_sub(1)));
-        self.set_vertical_scroll_state();
     }
 
     pub fn reset_offset(&mut self) {
@@ -105,5 +85,40 @@ impl ListNavigationState {
             pub fn select(&mut self, index: Option<usize>);
             pub fn inner(&mut self) -> &mut ListState;
         }
+    }
+}
+
+impl Navigate for ListNavigationState {
+    fn up(&mut self) {
+        self.reset_offset();
+        self.list_state.wrapping_up(self.list_len);
+        self.set_vertical_scroll_state();
+    }
+
+    fn down(&mut self) {
+        self.reset_offset();
+        self.list_state.wrapping_down(self.list_len);
+        self.set_vertical_scroll_state();
+    }
+
+    fn page_up(&mut self) {
+        self.list_state.jump_up(PAGE);
+        self.set_vertical_scroll_state();
+    }
+
+    fn page_down(&mut self) {
+        self.list_state.jump_down(PAGE, self.list_len);
+        self.set_vertical_scroll_state();
+    }
+
+    fn first(&mut self) {
+        self.list_state.select(Some(0));
+        self.set_vertical_scroll_state();
+    }
+
+    fn last(&mut self) {
+        self.list_state
+            .select(Some(self.list_len.saturating_sub(1)));
+        self.set_vertical_scroll_state();
     }
 }

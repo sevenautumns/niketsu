@@ -1,4 +1,4 @@
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::KeyEvent;
 use niketsu_core::config::Config;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -6,23 +6,25 @@ use ratatui::text::Text;
 use ratatui::widgets::{Block, Borders, Paragraph, StatefulWidget, Widget};
 
 use super::{OverlayWidgetState, TextAreaWrapper};
+use crate::keymap::Step;
 use crate::theme::{Theme, ThemeSelection, ThemeWrapper, ThemedWidget};
 
 pub struct SettingsWidget;
 
-#[derive(Debug, Default, Clone)]
-enum State {
+/// A field of the settings.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Field {
     #[default]
     Relay,
     Port,
-    AutoConnect,
-    AutoShare,
-    ColorScheme,
+    JoinOnStart,
+    KeepSharing,
+    Theme,
 }
 
 #[derive(Debug, Clone)]
 pub struct SettingsWidgetState {
-    current_state: State,
+    field: Field,
     relay: TextAreaWrapper,
     port: TextAreaWrapper,
     auto_connect: bool,
@@ -41,7 +43,7 @@ impl SettingsWidgetState {
     pub fn new(config: &Config, theme_selection: &ThemeSelection) -> Self {
         let theme = theme_selection.theme();
         Self {
-            current_state: State::default(),
+            field: Field::default(),
             relay: TextAreaWrapper::new(
                 Some("Relay".into()),
                 Some(config.relay.clone()),
@@ -61,39 +63,40 @@ impl SettingsWidgetState {
         }
     }
 
-    pub fn previous_state(&mut self) {
-        match self.current_state {
-            State::Relay => self.current_state = State::ColorScheme,
-            State::Port => self.current_state = State::Relay,
-            State::AutoConnect => self.current_state = State::Port,
-            State::AutoShare => self.current_state = State::AutoConnect,
-            State::ColorScheme => self.current_state = State::AutoShare,
+    /// The field the cursor is on.
+    pub fn field(&self) -> Field {
+        self.field
+    }
+
+    pub fn focus(&mut self, field: Field) {
+        self.field = field;
+    }
+
+    pub fn previous_field(&mut self) {
+        self.field = match self.field {
+            Field::Relay => Field::Theme,
+            Field::Port => Field::Relay,
+            Field::JoinOnStart => Field::Port,
+            Field::KeepSharing => Field::JoinOnStart,
+            Field::Theme => Field::KeepSharing,
         }
     }
 
-    pub fn next_state(&mut self) {
-        match self.current_state {
-            State::Relay => self.current_state = State::Port,
-            State::Port => self.current_state = State::AutoConnect,
-            State::AutoConnect => self.current_state = State::AutoShare,
-            State::AutoShare => self.current_state = State::ColorScheme,
-            State::ColorScheme => self.current_state = State::Relay,
+    pub fn next_field(&mut self) {
+        self.field = match self.field {
+            Field::Relay => Field::Port,
+            Field::Port => Field::JoinOnStart,
+            Field::JoinOnStart => Field::KeepSharing,
+            Field::KeepSharing => Field::Theme,
+            Field::Theme => Field::Relay,
         }
     }
 
-    pub fn set_theme_selection(&mut self, theme_selection: ThemeSelection) {
-        self.theme_selection = theme_selection
-    }
-
-    pub fn next_theme(&mut self) {
-        if matches!(self.current_state, State::ColorScheme) {
-            self.theme_selection = self.theme_selection.next()
-        }
-    }
-
-    pub fn previous_theme(&mut self) {
-        if matches!(self.current_state, State::ColorScheme) {
-            self.theme_selection = self.theme_selection.previous()
+    /// Steps on to the next theme, or back to the one before.
+    pub fn step_theme(&mut self, step: Step) {
+        self.theme_selection = match step {
+            Step::Forward => self.theme_selection.next(),
+            Step::Back => self.theme_selection.previous(),
         }
     }
 
@@ -101,23 +104,24 @@ impl SettingsWidgetState {
         self.theme_selection.clone()
     }
 
-    pub fn handle_input(&mut self, key: KeyEvent) {
-        match &self.current_state {
-            State::Relay => {
+    pub fn toggle_join_on_start(&mut self) {
+        self.auto_connect = !self.auto_connect;
+    }
+
+    pub fn toggle_keep_sharing(&mut self) {
+        self.auto_share = !self.auto_share;
+    }
+
+    /// Types into the relay or the port, whichever the cursor is on.
+    pub fn input(&mut self, key: KeyEvent) {
+        match self.field {
+            Field::Relay => {
                 self.relay.input(key);
             }
-            State::Port => {
+            Field::Port => {
                 self.port.input(key);
             }
-            s => {
-                if let KeyCode::Char(' ') = key.code {
-                    match s {
-                        State::AutoConnect => self.auto_connect = !self.auto_connect,
-                        State::AutoShare => self.auto_share = !self.auto_share,
-                        _ => {}
-                    }
-                }
-            }
+            Field::JoinOnStart | Field::KeepSharing | Field::Theme => {}
         }
     }
 
@@ -143,7 +147,6 @@ impl StatefulWidget for SettingsWidget {
             .title("Settings")
             .borders(Borders::ALL)
             .style(state.theme.style());
-        let info_text = Paragraph::new(Text::raw("Save settings by pressing Enter."));
 
         let layout = Layout::default()
             .constraints(
@@ -162,20 +165,20 @@ impl StatefulWidget for SettingsWidget {
 
         let auto_connect = create_bool_button(
             state.auto_connect,
-            matches!(state.current_state, State::AutoConnect),
+            state.field == Field::JoinOnStart,
             "Auto connect",
             state.theme.inner(),
         );
         let auto_share = create_bool_button(
             state.auto_share,
-            matches!(state.current_state, State::AutoShare),
+            state.field == Field::KeepSharing,
             "Auto share",
             state.theme.inner(),
         );
         let theme = create_selection_button(
             state.theme_selection.to_string(),
             "Color scheme",
-            matches!(state.current_state, State::ColorScheme),
+            state.field == Field::Theme,
             state.theme.inner(),
         );
         let relay_field = state
@@ -189,14 +192,13 @@ impl StatefulWidget for SettingsWidget {
 
         let block_style = state.theme.highlight_fg();
         let cursor_style = state.theme.highlight();
-        match state.current_state {
-            State::Relay => relay_field.highlight(block_style, cursor_style),
-            State::Port => port_field.highlight(block_style, cursor_style),
+        match state.field {
+            Field::Relay => relay_field.highlight(block_style, cursor_style),
+            Field::Port => port_field.highlight(block_style, cursor_style),
             _ => {}
         }
 
         options_block.render(area, buf);
-        info_text.render(layout[0], buf);
         relay_field.render(layout[1], buf);
         port_field.render(layout[2], buf);
         auto_connect.render(layout[3], buf);
@@ -245,6 +247,8 @@ fn create_selection_button<'a>(
 
 #[cfg(test)]
 mod tests {
+    use crossterm::event::KeyCode;
+
     use super::*;
 
     #[test]
@@ -256,17 +260,39 @@ mod tests {
             Some(config.port)
         );
 
-        state.next_state();
-        state.handle_input(KeyCode::Char('x').into());
+        state.next_field();
+        state.input(KeyCode::Char('x').into());
         assert_eq!(state.collect_input(), None);
+    }
+
+    #[test]
+    fn the_theme_steps_on_and_back() {
+        let mut state = SettingsWidgetState::new(&Config::default(), &ThemeSelection::default());
+        let first = state.theme_selection().to_string();
+        state.step_theme(Step::Forward);
+        assert_ne!(state.theme_selection().to_string(), first);
+        state.step_theme(Step::Back);
+        assert_eq!(state.theme_selection().to_string(), first);
+    }
+
+    #[test]
+    fn a_switch_takes_no_text() {
+        let mut state = SettingsWidgetState::new(&Config::default(), &ThemeSelection::default());
+        let before = state.collect_input();
+        state.focus(Field::JoinOnStart);
+        state.input(KeyCode::Char('x').into());
+        assert_eq!(state.collect_input(), before);
+
+        state.toggle_join_on_start();
+        assert_ne!(state.collect_input(), before);
     }
 
     #[test]
     fn a_port_above_the_range_is_not_collected() {
         let mut state = SettingsWidgetState::new(&Config::default(), &ThemeSelection::default());
-        state.next_state();
+        state.next_field();
         for _ in 0..8 {
-            state.handle_input(KeyCode::Char('9').into());
+            state.input(KeyCode::Char('9').into());
         }
         assert_eq!(state.collect_input(), None);
     }

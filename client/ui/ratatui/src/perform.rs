@@ -1,0 +1,579 @@
+//! What a key does: it is looked up in the keymap, and the action found is
+//! performed here, in [`RatatuiView::perform`]. A line of the command line
+//! ends up in the same place.
+
+use arcstr::ArcStr;
+use crossterm::event::KeyEvent;
+use niketsu_core::playlist::Video;
+use niketsu_core::room::RoomName;
+use niketsu_core::ui::{Action, RoomChange};
+use tracing::warn;
+
+use crate::handler::command::Command;
+use crate::handler::help::Help;
+use crate::handler::login::Login;
+use crate::handler::media::MediaDir;
+use crate::handler::options::Options;
+use crate::handler::playlist::search::PlaylistSearch;
+use crate::handler::playlist::video_overlay::VideoName;
+use crate::handler::playlist_browser::PlaylistBrowserOverlay;
+use crate::handler::search::BrowserSearch;
+use crate::handler::settings::Settings;
+use crate::handler::{OverlayState, State};
+use crate::keymap::{self, Context, Key, Step};
+use crate::view::{Mode, RatatuiView};
+use crate::widget::nav::Navigate;
+use crate::widget::settings::Field;
+
+impl RatatuiView {
+    /// Takes a key press: performs the action the keymap binds the key to
+    /// where the user is, and leaves a key it does not bind to the context.
+    pub(crate) fn press(&mut self, event: KeyEvent) {
+        let context = self.app.context();
+        let bound = Key::of(&event).and_then(|key| keymap::lookup(context, key));
+        match bound {
+            Some((action, step)) => self.perform(action, step),
+            None => self.unbound(context, event),
+        }
+        self.app.set_footer();
+    }
+
+    /// A key the keymap does not bind in `context`: text where text is
+    /// written, the end of an overlay that any key closes, nothing else.
+    fn unbound(&mut self, context: Context, event: KeyEvent) {
+        let app = &mut self.app;
+        match context {
+            Context::Panes
+            | Context::Users
+            | Context::Chat
+            | Context::Recently
+            | Context::Playlist
+            | Context::SettingsJoinOnStart
+            | Context::SettingsKeepSharing
+            | Context::SettingsTheme => {}
+            Context::Menu | Context::Help | Context::VideoName => app.reset_overlay(),
+            Context::ChatInput => app.chat_input_widget_state.input(event),
+            Context::CommandLine => app.command_input_widget_state.input(event),
+            Context::JoinRoom => app.login_widget_state.input(event),
+            Context::Settings => app.settings_widget_state.input(event),
+            Context::LibraryFolders => app.media_widget_state.input(event),
+            Context::SavedPlaylists => app.playlist_browser_widget_state.input(event),
+            Context::SearchLibrary => {
+                let search = &mut app.browser_search_widget_state;
+                search.select(Some(0));
+                search.reset_offset();
+                search.input(event);
+                let query = search.get_input();
+                app.search_browser(query);
+            }
+            Context::SearchPlaylist => {
+                let search = &mut app.playlist_search_widget_state;
+                search.select(Some(0));
+                search.reset_offset();
+                search.input(event);
+                let query = search.get_input();
+                app.search_playlist(query);
+            }
+        }
+    }
+
+    /// Does `action` where the user is. `step` is the way an action goes
+    /// that steps through choices.
+    ///
+    /// An action that needs something the context does not have, a video
+    /// under the cursor or a form to confirm, does nothing: only the
+    /// command line can ask for it there.
+    pub(crate) fn perform(&mut self, action: Action, step: Step) {
+        use Context as C;
+
+        // a choice from the menu closes it, and is made where it was opened
+        let context = match self.app.context() {
+            C::Menu if action != Action::Back => {
+                self.app.reset_overlay();
+                self.app.context()
+            }
+            context => context,
+        };
+
+        match action {
+            Action::JoinRoom => match context {
+                C::JoinRoom => self.join_room(),
+                _ => self.app.open(OverlayState::from(Login {})),
+            },
+            Action::SetReady => self.model.user_ready_toggle(),
+            Action::SendMessage => match context {
+                C::ChatInput => {
+                    let msg = self.app.chat_input_widget_state.get_input();
+                    self.model.send_message(msg);
+                    self.app.chat_input_widget_state.reset();
+                }
+                _ => self.transition_enter(State::ChatInput),
+            },
+
+            Action::ShareVideo => {
+                if !self.model.video_share.get_inner() {
+                    self.model.video_share_toggle();
+                }
+            }
+            Action::StopSharing => {
+                if self.model.video_share.get_inner() {
+                    self.model.video_share_toggle();
+                }
+            }
+            Action::StreamFromUser => self.model.video_file_request(),
+
+            Action::Play => {
+                if context == C::Playlist
+                    && let Some(video) = self.app.playlist_widget_state.get_current_video()
+                {
+                    self.select(video.clone());
+                }
+            }
+            Action::Remove => match context {
+                C::Playlist => {
+                    if let Some(range) = self.app.playlist_widget_state.yank_clipboard() {
+                        self.remove_range(range);
+                        self.app.playlist_widget_state.reset_offset();
+                    }
+                }
+                C::SearchPlaylist => {
+                    let found = self.app.playlist_search_widget_state.get_selected();
+                    for video in found.iter().flatten() {
+                        self.remove(video);
+                    }
+                    self.close_playlist_search();
+                }
+                _ => {}
+            },
+            Action::Move => {
+                if context == C::SearchPlaylist {
+                    if let Some(videos) = self.app.playlist_search_widget_state.get_selected() {
+                        self.move_range(videos);
+                    }
+                    self.close_playlist_search();
+                }
+            }
+            Action::AddToPlaylist => match context {
+                C::Recently => {
+                    let found = self.app.recently_widget_state.get_selected();
+                    let videos = found.iter().flatten().map(|v| v.file_name().into());
+                    self.add_below_cursor(videos.collect());
+                }
+                C::SearchLibrary => {
+                    let found = self.app.browser_search_widget_state.get_selected();
+                    let videos = found.iter().flatten().map(|v| v.file_name().into());
+                    self.add_below_cursor(videos.collect());
+                    self.close_library_search();
+                }
+                C::SavedPlaylists => {
+                    let saved = self.app.playlist_browser_widget_state.get_playlist();
+                    let videos = saved.iter().flat_map(|playlist| playlist.iter()).cloned();
+                    self.add_below_cursor(videos.collect());
+                    self.app.reset_overlay();
+                    self.app.playlist_browser_widget_state.reset_all();
+                }
+                _ => {}
+            },
+            Action::AddFromClipboard => {
+                if context == C::Playlist
+                    && let Ok(name) = self.app.get_clipboard()
+                {
+                    self.add_below_cursor(vec![Video::from(name.as_str())]);
+                }
+            }
+            Action::ExtendSelection => match context {
+                C::Playlist => self.app.playlist_widget_state.increase_selection_offset(),
+                C::Recently => self.app.recently_widget_state.increase_selection_offset(),
+                C::SearchLibrary => {
+                    let search = &mut self.app.browser_search_widget_state;
+                    search.increase_selection_offset();
+                }
+                C::SearchPlaylist => {
+                    let search = &mut self.app.playlist_search_widget_state;
+                    search.increase_selection_offset();
+                }
+                _ => {}
+            },
+            Action::SearchPlaylist => {
+                self.app.open(OverlayState::from(PlaylistSearch {}));
+                self.app.search_playlist("".to_string());
+            }
+            Action::GoToPlaying => self.app.playlist_widget_state.jump_to_playing_video(),
+            Action::GoToVideo => {
+                if context == C::SearchPlaylist {
+                    let found = self.app.playlist_search_widget_state.get_selected();
+                    if let Some(video) = found.iter().flatten().next() {
+                        self.app.playlist_widget_state.jump_to_video(video);
+                    }
+                    self.close_playlist_search();
+                }
+            }
+
+            Action::OpenLibraryFolders => self.app.open(OverlayState::from(MediaDir {})),
+            Action::AddLibraryFolder => match context {
+                C::LibraryFolders => {
+                    self.app.media_widget_state.push_path();
+                    self.library_folders_changed();
+                }
+                _ => self.app.open(OverlayState::from(MediaDir {})),
+            },
+            Action::RemoveLibraryFolder => {
+                if context == C::LibraryFolders {
+                    self.app.media_widget_state.remove_path();
+                    self.library_folders_changed();
+                }
+            }
+            Action::RescanLibrary => self.model.start_db_update(),
+            Action::StopScan => self.model.stop_db_update(),
+            Action::SearchLibrary => {
+                self.app.open(OverlayState::from(BrowserSearch {}));
+                self.app.search_browser("".to_string());
+            }
+            Action::ShowRecentlyAdded => self.transition_enter(State::Recently),
+            Action::ChooseTimespan => self.app.recently_widget_state.step_timespan(step),
+            Action::OpenSavedPlaylists => {
+                self.app.open(OverlayState::from(PlaylistBrowserOverlay {}))
+            }
+
+            Action::OpenSettings => self.app.open(OverlayState::from(Settings {})),
+            // the relay and the port are typed: asked for by name, the
+            // settings open on their field
+            Action::SetRelay => self.open_settings(Field::Relay),
+            Action::SetPort => self.open_settings(Field::Port),
+            Action::SetJoinOnStart => match context {
+                C::SettingsJoinOnStart => self.app.settings_widget_state.toggle_join_on_start(),
+                _ => self.open_settings(Field::JoinOnStart),
+            },
+            Action::SetKeepSharing => match context {
+                C::SettingsKeepSharing => self.app.settings_widget_state.toggle_keep_sharing(),
+                _ => self.open_settings(Field::KeepSharing),
+            },
+            Action::ChooseTheme => match context {
+                C::SettingsTheme => self.app.settings_widget_state.step_theme(step),
+                _ => self.open_settings(Field::Theme),
+            },
+            Action::RestoreDefaults => self.reset_settings(),
+
+            Action::OpenHelp => {
+                self.app.help_widget_state.show(context);
+                self.app.open(OverlayState::from(Help {}));
+            }
+            Action::OpenMenu => self.app.open(OverlayState::from(Options {})),
+            Action::OpenCommandLine => {
+                self.app.open(OverlayState::from(Command {}));
+                self.app.command_input_widget_state.set_active(true);
+            }
+            Action::CopyVideos => {
+                if context == C::Playlist {
+                    self.app.playlist_widget_state.yank_clipboard();
+                }
+            }
+            Action::PasteVideos => {
+                if context == C::Playlist {
+                    self.paste_videos();
+                }
+            }
+            Action::ReverseSelection => {
+                if context == C::Playlist
+                    && let Some(range) = self.app.playlist_widget_state.yank_clipboard()
+                {
+                    self.reverse_range(range);
+                }
+            }
+            Action::CopyName => {
+                if context == C::Playlist {
+                    let video = self.app.playlist_widget_state.get_current_video();
+                    let name = video.map(|video| video.as_str().to_string());
+                    if let Some(name) = name
+                        && let Err(err) = self.app.set_clipboard(&name)
+                    {
+                        warn!(?err, "Failed to copy file to clipboard");
+                    }
+                }
+            }
+            Action::ShowFullName => {
+                if context == C::Playlist
+                    && let Some(video) = self.app.playlist_widget_state.get_current_video()
+                {
+                    let name = video.as_str().into();
+                    self.app.video_name_widget_state.set_name(name);
+                    self.app.open(OverlayState::from(VideoName {}));
+                }
+            }
+            Action::Quit => self.running = false,
+
+            Action::MoveUp => match context {
+                C::Panes => self.focus(self.app.current_state().above()),
+                _ => self.in_list(context, |list| list.up()),
+            },
+            Action::MoveDown => match context {
+                C::Panes => self.focus(self.app.current_state().below()),
+                _ => self.in_list(context, |list| list.down()),
+            },
+            Action::MoveLeft => {
+                if context == C::Panes {
+                    self.focus(self.app.current_state().left());
+                }
+            }
+            Action::MoveRight => {
+                if context == C::Panes {
+                    self.focus(self.app.current_state().right());
+                }
+            }
+            Action::PageUp => self.in_list(context, |list| list.page_up()),
+            Action::PageDown => self.in_list(context, |list| list.page_down()),
+            Action::MoveToFirst => self.in_list(context, |list| list.first()),
+            Action::MoveToLast => self.in_list(context, |list| list.last()),
+            Action::FocusNext => match context {
+                C::Panes => self.focus(Some(self.app.current_state().next())),
+                C::Users | C::Chat | C::ChatInput | C::Recently | C::Playlist => {
+                    self.transition_enter(self.app.current_state().next())
+                }
+                C::JoinRoom => self.app.login_widget_state.next_state(),
+                C::Settings
+                | C::SettingsJoinOnStart
+                | C::SettingsKeepSharing
+                | C::SettingsTheme => self.app.settings_widget_state.next_field(),
+                C::Help => self.app.help_widget_state.next_tab(),
+                C::Menu
+                | C::LibraryFolders
+                | C::SearchLibrary
+                | C::SearchPlaylist
+                | C::SavedPlaylists
+                | C::VideoName
+                | C::CommandLine => {}
+            },
+            Action::FocusPrevious => match context {
+                C::Panes => self.focus(Some(self.app.current_state().previous())),
+                C::Users | C::Chat | C::ChatInput | C::Recently | C::Playlist => {
+                    self.transition_enter(self.app.current_state().previous())
+                }
+                C::JoinRoom => self.app.login_widget_state.previous_state(),
+                C::Settings
+                | C::SettingsJoinOnStart
+                | C::SettingsKeepSharing
+                | C::SettingsTheme => self.app.settings_widget_state.previous_field(),
+                C::Help => self.app.help_widget_state.previous_tab(),
+                C::Menu
+                | C::LibraryFolders
+                | C::SearchLibrary
+                | C::SearchPlaylist
+                | C::SavedPlaylists
+                | C::VideoName
+                | C::CommandLine => {}
+            },
+            Action::Open => {
+                if context == C::Panes {
+                    self.enter_widget();
+                }
+            }
+            Action::Confirm => match context {
+                C::CommandLine => {
+                    self.app.reset_overlay();
+                    let line = self.app.command_input_widget_state.get_input();
+                    self.app.command_input_widget_state.reset();
+                    self.run_command(&line);
+                }
+                C::Settings
+                | C::SettingsJoinOnStart
+                | C::SettingsKeepSharing
+                | C::SettingsTheme => self.confirm_settings(),
+                _ => {}
+            },
+            Action::Back => match context {
+                C::Panes => {}
+                C::Users => {
+                    self.leave_widget();
+                    self.app.users_widget_state.set_active(false);
+                }
+                C::Chat | C::ChatInput | C::Recently | C::Playlist => self.leave_widget(),
+                C::CommandLine => {
+                    self.app.reset_overlay();
+                    self.app.command_input_widget_state.reset();
+                }
+                C::LibraryFolders => {
+                    self.app.reset_overlay();
+                    self.app.media_widget_state.reset_all();
+                }
+                C::SearchLibrary => self.close_library_search(),
+                C::SearchPlaylist => self.close_playlist_search(),
+                C::SavedPlaylists => {
+                    self.app.reset_overlay();
+                    self.app.playlist_browser_widget_state.reset_all();
+                }
+                C::Menu
+                | C::JoinRoom
+                | C::Settings
+                | C::SettingsJoinOnStart
+                | C::SettingsKeepSharing
+                | C::SettingsTheme
+                | C::VideoName
+                | C::Help => self.app.reset_overlay(),
+            },
+        }
+    }
+
+    /// Runs a line of the command line: an action by its label, and for
+    /// some of them what to do it to.
+    ///
+    /// `send message <text>`, `join room <room> [<password>]`,
+    /// `remove <video>`, `move <video> <position>` and
+    /// `add to playlist <video>` take what follows the label. Every other
+    /// line, and these without anything after the label, does what the key
+    /// of the action does.
+    pub(crate) fn run_command(&mut self, line: &str) {
+        let Some((action, rest)) = keymap::typed(line) else {
+            return;
+        };
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        match (action, words.as_slice()) {
+            (Action::SendMessage, [_, ..]) => self.model.send_message(rest.to_string()),
+            (Action::JoinRoom, [room]) => self.change_room(room, ""),
+            (Action::JoinRoom, [room, password]) => self.change_room(room, password),
+            (Action::Remove, [_, ..]) => self.remove(&Video::from(rest)),
+            (Action::Move, [_, .., position]) => {
+                // the name is all but the last word, with its spaces
+                let name = rest[..rest.len() - position.len()].trim_end();
+                if let Ok(position) = position.parse() {
+                    self.move_to(&Video::from(name), position);
+                }
+            }
+            (Action::AddToPlaylist, [_, ..]) => self.add_below_cursor(vec![Video::from(rest)]),
+            _ => self.perform(action, Step::Forward),
+        }
+        self.app.set_footer();
+    }
+
+    fn change_room(&mut self, room: &str, password: &str) {
+        self.model.change_room(RoomChange {
+            room: RoomName::from(room),
+            password: password.to_string(),
+        });
+    }
+
+    /// Joins the room of the join form, under its username.
+    fn join_room(&mut self) {
+        self.app.reset_overlay();
+        let (room, password, username) = self.app.login_widget_state.collect_input();
+        let room = RoomName::from(room);
+        self.model.change_room(RoomChange {
+            room: room.clone(),
+            password: password.clone(),
+        });
+        let username: ArcStr = username.into();
+        self.model.change_username(username.clone());
+        self.save_login_info(password, room, username);
+    }
+
+    /// Takes over the settings as the form has them, unless its port is
+    /// not a port.
+    fn confirm_settings(&mut self) {
+        let Some((relay, port, auto_connect, auto_share)) =
+            self.app.settings_widget_state.collect_input()
+        else {
+            return;
+        };
+        self.app.reset_overlay();
+        self.save_settings(
+            relay.clone(),
+            port,
+            auto_connect,
+            auto_share,
+            self.app.settings_widget_state.theme_selection(),
+        );
+        self.handle_settings_change(relay, port, auto_connect, auto_share);
+    }
+
+    fn open_settings(&mut self, field: Field) {
+        self.app.settings_widget_state.focus(field);
+        self.app.open(OverlayState::from(Settings {}));
+    }
+
+    fn library_folders_changed(&mut self) {
+        let folders = self.app.media_widget_state.get_paths();
+        self.change_media_dirs(folders.iter().map(Into::into).collect());
+        self.save_media_dir(folders);
+    }
+
+    /// Adds `videos` to the playlist below the video under its cursor.
+    fn add_below_cursor(&mut self, videos: Vec<Video>) {
+        if videos.is_empty() {
+            return;
+        }
+        match self.app.playlist_widget_state.selected() {
+            Some(index) => self.insert_range(index + 1, videos),
+            None => self.insert_range(0, videos),
+        }
+    }
+
+    /// Adds the copied or removed videos below the video under the cursor,
+    /// and selects them.
+    fn paste_videos(&mut self) {
+        let playlist = &self.app.playlist_widget_state;
+        let Some(videos) = playlist.get_clipboard() else {
+            return;
+        };
+        let pasted = videos.len();
+        let index = match playlist.selected() {
+            Some(index) => index.saturating_add(1),
+            None => 0,
+        };
+        self.append_at(index, videos);
+
+        let playlist = &mut self.app.playlist_widget_state;
+        playlist.increase_list_len(pasted);
+        playlist.nav().down();
+        playlist.increase_selection_offset_by(pasted.saturating_sub(1));
+    }
+
+    fn close_library_search(&mut self) {
+        self.app.reset_overlay();
+        self.app.browser_search_widget_state.reset_all();
+        self.app.reset_browser_search();
+    }
+
+    fn close_playlist_search(&mut self) {
+        self.app.reset_overlay();
+        self.app.playlist_search_widget_state.reset_all();
+        self.app.reset_playlist_search();
+    }
+
+    /// Moves the focus to `pane`, if there is one that way.
+    fn focus(&mut self, pane: Option<State>) {
+        if let Some(pane) = pane {
+            self.transition(pane);
+        }
+    }
+
+    fn leave_widget(&mut self) {
+        self.app.set_mode(Mode::Normal);
+        self.hover_highlight();
+    }
+
+    /// Moves the cursor of the list of `context`, if it has one.
+    fn in_list(&mut self, context: Context, to: fn(&mut dyn Navigate)) {
+        let app = &mut self.app;
+        let list: &mut dyn Navigate = match context {
+            Context::Users => &mut app.users_widget_state,
+            Context::Chat => &mut app.chat_widget_state,
+            Context::Recently => app.recently_widget_state.nav(),
+            Context::Playlist => app.playlist_widget_state.nav(),
+            Context::LibraryFolders => app.media_widget_state.nav(),
+            Context::SearchLibrary => app.browser_search_widget_state.nav(),
+            Context::SearchPlaylist => app.playlist_search_widget_state.nav(),
+            Context::SavedPlaylists => app.playlist_browser_widget_state.nav(),
+            Context::Help => &mut app.help_widget_state,
+            Context::Panes
+            | Context::ChatInput
+            | Context::Menu
+            | Context::JoinRoom
+            | Context::Settings
+            | Context::SettingsJoinOnStart
+            | Context::SettingsKeepSharing
+            | Context::SettingsTheme
+            | Context::VideoName
+            | Context::CommandLine => return,
+        };
+        to(list);
+    }
+}

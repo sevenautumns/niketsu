@@ -2,12 +2,13 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Help─────────────────────────────────────────────────────────────────────┐
-│Browser for recent playlists                                             │
-│PlaylistBrowser──────────────────────────────────────────────────────────│
-│ Description                       Control                               │
-│ Move up                           ↑ <Arrow Up>                          │
-│ Move down                         ↓ <Arrow Down>                        │
-│ Select playlist                   ⏎ <Enter>                             │
+│Add a folder to scan for videos.                                         │
+│Library folders─────────────────────────────────────────────────────10/16│
+│ > Enter   Add folder                                                    │
+│   Ctrl+D  Remove folder                                                 │
+│   Up      Up                                                            │
+│   Down    Down                                                          │
+│   Esc     Back                                                          │
 │                                                                         │
 │                                                                         │
 │                                                                         │
@@ -20,9 +21,9 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 │                                                                         │
-│                                                                         │
-└← →: navigate tabs───────────────────────────────────────────────────────┘
- ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+└─────────────────────────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
 
 styles, by row and columns
+    3  2..74 fg:Cyan BOLD
    21  0..150 fg:Magenta

@@ -9,6 +9,7 @@ use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, ScrollbarState, StatefulWidget};
 
+use super::nav::{Navigate, PAGE};
 use super::{ListStateWrapper, render_scrollbar};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
@@ -51,38 +52,6 @@ impl ChatWidgetState {
         }
     }
 
-    pub fn next(&mut self) {
-        self.list_state.next();
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn previous(&mut self) {
-        self.list_state.limited_previous(self.messages.len());
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_next(&mut self, offset: usize) {
-        self.list_state.jump_next(offset);
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_previous(&mut self, offset: usize) {
-        self.list_state
-            .limited_jump_previous(offset, self.messages.len());
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_start(&mut self) {
-        self.list_state.select(Some(0));
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_end(&mut self) {
-        self.list_state
-            .select(Some(self.messages.len().saturating_sub(1)));
-        self.set_vertical_scroll_state();
-    }
-
     pub fn update_cursor_latest(&mut self) {
         if let Some(index) = self.list_state.selected() {
             if index >= self.messages.len().saturating_sub(5) {
@@ -93,8 +62,41 @@ impl ChatWidgetState {
                     .position(self.messages.len().saturating_sub(1));
             }
         } else if !self.messages.is_empty() {
-            self.jump_end();
+            self.last();
         }
+    }
+}
+
+impl Navigate for ChatWidgetState {
+    fn up(&mut self) {
+        self.list_state.up();
+        self.set_vertical_scroll_state();
+    }
+
+    fn down(&mut self) {
+        self.list_state.down(self.messages.len());
+        self.set_vertical_scroll_state();
+    }
+
+    fn page_up(&mut self) {
+        self.list_state.jump_up(PAGE);
+        self.set_vertical_scroll_state();
+    }
+
+    fn page_down(&mut self) {
+        self.list_state.jump_down(PAGE, self.messages.len());
+        self.set_vertical_scroll_state();
+    }
+
+    fn first(&mut self) {
+        self.list_state.select(Some(0));
+        self.set_vertical_scroll_state();
+    }
+
+    fn last(&mut self) {
+        self.list_state
+            .select(Some(self.messages.len().saturating_sub(1)));
+        self.set_vertical_scroll_state();
     }
 }
 

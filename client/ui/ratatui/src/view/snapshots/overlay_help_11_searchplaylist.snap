@@ -1,0 +1,29 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Move the videos to another place in the playlist.                        │
+│Search playlist─────────────────────────────────────────────────────12/16│
+│ > Enter      Move                                                       │
+│   Ctrl+X     Extend selection                                           │
+│   Ctrl+D     Remove                                                     │
+│   Ctrl+J     Go to video                                                │
+│   Up         Up                                                         │
+│   Down       Down                                                       │
+│   Page Up    Page up                                                    │
+│   Page Down  Page down                                                  │
+│   Home       First                                                      │
+│   End        Last                                                       │
+│   Esc        Back                                                       │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
+
+styles, by row and columns
+    3  2..74 fg:Cyan BOLD
+   21  0..150 fg:Magenta

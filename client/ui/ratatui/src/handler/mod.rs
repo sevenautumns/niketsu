@@ -1,27 +1,19 @@
-use crossterm::event::{Event, KeyCode, KeyEvent};
 use enum_dispatch::enum_dispatch;
 use playlist::search::PlaylistSearch;
 use playlist::video_overlay::VideoName;
 use playlist_browser::PlaylistBrowserOverlay;
 use ratatui::Frame;
-use recently::Recently;
 use settings::Settings;
 
-use self::chat::Chat;
-use self::chat_input::ChatInput;
 use self::command::Command;
 use self::help::Help;
 use self::login::Login;
 use self::media::MediaDir;
 use self::options::Options;
-use self::playlist::Playlist;
 use self::search::BrowserSearch;
-use self::users::Users;
-use crate::theme::ThemeState;
-use crate::view::{App, Mode, RatatuiView};
+use crate::keymap::Context;
+use crate::view::App;
 
-pub(crate) mod chat;
-pub(crate) mod chat_input;
 pub(crate) mod command;
 pub(crate) mod help;
 pub(crate) mod login;
@@ -29,73 +21,94 @@ pub(crate) mod media;
 pub(crate) mod options;
 pub(crate) mod playlist;
 pub(crate) mod playlist_browser;
-pub(crate) mod recently;
 pub(crate) mod search;
 pub(crate) mod settings;
-pub(crate) mod users;
-
-#[enum_dispatch]
-pub trait EventHandler {
-    fn handle(&self, view: &mut RatatuiView, event: &Event);
-}
-
-#[enum_dispatch]
-pub trait MainEventHandler: EventHandler {
-    fn handle_next(&self, view: &mut RatatuiView, event: &KeyEvent);
-
-    fn handle_with_overlay(&self, view: &mut RatatuiView, event: &Event) {
-        if let Event::Key(key) = event {
-            match view.app.current_state() {
-                State::ChatInput(_) => {}
-                _ => match key.code {
-                    KeyCode::Char(' ') => {
-                        view.app.set_mode(Mode::Overlay);
-                        view.app
-                            .set_current_overlay_state(Some(OverlayState::from(Options {})));
-                    }
-                    KeyCode::Char(':') => {
-                        view.app.set_mode(Mode::Overlay);
-                        view.app
-                            .set_current_overlay_state(Some(OverlayState::from(Command {})));
-                        view.app.command_input_widget_state.set_active(true);
-                    }
-                    KeyCode::Char('?') => {
-                        view.app.set_mode(Mode::Overlay);
-                        view.app
-                            .set_current_overlay_state(Some(OverlayState::from(Help {})));
-                    }
-                    _ => {}
-                },
-            }
-        }
-        self.handle(view, event);
-    }
-
-    fn set_state(&self, view: &mut RatatuiView, state: ThemeState);
-}
 
 #[enum_dispatch]
 pub trait RenderHandler {
     fn render(&self, frame: &mut Frame, app: &mut App);
 }
 
-#[enum_dispatch(MainEventHandler, EventHandler)]
-#[derive(Debug, Clone, Copy)]
+/// A pane of the main screen that takes the focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
-    Chat(Chat),
-    ChatInput(ChatInput),
-    Users(Users),
-    Playlist(Playlist),
-    Recently(Recently),
+    Chat,
+    ChatInput,
+    Users,
+    Playlist,
+    Recently,
 }
 
-impl Default for State {
-    fn default() -> Self {
-        Self::from(Chat {})
+impl State {
+    /// The pane the focus moves on to.
+    pub fn next(self) -> State {
+        match self {
+            State::Chat => State::Users,
+            State::ChatInput => State::Chat,
+            State::Users => State::Recently,
+            State::Recently => State::Playlist,
+            State::Playlist => State::Chat,
+        }
+    }
+
+    /// The pane the focus moves back to.
+    pub fn previous(self) -> State {
+        match self {
+            State::Chat => State::Playlist,
+            State::ChatInput => State::Playlist,
+            State::Users => State::Chat,
+            State::Recently => State::Users,
+            State::Playlist => State::Recently,
+        }
+    }
+
+    pub fn above(self) -> Option<State> {
+        match self {
+            State::Chat => Some(State::Users),
+            State::ChatInput => Some(State::Chat),
+            State::Playlist => Some(State::Recently),
+            State::Users | State::Recently => None,
+        }
+    }
+
+    pub fn below(self) -> Option<State> {
+        match self {
+            State::Users => Some(State::Chat),
+            State::Chat => Some(State::ChatInput),
+            State::Recently => Some(State::Playlist),
+            State::ChatInput | State::Playlist => None,
+        }
+    }
+
+    pub fn left(self) -> Option<State> {
+        match self {
+            State::Recently => Some(State::Users),
+            State::Playlist => Some(State::Chat),
+            State::Users | State::Chat | State::ChatInput => None,
+        }
+    }
+
+    pub fn right(self) -> Option<State> {
+        match self {
+            State::Users => Some(State::Recently),
+            State::Chat | State::ChatInput => Some(State::Playlist),
+            State::Recently | State::Playlist => None,
+        }
+    }
+
+    /// Where the user is once they have entered the pane.
+    pub fn context(self) -> Context {
+        match self {
+            State::Chat => Context::Chat,
+            State::ChatInput => Context::ChatInput,
+            State::Users => Context::Users,
+            State::Playlist => Context::Playlist,
+            State::Recently => Context::Recently,
+        }
     }
 }
 
-#[enum_dispatch(EventHandler, RenderHandler)]
+#[enum_dispatch(RenderHandler)]
 #[derive(Debug, Clone)]
 pub enum OverlayState {
     Login(Login),
@@ -110,8 +123,21 @@ pub enum OverlayState {
     Command(Command),
 }
 
-impl Default for OverlayState {
-    fn default() -> Self {
-        Self::from(Login {})
+impl OverlayState {
+    /// Where the user is while the overlay is open. The settings say it for
+    /// themselves: it depends on the field.
+    pub fn context(&self) -> Context {
+        match self {
+            OverlayState::Login(_) => Context::JoinRoom,
+            OverlayState::Settings(_) => Context::Settings,
+            OverlayState::BrowserSearch(_) => Context::SearchLibrary,
+            OverlayState::PlaylistSearch(_) => Context::SearchPlaylist,
+            OverlayState::Option(_) => Context::Menu,
+            OverlayState::MediaDir(_) => Context::LibraryFolders,
+            OverlayState::PlaylistBrowser(_) => Context::SavedPlaylists,
+            OverlayState::VideoName(_) => Context::VideoName,
+            OverlayState::Help(_) => Context::Help,
+            OverlayState::Command(_) => Context::CommandLine,
+        }
     }
 }

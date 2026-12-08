@@ -29,7 +29,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 └──────────────────────────────────────────────────────────────────────(7)┘
- ↑ ↓: navigate, enter: select, x: extend, d: delete, p: paste, /: search, ?: help, esc: back
+ Enter: Play, x: Extend selection, d: Remove, p: Paste, /: Search playlist, ?: Help, Esc: Back
 
 styles, by row and columns
     0  0..67 fg:Cyan | 67..74 fg:Green | 74..75 fg:Cyan

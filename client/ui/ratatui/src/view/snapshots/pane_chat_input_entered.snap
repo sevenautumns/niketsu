@@ -5,7 +5,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │back in a minute                                                         │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
- any key: input, esc: back
+ Enter: Send message, Esc: Back
 
 styles, by row and columns
     0  0..75 fg:Cyan

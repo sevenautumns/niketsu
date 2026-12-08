@@ -274,10 +274,13 @@ impl ThemeSelection {
 
 #[derive(Clone, Default, Debug)]
 pub enum ThemeState {
+    /// A pane the focus is not on.
     #[default]
-    Unselected,
-    Selected,
-    Hovered,
+    Unfocused,
+    /// The pane the focus is on.
+    Focused,
+    /// The focused pane, with the user inside it.
+    Entered,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -304,9 +307,9 @@ impl ThemeWrapper {
 
     pub fn style(&self) -> Style {
         match self.state {
-            ThemeState::Unselected => self.inner.base(),
-            ThemeState::Selected => self.inner.highlight_fg(),
-            ThemeState::Hovered => self.inner.accent(),
+            ThemeState::Unfocused => self.inner.base(),
+            ThemeState::Entered => self.inner.highlight_fg(),
+            ThemeState::Focused => self.inner.accent(),
         }
     }
 

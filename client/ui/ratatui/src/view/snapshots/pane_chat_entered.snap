@@ -28,7 +28,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
- ↑ ↓: navigate, ?: help, esc: back
+ Space: Menu, ?: Help, Esc: Back
 
 styles, by row and columns
     0  0..75 fg:Cyan

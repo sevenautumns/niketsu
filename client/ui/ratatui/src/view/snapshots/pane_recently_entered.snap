@@ -11,7 +11,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 └──────────────────────────────────────────────────────────────────────(4)┘
- ↑ ↓: navigate, enter: select, x: extend, Tab: navigate tab, ?: help, esc: back
+ Enter: Add to playlist, x: Extend selection, Left/Right: Time span, ?: Help, Esc: Back
 
 styles, by row and columns
   0-1  0..75 fg:Cyan
