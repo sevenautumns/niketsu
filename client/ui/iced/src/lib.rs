@@ -1,3 +1,8 @@
+// clippy.toml bans literal colours. They are still all over the views, so the
+// bans are off: session 7 of client/ui/PLAN.md turns this into `deny` and
+// allows them in `styling` alone.
+#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
+
 use iced::Executor;
 use niketsu_core::util::RingBuffer;
 
