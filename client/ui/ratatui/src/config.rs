@@ -77,3 +77,24 @@ impl RatatuiConfig {
         Ok(std::fs::write(path, toml::to_string(self)?)?)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_theme_saved_under_its_misspelt_name_is_loaded() {
+        let saved: RatatuiConfig =
+            toml::from_str(r#"theme_selection = "Catpuccin Frappe""#).expect("a config");
+        assert_eq!(saved.theme_selection, ThemeSelection::CatppuccinFrappe);
+
+        let written = toml::to_string(&saved).expect("a config in TOML");
+        assert_eq!(written.trim(), r#"theme_selection = "Catppuccin Frappe""#);
+    }
+
+    #[test]
+    fn a_config_without_a_theme_has_the_default_one() {
+        let saved: RatatuiConfig = toml::from_str("").expect("a config");
+        assert_eq!(saved.theme_selection, ThemeSelection::default());
+    }
+}

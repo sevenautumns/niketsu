@@ -1,7 +1,7 @@
 use niketsu_core::ui::Tone;
 use ratatui::style::{Color, Modifier, Style};
 use serde_with::{DeserializeFromStr, SerializeDisplay};
-use strum::{Display, EnumIter, EnumString};
+use strum::{Display, EnumIter, EnumString, IntoEnumIterator};
 
 pub trait ThemedWidget {
     fn set_state(&mut self, state: ThemeState) {
@@ -259,25 +259,37 @@ impl Theme {
     }
 }
 
+/// A theme by its name, as the settings show it and `ratatui.toml` keeps
+/// it. The themes are in the order the settings step through them.
 #[derive(
-    SerializeDisplay, DeserializeFromStr, EnumIter, EnumString, Clone, Default, Debug, Display,
+    SerializeDisplay,
+    DeserializeFromStr,
+    EnumIter,
+    EnumString,
+    Clone,
+    Default,
+    Debug,
+    Display,
+    PartialEq,
+    Eq,
 )]
 pub enum ThemeSelection {
     #[default]
     Niketsu,
-    Dark,
     Light,
-    #[strum(serialize = "Solarized Dark")]
-    SolarizedDark,
-    #[strum(serialize = "Solarized Light")]
-    SolarizedLight,
+    Dark,
     Dracula,
-    #[strum(serialize = "Gruvbox Dark")]
-    GruvboxDark,
     #[strum(serialize = "Gruvbox Light")]
     GruvboxLight,
-    #[strum(serialize = "Catpuccin Frappe")]
-    CatpuccinFrappe,
+    #[strum(serialize = "Gruvbox Dark")]
+    GruvboxDark,
+    #[strum(serialize = "Solarized Light")]
+    SolarizedLight,
+    #[strum(serialize = "Solarized Dark")]
+    SolarizedDark,
+    /// Read under the name it was saved with while that was misspelt, too.
+    #[strum(to_string = "Catppuccin Frappe", serialize = "Catpuccin Frappe")]
+    CatppuccinFrappe,
     #[strum(serialize = "Tokyo Night")]
     TokyoNight,
     Nord,
@@ -285,8 +297,8 @@ pub enum ThemeSelection {
     OxocarbonDark,
     #[strum(serialize = "Kanagawa Wave")]
     KanagawaWave,
-    Atsui,
     Autumn,
+    Atsui,
 }
 
 impl From<ThemeSelection> for Theme {
@@ -306,7 +318,7 @@ impl ThemeSelection {
             ThemeSelection::SolarizedDark => Theme::SOLARIZED_DARK,
             ThemeSelection::SolarizedLight => Theme::SOLARIZED_LIGHT,
             ThemeSelection::GruvboxLight => Theme::GRUVBOX_LIGHT,
-            ThemeSelection::CatpuccinFrappe => Theme::CATPPUCCIN_FRAPPE,
+            ThemeSelection::CatppuccinFrappe => Theme::CATPPUCCIN_FRAPPE,
             ThemeSelection::TokyoNight => Theme::TOKYO_NIGHT,
             ThemeSelection::Nord => Theme::NORD,
             ThemeSelection::OxocarbonDark => Theme::OXOCARBON_DARK,
@@ -316,44 +328,20 @@ impl ThemeSelection {
         }
     }
 
+    /// The theme after this one; after the last one, the first.
     pub fn next(&self) -> ThemeSelection {
-        match self {
-            ThemeSelection::Niketsu => ThemeSelection::Light,
-            ThemeSelection::Light => ThemeSelection::Dark,
-            ThemeSelection::Dark => ThemeSelection::Dracula,
-            ThemeSelection::Dracula => ThemeSelection::GruvboxLight,
-            ThemeSelection::GruvboxLight => ThemeSelection::GruvboxDark,
-            ThemeSelection::GruvboxDark => ThemeSelection::SolarizedLight,
-            ThemeSelection::SolarizedLight => ThemeSelection::SolarizedDark,
-            ThemeSelection::SolarizedDark => ThemeSelection::CatpuccinFrappe,
-            ThemeSelection::CatpuccinFrappe => ThemeSelection::TokyoNight,
-            ThemeSelection::TokyoNight => ThemeSelection::Nord,
-            ThemeSelection::Nord => ThemeSelection::OxocarbonDark,
-            ThemeSelection::OxocarbonDark => ThemeSelection::KanagawaWave,
-            ThemeSelection::KanagawaWave => ThemeSelection::Autumn,
-            ThemeSelection::Autumn => ThemeSelection::Atsui,
-            ThemeSelection::Atsui => ThemeSelection::Niketsu,
-        }
+        Self::after(self, Self::iter())
     }
 
+    /// The theme before this one; before the first one, the last.
     pub fn previous(&self) -> ThemeSelection {
-        match self {
-            ThemeSelection::Niketsu => ThemeSelection::Atsui,
-            ThemeSelection::Light => ThemeSelection::Niketsu,
-            ThemeSelection::Dark => ThemeSelection::Light,
-            ThemeSelection::Dracula => ThemeSelection::Dark,
-            ThemeSelection::GruvboxLight => ThemeSelection::Dracula,
-            ThemeSelection::GruvboxDark => ThemeSelection::GruvboxLight,
-            ThemeSelection::SolarizedLight => ThemeSelection::GruvboxDark,
-            ThemeSelection::SolarizedDark => ThemeSelection::SolarizedLight,
-            ThemeSelection::CatpuccinFrappe => ThemeSelection::SolarizedDark,
-            ThemeSelection::TokyoNight => ThemeSelection::CatpuccinFrappe,
-            ThemeSelection::Nord => ThemeSelection::TokyoNight,
-            ThemeSelection::OxocarbonDark => ThemeSelection::Nord,
-            ThemeSelection::KanagawaWave => ThemeSelection::OxocarbonDark,
-            ThemeSelection::Autumn => ThemeSelection::KanagawaWave,
-            ThemeSelection::Atsui => ThemeSelection::Autumn,
-        }
+        Self::after(self, Self::iter().rev())
+    }
+
+    /// What follows `theme` in `themes`, taken as a circle.
+    fn after(theme: &Self, themes: impl Iterator<Item = Self> + Clone) -> Self {
+        let mut from_it = themes.cycle().skip_while(|other| other != theme);
+        from_it.nth(1).unwrap_or_default()
     }
 }
 
@@ -411,5 +399,61 @@ impl ThemeWrapper {
 
     pub fn base(&self) -> Style {
         self.inner.base()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use super::*;
+
+    #[test]
+    fn the_themes_step_in_a_circle_through_every_one() {
+        let count = ThemeSelection::iter().count();
+        let mut theme = ThemeSelection::default();
+        let mut seen = vec![theme.clone()];
+        for _ in 1..count {
+            theme = theme.next();
+            assert!(!seen.contains(&theme), "{theme} comes twice");
+            assert_eq!(theme.previous(), seen[seen.len() - 1]);
+            seen.push(theme.clone());
+        }
+        assert_eq!(theme.next(), ThemeSelection::default());
+        assert_eq!(ThemeSelection::default().previous(), theme);
+    }
+
+    #[test]
+    fn a_theme_is_read_by_the_name_it_is_written_with() {
+        for theme in ThemeSelection::iter() {
+            assert_eq!(ThemeSelection::from_str(&theme.to_string()), Ok(theme));
+        }
+    }
+
+    #[test]
+    fn the_misspelt_name_of_a_theme_is_still_read() {
+        let saved = ThemeSelection::from_str("Catpuccin Frappe");
+        assert_eq!(saved, Ok(ThemeSelection::CatppuccinFrappe));
+        assert_eq!(
+            ThemeSelection::CatppuccinFrappe.to_string(),
+            "Catppuccin Frappe"
+        );
+    }
+
+    #[test]
+    fn every_tone_is_told_from_plain_text_in_every_theme() {
+        let tones = [
+            Tone::Muted,
+            Tone::Accent,
+            Tone::Good,
+            Tone::Warning,
+            Tone::Error,
+        ];
+        for selection in ThemeSelection::iter() {
+            let theme = selection.theme();
+            for tone in tones {
+                assert_ne!(theme.tone(tone), theme.base(), "{tone:?} in {selection}");
+            }
+        }
     }
 }
