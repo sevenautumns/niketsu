@@ -67,6 +67,22 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
   - Iced: iced/winit already owns the main thread; mpv plays inside that.
 - **Iced is on 0.14.** Overlay layout calls `as_widget_mut()` (not `as_widget()`). Older snippets / model suggestions targeting 0.13 won't compile cleanly — adapt.
 
+## UI design — read before touching `client/ui` or `client/core/src/ui`
+
+**`client/ui/DESIGN.md` is the standard for both front ends. Consistency between iced and ratatui outranks any local improvement.** Read it before adding or changing anything a user can see. `client/ui/PLAN.md` tracks the work to reach it; until its phases are merged, parts of DESIGN.md describe the target, not the code — follow the target and do not copy existing violations.
+
+The rules that most often get broken:
+
+- **Decide it once, in core.** Words, what an action does, where an added video lands, what gets saved, how a chat line reads. A UI crate only draws and binds input. No user-visible string literal, no playlist or config edit, in `client/ui/*`.
+- **Both UIs or neither.** A new capability goes into the core-set table (DESIGN.md §3) and is answered in both UIs in the same change, or the table records the gap.
+- **Use the vocabulary** (DESIGN.md §4): Library, not database; Join room, not login/connect; and so on.
+- **Colour by `Tone`, sizes by token.** No literal colour and no numeric literal in a view.
+- **Saving is implicit and core's job.** No save button; no UI writes `config.toml`.
+- **Added videos go after the selected playlist entry**, at the end when nothing is selected.
+- **The normal state shows no badge**; a button is named by its verb, not by the current state.
+
+To look at the TUI without mpv or a relay: `cargo run -p niketsu --no-default-features --features ratatui --example ratatui` (mock core). Set `XDG_CONFIG_HOME` to a scratch directory first — the UI writes its config.
+
 ## Code style
 
 - `rustfmt.toml`: `group_imports = "StdExternalCrate"`, `imports_granularity = "Module"`. Use `treefmt`, not `cargo fmt`, so `.nix` files get formatted too.

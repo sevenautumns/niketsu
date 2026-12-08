@@ -1,0 +1,214 @@
+# UI design rules
+
+niketsu has two front ends, `iced` and `ratatui`. They are one product. This
+file is the standard both are held to. `PLAN.md` next to it tracks the work to
+get there; where the code does not match this file yet, the code is wrong.
+
+The philosophy is the "motivated move": every colour, border, label and badge
+exists to tell the user where they are, what state the room is in, or what they
+can do next. Anything else is cut.
+Source: <https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb>
+
+## 1. The one rule
+
+**Anything a user can perceive that is not pixels or terminal cells is decided
+once, in `niketsu-core`.** Words, what an action does, where an added video
+lands, what gets saved, how a chat line reads, what counts as an error.
+
+A front end decides only how to draw it and which input triggers it.
+
+If you are about to write a user-visible string, a colour choice, or a playlist
+edit inside `client/ui/*`, stop: it belongs in core, or it already exists there.
+
+## 2. Hard rules
+
+Each of these is checked by the compiler, by clippy, by a test, or by review.
+
+1. **Words come from core.** Labels, descriptions, status text and chat lines
+   are produced by `niketsu_core::ui` (`Action::label`, the view models in
+   `present`). No string literal in a UI crate is shown to the user, except
+   key names in the TUI keymap.
+2. **Every action is an `Action`.** A UI binds an `Action` to a key or a
+   control; it never invents an action of its own. Both UIs match on `Action`
+   exhaustively, so adding one does not compile until both have answered.
+3. **Behaviour comes from core.** Playlist edits, joining, settings and
+   sharing go through `UiModel` commands. A UI does not edit a `Playlist` or a
+   `Config` value itself.
+4. **Core saves, implicitly.** There is no "save" action. A committed change is
+   applied and written by core in the same step. A UI never writes
+   `config.toml`. See §6.
+5. **Colour has one meaning.** UIs style by `Tone` (§5), never by a literal
+   colour. Colour is never the only signal: it is paired with text or a glyph.
+6. **Sizes come from tokens.** Spacing, text size, border and radius come from
+   the token set of the UI (§7). No numeric literal in a view.
+7. **State is not a button label.** A control that performs an action is named
+   by its verb. State is shown as a toggle, a marker or text.
+8. **Badges are for the exception.** The normal state shows nothing. "Not in a
+   room", "Scanning", "Sharing", "not in your library" are shown; "not
+   sharing", "client", "connected" are not.
+9. **Every action is discoverable on screen.** TUI: footer and help, both
+   generated from the keymap. iced: a visible control; a shortcut is extra.
+10. **One source for key bindings.** The TUI keymap table drives dispatch,
+    footer and help. Nobody writes a key name anywhere else.
+
+## 3. The core set
+
+A capability is *what* the user can do. Both UIs offer every capability in the
+core set, with the same words and the same result. *How* it is triggered
+(mouse, keys, drag, command line) is the UI's own business.
+
+| Capability | iced | ratatui |
+|---|---|---|
+| Join a room (username, room, password); asked for on start unless joining automatically | yes | no start prompt |
+| See whether you are in a room, and which | partly | partly |
+| Settings: relay, port, join on start, keep sharing | relay, port, keep sharing missing | yes |
+| Library folders: add, remove | yes | yes |
+| Library: file count, scan progress, rescan, stop | yes | yes |
+| Search the library, matches marked | yes | yes |
+| Add from search: several at once | single only | yes |
+| Chat: read, scroll, send | yes | yes |
+| Users: name, ready or not, which one is you, who hosts, how many | no count | ready by colour only |
+| Set yourself ready / not ready | yes | yes |
+| Playlist: play, remove, reorder | yes | yes |
+| Playlist: which video plays, which are not in your library | yes | no library marker |
+| Playlist: add by pasting a name or URL | yes | yes |
+| Playlist: select several, act on all | no | yes |
+| Playlist: search, jump to the playing video | no | yes |
+| Share the playing video, stop sharing | yes | yes |
+| See who shares the playing video; stream it from them | stream only, blind | stream only, blind |
+| Recently added videos | no | yes |
+| Saved playlists: browse, load | no | yes |
+| Choose a theme | yes | yes |
+| Help: every action and how to trigger it | no | yes |
+
+Not in the core set, and free to exist in one UI only: drag and drop, dropping
+files from the desktop, resizing panes, the context menu (iced); the command
+line, yank/paste registers, reversing a selection, copying a name (ratatui).
+These still use core's words and commands.
+
+A capability enters the core set by adding a row here. A row that is "no"
+for one UI is a known gap with an owner in `PLAN.md`, not a licence.
+
+## 4. Vocabulary
+
+One word per thing. The left column is the only word the user ever reads.
+
+| Say | Never say | Is |
+|---|---|---|
+| Room | server, session | what you join |
+| Join room | login, connect | entering a room |
+| Not in a room | disconnected, offline | no room joined |
+| host | server, authority | the user whose clock the room follows; shown on their row only |
+| Library | database, db, file database, files | the videos found in your folders |
+| Library folders | media dirs, media paths, directories, path | where the library is scanned from |
+| Rescan library / Stop scan | update, load, start/stop db update | scanning |
+| Search library | file search, browser search, database search | fuzzy search over the library |
+| Playlist, video | file, entry, filetable | the room's list and its items |
+| Play, Remove, Add to playlist | select, delete, push, insert | playlist actions |
+| Ready / Not ready | — | a user's state |
+| Share this video / Stop sharing | provide, toggle file share | offering your copy to the room |
+| Stream from another user | request, file request | watching a copy someone shares |
+| not in your library | unavailable, missing | a playlist video you have no file for |
+| Join on start | auto connect, auto login | config `auto_connect` |
+| Keep sharing when the video changes | auto share | config `auto_share` |
+| Settings | options, configuration | relay, port, the two switches, theme, library folders |
+
+The TUI's `space` menu is called **Menu**.
+
+## 5. Tone
+
+`Tone` is the meaning; each UI maps it to its theme once.
+
+| Tone | Means | Used for |
+|---|---|---|
+| `Normal` | nothing special | chat messages, list rows |
+| `Muted` | context, not content | timestamps, activity lines ("max paused playback"), log lines, placeholders |
+| `Accent` | where you are | focus, cursor, the playing video (with `▶`) |
+| `Good` | as it should be | Ready; an active share |
+| `Warning` | needs attention soon | Not ready; "not in your library"; warnings |
+| `Error` | it did not work | failed actions; a destructive control |
+
+- A chat line is `time`, optional `author`, `text`, `Tone`. No source header
+  ("Internal notification", "Room notification") is ever shown.
+- A fuzzy match is marked by **underline**, not colour, in both UIs.
+- Markers: `▶` playing (both UIs). `>` cursor (TUI only). They never share a
+  glyph.
+
+## 6. Saving
+
+- **Committed means saved.** A toggle or a pick is committed when changed. A
+  text field is committed with Enter or when its form is confirmed; Esc
+  discards the edit.
+- Joining a room commits username, room and password.
+- Core applies the change, writes `config.toml`, and reports a failure as an
+  `Error` chat line. Changing relay or port rejoins.
+- Each UI keeps only what is its own (theme, pane split) in its own file, and
+  writes it when it changes.
+- There is no "Apply", no "Save", no "& Save". "Restore defaults" is an action
+  like any other.
+
+## 7. Layout
+
+**Added videos land after the selected playlist entry, in the order given;
+with nothing selected, at the end.** This holds for search, paste, file drop
+and saved playlists. Only a drag puts a video where it is dropped.
+
+### iced
+
+- Spacing: `XS 2`, `S 5`, `M 10`, `L 20`. Text: `BODY 14`, `HEADING 18`,
+  `TITLE 24`. Border `1`, radius `5`.
+- Borders frame the panes of the main window and the modal surface. Nothing
+  bordered sits inside something bordered; inside a pane, space and headings
+  separate.
+- Buttons: `primary` for the one main action of a view, at most one; `plain`
+  for the rest; `destructive` for removal only. A button's colour never shows
+  state.
+- A label is text, not a disabled button.
+
+### ratatui
+
+- `Theme` carries the tones. No `Color::` and no `.green()`-style shortcut
+  outside `theme.rs`.
+- Panes are bordered. Focus is an `Accent` border; an entered pane also has a
+  bold title. An overlay has one border; its sections are split by a rule.
+- A scrollbar is drawn only when the content overflows.
+- The footer shows the bindings of the current context, from the keymap.
+- Keys are written as their name (`Enter`, `Esc`, `Ctrl+D`), once, no glyph.
+
+## 8. Copy
+
+- Sentence case. Actions are verbs. Status is a plain statement.
+- No greeting, no tagline, no exclamation, no emoji.
+- No word from the "Never say" column, and none of: client, peer, provider,
+  internal, notification, widget, core.
+- No hint that repeats its control. A placeholder says what to type
+  ("Room name"), not that you may type ("Enter the room").
+- An error says what happened and, if the user can act, what to do: "Nobody
+  in the room shares this video."
+- Values are formatted for people: `12:34`, not `754.123456s`.
+
+## 9. Changing the UI
+
+1. Name it. Reuse an `Action`, or add one with a label and a description that
+   pass §4 and §8.
+2. Put the behaviour in core: a `UiModel` command, its handler, a test next to
+   it.
+3. If it is a capability, add a row to §3.
+4. Answer the `Action` in both UIs. A UI that cannot offer it yet returns
+   `Unsupported` and the row in §3 says "no".
+5. TUI: add the binding to the keymap. Do not touch footer or help.
+6. Use tokens and tones. If a new one seems needed, add it here first.
+7. Update the screen snapshots and look at the diff.
+
+## 10. Review checklist
+
+| Check | Passes when |
+|---|---|
+| Motivation | every border, colour and marker shows state or structure |
+| Words | no user-visible literal in `client/ui`; every word is in §4 |
+| Parity | the `Action` is answered in both UIs; §3 is up to date |
+| Exception | the normal state shows no badge |
+| Signal | no meaning carried by colour alone |
+| Tokens | no numeric literal, no literal colour in a view |
+| Saving | no UI writes `config.toml`; nothing asks the user to save |
+| Discoverable | the action shows in the footer/help or as a control |

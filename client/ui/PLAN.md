@@ -1,0 +1,365 @@
+# UI plan
+
+How the two front ends get from where they are to `DESIGN.md`, cut into
+sessions that each start with no memory of the ones before. Delete this file
+when the last feature session is merged; `DESIGN.md` stays.
+
+To start a session: **"Do session N of `client/ui/PLAN.md`."**
+
+## Decided
+
+| Question | Decision |
+|---|---|
+| Parity target | A defined core set (`DESIGN.md` §3). Both UIs offer all of it. iced catches up last, in the feature sessions. |
+| Saving | Implicit. Core applies and writes; no save action in any UI (`DESIGN.md` §6). |
+| Where added videos land | After the selected playlist entry; at the end when nothing is selected (`DESIGN.md` §7). |
+
+## Rules for every session
+
+1. Read `DESIGN.md` in full, then your session below, then the hand-off notes
+   of every session before yours. Nothing else is assumed known.
+2. One session, one branch off `main`, one pull request. Do only what the
+   session lists. Something else you find goes under "Found along the way" at
+   the end of this file, not into the diff.
+3. File and line references were true at commit `990fd61`. Find the code by
+   the symbol named, not by the number.
+4. If a rule in `DESIGN.md` turns out wrong, change `DESIGN.md` in the same
+   pull request and say so in the hand-off. Never work around it silently.
+5. Finish with `cargo nextest run`, `treefmt` and `nix flake check` green.
+6. Last step: tick your boxes here and write the hand-off note of your session
+   (three lines: what landed, what deviated from this plan, what the next
+   session must know).
+
+Looking at the TUI without mpv or a relay (mock core, own config directory so
+the real one is not written):
+
+```bash
+XDG_CONFIG_HOME=$(mktemp -d) XDG_DATA_HOME=$(mktemp -d) \
+  cargo run -p niketsu --no-default-features --features ratatui --example ratatui
+```
+
+Run it inside `tmux new-session -d -x 150 -y 42 …` and read the screen with
+`tmux capture-pane -p` to check a change without a person at the terminal.
+iced has no such harness yet: its sessions need a person to look at the window.
+
+## The sessions
+
+| # | Session | Crates | Needs merged | Size |
+|---|---|---|---|---|
+| 1 | Guardrails | repo, ratatui (tests) | — | medium |
+| 2 | TUI defects | ratatui | 1 | small |
+| 3 | Core: words and view models | core | 1 | medium |
+| 4 | Core: behaviour | core (+ both UIs compile) | 3 | large |
+| 5 | TUI: one keymap | ratatui | 2, 3 | large |
+| 6 | TUI: screens on the shared layer | ratatui | 4, 5 | large |
+| 7 | iced: look | iced | 4 | large |
+| 8 | iced: settings and plumbing | iced | 7 | medium |
+| 9 | Copy, book, clean-up | book, core | 6, 8 | small |
+| F1–F5 | iced features | iced, core | 9 | one each |
+
+Sessions 2 and 3 can run side by side; so can 5 and 4, and 6 and 7. They
+touch different crates.
+
+Why this cut: a session ends where the tree is consistent and a reviewer can
+judge it alone. Core is cut in two because the first half only adds pure code
+and the second changes behaviour every test mocks. Each UI is cut in two
+because input (TUI) or look (iced) can be reviewed without the rest. No
+session needs more than `DESIGN.md`, its own section and the notes before it.
+
+---
+
+## Session 1 — Guardrails
+
+The point of the whole plan: after this, drift is a failing check.
+
+Start: branch `ui-parity-review`, where `DESIGN.md`, this file and the
+`CLAUDE.md` section sit uncommitted. Commit them first.
+
+- [ ] Commit `client/ui/DESIGN.md`, `client/ui/PLAN.md`, the `CLAUDE.md` section.
+- [ ] `.github/pull_request_template.md`: the checklist of `DESIGN.md` §10, for
+      any change under `client/ui` or `client/core/src/ui`.
+- [ ] **Screen snapshots for the TUI.** Render every pane and overlay into
+      ratatui's `TestBackend` at a fixed size with fixed data; compare with
+      `insta`. Add `insta` as a dev-dependency of `niketsu-ratatui` and
+      `cargo-insta` to the flake's dev shell. Snapshot the screens *as they
+      are*, defects included, so later sessions show up as reviewed diffs.
+      Needs `RatatuiView::render` reachable from tests and no clock read in a
+      render path (chat timestamps come from the message, keep it so).
+- [ ] **Vocabulary test** (`client/core/tests/vocabulary.rs`): scans string
+      literals under `client/` and fails on any word of the "Never say" column
+      of `DESIGN.md` §4. Starts with an allowlist of today's offenders, per
+      file; later sessions empty it.
+- [ ] **Lint bans, prepared but off.** Find out whether clippy under naersk
+      (`nix flake check`) reads a per-crate `clippy.toml`; write down the
+      answer in the hand-off. Sessions 6 and 7 switch the bans on.
+
+Not here: fixing any defect, any change to how a screen looks.
+
+Done when: a snapshot exists for every TUI pane and overlay; the vocabulary
+test runs in CI and passes with its allowlist.
+
+**Hand-off:** _to be written_
+
+## Session 2 — TUI defects
+
+Twelve small fixes, no design decision. Each gets a test or a snapshot that
+fails before the fix. All but the last two were seen in the running TUI.
+
+- [ ] Menu cuts off its last entry: height is `lines + 1`, needs `+ 2`
+      (`widget/options/mod.rs`, `OptionsWidgetState::new`).
+- [ ] `:w hello big world` sends `hellobigworld`: `msg.concat()` →
+      `msg.join(" ")` (`view.rs`, `parse_commands`).
+- [ ] Chat input loses its title after the first message: `reset()` rebuilds
+      the field without it (`widget/chat_input/mod.rs`).
+- [ ] Library folders overlay: after Esc the input row becomes a border
+      fragment: `reset_all()` uses `bordered`, `new()` uses `borderless`
+      (`widget/media/mod.rs`).
+- [ ] Long chat lines lose characters at the right edge: wrap to the inner
+      width minus the scrollbar (`widget/chat/mod.rs`, `textwrap::fill`).
+- [ ] Playing row under the cursor renders `> > name`; playing gets `▶`
+      (`widget/playlist/mod.rs`, `color_selection`).
+- [ ] Join overlay opens on Password, the last field (`widget/login/mod.rs`,
+      `State` default).
+- [ ] Search marks no match in a name with non-ASCII characters:
+      `char_indices()` gives byte offsets, the matcher gives character
+      indices. One `color_hits` for both callers (`widget/mod.rs`,
+      `widget/playlist_browser/mod.rs`). The selected row shows matches too.
+- [ ] Title reads "Users in room  [CLIENT]" before joining.
+- [ ] Scrollbars are drawn when nothing overflows.
+- [ ] Help lists keys the handlers do not have (Home/End/PageUp/PageDown for
+      library folders; Tab as "next timespan"; `↵` for `q`). Correct the
+      tables only; session 5 replaces them.
+- [ ] Mouse capture is on and no mouse event is handled; it only blocks the
+      terminal's own text selection. Remove it (`view.rs`, `setup_terminal`,
+      `restore_terminal`).
+
+Not here: wording, colours, key bindings.
+
+Done when: every item has a test; snapshot diffs are in the pull request.
+
+**Hand-off:** _to be written_
+
+## Session 3 — Core: words and view models
+
+Additions only: plain values and pure functions, tested next to the code in
+the style of `RoomState::apply`. Nothing changes behaviour; both UIs build
+untouched. `client/core/src/ui.rs` becomes a module `ui/`.
+
+- [ ] `ui/action.rs`: `enum Action`, every thing a user can do (`JoinRoom`,
+      `SetReady`, `ShareVideo`, `StopSharing`, `StreamFromUser`,
+      `RescanLibrary`, `StopScan`, `SearchLibrary`, `AddToPlaylist`, `Play`,
+      `Remove`, `RestoreDefaults`, …). `label()`, `description()`, `ALL`,
+      written to `DESIGN.md` §4 and §8. Cover every row of `DESIGN.md` §3 and
+      every TUI-only extra listed below it.
+- [ ] `ui/present.rs`: `Tone` (`DESIGN.md` §5).
+- [ ] `ChatLine { time, author, text, tone, own }` from `PlayerMessage`: the
+      one mapping of source and level to tone.
+- [ ] `UserRow { name, is_me, is_host, ready, shares_playing }` from `UserList`
+      and the own `UserStatus` (`offers` is read by neither UI today).
+- [ ] `PlaylistRow { name, playing, in_library }` from `Playlist`, the playing
+      video and `FileStore`.
+- [ ] `LibraryStatus { Scanning(percent) | Ready { files } }` and
+      `RoomStatus { NotInRoom | InRoom { name, hosting } }`, with their status
+      phrases as functions, so no UI formats them.
+- [ ] Core's own lines rewritten to `DESIGN.md` §8: "Filedatabase update
+      complete", "Can not provide video if none is loaded", "No providers
+      found for the requested file", "connected to the room", and
+      `seeked to {position:?}`, which prints a debug-formatted duration.
+      Remove them from the vocabulary allowlist.
+
+Not here: `UiModel`, `UserInterfaceTrait`, any handler, any UI crate.
+
+Done when: every type has tests for each tone and each status; the labels of
+all `Action`s pass the vocabulary test without an allowlist entry.
+
+**Hand-off:** _to be written_
+
+## Session 4 — Core: behaviour
+
+Changes what core does and what every test mocks. Keep the old `UiModel`
+methods working beside the new ones; sessions 6 and 8 move the UIs over,
+session 9 deletes the old ones.
+
+- [ ] Playlist commands on `UiModel`: `add_videos(videos, after:
+      Option<usize>)`, `remove_videos(range)`, `move_videos(range, to)`,
+      `play(video)`. `add_videos` is the insertion rule of `DESIGN.md` §7:
+      after the selection, else at the end. The optimistic update of the
+      playlist lives here and only here.
+- [ ] Core publishes `RoomStatus` (new `Observed` in `UiModel`, set in
+      `connected` / `disconnected`). `is_host` stays until session 9.
+- [ ] `UiModel` exposes `config: Observed<Config>`, kept current by core.
+- [ ] Implicit saving: the handlers of `RoomChange`, `UserChange` (name),
+      `SettingsChange` and `FileDatabaseChange::ChangePaths` update
+      `model.config` and save it. A failed save is an `Error` chat line.
+- [ ] Saving goes through something a test can replace (a path or a store
+      handed to `CoreBuilder`), so no test writes the real
+      `~/.config/niketsu/config.toml`. Decide this first; everything else in
+      the session depends on it.
+- [ ] `Action::RestoreDefaults` handled in core; it replaces the two different
+      "Reset"s.
+- [ ] `Action::StreamFromUser` is available only when someone shares the
+      playing video and it is not in the library; core says so (a function on
+      the view models), UIs do not work it out.
+
+Not here: any change to how either UI looks or behaves, beyond compiling.
+
+Done when: the dance suite and core tests pass; a test proves each of the four
+handlers saves; a test proves the insertion rule for "selected" and "nothing
+selected".
+
+**Hand-off:** _to be written_
+
+## Session 5 — TUI: one keymap
+
+Input only. Screens keep their look, apart from footer and help.
+
+- [ ] `Binding { context, keys, action, in_footer }` in one `const` table.
+      Dispatch looks up (context, key) and calls one `perform(Action)`.
+- [ ] Footer and help are generated from the table and `Action::label()`. The
+      hand-written strings in `widget/footer/mod.rs` and tables in
+      `widget/help/mod.rs` go. Keys are written by name, once, no glyph.
+- [ ] `perform` matches `Action` exhaustively, no wildcard arm.
+- [ ] Tests: no (context, key) bound twice; every `Action` of the core set
+      bound in some context.
+- [ ] The command line (`:`) maps its words to `Action`s too.
+- [ ] Names: `Mode::Inspecting` → `Entered`; `ThemeState::{Hovered, Selected}`
+      → `Focused` / `Entered`; list `next()`/`previous()` that move up/down →
+      `up()`/`down()`.
+
+Not here: view models, colours, saving. `perform` may still call the old
+`UiModel` methods.
+
+Done when: no key name appears outside the keymap; footer and help snapshots
+are generated output.
+
+**Hand-off:** _to be written_
+
+## Session 6 — TUI: screens on the shared layer
+
+- [ ] Widgets render `ChatLine`, `UserRow`, `PlaylistRow`, `LibraryStatus`,
+      `RoomStatus`. Ready is text plus tone; `host` on the host's row;
+      "not in your library" marked; who shares the playing video marked;
+      sharing shown only while sharing.
+- [ ] `Theme` gains the tones; widgets style through it. Then switch on the
+      lint ban: `ratatui::style::Color` and the `Stylize` colour shortcuts
+      outside `theme.rs`, denied at the crate root.
+- [ ] `perform` uses the playlist commands of session 4; the seven mutation
+      helpers in `view.rs` (`insert` … `move_to`) and the `increase_list_len`
+      workaround go.
+- [ ] Saving: `save_login_info`, `save_settings`, `save_media_dir` go; forms
+      fill from `UiModel.config`; the theme is saved when it changes.
+- [ ] The join overlay opens on start unless joining automatically.
+- [ ] `ThemeSelection::next/previous` from `EnumIter`. Accept the misspelt
+      stored name "Catpuccin Frappe" on load.
+
+Done when: snapshot diffs reviewed against `DESIGN.md`; no ratatui entry left
+in the vocabulary allowlist; lint ban on; the ratatui crate writes no
+`config.toml`.
+
+**Hand-off:** _to be written_
+
+## Session 7 — iced: look
+
+Needs a person to look at the window. Put before/after screenshots in the
+pull request.
+
+- [ ] `styling.rs` becomes the tokens (spacing, text, border, radius), the
+      three button roles and one tone → palette function. Replace every
+      literal (about 45 `spacing`/`padding`/`size`/`Fixed` sites). Then the
+      lint ban: `iced::widget::button::{success, danger, secondary}` and
+      `iced::Color` outside the tokens.
+- [ ] Views render the shared view models: chat lines, user rows (`host`,
+      count), playlist rows, library status, room status.
+- [ ] Settings / Search library openers become plain buttons. Ready becomes a
+      toggle. Sharing and streaming become verb buttons, the second disabled
+      unless core says it is available.
+- [ ] Labels are text, not disabled buttons. No border inside a border.
+- [ ] All labels from `Action::label()`.
+
+Not here: the settings modal's behaviour, message handling.
+
+Done when: no iced entry left in the vocabulary allowlist except the settings
+modal; lint ban on; screenshots reviewed against `DESIGN.md` §7.
+
+**Hand-off:** _to be written_
+
+## Session 8 — iced: settings and plumbing
+
+- [ ] Settings modal on implicit save: a Join section (username, room,
+      password, one **Join room** button) and settings below it, each control
+      committing as it changes. Apply / Connect / "& Save" / Reset go. Forms
+      fill from `UiModel.config`; the crate writes no `config.toml`.
+- [ ] Playlist and search use the playlist commands of session 4; added videos
+      follow `DESIGN.md` §7 for search, paste and file drop.
+- [ ] One message-handler signature instead of five traits; remove dead
+      `MainMessage::{StartDbUpdate, StopDbUpdate}`.
+- [ ] Every `Action` answered by an exhaustive match; what iced cannot offer
+      yet returns `Unsupported` and is a "no" in `DESIGN.md` §3.
+- [ ] Measure the suspected repaint loop (`widget/playlist/mod.rs`,
+      `request_redraw()` on every event in `update`); request a redraw only
+      while dragging.
+- [ ] Screen tests: evaluate iced's headless test crate for 0.14; if it does
+      not fit, say so in the hand-off and keep screenshots per pull request.
+
+Done when: vocabulary allowlist has no iced entry; nothing in iced asks the
+user to save.
+
+**Hand-off:** _to be written_
+
+## Session 9 — Copy, book, clean-up
+
+- [ ] Delete the old `UiModel` methods and `is_host` kept alive since
+      session 4. The vocabulary allowlist is empty; delete the mechanism.
+- [ ] `book/src/usage.md` and `contribute.md` rewritten to `DESIGN.md` §8; the
+      "Start" button that does not exist goes; the config table uses the
+      settings' names.
+- [ ] New screenshots of both UIs, same room, users and playlist (iced: from
+      a person).
+- [ ] Window title and binary name spelled the same everywhere.
+- [ ] `DESIGN.md` §3 brought up to date; list what is still "no".
+
+Done when: `DESIGN.md` has no sentence that is target rather than fact, apart
+from the "no" rows of §3. Remove the "target, not the code" caveat from the
+`CLAUDE.md` section.
+
+**Hand-off:** _to be written_
+
+---
+
+## Feature sessions — iced catches up
+
+Start these fresh, after session 9, one feature per session. By then each is
+mostly a view: the behaviour and the words exist in core, the tokens and
+tones exist in iced. Each session turns "no" rows of `DESIGN.md` §3 into
+"yes" and follows `DESIGN.md` §9.
+
+| # | Feature | Core work first |
+|---|---|---|
+| F1 | Settings: relay, port, keep sharing. Users: who shares the playing video | none |
+| F2 | Select several: in search (add all) and in the playlist (remove, move) | selection model shared with the TUI's `ListNavigationState` |
+| F3 | Playlist search; jump to the playing video | none |
+| F4 | Recently added videos | move the filter from ratatui `widget/recently` into core |
+| F5 | Saved playlists: browse and load. Help generated from `Action` | none |
+
+Done when no "no" is left in `DESIGN.md` §3; then delete this file.
+
+---
+
+## Open points
+
+Proposals made while planning, not decisions. Settle before the session named.
+
+1. **Passwords on disk** (before 4). Implicit saving writes the room password
+   to `config.toml` in plain text on every join. The TUI does this today; iced
+   only with "& Save". Kept as is unless decided otherwise.
+2. **Vocabulary** (before 3). `DESIGN.md` §4: Library, Join room, Stream from
+   another user, Menu. Changing a word later is one line in core.
+3. **Token values** (before 7). iced headings drop from 29/39 px to 18/24 px,
+   borders from 2 px to 1 px.
+4. **What is a capability** (before 3). Reversing a selection, the yank
+   register, the command line and copying a name are TUI-only. Recently added
+   and saved playlists are core set.
+
+## Found along the way
+
+_Things a session noticed and did not do._
