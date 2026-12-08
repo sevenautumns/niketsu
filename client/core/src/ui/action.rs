@@ -28,6 +28,7 @@ pub enum Action {
     ExtendSelection,
     SearchPlaylist,
     GoToPlaying,
+    GoToVideo,
 
     // the library
     OpenLibraryFolders,
@@ -111,6 +112,7 @@ impl Action {
             Action::ExtendSelection => "Extend selection",
             Action::SearchPlaylist => "Search playlist",
             Action::GoToPlaying => "Go to playing video",
+            Action::GoToVideo => "Go to video",
             Action::OpenLibraryFolders => "Library folders",
             Action::AddLibraryFolder => "Add folder",
             Action::RemoveLibraryFolder => "Remove folder",
@@ -173,6 +175,7 @@ impl Action {
             Action::ExtendSelection => "Take the next video into the selection as well.",
             Action::SearchPlaylist => "Find videos in the playlist by a part of their name.",
             Action::GoToPlaying => "Move to the video that is playing.",
+            Action::GoToVideo => "Move to the video the search found.",
             Action::OpenLibraryFolders => "Choose the folders your library is scanned from.",
             Action::AddLibraryFolder => "Add a folder to scan for videos.",
             Action::RemoveLibraryFolder => "Stop scanning this folder.",
@@ -237,6 +240,7 @@ impl Action {
             | Action::ExtendSelection
             | Action::SearchPlaylist
             | Action::GoToPlaying
+            | Action::GoToVideo
             | Action::OpenLibraryFolders
             | Action::AddLibraryFolder
             | Action::RemoveLibraryFolder

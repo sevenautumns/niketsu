@@ -11,6 +11,7 @@ use ratatui::widgets::{Block, Borders, List, ListItem, StatefulWidget};
 use strum::{Display, EnumCount, EnumIter, FromRepr};
 
 use super::nav::ListNavigationState;
+use crate::keymap::Step;
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 #[derive(Debug, Default, Clone, Copy, Display, FromRepr, EnumIter, EnumCount)]
@@ -74,14 +75,12 @@ impl RecentlyWidgetState {
         }
     }
 
-    pub fn next_frequency(&mut self) {
-        self.frequency = self.frequency.next();
-        self.nav_state.reset_offset();
-        self.update_database()
-    }
-
-    pub fn previous_frequency(&mut self) {
-        self.frequency = self.frequency.previous();
+    /// Steps on to the next time span, or back to the one before.
+    pub fn step_timespan(&mut self, step: Step) {
+        self.frequency = match step {
+            Step::Forward => self.frequency.next(),
+            Step::Back => self.frequency.previous(),
+        };
         self.nav_state.reset_offset();
         self.update_database()
     }
@@ -135,14 +134,13 @@ impl RecentlyWidgetState {
         }
     }
 
+    /// The list the cursor moves in.
+    pub fn nav(&mut self) -> &mut ListNavigationState {
+        &mut self.nav_state
+    }
+
     delegate! {
         to self.nav_state {
-            pub fn next(&mut self);
-            pub fn previous(&mut self);
-            pub fn jump_next(&mut self, offset: usize);
-            pub fn jump_previous(&mut self, offset: usize);
-            pub fn jump_start(&mut self);
-            pub fn jump_end(&mut self);
             pub fn reset_offset(&mut self);
             pub fn increase_selection_offset(&mut self);
             pub fn selected(&self) -> Option<usize>;

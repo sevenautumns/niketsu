@@ -21,6 +21,7 @@ use std::time::{Duration, SystemTime};
 
 use chrono::{Local, TimeZone};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use futures::FutureExt;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
@@ -28,8 +29,8 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, UserChange, UserInterface,
-    UserInterfaceTrait,
+    Action, FileShareChange, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner,
+    PlaylistChange, RoomChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -37,13 +38,12 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::Color;
-use strum::IntoEnumIterator;
 
 use super::{App, Panes, RatatuiView};
 use crate::config::RatatuiConfig;
 use crate::handler::OverlayState;
+use crate::keymap::{Context, Key};
 use crate::widget::OverlayWidgetState;
-use crate::widget::help::HelpWidgetTab;
 
 const SCREEN: Rect = Rect::new(0, 0, 150, 42);
 
@@ -150,6 +150,35 @@ impl Tui {
             self.press(KeyCode::Char(key));
         }
         self
+    }
+
+    /// Types `line` into the command line and confirms it.
+    fn command(&mut self, line: &str) -> &mut Self {
+        self.press(KeyCode::Char(':'))
+            .type_text(line)
+            .press(KeyCode::Enter)
+    }
+
+    /// What the TUI has asked of core since this was last called.
+    fn asked(&mut self) -> Vec<UserInterfaceEvent> {
+        std::iter::from_fn(|| self.core.event().now_or_never()).collect()
+    }
+
+    /// The playlist core was last asked for.
+    fn asked_playlist(&mut self) -> Vec<String> {
+        let asked = self.asked();
+        let Some(UserInterfaceEvent::PlaylistChange(PlaylistChange { playlist })) = asked.last()
+        else {
+            panic!("the last thing asked for is no playlist: {asked:?}");
+        };
+        playlist
+            .iter()
+            .map(|video| video.as_str().to_string())
+            .collect()
+    }
+
+    fn context(&self) -> Context {
+        self.view.app.context()
     }
 
     fn draw(&mut self) -> Buffer {
@@ -515,7 +544,8 @@ async fn overlay_video_name() {
 #[tokio::test]
 async fn overlay_command_line() {
     let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Char(':')).type_text("w hello");
+    tui.press(KeyCode::Char(':'))
+        .type_text("send message hello");
     assert_screen("overlay_command_line", tui.overlay());
 }
 
@@ -523,8 +553,8 @@ async fn overlay_command_line() {
 async fn overlay_help() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char('?'));
-    for (position, tab) in HelpWidgetTab::iter().enumerate() {
-        let name = format!("overlay_help_{position:02}_{tab}").to_lowercase();
+    for (position, tab) in Context::tabs().enumerate() {
+        let name = format!("overlay_help_{position:02}_{tab:?}").to_lowercase();
         assert_screen(&name, tui.overlay());
         tui.press(KeyCode::Right);
     }
@@ -534,7 +564,7 @@ async fn overlay_help() {
 async fn command_line_writes_a_message_with_its_spaces() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(':'))
-        .type_text("w hello big world")
+        .type_text("send message hello big world")
         .press(KeyCode::Enter);
     let messages = tui.view.model.messages.get_inner_arc();
     let last = messages.get(messages.len() - 1).expect("a message");
@@ -563,6 +593,236 @@ async fn library_folders_are_the_same_when_opened_again() {
         .press(KeyCode::Char(' '))
         .press(KeyCode::Char('m'));
     assert_eq!(tui.overlay(), first);
+}
+
+#[tokio::test]
+async fn a_choice_from_the_menu_closes_it() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' '));
+    assert_eq!(tui.context(), Context::Menu);
+
+    tui.press(KeyCode::Char('r'));
+    assert_eq!(tui.context(), Context::Panes);
+    let ready = UserChange {
+        name: ME.into(),
+        ready: true,
+    };
+    assert_eq!(tui.asked(), [ready.into()]);
+}
+
+#[tokio::test]
+async fn a_key_the_menu_does_not_bind_closes_it() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Enter).press(KeyCode::Char(' '));
+    assert_eq!(tui.context(), Context::Menu);
+
+    tui.press(KeyCode::Char('z'));
+    assert_eq!(tui.context(), Context::Playlist);
+    assert_eq!(tui.asked(), []);
+}
+
+#[tokio::test]
+async fn every_overlay_of_the_menu_leads_back_to_where_it_was_opened() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Enter);
+    for key in ['l', 'c', '/', 'b', 'm', 'h'] {
+        tui.press(KeyCode::Char(' ')).press(KeyCode::Char(key));
+        assert_ne!(tui.context(), Context::Playlist, "{key} opens nothing");
+        assert_ne!(tui.context(), Context::Menu, "{key} leaves the menu open");
+
+        tui.press(KeyCode::Esc);
+        assert_eq!(tui.context(), Context::Playlist, "after {key}");
+    }
+    assert_eq!(tui.asked(), []);
+}
+
+#[tokio::test]
+async fn sharing_starts_and_stops_by_a_key_of_its_own() {
+    let mut tui = Tui::in_room().await;
+    let toggled = [UserInterfaceEvent::from(FileShareChange {})];
+
+    // not sharing: there is nothing to stop
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('u'));
+    assert_eq!(tui.asked(), []);
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('f'));
+    assert_eq!(tui.asked(), toggled);
+
+    // sharing: it is not asked for a second time
+    tui.core.video_share(true);
+    tui.published().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('f'));
+    assert_eq!(tui.asked(), []);
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('u'));
+    assert_eq!(tui.asked(), toggled);
+}
+
+#[tokio::test]
+async fn an_action_typed_does_what_its_key_does() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('r'));
+    let by_key = tui.asked();
+
+    // the same once more: ready, and not ready again
+    tui.command("ready");
+    let typed = tui.asked();
+    assert!(matches!(by_key[..], [UserInterfaceEvent::UserChange(_)]));
+    assert!(matches!(typed[..], [UserInterfaceEvent::UserChange(_)]));
+    assert_ne!(typed, by_key);
+    assert_eq!(tui.context(), Context::Panes);
+
+    tui.command("search library");
+    assert_eq!(tui.context(), Context::SearchLibrary);
+}
+
+#[tokio::test]
+async fn a_typed_action_takes_what_it_is_done_to() {
+    let mut tui = Tui::in_room().await;
+
+    tui.command("join room matinee");
+    tui.command("join room matinee secret");
+    let room = |password: &str| RoomChange {
+        room: "matinee".into(),
+        password: password.to_string(),
+    };
+    assert_eq!(tui.asked(), [room("").into(), room("secret").into()]);
+
+    // a name with spaces in it
+    tui.command(&format!("remove {FIRST}"));
+    assert_eq!(
+        tui.asked_playlist(),
+        [PLAYING, THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
+    );
+
+    tui.command(&format!("move {THIRD} 0"));
+    assert_eq!(
+        tui.asked_playlist(),
+        [THIRD, PLAYING, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
+    );
+
+    // below the cursor of the playlist, which is on its first video
+    tui.command("add to playlist Winter Garden.mkv");
+    assert_eq!(
+        tui.asked_playlist(),
+        [
+            THIRD,
+            "Winter Garden.mkv",
+            PLAYING,
+            ACCENTED,
+            LONG,
+            URL,
+            NOT_IN_LIBRARY
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_line_that_names_no_action_does_nothing() {
+    let mut tui = Tui::in_room().await;
+    tui.command("rescan");
+    tui.command("");
+    assert_eq!(tui.asked(), []);
+    assert_eq!(tui.context(), Context::Panes);
+}
+
+#[tokio::test]
+async fn help_opens_on_the_tab_of_where_it_was_asked_for() {
+    let mut tui = Tui::in_room().await;
+    // in the playlist, by its key and through the menu
+    tui.press(KeyCode::Enter).press(KeyCode::Char('?'));
+    let by_key = tui.overlay();
+    assert!(by_key.contains(Context::Playlist.title()));
+
+    tui.press(KeyCode::Esc)
+        .press(KeyCode::Char(' '))
+        .press(KeyCode::Char('h'));
+    assert_eq!(tui.overlay(), by_key);
+
+    // and another tab is one key away
+    tui.press(KeyCode::Right);
+    assert!(tui.overlay().contains(Context::Menu.title()));
+    tui.press(KeyCode::Left);
+    assert_eq!(tui.overlay(), by_key);
+}
+
+#[tokio::test]
+async fn help_says_what_the_action_under_the_cursor_does() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Enter).press(KeyCode::Char('?'));
+    assert!(tui.overlay().contains(Action::Play.description()));
+
+    tui.press(KeyCode::Down).press(KeyCode::Down);
+    assert!(tui.overlay().contains(Action::Remove.description()));
+
+    // the last binding of the playlist is the way back, wherever it scrolls
+    tui.press(KeyCode::End);
+    assert!(tui.overlay().contains(Action::Back.description()));
+}
+
+#[tokio::test]
+async fn a_saved_playlist_is_added_below_the_cursor() {
+    let mut tui = Tui::in_room().await;
+    // a playlist of two videos, the cursor on the first
+    tui.core
+        .playlist(Playlist::from_iter([URL, NOT_IN_LIBRARY]));
+    tui.published().await;
+    tui.press(KeyCode::Enter);
+
+    // the saved playlist under the cursor of the overlay
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('b'));
+    let saved = tui.view.app.playlist_browser_widget_state.get_playlist();
+    let saved = saved.expect("a saved playlist under the cursor");
+    let saved = saved.iter().map(|video| video.as_str().to_string());
+    tui.press(KeyCode::Enter);
+
+    assert_eq!(tui.context(), Context::Playlist);
+    let mut expected = vec![URL.to_string()];
+    expected.extend(saved);
+    expected.push(NOT_IN_LIBRARY.to_string());
+    assert_eq!(tui.asked_playlist(), expected);
+    assert!(expected.len() > 2, "the saved playlist added nothing");
+}
+
+#[tokio::test]
+async fn the_time_span_steps_on_and_back() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Up).press(KeyCode::Enter);
+    let before = tui.pane(|panes| panes.recently);
+
+    tui.press(KeyCode::Right);
+    assert_ne!(tui.pane(|panes| panes.recently), before);
+    tui.press(KeyCode::Left);
+    assert_eq!(tui.pane(|panes| panes.recently), before);
+}
+
+#[tokio::test]
+async fn the_footer_follows_the_field_of_the_settings() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    assert_eq!(tui.context(), Context::Settings);
+    let on_text = tui.overlay();
+    assert!(!on_text.contains(Action::SetJoinOnStart.label()));
+
+    // past the relay and the port, onto the first switch
+    tui.press(KeyCode::Down).press(KeyCode::Down);
+    assert_eq!(tui.context(), Context::SettingsJoinOnStart);
+    let footer = format!("{}: {}", Key::Space.name(), Action::SetJoinOnStart.label());
+    assert!(tui.overlay().contains(&footer));
+
+    // a letter is text in the port, and nothing on a switch
+    let on_switch = tui.overlay();
+    tui.press(KeyCode::Char('q'));
+    assert_eq!(tui.overlay(), on_switch);
+    assert!(tui.view.running);
+}
+
+#[tokio::test]
+async fn quit_ends_the_tui_from_between_the_panes_only() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Enter).press(KeyCode::Char('q'));
+    assert!(tui.view.running);
+
+    tui.press(KeyCode::Esc).press(KeyCode::Char('q'));
+    assert!(!tui.view.running);
 }
 
 /// Whether a scrollbar is drawn on the right border of `pane`.

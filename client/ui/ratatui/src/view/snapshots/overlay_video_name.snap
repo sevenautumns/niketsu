@@ -4,7 +4,7 @@ source: client/ui/ratatui/src/view/tests.rs
 ┌Full video name──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │The Extraordinarily Long Title of a Video That Does Not Fit Into One Row of the Playlist Pane - 01.mkv                               │
 └─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- ↑ ↓: navigate, enter: select, x: extend, d: delete, p: paste, /: search, ?: help, esc: back
+ Esc: Back
 
 styles, by row and columns
     3  0..150 fg:Magenta

@@ -70,7 +70,7 @@ pub struct ListStateWrapper {
 }
 
 impl ListStateWrapper {
-    fn next(&mut self) {
+    fn up(&mut self) {
         let i = match self.inner.selected() {
             Some(i) => i.saturating_sub(1),
             None => 0,
@@ -78,7 +78,7 @@ impl ListStateWrapper {
         self.inner.select(Some(i));
     }
 
-    fn overflowing_next(&mut self, len: usize) {
+    fn wrapping_up(&mut self, len: usize) {
         let index = match self.inner.selected() {
             Some(i) => {
                 if i == 0 {
@@ -92,13 +92,13 @@ impl ListStateWrapper {
         self.inner.select(Some(index));
     }
 
-    fn jump_next(&mut self, offset: usize) {
+    fn jump_up(&mut self, offset: usize) {
         if let Some(i) = self.selected() {
             self.inner.select(Some(i.saturating_sub(offset)));
         }
     }
 
-    fn overflowing_previous(&mut self, len: usize) {
+    fn wrapping_down(&mut self, len: usize) {
         let index = match self.inner.selected() {
             Some(i) => {
                 if i >= len.saturating_sub(1) {
@@ -112,7 +112,7 @@ impl ListStateWrapper {
         self.inner.select(Some(index));
     }
 
-    fn limited_previous(&mut self, len: usize) {
+    fn down(&mut self, len: usize) {
         let index = match self.inner.selected() {
             Some(i) => {
                 if i >= len.saturating_sub(1) {
@@ -126,7 +126,7 @@ impl ListStateWrapper {
         self.inner.select(Some(index));
     }
 
-    fn limited_jump_previous(&mut self, offset: usize, len: usize) {
+    fn jump_down(&mut self, offset: usize, len: usize) {
         if let Some(i) = self.selected() {
             let jump_index = usize::min(i.saturating_add(offset), len.saturating_sub(1));
             self.inner.select(Some(jump_index));

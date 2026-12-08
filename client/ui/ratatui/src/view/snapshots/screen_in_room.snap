@@ -42,7 +42,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │ Write a message                                                         ││                                                                         │
 │                                                                         ││                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────(7)┘
- ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+ Tab: Next, Enter: Open, Space: Menu, ?: Help, q: Quit
 
 styles, by row and columns
     1  1..74 fg:Red | 78..105 fg:Green | 105..119 fg:Black bg:Green | 119..120 fg:Reset bg:Green | 120..147 fg:Green

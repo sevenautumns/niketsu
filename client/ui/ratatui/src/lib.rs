@@ -5,6 +5,8 @@
 
 mod config;
 mod handler;
+mod keymap;
+mod perform;
 mod theme;
 mod view;
 mod widget;

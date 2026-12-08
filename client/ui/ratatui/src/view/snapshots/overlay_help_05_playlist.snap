@@ -2,27 +2,28 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Help─────────────────────────────────────────────────────────────────────┐
-│Playlist shows list of files and current file selection                  │
-│Playlist─────────────────────────────────────────────────────────────────│
-│ Description                       Control                               │
-│ Goto first file                   ⇱ <Home>                              │
-│ Goto last file                    ⇲ <End>                               │
-│ Move up                           ↑ <Arrow Up>                          │
-│ Move down                         ↓ <Arrow Down>                        │
-│ Move up 5 files                   ⇞ <Page Up>                           │
-│ Move down 5 files                 ⇟ <Page Down>                         │
-│ Select video                      ⏎ <Enter>                             │
-│ Goto current file                 ⌫ <Backspace>                         │
-│ Playlist search                   /                                     │
-│ Move selection down               <x>                                   │
-│ Delete selection (clipboard)      <d>                                   │
-│ Yank selection (clipboard)        <y>                                   │
-│ Paste selection (clipboard)       <p>                                   │
-│ Reverse selection                 <r>                                   │
-│ Highlight current file            <f>                                   │
+│Play this video for the room.                                            │
+│Playlist─────────────────────────────────────────────────────────────6/16│
+│ > Enter      Play                                                       │
+│   x          Extend selection                                           │
+│   d          Remove                                                     │
+│   y          Copy                                                       │
+│   p          Paste                                                      │
+│   r          Reverse selection                                          │
+│   /          Search playlist                                            │
+│   Backspace  Go to playing video                                        │
+│   Ctrl+V     Add from clipboard                                         │
+│   Ctrl+C     Copy name                                                  │
+│   f          Show full name                                             │
+│   Up         Up                                                         │
+│   Down       Down                                                       │
+│   Page Up    Page up                                                    │
+│   Page Down  Page down                                                  │
+│   Home       First                                                      │
 │                                                                         │
-└← →: navigate tabs───────────────────────────────────────────────────────┘
- ← → ↑ ↓: navigate, enter: select widget, space: options, ?: help, q: quit
+└─────────────────────────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
 
 styles, by row and columns
+    3  2..74 fg:Cyan BOLD
    21  0..150 fg:Magenta

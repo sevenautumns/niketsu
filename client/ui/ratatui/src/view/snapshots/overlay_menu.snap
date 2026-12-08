@@ -1,18 +1,21 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Options─────────────────────┐
-│ h     Show help            │
-│ l     Open login           │
-│ c     Show settings        │
-│ /     Open search          │
-│ m     Open media paths     │
-│ b     Open playlist browser│
-│ r     Toggle ready         │
-│ f     Toggle file share    │
-│ x     Start file request   │
-│ s     Start file db update │
-│ p     Stop file db update  │
-└────────────────────────────┘
+┌Menu────────────────────────────┐
+│ l     Join room                │
+│ r     Ready                    │
+│ f     Share this video         │
+│ u     Stop sharing             │
+│ x     Stream from another user │
+│ /     Search library           │
+│ a     Recently added videos    │
+│ b     Saved playlists          │
+│ m     Library folders          │
+│ s     Rescan library           │
+│ p     Stop scan                │
+│ c     Settings                 │
+│ h     Help                     │
+│ Esc   Back                     │
+└────────────────────────────────┘
 
 styles, by row and columns

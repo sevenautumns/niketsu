@@ -22,7 +22,7 @@ source: client/ui/ratatui/src/view/tests.rs
 ││••••••                                                                 ││
 │└───────────────────────────────────────────────────────────────────────┘│
 └─────────────────────────────────────────────────────────────────────────┘
- ↑ ↓: navigate, enter: join room
+ Enter: Join room, Esc: Back
 
 styles, by row and columns
    11  1..74 fg:Cyan

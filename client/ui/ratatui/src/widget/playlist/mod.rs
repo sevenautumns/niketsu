@@ -105,14 +105,13 @@ impl PlaylistWidgetState {
         self.video_share = sharing
     }
 
+    /// The list the cursor moves in.
+    pub fn nav(&mut self) -> &mut ListNavigationState {
+        &mut self.nav_state
+    }
+
     delegate! {
         to self.nav_state {
-            pub fn next(&mut self);
-            pub fn previous(&mut self);
-            pub fn jump_next(&mut self, offset: usize);
-            pub fn jump_previous(&mut self, offset: usize);
-            pub fn jump_start(&mut self);
-            pub fn jump_end(&mut self);
             pub fn reset_offset(&mut self);
             pub fn increase_selection_offset(&mut self);
             pub fn increase_selection_offset_by(&mut self, size: usize);

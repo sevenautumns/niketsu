@@ -335,16 +335,16 @@ selected".
 
 Input only. Screens keep their look, apart from footer and help.
 
-- [ ] `Binding { context, keys, action, in_footer }` in one `const` table.
+- [x] `Binding { context, keys, action, in_footer }` in one `const` table.
       Dispatch looks up (context, key) and calls one `perform(Action)`.
-- [ ] Footer and help are generated from the table and `Action::label()`. The
+- [x] Footer and help are generated from the table and `Action::label()`. The
       hand-written strings in `widget/footer/mod.rs` and tables in
       `widget/help/mod.rs` go. Keys are written by name, once, no glyph.
-- [ ] `perform` matches `Action` exhaustively, no wildcard arm.
-- [ ] Tests: no (context, key) bound twice; every `Action` of the core set
+- [x] `perform` matches `Action` exhaustively, no wildcard arm.
+- [x] Tests: no (context, key) bound twice; every `Action` of the core set
       bound in some context.
-- [ ] The command line (`:`) maps its words to `Action`s too.
-- [ ] Names: `Mode::Inspecting` → `Entered`; `ThemeState::{Hovered, Selected}`
+- [x] The command line (`:`) maps its words to `Action`s too.
+- [x] Names: `Mode::Inspecting` → `Entered`; `ThemeState::{Hovered, Selected}`
       → `Focused` / `Entered`; list `next()`/`previous()` that move up/down →
       `up()`/`down()`.
 
@@ -354,7 +354,57 @@ Not here: view models, colours, saving. `perform` may still call the old
 Done when: no key name appears outside the keymap; footer and help snapshots
 are generated output.
 
-**Hand-off:** _to be written_
+**Hand-off:**
+
+- *Landed.* `client/ui/ratatui/src/keymap.rs` holds `Key`, `Context` (where
+  the user is: between the panes, in a pane, in an overlay, on a switch or
+  the theme of the settings) and `KEYMAP`, one row for a binding.
+  `RatatuiView::press` looks a key up and calls `perform` (`perform.rs`),
+  one match over `Action` with no wildcard. A key the keymap does not bind
+  is text where text is written, closes the menu, the help and a name
+  shown in full, and is nothing elsewhere (`unbound`). Footer, help and
+  menu are written from the table and `Action::label()`; the help has a
+  tab for a context and a cursor, and shows the description of the action
+  under it. The command line takes an action by its label, `rescan
+  library` (`keymap::typed`). The names are `Mode::Entered`,
+  `ThemeState::{Unfocused, Focused, Entered}` and `Navigate::{up, down,
+  page_up, page_down, first, last}`. The key handlers of the panes are
+  gone; `handler/` only draws the overlays, and `State` is a plain enum
+  that knows its neighbours.
+- *Deviated.* `Binding` has a fifth field, `back`, and `perform` a second
+  argument, `Step`: Left and Right step through the themes and the time
+  spans both ways under one action each. A row without keys is a text
+  field (Relay, Port), typed and not triggered: that is how those two of
+  the core set are bound. Core gained `Action::GoToVideo`, which Ctrl+J in
+  the playlist search had no action for, and `ui::Pane` with the titles of
+  the panes, which the tabs of the help need. Keys that are new or changed:
+  `u` in the menu stops sharing and `f` only starts it; `a` in the menu
+  goes to the recently added videos; Right steps on and Left back, where
+  both went the other way; the help takes Up, Down, Page Up, Page Down,
+  Home and End. The short words of the command line (`w`, `sc`, `uc`,
+  `tr`, `d`, `mv`) went with the long ones: `join room <room>
+  [<password>]` names the room first, and only the join form changes a
+  username. A saved playlist is added below the cursor and no longer put
+  in place of the playlist: Enter there is `AddToPlaylist` (`DESIGN.md`
+  §7). "Save settings by pressing Enter." went from the settings, because
+  it names a key. `DESIGN.md` says the new parts in §2 (rules 2 and 10),
+  §3, §7 and §9.
+- *Next sessions must know.* A key is a row in `KEYMAP` and an arm of
+  `perform`; a new `Action` in core does not compile in the TUI until
+  `perform` answers it; a new `Context` is answered in `App::context`,
+  `unbound`, `in_list` and `Context::title`. A choice from the menu closes
+  it and is performed where the menu was opened. Session 6: `perform`
+  still calls the old helpers of `view.rs` (`insert_range`, `append_at`,
+  `remove`, `remove_range`, `move_range`, `reverse_range`, `save_*`,
+  `reset_settings`), so no test may confirm a form yet; every add but
+  the paste goes through `add_below_cursor`. Restore defaults still sets
+  back the relay and the port only. Enter confirms the settings as a
+  whole (`Confirm` in `Context::Settings`); with implicit saving the
+  switches and the theme commit in their own arm of `perform` and that
+  row is for the relay and the port alone. Titles and placeholders of the
+  widgets are literals still; `Pane::title()` is there for the panes.
+  Session 9: the book sends the reader to `space + h`, and shows no key
+  beyond that.
 
 ## Session 6 — TUI: screens on the shared layer
 
@@ -561,3 +611,20 @@ _Things a session noticed and did not do._
   the real `PlaylistBrowser::save`. No unit test of core reaches it today;
   one that changes the playlist without replacing it would write into the
   user's data directory, as it was with the config.
+- **Session 5.** Tab does not reach the chat input: between the panes it
+  is reached by Down from the chat only (`State::next`). Kept as it was.
+- **Session 5.** The labels of moving around are the names of their keys,
+  so the help reads "Up  Up" and "Left, Shift+Tab  Previous". A label
+  like "Move up" is one line in core (`Action::MoveUp`); `FocusNext` and
+  `FocusPrevious` also turn the tabs of the help, which their description
+  ("pane or field") does not say. For session 9.
+- **Session 5.** The text fields without an `Action` (username, room,
+  password, a library folder, a search) have no row in the help, unlike
+  Relay and Port.
+- **Session 5.** Any key the help does not bind closes it, as before; now
+  that it has a cursor, a slip of the finger closes what the user is
+  reading. The menu and a name shown in full close the same way.
+- **Session 5.** `join room` on the command line cannot name a room with
+  a space in it: the second word is the password.
+- **Session 5.** `App.prev_state` is written and never read, and
+  `UsersWidgetState::toggle_ready` has no caller.

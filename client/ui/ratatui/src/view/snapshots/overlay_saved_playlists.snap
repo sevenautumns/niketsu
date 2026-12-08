@@ -35,7 +35,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                            │                                                         │
 │                                                            │                                                         │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- ↑ ↓: navigate, enter: select, esc: back
+ Enter: Add to playlist, Esc: Back
 
 styles, by row and columns
     1  1..2 fg:Cyan BOLD | 2..59 fg:DarkGray | 63..119 fg:Gray

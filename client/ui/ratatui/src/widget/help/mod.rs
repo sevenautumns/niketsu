@@ -1,228 +1,25 @@
-use once_cell::sync::Lazy;
+use niketsu_core::ui::Action;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::text::Line;
 use ratatui::widgets::{
-    Block, Borders, Cell, Padding, Paragraph, Row, StatefulWidget, Table, Widget,
+    Block, Borders, Padding, Paragraph, Row, StatefulWidget, Table, TableState, Widget,
 };
-use strum::{Display, EnumIter, EnumString, IntoEnumIterator};
 
 use super::OverlayWidgetState;
-use crate::handler::State;
+use super::nav::{Navigate, PAGE};
+use crate::keymap::{self, Binding, Context};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
-
-struct HelpTab {
-    description: String,
-    items: Vec<Vec<String>>,
-}
-
-static GENERAL: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "General instructions for moving between the widgets".to_string(),
-    items: vec![
-        vec!["Move left".to_string(), "← <Arrow Left>".to_string()],
-        vec!["Move right".to_string(), "→ <Arrow Right>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move next".to_string(), "<Tab>".to_string()],
-        vec!["Move previous".to_string(), "<BackTab>".to_string()],
-        vec!["Enter options".to_string(), "␣ <Space>".to_string()],
-        vec![
-            "Enter widget selection".to_string(),
-            "⏎ <Enter>".to_string(),
-        ],
-        vec!["Exit widget selection".to_string(), "⎋ <Esc>".to_string()],
-        vec!["Exit application".to_string(), "<q>".to_string()],
-    ],
-});
-
-static ROOM: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Room is a scrollable list of users".to_string(),
-    items: vec![
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-    ],
-});
-
-static DATABASE: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Database shows numbers of files available from all media paths".to_string(),
-    items: vec![
-        vec!["Reload files".to_string(), "␣ + s <Space + s>".to_string()],
-        vec!["Stop loading".to_string(), "␣ + p <Space + p>".to_string()],
-    ],
-});
-
-static CHAT: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Chat consists of scrollable list of messages and chat input".to_string(),
-    items: vec![
-        vec!["Goto first message".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last message".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 messages".to_string(), "⇞ <Page Up>".to_string()],
-        vec![
-            "Move down 5 messages".to_string(),
-            "⇟ <Page Down>".to_string(),
-        ],
-        vec!["Send message (input)".to_string(), "⏎ <Enter>".to_string()],
-    ],
-});
-
-static RECENTLY: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Shows recently added videos (monthly, weekly or daily)".to_string(),
-    items: vec![
-        vec!["Next timespan".to_string(), "→ <Arrow Right>".to_string()],
-        vec![
-            "Previous timespan".to_string(),
-            "← <Arrow Left>".to_string(),
-        ],
-        vec!["Goto first file".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last file".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 files".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 files".to_string(), "⇟ <Page Down>".to_string()],
-        vec!["Move selection down".to_string(), "<x>".to_string()],
-        vec![
-            "Push selection into playlist".to_string(),
-            "⏎ <Enter>".to_string(),
-        ],
-    ],
-});
-
-static PLAYLIST: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Playlist shows list of files and current file selection".to_string(),
-    items: vec![
-        vec!["Goto first file".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last file".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 files".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 files".to_string(), "⇟ <Page Down>".to_string()],
-        vec!["Select video".to_string(), "⏎ <Enter>".to_string()],
-        vec!["Goto current file".to_string(), "⌫ <Backspace>".to_string()],
-        vec!["Playlist search".to_string(), "/".to_string()],
-        vec!["Move selection down".to_string(), "<x>".to_string()],
-        vec![
-            "Delete selection (clipboard)".to_string(),
-            "<d>".to_string(),
-        ],
-        vec!["Yank selection (clipboard)".to_string(), "<y>".to_string()],
-        vec!["Paste selection (clipboard)".to_string(), "<p>".to_string()],
-        vec!["Reverse selection".to_string(), "<r>".to_string()],
-        vec!["Highlight current file".to_string(), "<f>".to_string()],
-        vec![
-            "Paste clipboard".to_string(),
-            "ˆ + v <Control + v>".to_string(),
-        ],
-        vec![
-            "Copy to clipboard".to_string(),
-            "ˆ + c <Control + c>".to_string(),
-        ],
-    ],
-});
-
-static MEDIA: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Media paths to directory for scanning (database)".to_string(),
-    items: vec![
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Add path".to_string(), "⏎ <Enter>".to_string()],
-        vec!["Remove path".to_string(), "ˆ + d <Control + d>".to_string()],
-    ],
-});
-
-static BROWSER_SEARCH: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Fuzzy search for all files in the database".to_string(),
-    items: vec![
-        vec!["Goto first file".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last file".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 files".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 files".to_string(), "⇟ <Page Down>".to_string()],
-        vec![
-            "Move selection down".to_string(),
-            "ˆ + x <Control + x>".to_string(),
-        ],
-        vec![
-            "Push selection into playlist".to_string(),
-            "⏎ <Enter>".to_string(),
-        ],
-    ],
-});
-
-static PLAYLIST_SEARCH: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Fuzzy search for all files in the playlist".to_string(),
-    items: vec![
-        vec!["Goto first file".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last file".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 files".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 files".to_string(), "⇟ <Page Down>".to_string()],
-        vec![
-            "Move selection down".to_string(),
-            "ˆ + x <Control + x>".to_string(),
-        ],
-        vec![
-            "Remove selection".to_string(),
-            "ˆ + d <Control + d>".to_string(),
-        ],
-        vec![
-            "Jump to selection".to_string(),
-            "ˆ + j <Control + j>".to_string(),
-        ],
-        vec![
-            "Move selection to current position".to_string(),
-            "⏎ <Enter>".to_string(),
-        ],
-    ],
-});
-
-static LOGIN: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Login to a room".to_string(),
-    items: vec![
-        vec![
-            "Move up field".to_string(),
-            "↑ <Arrow Up> | <BackTab>".to_string(),
-        ],
-        vec![
-            "Move down field".to_string(),
-            "↓ <Arrow Down> | <Tab>".to_string(),
-        ],
-        vec!["Try connecting".to_string(), "⏎ <Enter>".to_string()],
-    ],
-});
-
-static SETTINGS: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Settings to configure".to_string(),
-    items: vec![
-        vec![
-            "Move up field".to_string(),
-            "↑ <Arrow Up> | <BackTab>".to_string(),
-        ],
-        vec![
-            "Move down field".to_string(),
-            "↓ <Arrow Down> | <Tab>".to_string(),
-        ],
-        vec!["Toggle on/off".to_string(), "␣ <Space>".to_string()],
-        vec!["Save settings".to_string(), "⏎ <Enter>".to_string()],
-    ],
-});
-
-static PLAYLISTBROWSER: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Browser for recent playlists".to_string(),
-    items: vec![
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Select playlist".to_string(), "⏎ <Enter>".to_string()],
-    ],
-});
 
 pub struct HelpWidget;
 
+/// The help: a tab for every context of the keymap, and in it a row for
+/// every binding. Nothing here is written by hand: the keys come from the
+/// keymap, the words from the actions.
 #[derive(Debug, Clone)]
 pub struct HelpWidgetState {
-    current_tab: HelpWidgetTab,
+    tab: Context,
+    table: TableState,
     theme: ThemeWrapper,
 }
 
@@ -232,65 +29,78 @@ impl ThemedWidget for HelpWidgetState {
     }
 }
 
-#[derive(Debug, Default, PartialEq, Copy, Clone, EnumString, EnumIter, Display)]
-pub enum HelpWidgetTab {
-    #[default]
-    General,
-    Room,
-    Database,
-    Chat,
-    Recently,
-    Playlist,
-    Media,
-    PlaylistSearch,
-    BrowserSearch,
-    Login,
-    Settings,
-    PlaylistBrowser,
-}
-
-impl HelpWidgetTab {
-    fn next(self) -> Self {
-        let variants: Vec<_> = HelpWidgetTab::iter().collect();
-        let pos = variants.iter().position(|&v| v == self).unwrap();
-        variants[(pos + 1) % variants.len()]
-    }
-
-    fn previous(self) -> Self {
-        let variants: Vec<_> = HelpWidgetTab::iter().collect();
-        let pos = variants.iter().position(|&v| v == self).unwrap();
-        variants[(pos + variants.len() - 1) % variants.len()]
-    }
-}
-
 impl HelpWidgetState {
     pub fn new(theme: Theme) -> Self {
         Self {
-            current_tab: Default::default(),
+            tab: Context::Panes,
+            table: TableState::new().with_selected(0),
             theme: ThemeWrapper::new(theme),
         }
     }
 
-    pub fn next(&mut self) {
-        self.current_tab = self.current_tab.next()
+    /// Turns to the tab that lists `context`, with the cursor on its first
+    /// binding.
+    pub fn show(&mut self, context: Context) {
+        self.tab = context.within().unwrap_or(context);
+        self.table = TableState::new().with_selected(0);
     }
 
-    pub fn previous(&mut self) {
-        self.current_tab = self.current_tab.previous()
+    pub fn next_tab(&mut self) {
+        self.turn(1);
     }
 
-    pub fn select(&mut self, state: &State) {
-        match state {
-            State::Chat(_) => self.current_tab = HelpWidgetTab::Chat,
-            State::ChatInput(_) => self.current_tab = HelpWidgetTab::Chat,
-            State::Users(_) => self.current_tab = HelpWidgetTab::Room,
-            State::Playlist(_) => self.current_tab = HelpWidgetTab::Playlist,
-            State::Recently(_) => self.current_tab = HelpWidgetTab::Recently,
-        }
+    pub fn previous_tab(&mut self) {
+        self.turn(-1);
     }
 
-    pub fn reset(&mut self) {
-        self.current_tab = HelpWidgetTab::default();
+    /// Turns `by` tabs on, from the last one to the first and the other
+    /// way round.
+    fn turn(&mut self, by: isize) {
+        let tabs: Vec<Context> = Context::tabs().collect();
+        let at = tabs.iter().position(|tab| *tab == self.tab).unwrap_or(0);
+        let to = (at as isize + by).rem_euclid(tabs.len() as isize);
+        self.show(tabs[to as usize]);
+    }
+
+    fn bindings(&self) -> Vec<&'static Binding> {
+        keymap::listed(self.tab).collect()
+    }
+
+    /// The row the cursor is on.
+    fn selected(&self) -> usize {
+        self.table.selected().unwrap_or(0)
+    }
+
+    /// Puts the cursor on `row`, or on the last one if there are fewer.
+    fn select(&mut self, row: usize) {
+        let last = self.bindings().len().saturating_sub(1);
+        self.table.select(Some(row.min(last)));
+    }
+}
+
+impl Navigate for HelpWidgetState {
+    fn up(&mut self) {
+        self.select(self.selected().saturating_sub(1));
+    }
+
+    fn down(&mut self) {
+        self.select(self.selected().saturating_add(1));
+    }
+
+    fn page_up(&mut self) {
+        self.select(self.selected().saturating_sub(PAGE));
+    }
+
+    fn page_down(&mut self) {
+        self.select(self.selected().saturating_add(PAGE));
+    }
+
+    fn first(&mut self) {
+        self.select(0);
+    }
+
+    fn last(&mut self) {
+        self.select(usize::MAX);
     }
 }
 
@@ -304,68 +114,105 @@ impl StatefulWidget for HelpWidget {
     type State = HelpWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
+        let style = state.theme.style();
         let help_block = Block::default()
-            .title("Help")
+            .title(Action::OpenHelp.label())
             .borders(Borders::ALL)
-            .title_bottom("← →: navigate tabs")
-            .style(state.theme.style());
+            .style(style);
 
-        let help_page = match state.current_tab {
-            HelpWidgetTab::General => &GENERAL,
-            HelpWidgetTab::Room => &ROOM,
-            HelpWidgetTab::Database => &DATABASE,
-            HelpWidgetTab::Chat => &CHAT,
-            HelpWidgetTab::Recently => &RECENTLY,
-            HelpWidgetTab::Playlist => &PLAYLIST,
-            HelpWidgetTab::Media => &MEDIA,
-            HelpWidgetTab::BrowserSearch => &BROWSER_SEARCH,
-            HelpWidgetTab::PlaylistSearch => &PLAYLIST_SEARCH,
-            HelpWidgetTab::Login => &LOGIN,
-            HelpWidgetTab::Settings => &SETTINGS,
-            HelpWidgetTab::PlaylistBrowser => &PLAYLISTBROWSER,
-        };
-
-        let description = Paragraph::new(help_page.description.as_str()).style(state.theme.style());
         let layout = Layout::default()
             .constraints([Constraint::Length(1), Constraint::Min(3)].as_ref())
             .horizontal_margin(1)
             .vertical_margin(1)
             .split(area);
 
-        let width_col1 = 35;
-        let width_col2 = 25;
-        let max_width = width_col1 + width_col2;
+        let bindings = state.bindings();
+        // what the action under the cursor does
+        let description = bindings
+            .get(state.selected())
+            .map(|binding| binding.action.description())
+            .unwrap_or_default();
+        let description = Paragraph::new(description).style(style);
 
-        let table_layout = Layout::horizontal([Constraint::Length(max_width), Constraint::Min(0)])
-            .split(layout[1]);
+        let keys: Vec<String> = bindings
+            .iter()
+            .map(|binding| binding.key_names(", "))
+            .collect();
+        let keys_width = keys.iter().map(String::len).max().unwrap_or(0) as u16;
+        let rows = keys
+            .into_iter()
+            .zip(&bindings)
+            .map(|(keys, binding)| Row::new([keys, binding.action.label().to_string()]));
 
-        let rows = help_page.items.iter().map(|line| {
-            let items = line.iter().map(|r| Cell::from(r.clone()));
-            Row::new(items)
-        });
-
-        let widths = [
-            Constraint::Length(width_col1),
-            Constraint::Length(width_col2),
-        ];
-        let header = Row::new(vec!["Description", "Control"]).style(state.theme.style());
+        let tabs = Context::tabs().count();
+        let tab = Context::tabs()
+            .position(|tab| tab == state.tab)
+            .unwrap_or(0)
+            + 1;
+        let widths = [Constraint::Length(keys_width), Constraint::Min(0)];
         let table = Table::new(rows, widths)
-            .header(header)
+            .column_spacing(2)
             .block(
                 Block::default()
-                    .title(state.current_tab.to_string())
+                    .title(state.tab.title())
+                    .title_top(Line::from(format!("{tab}/{tabs}")).right_aligned())
                     .borders(Borders::TOP)
                     .padding(Padding::new(1, 0, 0, 1)),
             )
-            .style(state.theme.style());
-
-        let empty_space = Block::default()
-            .borders(Borders::TOP)
-            .style(state.theme.style());
+            .style(style)
+            .row_highlight_style(state.theme.highlight())
+            .highlight_symbol("> ");
 
         help_block.render(area, buf);
         description.render(layout[0], buf);
-        Widget::render(table, table_layout[0], buf);
-        empty_space.render(table_layout[1], buf);
+        StatefulWidget::render(table, layout[1], buf, &mut state.table);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tabs_turn_in_a_circle() {
+        let mut help = HelpWidgetState::new(Theme::default());
+        let first = help.tab;
+        help.previous_tab();
+        assert_eq!(Some(help.tab), Context::tabs().last());
+        help.next_tab();
+        assert_eq!(help.tab, first);
+
+        let tabs = Context::tabs().count();
+        for _ in 0..tabs {
+            help.next_tab();
+        }
+        assert_eq!(help.tab, first);
+    }
+
+    #[test]
+    fn a_part_of_a_context_is_shown_on_its_tab() {
+        let mut help = HelpWidgetState::new(Theme::default());
+        help.show(Context::SettingsTheme);
+        assert_eq!(help.tab, Context::Settings);
+        let listed = |action| help.bindings().iter().any(|b| b.action == action);
+        // what the settings bind, what their fields bind, and the fields
+        // that are typed
+        assert!(listed(Action::RestoreDefaults));
+        assert!(listed(Action::ChooseTheme));
+        assert!(listed(Action::SetRelay));
+    }
+
+    #[test]
+    fn the_cursor_stays_on_the_bindings() {
+        let mut help = HelpWidgetState::new(Theme::default());
+        help.up();
+        assert_eq!(help.selected(), 0);
+        help.last();
+        assert_eq!(help.selected(), help.bindings().len() - 1);
+        help.page_down();
+        assert_eq!(help.selected(), help.bindings().len() - 1);
+        help.first();
+        help.down();
+        assert_eq!(help.selected(), 1);
     }
 }

@@ -1,24 +1,12 @@
-use crossterm::event::{Event, KeyEventKind};
 use ratatui::widgets::Clear;
 
-use super::EventHandler;
 use crate::handler::RenderHandler;
-use crate::view::{App, RatatuiView};
+use crate::view::App;
 use crate::widget::OverlayWidgetState;
 use crate::widget::playlist::video_overlay::VideoNameWidget;
 
 #[derive(Debug, Clone, Copy)]
 pub struct VideoName;
-
-impl EventHandler for VideoName {
-    fn handle(&self, view: &mut RatatuiView, event: &Event) {
-        if let Event::Key(key) = event
-            && key.kind == KeyEventKind::Press
-        {
-            view.app.reset_overlay();
-        }
-    }
-}
 
 impl RenderHandler for VideoName {
     fn render(&self, frame: &mut ratatui::Frame, app: &mut App) {
