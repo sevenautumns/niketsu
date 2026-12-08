@@ -23,6 +23,10 @@ use crate::playlist::Playlist;
 use crate::room::{RoomName, UserList};
 use crate::util::{Observed, RingBuffer};
 
+pub mod action;
+
+pub use action::{Action, Scope};
+
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait UserInterfaceTrait: std::fmt::Debug + Send {
