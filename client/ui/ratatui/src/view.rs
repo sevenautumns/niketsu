@@ -6,9 +6,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use arboard::Clipboard;
 use arcstr::ArcStr;
-use crossterm::event::{
-    DisableMouseCapture, EnableMouseCapture, Event, EventStream, KeyCode, KeyEventKind,
-};
+use crossterm::event::{Event, EventStream, KeyCode, KeyEventKind};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -377,8 +375,7 @@ impl RatatuiView {
 
     fn setup_terminal() -> Result<Terminal<CrosstermBackend<Stdout>>> {
         enable_raw_mode().context("failed to enable raw mode")?;
-        execute!(io::stdout(), EnterAlternateScreen, EnableMouseCapture)
-            .context("unable to enter alternate screen")?;
+        Self::enter_screen(&mut io::stdout()).context("unable to enter alternate screen")?;
         let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))
             .context("failed to create terminal")?;
         terminal.hide_cursor().context("failed to hide cursor")?;
@@ -387,8 +384,18 @@ impl RatatuiView {
 
     fn restore_terminal() -> Result<()> {
         disable_raw_mode().context("failed to disable raw mode")?;
-        execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
+        Self::leave_screen(&mut io::stdout())?;
         Ok(())
+    }
+
+    /// The mouse is not asked for: no mouse event is handled, and a terminal
+    /// that reports the mouse no longer selects text with it.
+    fn enter_screen(out: &mut impl io::Write) -> io::Result<()> {
+        execute!(out, EnterAlternateScreen)
+    }
+
+    fn leave_screen(out: &mut impl io::Write) -> io::Result<()> {
+        execute!(out, LeaveAlternateScreen)
     }
 
     fn handle_event(&mut self, ct_event: Option<Result<Event, std::io::Error>>) -> LoopControl {

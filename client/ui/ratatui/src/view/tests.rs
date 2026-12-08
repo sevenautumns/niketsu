@@ -600,3 +600,15 @@ async fn scrollbar_only_where_the_content_overflows() {
     assert!(has_scrollbar(&buffer, panes.chat));
     assert!(has_scrollbar(&buffer, panes.playlist));
 }
+
+#[test]
+fn terminal_keeps_its_mouse() {
+    let mut asked = Vec::new();
+    RatatuiView::enter_screen(&mut asked).expect("writing to a vector");
+    RatatuiView::leave_screen(&mut asked).expect("writing to a vector");
+    let asked = String::from_utf8(asked).expect("escape sequences in ASCII");
+    // the modes a terminal reports the mouse in
+    for mode in ["?1000", "?1002", "?1003", "?1006", "?1015"] {
+        assert!(!asked.contains(mode), "asked for mode {mode}");
+    }
+}
