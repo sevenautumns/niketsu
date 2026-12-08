@@ -28,7 +28,7 @@ pub mod present;
 
 pub use action::{Action, Scope};
 pub use present::{
-    ChatLine, LibraryStatus, PlaylistRow, RoomStatus, Tone, UserRow, can_stream_from_user,
+    ChatLine, LibraryStatus, Pane, PlaylistRow, RoomStatus, Tone, UserRow, can_stream_from_user,
 };
 
 #[cfg_attr(test, mockall::automock)]

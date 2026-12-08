@@ -6,8 +6,9 @@
 use std::time::Duration;
 
 use arcstr::ArcStr;
+use strum::VariantArray;
 
-use super::{MessageLevel, MessageSource, PlayerMessage};
+use super::{Action, MessageLevel, MessageSource, PlayerMessage};
 use crate::file_database::FileStore;
 use crate::playlist::{Playlist, Video};
 use crate::room::{RoomName, UserList};
@@ -29,6 +30,40 @@ pub enum Tone {
     Warning,
     /// It did not work.
     Error,
+}
+
+/// A pane of the main window. A front end titles the pane with this word,
+/// and so does a list of what can be done in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+pub enum Pane {
+    Users,
+    Chat,
+    /// Where a chat message is written.
+    Message,
+    Library,
+    RecentlyAdded,
+    Playlist,
+}
+
+impl Pane {
+    /// Every pane.
+    pub const ALL: &'static [Pane] = <Pane as VariantArray>::VARIANTS;
+
+    /// What the panes are called together, where a front end lists how to
+    /// get from one to the other.
+    pub const TOGETHER: &'static str = "Panes";
+
+    /// The title of the pane.
+    pub const fn title(self) -> &'static str {
+        match self {
+            Pane::Users => "Users",
+            Pane::Chat => "Chat",
+            Pane::Message => "Message",
+            Pane::Library => "Library",
+            Pane::RecentlyAdded => Action::ShowRecentlyAdded.label(),
+            Pane::Playlist => "Playlist",
+        }
+    }
 }
 
 /// A position in a video the way a person reads it: `12:34`, and
@@ -297,6 +332,17 @@ mod tests {
             timestamp,
         }
         .into()
+    }
+
+    #[test]
+    fn every_pane_has_a_title_of_its_own() {
+        let mut titles = std::collections::HashSet::from([Pane::TOGETHER]);
+        for pane in Pane::ALL {
+            let title = pane.title();
+            assert!(titles.insert(title), "{pane:?} shares its title");
+            assert!(title.starts_with(char::is_uppercase), "{title:?}");
+            assert!(title.ends_with(char::is_alphanumeric), "{title:?}");
+        }
     }
 
     fn user(name: &str, ready: bool) -> UserStatus {
