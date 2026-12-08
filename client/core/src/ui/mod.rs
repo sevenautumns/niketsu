@@ -274,14 +274,14 @@ impl EventHandler for FileShareChange {
 
         let Some(current_video) = model.state.video.clone() else {
             model.ui.player_message(PlayerMessage::error(
-                "Can not provide video if none is loaded",
+                "No video is playing, so there is nothing to share.",
             ));
             return;
         };
 
         let Some(file) = model.database.find_file(current_video.as_str()) else {
             model.ui.player_message(PlayerMessage::error(
-                "Can not provide current video. Not found in file database",
+                "This video is not in your library, so you cannot share it.",
             ));
             return;
         };
@@ -299,14 +299,14 @@ impl EventHandler for FileRequest {
         trace!("video file request message");
         let Some(current_video) = model.state.video.clone() else {
             model.ui.player_message(PlayerMessage::error(
-                "Can not request video if none is loaded",
+                "No video is playing, so there is nothing to stream.",
             ));
             return;
         };
 
         if model.database.find_file(current_video.as_str()).is_some() {
             model.ui.player_message(PlayerMessage::error(
-                "Video is available in file database. Video is not requested",
+                "This video is in your library and plays from there.",
             ));
             return;
         };
@@ -318,7 +318,7 @@ impl EventHandler for FileRequest {
         let mut providers = model.providers_of(&current_video);
         if providers.is_empty() {
             model.ui.player_message(PlayerMessage::error(
-                "No providers found for the requested file",
+                "Nobody in the room shares this video.",
             ));
             return;
         }

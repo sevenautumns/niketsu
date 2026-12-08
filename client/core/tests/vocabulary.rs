@@ -17,20 +17,6 @@ use std::path::{Path, PathBuf};
 
 /// What each file under `client/` still says of the "Never say" column.
 const ALLOWED: &[(&str, &[&str])] = &[
-    ("core/src/communicator/chat.rs", &["connect", "select"]),
-    ("core/src/file_database/mod.rs", &["update"]),
-    (
-        "core/src/ui.rs",
-        &[
-            "database",
-            "file",
-            "file database",
-            "load",
-            "provide",
-            "request",
-        ],
-    ),
-    ("core/src/video_provider.rs", &["file"]),
     ("ui/iced/src/main_window/mod.rs", &["request"]),
     (
         "ui/iced/src/widget/database/mod.rs",

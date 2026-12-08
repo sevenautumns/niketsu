@@ -4,12 +4,13 @@ use arcstr::ArcStr;
 use multiaddr::PeerId;
 
 use super::messages::*;
+use crate::ui::present::clock;
 use crate::ui::{MessageLevel, MessageSource, PlayerMessage};
 
 impl From<ConnectedMsg> for PlayerMessage {
     fn from(_: ConnectedMsg) -> Self {
         PlayerMessage::new(
-            "connected to the room".to_string(),
+            "Joined the room".to_string(),
             MessageSource::Internal,
             MessageLevel::Normal,
         )
@@ -25,11 +26,11 @@ impl Intent {
             Intent::Pause | Intent::CachePause => format!("{actor} paused playback"),
             Intent::Start => format!("{actor} started playback"),
             Intent::Speed(speed) => format!("{actor} changed playback speed to {speed}"),
-            Intent::Seek { position, .. } => format!("{actor} seeked to {position:?}"),
+            Intent::Seek { position, .. } => format!("{actor} jumped to {}", clock(*position)),
             Intent::Select {
                 video: Some(video), ..
-            } => format!("{actor} selected {}", video.as_str()),
-            Intent::Select { video: None, .. } => format!("{actor} unselected video"),
+            } => format!("{actor} switched to {}", video.as_str()),
+            Intent::Select { video: None, .. } => format!("{actor} closed the video"),
             Intent::Playlist(_) => format!("{actor} changed playlist"),
             Intent::Chat(message) => {
                 return Some(LineMsg {

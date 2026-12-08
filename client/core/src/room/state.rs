@@ -455,7 +455,7 @@ mod tests {
 
         let told = state.apply(alice(), select("ep2"), t0 + 5 * SECOND);
 
-        assert_eq!(lines(told), ["alice selected ep2"]);
+        assert_eq!(lines(told), ["alice switched to ep2"]);
         assert_eq!(state.video, Some(Video::from("ep2")));
         assert!(state.timeline.paused());
         assert_eq!(state.timeline.position_at(t0 + 9 * SECOND), Duration::ZERO);
@@ -485,7 +485,7 @@ mod tests {
 
         let told = state.apply(bob, seek, t0);
 
-        assert_eq!(lines(told), ["bob seeked to 300s"]);
+        assert_eq!(lines(told), ["bob jumped to 5:00"]);
         assert_eq!(state.video, Some(Video::from("ep2")));
         assert!(state.timeline.paused());
         assert_eq!(state.timeline.position_at(t0), 300 * SECOND);
@@ -499,7 +499,7 @@ mod tests {
         state.apply(bob, status("bob", true, None), t0);
 
         let told = state.apply(alice(), select("ep1"), t0);
-        assert_eq!(lines(told), ["alice selected ep1"]);
+        assert_eq!(lines(told), ["alice switched to ep1"]);
         assert!(state.timeline.paused(), "nobody has loaded it yet");
 
         state.apply(alice(), status("alice", true, Some("ep1")), t0);
@@ -527,7 +527,7 @@ mod tests {
 
         assert_eq!(
             lines(told),
-            ["alice selected ep1", "alice started playback"]
+            ["alice switched to ep1", "alice started playback"]
         );
         assert!(!state.timeline.paused());
     }
@@ -550,7 +550,7 @@ mod tests {
         let ended = || Intent::Ended(Video::from("ep1"));
 
         let told = state.apply(alice(), ended(), t0);
-        assert_eq!(lines(told), ["alice selected ep2"]);
+        assert_eq!(lines(told), ["alice switched to ep2"]);
         assert_eq!(state.video, Some(Video::from("ep2")));
         state.timeline.jump(40 * SECOND, t0);
         let jumps = state.timeline.jumps();
@@ -569,7 +569,7 @@ mod tests {
 
         let told = state.apply(alice(), Intent::Ended(Video::from("ep3")), t0);
 
-        assert_eq!(lines(told), ["alice unselected video"]);
+        assert_eq!(lines(told), ["alice closed the video"]);
         assert_eq!(state.video, None);
     }
 
@@ -582,7 +582,7 @@ mod tests {
         let edit = Intent::Playlist(playlist(&["ep1", "ep3"]));
         let told = state.apply(bob, edit, t0);
 
-        assert_eq!(lines(told), ["bob changed playlist", "bob selected ep3"]);
+        assert_eq!(lines(told), ["bob changed playlist", "bob switched to ep3"]);
         assert_eq!(state.video, Some(Video::from("ep3")));
         assert_eq!(state.playlist, playlist(&["ep1", "ep3"]));
     }

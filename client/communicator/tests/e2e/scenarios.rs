@@ -271,7 +271,7 @@ async fn stopping_the_share_withdraws_the_offer_for_everyone() {
 
     carol.ui.act(ui::FileRequest {});
     eventually("carol is told nobody offers it", || {
-        let no_provider = |m: &String| m.contains("No providers found");
+        let no_provider = |m: &String| m.contains("Nobody in the room shares this video");
         carol.ui.state().messages.iter().any(no_provider)
     })
     .await;
