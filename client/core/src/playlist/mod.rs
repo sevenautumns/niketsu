@@ -1,5 +1,5 @@
 use std::ops::{Bound, Deref, Range, RangeBounds};
-use std::slice::{Iter, SliceIndex};
+use std::slice::Iter;
 use std::sync::Arc;
 
 use arcstr::ArcStr;
@@ -212,19 +212,6 @@ impl Playlist {
         }
     }
 
-    pub fn insert_range(&mut self, index: usize, videos: Vec<Video>) {
-        for video in videos.into_iter().rev() {
-            self.insert(index, video);
-        }
-    }
-
-    pub fn append_at(&mut self, index: usize, videos: impl Iterator<Item = Video>) {
-        let rest = self.playlist.split_off(index);
-        let videos = videos.filter(|v| !self.contains(v)).collect_vec();
-        self.playlist.extend(videos);
-        self.playlist.extend(rest);
-    }
-
     /// Adds `videos` below the video at `after`, in the order given, and at
     /// the end when no video is there: where an added video lands is
     /// `client/ui/DESIGN.md` §7. A video the playlist holds already stays
@@ -310,10 +297,6 @@ impl Playlist {
 
     pub fn remove_range<R: RangeBounds<usize>>(&mut self, range: R) -> Vec<Video> {
         self.playlist.drain(range).collect_vec()
-    }
-
-    pub fn reverse_range<R: SliceIndex<[Video], Output = [Video]>>(&mut self, range: R) {
-        self.playlist[range].reverse();
     }
 
     pub fn contains(&mut self, video: &Video) -> bool {
