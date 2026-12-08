@@ -25,9 +25,9 @@ source: client/ui/ratatui/src/view/tests.rs
  ↑ ↓: navigate, enter: join room
 
 styles, by row and columns
-   12  2..73 DIM
+   11  1..74 fg:Cyan
+   12  1..2 fg:Cyan | 2..3 fg:Cyan BOLD | 73..74 fg:Cyan
+   13  1..74 fg:Cyan
    15  2..73 DIM
-   17  1..74 fg:Cyan
-   18  1..2 fg:Cyan | 2..3 fg:Cyan BOLD | 73..74 fg:Cyan
-   19  1..74 fg:Cyan
+   18  2..73 DIM
    21  0..150 fg:Magenta

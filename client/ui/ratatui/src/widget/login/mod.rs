@@ -14,9 +14,9 @@ pub struct LoginWidget;
 #[derive(Debug, Default, Clone)]
 enum State {
     #[default]
-    Password,
     Username,
     Room,
+    Password,
 }
 
 #[derive(Debug, Clone)]
