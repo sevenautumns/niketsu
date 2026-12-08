@@ -75,21 +75,21 @@ The point of the whole plan: after this, drift is a failing check.
 Start: branch `ui-parity-review`, where `DESIGN.md`, this file and the
 `CLAUDE.md` section sit uncommitted. Commit them first.
 
-- [ ] Commit `client/ui/DESIGN.md`, `client/ui/PLAN.md`, the `CLAUDE.md` section.
-- [ ] `.github/pull_request_template.md`: the checklist of `DESIGN.md` §10, for
+- [x] Commit `client/ui/DESIGN.md`, `client/ui/PLAN.md`, the `CLAUDE.md` section.
+- [x] `.github/pull_request_template.md`: the checklist of `DESIGN.md` §10, for
       any change under `client/ui` or `client/core/src/ui`.
-- [ ] **Screen snapshots for the TUI.** Render every pane and overlay into
+- [x] **Screen snapshots for the TUI.** Render every pane and overlay into
       ratatui's `TestBackend` at a fixed size with fixed data; compare with
       `insta`. Add `insta` as a dev-dependency of `niketsu-ratatui` and
       `cargo-insta` to the flake's dev shell. Snapshot the screens *as they
       are*, defects included, so later sessions show up as reviewed diffs.
       Needs `RatatuiView::render` reachable from tests and no clock read in a
       render path (chat timestamps come from the message, keep it so).
-- [ ] **Vocabulary test** (`client/core/tests/vocabulary.rs`): scans string
+- [x] **Vocabulary test** (`client/core/tests/vocabulary.rs`): scans string
       literals under `client/` and fails on any word of the "Never say" column
       of `DESIGN.md` §4. Starts with an allowlist of today's offenders, per
       file; later sessions empty it.
-- [ ] **Lint bans, prepared but off.** Find out whether clippy under naersk
+- [x] **Lint bans, prepared but off.** Find out whether clippy under naersk
       (`nix flake check`) reads a per-crate `clippy.toml`; write down the
       answer in the hand-off. Sessions 6 and 7 switch the bans on.
 
@@ -98,7 +98,30 @@ Not here: fixing any defect, any change to how a screen looks.
 Done when: a snapshot exists for every TUI pane and overlay; the vocabulary
 test runs in CI and passes with its allowlist.
 
-**Hand-off:** _to be written_
+**Hand-off:**
+
+- *Landed.* The docs are committed. 33 snapshots of the TUI
+  (`client/ui/ratatui/src/view/tests.rs`, kept in `view/snapshots/`), each
+  reached by key events at 150×42. The vocabulary test, with an allowlist of
+  17 files. `clippy.toml` in both UI crates, allowed at each crate root. The
+  pull request template.
+- *Deviated.* A snapshot holds the styles below the text, and a pane or an
+  overlay is cut out of the screen, so a change shows up once and not in
+  every file. For the fixtures core gained `UserList::new` and
+  `PlaylistBrowser: FromIterator<NamedPlaylist>`, and `view.rs` gained
+  `App::with` and `Panes`; no screen changed. The vocabulary test leaves out
+  `client/player/mpv`, tests, attributes, logs and errors, and counts a
+  word's forms ("connected" is "connect").
+- *Next sessions must know.* Clippy under naersk does read a per-crate
+  `clippy.toml`: with both crate roots on `deny`, `nix flake check` failed
+  on 41 uses in ratatui and 16 in iced. To switch a ban on, turn the `allow`
+  in `lib.rs` into `deny` and allow the lints on `mod theme` / `mod styling`.
+  `disallowed-types` does not see `Color::Red` used as a value, so the
+  ratatui file also bans `fg`, `bg` and the colour shortcuts. No snapshot
+  test may confirm a form (Enter in join, settings, library folders) before
+  session 4: it writes the real `config.toml`. A changed screen fails its
+  test: `cargo insta review`, then commit the `.snap`. The allowlist is
+  exact: a word a file stops saying must be taken off its entry.
 
 ## Session 2 — TUI defects
 
@@ -363,3 +386,25 @@ Proposals made while planning, not decisions. Settle before the session named.
 ## Found along the way
 
 _Things a session noticed and did not do._
+
+- **Session 1.** Session 3 names five lines of core to rewrite; the
+  vocabulary test finds more that a user reads: in `core/src/ui.rs` "Can not
+  provide current video. Not found in file database", "Can not request video
+  if none is loaded", "Video is available in file database. Video is not
+  requested"; in `core/src/video_provider.rs` "Stopped sharing: failed to
+  read the shared file"; in `core/src/communicator/chat.rs` "{actor} selected
+  {}". Core's entries leave the allowlist only when these go too.
+- **Session 1.** The vocabulary test checks the "Never say" column of §4
+  only. The further words of `DESIGN.md` §8 (client, peer, provider,
+  internal, notification, widget, core) are not checked: "Internal
+  notification" and "select widget" pass on those words. A word written
+  together with another passes too ("Filepath", "Filedatabase").
+- **Session 1.** The words of the TUI's command line (`start-update`, `load`,
+  `delete`, …) are text a user types; they sit in the allowlist under
+  `ui/ratatui/src/view.rs` until session 5 maps them to `Action`s.
+- **Session 1.** `cargo clippy --all-targets` fails in
+  `niketsu-communicator`'s tests ("unreachable call" out of
+  `#[derive(NetworkBehaviour)]`). `nix flake check` does not lint tests, so
+  nothing shows it.
+- **Session 1.** The iced crate does not use its dependency `palette`
+  (cargo warns on every build).

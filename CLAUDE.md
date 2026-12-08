@@ -19,6 +19,7 @@ cargo build --release                      # everything
 cargo build --release --bin niketsu        # client only
 cargo build --release --bin niketsu-relay
 cargo nextest run                          # tests (CI uses nextest)
+cargo insta review                         # look at and accept changed TUI screen snapshots
 treefmt                                    # rustfmt + nixfmt across the tree — use this instead of `cargo fmt`
 nix build .#niketsu-client
 nix build .#niketsu-relay
@@ -80,6 +81,8 @@ The rules that most often get broken:
 - **Saving is implicit and core's job.** No save button; no UI writes `config.toml`.
 - **Added videos go after the selected playlist entry**, at the end when nothing is selected.
 - **The normal state shows no badge**; a button is named by its verb, not by the current state.
+
+Three checks hold this up. The TUI's screens are snapshots (`client/ui/ratatui/src/view/tests.rs`, `insta`): a change to a screen fails until its snapshot is reviewed and committed. `client/core/tests/vocabulary.rs` fails on a string that says a word of DESIGN.md §4's "Never say" column; its allowlist only shrinks. Each UI crate has a `clippy.toml` that bans literal colours, switched on by `PLAN.md` sessions 6 and 7.
 
 To look at the TUI without mpv or a relay: `cargo run -p niketsu --no-default-features --features ratatui --example ratatui` (mock core). Set `XDG_CONFIG_HOME` to a scratch directory first — the UI writes its config.
 
