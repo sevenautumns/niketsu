@@ -536,3 +536,15 @@ async fn command_line_writes_a_message_with_its_spaces() {
     let last = messages.get(messages.len() - 1).expect("a message");
     assert_eq!(last.message, "hello big world");
 }
+
+#[tokio::test]
+async fn chat_input_is_the_same_after_a_message_is_sent() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Left)
+        .press(KeyCode::Down)
+        .press(KeyCode::Enter);
+    let empty = tui.pane(|panes| panes.chat_input);
+
+    tui.type_text("back in a minute").press(KeyCode::Enter);
+    assert_eq!(tui.pane(|panes| panes.chat_input), empty);
+}
