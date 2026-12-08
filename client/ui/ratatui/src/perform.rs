@@ -2,11 +2,10 @@
 //! performed here, in [`RatatuiView::perform`]. A line of the command line
 //! ends up in the same place.
 
-use arcstr::ArcStr;
 use crossterm::event::KeyEvent;
 use niketsu_core::playlist::Video;
 use niketsu_core::room::RoomName;
-use niketsu_core::ui::{Action, RoomChange};
+use niketsu_core::ui::{Action, RoomChange, SettingsChange};
 use tracing::warn;
 
 use crate::handler::command::Command;
@@ -21,7 +20,9 @@ use crate::handler::search::BrowserSearch;
 use crate::handler::settings::Settings;
 use crate::handler::{OverlayState, State};
 use crate::keymap::{self, Context, Key, Step};
+use crate::theme::ThemeSelection;
 use crate::view::{Mode, RatatuiView};
+use crate::widget::login::LoginWidgetState;
 use crate::widget::nav::Navigate;
 use crate::widget::settings::Field;
 
@@ -98,7 +99,13 @@ impl RatatuiView {
         match action {
             Action::JoinRoom => match context {
                 C::JoinRoom => self.join_room(),
-                _ => self.app.open(OverlayState::from(Login {})),
+                _ => {
+                    // what was typed and not joined with is gone
+                    let config = self.model.config.get_inner();
+                    let theme = self.app.theme_config.theme_selection.theme();
+                    self.app.login_widget_state = LoginWidgetState::new(&config, theme);
+                    self.app.open(OverlayState::from(Login {}));
+                }
             },
             Action::SetReady => self.model.user_ready_toggle(),
             Action::SendMessage => match context {
@@ -235,24 +242,40 @@ impl RatatuiView {
                 self.app.open(OverlayState::from(PlaylistBrowserOverlay {}))
             }
 
-            Action::OpenSettings => self.app.open(OverlayState::from(Settings {})),
+            Action::OpenSettings => self.open_settings(self.app.settings_widget_state.field()),
             // the relay and the port are typed: asked for by name, the
             // settings open on their field
             Action::SetRelay => self.open_settings(Field::Relay),
             Action::SetPort => self.open_settings(Field::Port),
             Action::SetJoinOnStart => match context {
-                C::SettingsJoinOnStart => self.app.settings_widget_state.toggle_join_on_start(),
+                C::SettingsJoinOnStart => {
+                    self.app.settings_widget_state.toggle_join_on_start();
+                    self.commit_switches();
+                }
                 _ => self.open_settings(Field::JoinOnStart),
             },
             Action::SetKeepSharing => match context {
-                C::SettingsKeepSharing => self.app.settings_widget_state.toggle_keep_sharing(),
+                C::SettingsKeepSharing => {
+                    self.app.settings_widget_state.toggle_keep_sharing();
+                    self.commit_switches();
+                }
                 _ => self.open_settings(Field::KeepSharing),
             },
             Action::ChooseTheme => match context {
-                C::SettingsTheme => self.app.settings_widget_state.step_theme(step),
+                C::SettingsTheme => {
+                    self.app.settings_widget_state.step_theme(step);
+                    self.set_theme(self.app.settings_widget_state.theme_selection());
+                }
                 _ => self.open_settings(Field::Theme),
             },
-            Action::RestoreDefaults => self.reset_settings(),
+            Action::RestoreDefaults => {
+                // core sets back what it keeps, the TUI its theme; an edit
+                // of the relay or the port goes with them
+                let config = self.model.config.get_inner();
+                self.app.settings_widget_state.fill(&config);
+                self.model.restore_defaults();
+                self.set_theme(ThemeSelection::default());
+            }
 
             Action::OpenHelp => {
                 self.app.help_widget_state.show(context);
@@ -451,40 +474,69 @@ impl RatatuiView {
         });
     }
 
-    /// Joins the room of the join form, under its username.
+    /// Joins the room of the join form, under its username. Core keeps
+    /// all three for the next start.
     fn join_room(&mut self) {
         self.app.reset_overlay();
         let (room, password, username) = self.app.login_widget_state.collect_input();
-        let room = RoomName::from(room);
-        self.model.change_room(RoomChange {
-            room: room.clone(),
-            password: password.clone(),
-        });
-        let username: ArcStr = username.into();
-        self.model.change_username(username.clone());
-        self.save_login_info(password, room, username);
+        self.change_room(&room, &password);
+        self.model.change_username(username.into());
     }
 
-    /// Takes over the settings as the form has them, unless its port is
-    /// not a port.
+    /// Takes over the relay and the port as the form has them, unless its
+    /// port is not a port, and closes the form.
     fn confirm_settings(&mut self) {
-        let Some((relay, port, auto_connect, auto_share)) =
-            self.app.settings_widget_state.collect_input()
-        else {
+        let Some(settings) = self.settings() else {
             return;
         };
         self.app.reset_overlay();
-        self.save_settings(
-            relay.clone(),
+        self.change_settings(settings);
+    }
+
+    /// A switch of the settings was turned: that is a change of its own,
+    /// which leaves the relay and the port as they are saved.
+    fn commit_switches(&mut self) {
+        let config = self.model.config.get_inner();
+        let (auto_connect, auto_share) = self.app.settings_widget_state.switches();
+        self.change_settings(SettingsChange {
+            relay: config.relay,
+            port: config.port,
+            auto_connect,
+            auto_share,
+        });
+    }
+
+    /// The settings as the form has them, or nothing while its port is
+    /// not a port.
+    fn settings(&self) -> Option<SettingsChange> {
+        let (relay, port, auto_connect, auto_share) =
+            self.app.settings_widget_state.collect_input()?;
+        Some(SettingsChange {
+            relay,
             port,
             auto_connect,
             auto_share,
-            self.app.settings_widget_state.theme_selection(),
-        );
-        self.handle_settings_change(relay, port, auto_connect, auto_share);
+        })
     }
 
+    /// Asks core for `settings`, unless they are the ones it has.
+    fn change_settings(&mut self, settings: SettingsChange) {
+        let config = self.model.config.get_inner();
+        let saved = SettingsChange {
+            relay: config.relay,
+            port: config.port,
+            auto_connect: config.auto_connect,
+            auto_share: config.auto_share,
+        };
+        if settings != saved {
+            self.model.change_settings(settings);
+        }
+    }
+
+    /// Opens the settings on `field`, showing what is saved.
     fn open_settings(&mut self, field: Field) {
+        let config = self.model.config.get_inner();
+        self.app.settings_widget_state.fill(&config);
         self.app.settings_widget_state.focus(field);
         self.app.open(OverlayState::from(Settings {}));
     }
@@ -492,7 +544,6 @@ impl RatatuiView {
     fn library_folders_changed(&mut self) {
         let folders = self.app.media_widget_state.get_paths();
         self.change_media_dirs(folders.iter().map(Into::into).collect());
-        self.save_media_dir(folders);
     }
 
     /// Adds `videos` to the playlist below the video under its cursor.

@@ -27,6 +27,9 @@ pub struct SettingsWidgetState {
     field: Field,
     relay: TextAreaWrapper,
     port: TextAreaWrapper,
+    /// The relay and the port of the config the form was last given. A
+    /// field that reads otherwise holds an edit.
+    saved: (String, String),
     auto_connect: bool,
     auto_share: bool,
     theme: ThemeWrapper,
@@ -42,25 +45,51 @@ impl ThemedWidget for SettingsWidgetState {
 impl SettingsWidgetState {
     pub fn new(config: &Config, theme_selection: &ThemeSelection) -> Self {
         let theme = theme_selection.theme();
-        Self {
+        let mut state = Self {
             field: Field::default(),
-            relay: TextAreaWrapper::new(
-                Some("Relay".into()),
-                Some(config.relay.clone()),
-                theme,
-                true,
-            ),
-            port: TextAreaWrapper::new(
-                Some("Port".into()),
-                Some(config.port.clone().to_string()),
-                theme,
-                true,
-            ),
+            relay: TextAreaWrapper::default(),
+            port: TextAreaWrapper::default(),
+            saved: Default::default(),
             auto_connect: config.auto_connect,
             auto_share: config.auto_share,
             theme: ThemeWrapper::new(theme),
             theme_selection: theme_selection.clone(),
+        };
+        state.fill(config);
+        state
+    }
+
+    /// Shows the settings of `config`, in place of whatever was typed.
+    pub fn fill(&mut self, config: &Config) {
+        self.saved = (config.relay.clone(), config.port.to_string());
+        self.relay = self.text_field("Relay", &self.saved.0);
+        self.port = self.text_field("Port", &self.saved.1);
+        self.auto_connect = config.auto_connect;
+        self.auto_share = config.auto_share;
+    }
+
+    /// Takes over a config that changed while the form may be open: the
+    /// switches, and a text field unless it holds an edit.
+    pub fn follow(&mut self, config: &Config) {
+        let saved = (config.relay.clone(), config.port.to_string());
+        if self.relay.get_input() == self.saved.0 {
+            self.relay = self.text_field("Relay", &saved.0);
         }
+        if self.port.get_input() == self.saved.1 {
+            self.port = self.text_field("Port", &saved.1);
+        }
+        self.saved = saved;
+        self.auto_connect = config.auto_connect;
+        self.auto_share = config.auto_share;
+    }
+
+    fn text_field(&self, title: &str, content: &str) -> TextAreaWrapper {
+        let (title, content) = (title.to_string(), content.to_string());
+        TextAreaWrapper::new(Some(title), Some(content), self.theme.inner(), true)
+    }
+
+    pub fn set_theme_selection(&mut self, theme_selection: ThemeSelection) {
+        self.theme_selection = theme_selection
     }
 
     /// The field the cursor is on.
@@ -123,6 +152,11 @@ impl SettingsWidgetState {
             }
             Field::JoinOnStart | Field::KeepSharing | Field::Theme => {}
         }
+    }
+
+    /// The two switches as the form has them: join on start, keep sharing.
+    pub fn switches(&self) -> (bool, bool) {
+        (self.auto_connect, self.auto_share)
     }
 
     /// The settings as entered, or `None` while the port is not a port.
@@ -285,6 +319,39 @@ mod tests {
 
         state.toggle_join_on_start();
         assert_ne!(state.collect_input(), before);
+    }
+
+    #[test]
+    fn a_changed_config_is_followed_where_nothing_was_typed() {
+        let config = Config::default();
+        let mut state = SettingsWidgetState::new(&config, &ThemeSelection::default());
+        // an edit of the relay; the port is as the config has it
+        state.input(KeyCode::Char('x').into());
+        let edited = format!("x{}", config.relay);
+
+        let changed = Config {
+            relay: "relay.example.org".to_string(),
+            port: config.port + 1,
+            auto_connect: !config.auto_connect,
+            ..config.clone()
+        };
+        state.follow(&changed);
+        assert_eq!(
+            state.collect_input(),
+            Some((
+                edited,
+                changed.port,
+                changed.auto_connect,
+                changed.auto_share
+            ))
+        );
+
+        // filling drops the edit
+        state.fill(&changed);
+        assert_eq!(
+            state.collect_input().map(|input| input.0),
+            Some(changed.relay)
+        );
     }
 
     #[test]

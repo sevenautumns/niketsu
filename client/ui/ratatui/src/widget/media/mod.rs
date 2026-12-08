@@ -47,6 +47,13 @@ impl MediaDirWidgetState {
         self.input_field.get_input()
     }
 
+    /// Shows `paths`, the library folders of the config. What is being
+    /// typed stays.
+    pub fn set_paths(&mut self, paths: Vec<String>) {
+        self.media_paths = paths;
+        self.update_len();
+    }
+
     pub fn get_paths(&self) -> Vec<String> {
         self.media_paths.clone()
     }

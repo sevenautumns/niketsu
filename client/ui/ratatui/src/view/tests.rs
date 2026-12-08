@@ -3,7 +3,8 @@
 //!
 //! The screens are reached the way a user reaches them: what core publishes
 //! comes in through `UserInterfaceTrait`, input comes in as key events. No
-//! test confirms a form, because confirming writes the user's config.
+//! test writes a file of the user: the config is core's to save, and the
+//! theme goes to a saver of the test's own.
 //!
 //! A snapshot is the screen as text, then the styles of its cells. Rows and
 //! columns of the styles count from the top left of the text, and a cell
@@ -15,6 +16,7 @@
 //! and commit the accepted snapshot with the change. `cargo insta test
 //! --unreferenced delete` removes the snapshots no test asks for any more.
 
+use std::cell::RefCell;
 use std::fmt::Write;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -29,8 +31,9 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    Action, FileShareChange, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner,
-    PlaylistChange, RoomChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait,
+    Action, FileDatabaseChange, FileShareChange, MessageLevel, MessageSource, PlayerMessage,
+    PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange, SettingsChange, UserChange,
+    UserInterface, UserInterfaceEvent, UserInterfaceTrait,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -43,6 +46,7 @@ use super::{App, Panes, RatatuiView};
 use crate::config::RatatuiConfig;
 use crate::handler::OverlayState;
 use crate::keymap::{Context, Key};
+use crate::theme::ThemeSelection;
 use crate::widget::OverlayWidgetState;
 
 const SCREEN: Rect = Rect::new(0, 0, 150, 42);
@@ -80,10 +84,10 @@ impl Tui {
             ..Default::default()
         };
         let core = UserInterface::new(&config);
+        SAVED_THEMES.with_borrow_mut(Vec::clear);
         let view = RatatuiView {
-            app: App::with(config.clone(), RatatuiConfig::default(), None),
+            app: App::with(config, RatatuiConfig::default(), save_theme, None),
             model: core.model().clone(),
-            config,
             running: true,
         };
         let mut tui = Self { view, core };
@@ -226,6 +230,22 @@ impl Tui {
             picture(&buffer, &[area, footer])
         }
     }
+}
+
+thread_local! {
+    /// The themes the TUI of this test saved, by name. A test runs on a
+    /// thread of its own.
+    static SAVED_THEMES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Saves the theme where the test can read it, in place of the user's file.
+fn save_theme(config: &RatatuiConfig) -> anyhow::Result<()> {
+    SAVED_THEMES.with_borrow_mut(|saved| saved.push(config.theme_selection.to_string()));
+    Ok(())
+}
+
+fn saved_themes() -> Vec<String> {
+    SAVED_THEMES.with_borrow(Vec::clone)
 }
 
 fn user(name: &str, ready: bool) -> UserStatus {
@@ -823,6 +843,235 @@ async fn quit_ends_the_tui_from_between_the_panes_only() {
 
     tui.press(KeyCode::Esc).press(KeyCode::Char('q'));
     assert!(!tui.view.running);
+}
+
+/// The settings core is asked for: those of `config`, changed by `change`.
+fn settings(config: &Config, change: impl FnOnce(&mut SettingsChange)) -> UserInterfaceEvent {
+    let mut settings = SettingsChange {
+        relay: config.relay.clone(),
+        port: config.port,
+        auto_connect: config.auto_connect,
+        auto_share: config.auto_share,
+    };
+    change(&mut settings);
+    settings.into()
+}
+
+#[tokio::test]
+async fn joining_asks_core_for_the_room_and_the_name() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('l'));
+    // the form holds what the config holds; the name gets a letter more,
+    // in front, where the cursor of a filled field is
+    tui.type_text("x").press(KeyCode::Enter);
+
+    let room = RoomChange {
+        room: ROOM.into(),
+        password: "secret".to_string(),
+    };
+    let name = UserChange {
+        name: format!("x{ME}").into(),
+        ready: false,
+    };
+    assert_eq!(tui.asked(), [room.into(), name.into()]);
+    assert_eq!(tui.context(), Context::Panes);
+}
+
+#[tokio::test]
+async fn the_join_form_drops_what_was_not_joined_with() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('l'));
+    let opened = tui.overlay();
+
+    // typed into the room, left without joining
+    tui.press(KeyCode::Down).type_text("x");
+    assert_ne!(tui.overlay(), opened);
+    tui.press(KeyCode::Esc)
+        .press(KeyCode::Char(' '))
+        .press(KeyCode::Char('l'));
+    assert_eq!(tui.overlay(), opened);
+    assert_eq!(tui.asked(), []);
+}
+
+#[tokio::test]
+async fn a_switch_of_the_settings_is_saved_when_it_is_turned() {
+    let mut tui = Tui::in_room().await;
+    let config = tui.view.model.config.get_inner();
+    // a port that is no port, then down onto the first switch
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    tui.press(KeyCode::Down).type_text("x").press(KeyCode::Down);
+    tui.press(KeyCode::Char(' '));
+
+    // the switch alone: what was typed is not confirmed by it
+    let joins = settings(&config, |settings| settings.auto_connect = true);
+    assert_eq!(tui.asked(), [joins]);
+    assert_eq!(tui.context(), Context::SettingsJoinOnStart);
+
+    // core takes it and says so: the port that was typed stays typed
+    let typed = tui.overlay();
+    tui.core.config(Config {
+        auto_connect: true,
+        ..config.clone()
+    });
+    tui.published().await;
+    assert_eq!(tui.overlay(), typed);
+
+    tui.press(KeyCode::Down).press(KeyCode::Char(' '));
+    let shares = settings(&config, |settings| {
+        settings.auto_connect = true;
+        settings.auto_share = true;
+    });
+    assert_eq!(tui.asked(), [shares]);
+}
+
+#[tokio::test]
+async fn the_relay_and_the_port_are_saved_when_confirmed() {
+    let mut tui = Tui::in_room().await;
+    let config = tui.view.model.config.get_inner();
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    let opened = tui.overlay();
+
+    // left with Esc, an edit is gone
+    tui.type_text("x").press(KeyCode::Esc);
+    assert_eq!(tui.asked(), []);
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    assert_eq!(tui.overlay(), opened);
+
+    // confirmed as they are, the settings are not asked for again
+    tui.press(KeyCode::Enter);
+    assert_eq!(tui.asked(), []);
+    assert_eq!(tui.context(), Context::Panes);
+
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    tui.type_text("x").press(KeyCode::Enter);
+    let relay = settings(&config, |settings| settings.relay.insert(0, 'x'));
+    assert_eq!(tui.asked(), [relay]);
+    assert_eq!(tui.context(), Context::Panes);
+}
+
+#[tokio::test]
+async fn a_port_that_is_no_port_is_not_confirmed() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    tui.press(KeyCode::Down)
+        .type_text("x")
+        .press(KeyCode::Enter);
+    assert_eq!(tui.asked(), []);
+    assert_eq!(tui.context(), Context::Settings);
+}
+
+#[tokio::test]
+async fn the_theme_is_shown_and_saved_when_it_changes() {
+    let mut tui = Tui::in_room().await;
+    let before = tui.screen();
+    // up from the relay, around to the theme
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    tui.press(KeyCode::Up);
+    assert_eq!(tui.context(), Context::SettingsTheme);
+    assert_eq!(saved_themes(), [""; 0]);
+
+    tui.press(KeyCode::Right).press(KeyCode::Right);
+    let saved = saved_themes();
+    assert_eq!(saved.len(), 2);
+    assert_ne!(saved[0], saved[1]);
+
+    // the screen has the theme without the settings being confirmed
+    tui.press(KeyCode::Esc);
+    assert_ne!(tui.screen(), before);
+    // and core is asked for nothing: the theme is the TUI's own
+    assert_eq!(tui.asked(), []);
+
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    tui.press(KeyCode::Left)
+        .press(KeyCode::Left)
+        .press(KeyCode::Esc);
+    assert_eq!(tui.screen(), before);
+    assert_eq!(
+        saved_themes().last(),
+        Some(&ThemeSelection::default().to_string())
+    );
+}
+
+#[tokio::test]
+async fn restore_defaults_sets_back_the_settings_in_core_and_the_theme_here() {
+    let mut tui = Tui::in_room().await;
+    let before = tui.screen();
+    let config = tui.view.model.config.get_inner();
+    // core has a relay and a switch that are not the defaults
+    tui.core.config(Config {
+        relay: "relay.example.org".to_string(),
+        auto_share: true,
+        ..config.clone()
+    });
+    tui.published().await;
+
+    // another theme, and an edit of the relay that is not confirmed
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    tui.press(KeyCode::Up)
+        .press(KeyCode::Right)
+        .press(KeyCode::Down);
+    tui.type_text("x");
+    assert!(tui.overlay().contains("xrelay.example.org"));
+
+    tui.press_ctrl('d');
+    assert_eq!(tui.asked(), [RestoreDefaults.into()]);
+    assert_eq!(
+        saved_themes().last(),
+        Some(&ThemeSelection::default().to_string())
+    );
+    assert_eq!(tui.context(), Context::Settings);
+
+    // core answers with the defaults, and the open form shows them
+    tui.core.config(config.clone());
+    tui.published().await;
+    assert!(tui.overlay().contains(&config.relay));
+    assert!(!tui.overlay().contains("relay.example.org"));
+    tui.press(KeyCode::Esc);
+    assert_eq!(tui.screen(), before);
+}
+
+#[tokio::test]
+async fn library_folders_are_saved_by_core_as_they_change() {
+    let mut tui = Tui::in_room().await;
+    let folders = |folders: &[&str]| -> UserInterfaceEvent {
+        FileDatabaseChange::ChangePaths(folders.iter().map(PathBuf::from).collect()).into()
+    };
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    tui.type_text("/videos/new").press(KeyCode::Enter);
+    assert_eq!(
+        tui.asked(),
+        [folders(&["/videos/shows", "/videos/films", "/videos/new"])]
+    );
+
+    // the folder under the cursor, the first one
+    tui.press_ctrl('d');
+    assert_eq!(tui.asked(), [folders(&["/videos/films", "/videos/new"])]);
+    assert_eq!(tui.context(), Context::LibraryFolders);
+}
+
+#[tokio::test]
+async fn the_forms_show_the_config_core_publishes() {
+    let mut tui = Tui::in_room().await;
+    let config = tui.view.model.config.get_inner();
+    tui.core.config(Config {
+        username: "alice_synergy".into(),
+        relay: "relay.example.org".to_string(),
+        media_dirs: vec!["/videos/archive".to_string()],
+        ..config
+    });
+    tui.published().await;
+
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('l'));
+    assert!(tui.overlay().contains("alice_synergy"));
+    tui.press(KeyCode::Esc);
+
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
+    assert!(tui.overlay().contains("relay.example.org"));
+    tui.press(KeyCode::Esc);
+
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    assert!(tui.overlay().contains("/videos/archive"));
+    assert!(!tui.overlay().contains("/videos/shows"));
 }
 
 /// Whether a scrollbar is drawn on the right border of `pane`.

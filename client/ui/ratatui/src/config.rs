@@ -20,6 +20,10 @@ pub struct RatatuiConfig {
     pub theme_selection: ThemeSelection,
 }
 
+/// Writes down what the TUI keeps for itself. `App` is handed one, so a
+/// test says where its theme goes and none writes the user's file.
+pub type ThemeSaver = fn(&RatatuiConfig) -> Result<()>;
+
 fn default_theme() -> ThemeSelection {
     ThemeSelection::Niketsu
 }
