@@ -24,8 +24,10 @@ use crate::room::{RoomName, UserList};
 use crate::util::{Observed, RingBuffer};
 
 pub mod action;
+pub mod present;
 
 pub use action::{Action, Scope};
+pub use present::{ChatLine, LibraryStatus, PlaylistRow, RoomStatus, Tone, UserRow};
 
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
