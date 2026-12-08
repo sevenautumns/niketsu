@@ -27,21 +27,6 @@ const ALLOWED: &[(&str, &[&str])] = &[
         "ui/iced/src/widget/settings/mod.rs",
         &["auto connect", "connect", "directories"],
     ),
-    ("ui/ratatui/src/view.rs", &["database", "database search"]),
-    (
-        "ui/ratatui/src/widget/database/mod.rs",
-        &["database", "file", "files", "load"],
-    ),
-    ("ui/ratatui/src/widget/login/mod.rs", &["login"]),
-    (
-        "ui/ratatui/src/widget/media/mod.rs",
-        &["directories", "path"],
-    ),
-    ("ui/ratatui/src/widget/playlist_browser/mod.rs", &["path"]),
-    (
-        "ui/ratatui/src/widget/settings/mod.rs",
-        &["auto connect", "auto share", "connect"],
-    ),
 ];
 
 /// Macros whose text goes to the log, into an error or into a panic.

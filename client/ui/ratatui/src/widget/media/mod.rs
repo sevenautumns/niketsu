@@ -1,14 +1,14 @@
 use delegate::delegate;
+use niketsu_core::ui::{Action, TextField};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Stylize;
 use ratatui::text::Line;
-use ratatui::widgets::{Block, Borders, List, ListItem, Padding, StatefulWidget, Widget};
+use ratatui::widgets::{List, ListItem, Padding, StatefulWidget, Widget};
 use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
-use super::{OverlayWidgetState, TextAreaWrapper};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use super::{OverlayWidgetState, TextAreaWrapper, overlay, rule};
+use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub struct MediaDirWidget;
 
@@ -30,7 +30,7 @@ impl MediaDirWidgetState {
     pub fn new(paths: Vec<String>, theme: Theme) -> Self {
         let mut widget = Self {
             media_paths: paths,
-            input_field: TextAreaWrapper::borderless(theme),
+            input_field: TextAreaWrapper::default(),
             nav_state: Default::default(),
             theme: ThemeWrapper::new(theme),
         };
@@ -62,7 +62,7 @@ impl MediaDirWidgetState {
         let path = self.input_field.get_input();
         self.media_paths.push(path);
         self.update_len();
-        self.input_field = TextAreaWrapper::borderless(self.theme.inner());
+        self.input_field = TextAreaWrapper::default();
     }
 
     pub fn remove_path(&mut self) {
@@ -76,7 +76,7 @@ impl MediaDirWidgetState {
 
     pub fn reset_all(&mut self) {
         self.select(Some(0));
-        self.input_field = TextAreaWrapper::borderless(self.theme.inner());
+        self.input_field = TextAreaWrapper::default();
     }
 
     pub fn input(&mut self, event: impl Into<Input>) {
@@ -106,53 +106,27 @@ impl StatefulWidget for MediaDirWidget {
     type State = MediaDirWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let style = state.theme.style();
-        let hightlight_style = state.theme.highlight();
-
-        let outer_block = Block::default()
-            .title("Path")
-            .padding(Padding::new(1, 1, 1, 1))
-            .borders(Borders::ALL)
-            .style(style);
-
-        let layout = Layout::default()
-            .constraints(
-                [
-                    Constraint::Length(1),
-                    Constraint::Length(1),
-                    Constraint::Min(3),
-                ]
-                .as_ref(),
-            )
-            .horizontal_margin(1)
-            .split(area);
+        let theme = state.theme.inner();
+        let outer_block = overlay(Action::OpenLibraryFolders.label(), theme);
+        let [input, folders] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
+            .areas(outer_block.inner(area));
 
         let media_dirs: Vec<ListItem> = state
             .media_paths
             .iter()
-            .map(|m| ListItem::new(Line::from(m.to_string()).style(style)))
+            .map(|folder| ListItem::new(Line::styled(folder.to_string(), theme.base())))
             .collect();
 
+        let count = format!("{}", media_dirs.len());
         let media_path_list = List::new(media_dirs)
-            .gray()
-            .block(
-                Block::default()
-                    .style(style)
-                    .title("Media Directories")
-                    .borders(Borders::TOP)
-                    .padding(Padding::new(1, 1, 0, 0)),
-            )
-            .highlight_style(hightlight_style)
-            .highlight_symbol("> ");
-
-        let input_field = state
-            .input_field
-            .with_style(state.theme.inner())
-            .with_placeholder("Enter a path separated by /");
-        input_field.highlight(state.theme.base(), hightlight_style);
+            .block(rule(count, theme).padding(Padding::left(1)))
+            .highlight_style(theme.cursor())
+            .highlight_symbol(CURSOR);
 
         outer_block.render(area, buf);
-        input_field.render(layout[1], buf);
-        StatefulWidget::render(media_path_list, layout[2], buf, state.nav_state.inner());
+        state
+            .input_field
+            .render(input, buf, theme, TextField::LibraryFolder, true);
+        StatefulWidget::render(media_path_list, folders, buf, state.nav_state.inner());
     }
 }

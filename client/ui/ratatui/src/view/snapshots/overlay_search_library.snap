@@ -1,9 +1,9 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Database Search───────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Enter your search                                                                                                    │
-│Results────────────────────────────────────────────────────────────────────────────────────────────────────────────6/6│
+┌Search library────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Part of a name                                                                                                       │
+│───────────────────────────────────────────────────────────────────────────────────────────────────────────────────6/6│
 │ > Harbour Lights - 01.mkv                                                                                            │
 │   Harbour Lights - 02.mkv                                                                                            │
 │   Harbour Lights - 03.mkv                                                                                            │
@@ -38,9 +38,9 @@ source: client/ui/ratatui/src/view/tests.rs
  Enter: Add to playlist, Ctrl+X: Extend selection, Esc: Back
 
 styles, by row and columns
-    1  1..2 fg:Cyan BOLD | 2..119 fg:DarkGray
-    3  2..119 fg:Cyan BOLD
-  4-6  2..4 fg:Gray | 27..119 fg:Gray
-    7  2..4 fg:Gray | 106..119 fg:Gray
-    8  2..4 fg:Gray | 21..119 fg:Gray
-   34  0..150 fg:Magenta
+    0  0..1 fg:Magenta | 1..15 fg:Magenta BOLD | 15..120 fg:Magenta
+    1  0..1 fg:Magenta | 1..2 fg:Magenta REVERSED | 2..119 fg:DarkGray | 119..120 fg:Magenta
+    2  0..1 fg:Magenta | 116..119 fg:DarkGray | 119..120 fg:Magenta
+    3  0..1 fg:Magenta | 2..119 fg:Magenta BOLD | 119..120 fg:Magenta
+ 4-32  0..1 fg:Magenta | 119..120 fg:Magenta
+   33  0..120 fg:Magenta

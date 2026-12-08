@@ -1,3 +1,4 @@
+use niketsu_core::ui::TextField;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::widgets::{Paragraph, StatefulWidget, Widget};
@@ -5,6 +6,9 @@ use tui_textarea::Input;
 
 use super::TextAreaWrapper;
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+
+/// What a line of the command line starts with while it is typed.
+const PROMPT: &str = ":";
 
 pub struct CommandInputWidget;
 
@@ -24,7 +28,7 @@ impl ThemedWidget for CommandInputWidgetState {
 impl CommandInputWidgetState {
     pub fn new(theme: Theme) -> Self {
         Self {
-            input_field: TextAreaWrapper::borderless(theme),
+            input_field: TextAreaWrapper::default(),
             theme: ThemeWrapper::new(theme),
             active: false,
         }
@@ -43,7 +47,7 @@ impl CommandInputWidgetState {
     }
 
     pub fn reset(&mut self) {
-        self.input_field = TextAreaWrapper::borderless(self.theme.inner());
+        self.input_field = TextAreaWrapper::default();
         self.active = false;
     }
 }
@@ -52,22 +56,20 @@ impl StatefulWidget for CommandInputWidget {
     type State = CommandInputWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let prefix = match state.active {
-            true => ":".to_string(),
-            false => "".to_string(),
+        let theme = state.theme.inner();
+        let prompt = match state.active {
+            true => PROMPT,
+            false => "",
         };
+        let [prompt_area, input] =
+            Layout::horizontal([Constraint::Length(PROMPT.len() as u16), Constraint::Min(0)])
+                .areas(area);
 
-        let horizontal_split =
-            Layout::horizontal([Constraint::Length(1), Constraint::Min(2)].as_ref()).split(area);
-
-        let input_field = state
+        Paragraph::new(prompt)
+            .style(theme.base())
+            .render(prompt_area, buf);
+        state
             .input_field
-            .with_style(state.theme.inner())
-            .with_placeholder("Enter your command");
-        input_field.highlight(state.theme.base(), state.theme.highlight());
-
-        let prefix_block = Paragraph::new(prefix).style(state.theme.style());
-        prefix_block.render(horizontal_split[0], buf);
-        input_field.render(horizontal_split[1], buf);
+            .render(input, buf, theme, TextField::CommandLine, state.active);
     }
 }

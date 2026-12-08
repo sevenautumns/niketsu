@@ -1,7 +1,6 @@
 # Colour has one meaning (client/ui/DESIGN.md §5): a widget styles through a
-# tone of `Theme`, and only theme.rs names a colour.
-#
-# Off until session 6 of client/ui/PLAN.md: lib.rs allows both lints.
+# tone of `Theme`, and only theme.rs names a colour. lib.rs denies both
+# lints and allows them on `mod theme` alone.
 
 disallowed-types = [
     { path = "ratatui::style::Color", reason = "style through a tone of `Theme`" },

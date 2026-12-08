@@ -2,17 +2,16 @@ use std::marker::PhantomData;
 
 use delegate::delegate;
 use niketsu_core::fuzzy::{FuzzyEntry, FuzzySearch, FuzzySearchable};
+use niketsu_core::ui::TextField;
 use niketsu_core::util::FuzzyResult;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Stylize;
-use ratatui::text::Line;
-use ratatui::widgets::{Block, Borders, List, ListItem, Padding, StatefulWidget, Widget};
+use ratatui::widgets::{List, ListItem, Padding, StatefulWidget, Widget};
 use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
-use super::{OverlayWidgetState, TextAreaWrapper, color_hits};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use super::{OverlayWidgetState, TextAreaWrapper, mark_hits, overlay, rule};
+use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 #[derive(Debug, Clone)]
 pub struct SearchWidget<E, S>
@@ -42,7 +41,8 @@ where
     S: FuzzySearchable<E>,
 {
     store: Option<S>,
-    title: String,
+    /// What is searched: it names the overlay and says what to type.
+    field: TextField,
     num_files: Option<usize>,
     current_result: Option<Vec<FuzzyResult<E>>>,
     input_field: TextAreaWrapper,
@@ -65,18 +65,17 @@ where
     E: FuzzyEntry,
     S: FuzzySearchable<E>,
 {
-    pub fn new(title: String, theme: Theme) -> Self {
+    pub fn new(field: TextField, theme: Theme) -> Self {
         let mut widget = Self {
-            input_field: TextAreaWrapper::borderless(theme),
+            input_field: TextAreaWrapper::default(),
             theme: ThemeWrapper::new(theme),
             store: None,
-            title: "".to_string(),
+            field,
             num_files: None,
             current_result: None,
             nav_state: Default::default(),
         };
         widget.select(Some(0));
-        widget.title = title;
         widget
     }
 
@@ -118,7 +117,7 @@ where
     pub fn reset_all(&mut self) {
         self.current_result = None;
         self.select(Some(0));
-        self.input_field = TextAreaWrapper::borderless(self.theme.inner());
+        self.input_field = TextAreaWrapper::default();
         self.reset_offset();
     }
 
@@ -173,74 +172,42 @@ where
     type State = SearchWidgetState<E, S>;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let outer_block = Block::default()
-            .title(state.title.clone())
-            .borders(Borders::ALL)
-            .style(state.theme.style());
+        let theme = state.theme.inner();
+        let outer_block = overlay(state.field.label(), theme);
+        let [input, found] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
+            .areas(outer_block.inner(area));
 
-        let layout = Layout::default()
-            .constraints(
-                [
-                    Constraint::Length(1),
-                    Constraint::Length(1),
-                    Constraint::Min(3),
-                ]
-                .as_ref(),
-            )
-            .horizontal_margin(1)
-            .split(area);
-
-        let hits = |result: &FuzzyResult<E>, style| {
-            ListItem::new(color_hits(result.entry.key(), &result.hits, style))
+        let selection = state.nav_state.selection_range();
+        let style = |index: usize| {
+            let selected = selection
+                .as_ref()
+                .is_some_and(|range| (range.lower..=range.upper).contains(&index));
+            match selected {
+                true => theme.cursor(),
+                false => theme.base(),
+            }
         };
-        let search_result: Vec<ListItem> = match &state.current_result {
-            Some(result) => match state.nav_state.selection_range() {
-                Some(range) => result
-                    .iter()
-                    .take(range.lower)
-                    .map(|r| hits(r, state.theme.style()))
-                    .chain(
-                        result
-                            .iter()
-                            .skip(range.lower)
-                            .take(range.len().saturating_add(1))
-                            .map(|r| hits(r, state.theme.highlight())),
-                    )
-                    .chain(
-                        result
-                            .iter()
-                            .skip(range.upper.saturating_add(1))
-                            .map(|r| hits(r, state.theme.style())),
-                    )
-                    .collect(),
-                None => Vec::default(),
-            },
-            None => Vec::default(),
-        };
+        // without a cursor there is nothing the search found
+        let results = state.current_result.iter().flatten();
+        let search_result: Vec<ListItem> = results
+            .filter(|_| selection.is_some())
+            .enumerate()
+            .map(|(index, result)| {
+                ListItem::new(mark_hits(result.entry.key(), &result.hits, style(index)))
+            })
+            .collect();
 
         let filtered_files = search_result.len();
         let num_files = state.num_files.unwrap_or_default();
         let search_list = List::new(search_result)
-            .gray()
-            .block(
-                Block::default()
-                    .style(state.theme.style())
-                    .title("Results")
-                    .title_top(Line::from(format!("{filtered_files}/{num_files}")).right_aligned())
-                    .borders(Borders::TOP)
-                    .padding(Padding::new(1, 0, 0, 1)),
-            )
-            .highlight_style(state.theme.highlight())
-            .highlight_symbol("> ");
-
-        let input_field = state
-            .input_field
-            .with_style(state.theme.inner())
-            .with_placeholder("Enter your search");
-        input_field.highlight(state.theme.base(), state.theme.highlight());
+            .block(rule(format!("{filtered_files}/{num_files}"), theme).padding(Padding::left(1)))
+            .highlight_style(theme.cursor())
+            .highlight_symbol(CURSOR);
 
         outer_block.render(area, buf);
-        input_field.render(layout[1], buf);
-        StatefulWidget::render(search_list, layout[2], buf, state.nav_state.inner());
+        state
+            .input_field
+            .render(input, buf, theme, state.field, true);
+        StatefulWidget::render(search_list, found, buf, state.nav_state.inner());
     }
 }

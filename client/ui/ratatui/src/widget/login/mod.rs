@@ -1,30 +1,26 @@
 use crossterm::event::KeyEvent;
 use niketsu_core::config::Config;
+use niketsu_core::ui::{Action, TextField};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Stylize;
-use ratatui::text::Text;
-use ratatui::widgets::{Block, Borders, Paragraph, StatefulWidget, Widget, Wrap};
+use ratatui::widgets::{StatefulWidget, Widget};
 
-use super::{OverlayWidgetState, TextAreaWrapper};
+use super::{OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, overlay};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 pub struct LoginWidget;
 
-#[derive(Debug, Default, Clone)]
-enum State {
-    #[default]
-    Username,
-    Room,
-    Password,
-}
+/// The fields of the form, from the top.
+const FIELDS: [TextField; 3] = [TextField::Username, TextField::Room, TextField::Password];
 
+/// The form a room is joined with: a row for the username, the room and
+/// its password.
 #[derive(Debug, Clone)]
 pub struct LoginWidgetState {
-    current_state: State,
-    password_field: TextAreaWrapper,
-    username_field: TextAreaWrapper,
-    room_field: TextAreaWrapper,
+    /// The field the cursor is on, as its place in [`FIELDS`].
+    current: usize,
+    /// What each of [`FIELDS`] holds.
+    fields: [TextAreaWrapper; 3],
     theme: ThemeWrapper,
 }
 
@@ -37,70 +33,38 @@ impl ThemedWidget for LoginWidgetState {
 impl LoginWidgetState {
     pub fn new(config: &Config, theme: Theme) -> Self {
         Self {
-            current_state: State::default(),
-            password_field: TextAreaWrapper::new(
-                Some("Password".to_string()),
-                Some(config.password.clone()),
-                theme,
-                true,
-            ),
-            username_field: TextAreaWrapper::new(
-                Some("Username".to_string()),
-                Some(config.username.to_string()),
-                theme,
-                true,
-            ),
-            room_field: TextAreaWrapper::new(
-                Some("Room".to_string()),
-                Some(config.room.to_string()),
-                theme,
-                true,
-            ),
+            current: 0,
+            fields: [
+                TextAreaWrapper::filled(&config.username),
+                TextAreaWrapper::filled(&config.room),
+                TextAreaWrapper::filled(&config.password).masked(),
+            ],
             theme: ThemeWrapper::new(theme),
         }
     }
 
     pub fn previous_state(&mut self) {
-        match self.current_state {
-            State::Username => self.current_state = State::Password,
-            State::Room => self.current_state = State::Username,
-            State::Password => self.current_state = State::Room,
-        }
+        self.current = (self.current + FIELDS.len() - 1) % FIELDS.len();
     }
 
     pub fn next_state(&mut self) {
-        match self.current_state {
-            State::Username => self.current_state = State::Room,
-            State::Room => self.current_state = State::Password,
-            State::Password => self.current_state = State::Username,
-        }
+        self.current = (self.current + 1) % FIELDS.len();
     }
 
+    /// The room, its password and the username, as typed.
     pub fn collect_input(&self) -> (String, String, String) {
-        let room = self.room_field.get_input();
-        let password = self.password_field.get_input();
-        let username = self.username_field.get_input();
-        (room, password, username)
+        let [username, room, password] = &self.fields;
+        (room.get_input(), password.get_input(), username.get_input())
     }
 
     pub fn input(&mut self, key: KeyEvent) {
-        match self.current_state {
-            State::Username => {
-                self.username_field.input(key);
-            }
-            State::Room => {
-                self.room_field.input(key);
-            }
-            State::Password => {
-                self.password_field.input(key);
-            }
-        }
+        self.fields[self.current].input(key);
     }
 }
 
 impl OverlayWidgetState for LoginWidgetState {
     fn area(&self, r: Rect) -> Rect {
-        self.default_area(r)
+        self.form_area(r, FIELDS.len() as u16)
     }
 }
 
@@ -108,61 +72,64 @@ impl StatefulWidget for LoginWidget {
     type State = LoginWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let outer_block = Block::default()
-            .title("Login")
-            .borders(Borders::ALL)
-            .style(state.theme.style());
-
-        let welcome_block = Paragraph::new(Text::raw("Welcome to niketsu."))
-            .block(Block::default().borders(Borders::NONE).gray())
-            .wrap(Wrap { trim: false })
-            .style(state.theme.style());
-
-        let info_block = Paragraph::new(Text::raw("Choose a username and join a room."))
-            .block(Block::default().borders(Borders::NONE))
-            .wrap(Wrap { trim: false })
-            .style(state.theme.style());
-
-        let room_field = state
-            .room_field
-            .with_style(state.theme.inner())
-            .with_placeholder("Enter the room");
-        let password_field = state
-            .password_field
-            .with_style(state.theme.inner())
-            .with_mask("Enter your password");
-        let username_field = state
-            .username_field
-            .with_style(state.theme.inner())
-            .with_placeholder("Enter your username");
-
-        let block_style = state.theme.highlight_fg();
-        let cursor_style = state.theme.highlight();
-        match state.current_state {
-            State::Username => username_field.highlight(block_style, cursor_style),
-            State::Room => room_field.highlight(block_style, cursor_style),
-            State::Password => password_field.highlight(block_style, cursor_style),
-        };
-
-        let layout = Layout::default()
-            .constraints(
-                [
-                    Constraint::Min(1),
-                    Constraint::Length(1),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                ]
-                .as_ref(),
-            )
-            .margin(1)
-            .split(area);
-
+        let theme = state.theme.inner();
+        let outer_block = overlay(Action::JoinRoom.label(), theme);
+        let rows =
+            Layout::vertical(FIELDS.map(|_| Constraint::Length(1))).split(outer_block.inner(area));
         outer_block.render(area, buf);
-        welcome_block.render(layout[0], buf);
-        info_block.render(layout[1], buf);
-        username_field.render(layout[2], buf);
-        room_field.render(layout[3], buf);
-        password_field.render(layout[4], buf);
+
+        let labels = FIELDS.map(TextField::label);
+        let width = form_label_width(&labels);
+        for (index, (field, row)) in FIELDS.into_iter().zip(rows.iter()).enumerate() {
+            let on_it = index == state.current;
+            let [label, value] =
+                Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(*row);
+            form_label(field.label(), on_it, width.into(), theme).render(label, buf);
+            state.fields[index].render(value, buf, theme, field, on_it);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crossterm::event::KeyCode;
+
+    use super::*;
+
+    fn form() -> LoginWidgetState {
+        let config = Config {
+            username: "alice".into(),
+            room: "lounge".into(),
+            password: "secret".to_string(),
+            ..Default::default()
+        };
+        LoginWidgetState::new(&config, Theme::default())
+    }
+
+    fn typed(form: &LoginWidgetState) -> (String, String, String) {
+        form.collect_input()
+    }
+
+    #[test]
+    fn the_form_is_filled_from_the_config_and_opens_on_the_username() {
+        let mut form = form();
+        let filled = ("lounge".into(), "secret".into(), "alice".into());
+        assert_eq!(typed(&form), filled);
+
+        form.input(KeyCode::Char('x').into());
+        assert_eq!(typed(&form).2, "alicex");
+    }
+
+    #[test]
+    fn the_cursor_goes_round_the_fields() {
+        let mut form = form();
+        form.previous_state();
+        form.input(KeyCode::Char('x').into());
+        assert_eq!(typed(&form).1, "secretx");
+
+        form.next_state();
+        form.next_state();
+        form.input(KeyCode::Char('y').into());
+        assert_eq!(typed(&form).0, "loungey");
     }
 }

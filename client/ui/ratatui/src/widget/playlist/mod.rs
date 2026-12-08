@@ -1,23 +1,27 @@
 use delegate::delegate;
 use niketsu_core::playlist::{Playlist, Video};
+use niketsu_core::ui::{Pane, PlaylistRow, sharing_note};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Stylize;
-use ratatui::text::Line;
-use ratatui::widgets::{Block, Borders, List, ListItem, StatefulWidget};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{List, ListItem, StatefulWidget};
 
 use super::nav::ListNavigationState;
-use super::render_scrollbar;
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use super::{BORDERS, count_line, note_line, pane, render_scrollbar};
+use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub(crate) mod video_overlay;
+
+/// How far what a row says besides its name is from the name.
+const NOTE_GAP: usize = 2;
 
 pub struct PlaylistWidget;
 
 #[derive(Debug, Default, Clone)]
 pub struct PlaylistWidgetState {
     playlist: Playlist,
-    playing_video: Option<Video>,
+    /// The videos of `playlist` as core describes them.
+    rows: Vec<PlaylistRow>,
     nav_state: ListNavigationState,
     clipboard: Option<Vec<Video>>,
     video_share: bool,
@@ -38,24 +42,18 @@ impl PlaylistWidgetState {
         }
     }
 
-    pub fn set_playlist(&mut self, playlist: Playlist) {
+    /// Shows `playlist`, whose videos core describes as `rows`.
+    pub fn set_playlist(&mut self, playlist: Playlist, rows: Vec<PlaylistRow>) {
         self.playlist = playlist;
+        self.rows = rows;
         self.nav_state.set_list_len(self.playlist.len());
         if !self.playlist.is_empty() && self.nav_state.selected().is_none() {
             self.select(Some(0));
         }
     }
 
-    pub fn set_playing_video(&mut self, playing_video: Option<Video>) {
-        self.playing_video = playing_video;
-    }
-
     pub fn jump_to_playing_video(&mut self) {
-        let Some(video) = &self.playing_video else {
-            return;
-        };
-
-        if let Some(index) = self.playlist.find(video) {
+        if let Some(index) = self.rows.iter().position(|row| row.playing) {
             self.select(Some(index));
         }
     }
@@ -66,9 +64,13 @@ impl PlaylistWidgetState {
         }
     }
 
-    // workaround, since playlist updates are delayed from core
-    pub fn increase_list_len(&mut self, len: usize) {
-        self.nav_state.set_list_len(self.playlist.len() + len);
+    /// Puts the cursor on `first` and the `count` videos from it on into
+    /// the selection.
+    pub fn select_from(&mut self, first: usize, count: usize) {
+        self.select(Some(first));
+        self.reset_offset();
+        self.nav_state
+            .increase_selection_offset_by(count.saturating_sub(1));
     }
 
     pub fn get_current_video(&self) -> Option<&Video> {
@@ -97,10 +99,6 @@ impl PlaylistWidgetState {
         self.clipboard.clone()
     }
 
-    pub fn get_clipboard_length(&mut self) -> Option<usize> {
-        self.clipboard.as_mut().map(|cb| cb.len())
-    }
-
     pub fn set_video_share(&mut self, sharing: bool) {
         self.video_share = sharing
     }
@@ -114,66 +112,83 @@ impl PlaylistWidgetState {
         to self.nav_state {
             pub fn reset_offset(&mut self);
             pub fn increase_selection_offset(&mut self);
-            pub fn increase_selection_offset_by(&mut self, size: usize);
             pub fn selected(&self) -> Option<usize>;
             pub fn select(&mut self, index: Option<usize>);
         }
     }
 }
 
+/// The start of `name` that is no wider than `width` cells.
+fn fit(name: &str, width: usize) -> &str {
+    let mut used = 0;
+    for (index, char) in name.char_indices() {
+        used += textwrap::core::display_width(char.encode_utf8(&mut [0; 4]));
+        if used > width {
+            return &name[..index];
+        }
+    }
+    name
+}
+
+/// A video as a row of `width` cells: the mark of the playing video, its
+/// name, and what core notes about it. A name gives way to the note: the
+/// name can be shown in full elsewhere, the note is said nowhere else.
+fn row(row: &PlaylistRow, selected: bool, width: usize, theme: Theme) -> Line<'static> {
+    let style = |tone| match selected {
+        true => theme.cursor(),
+        false => theme.tone(tone),
+    };
+    let mark = match row.playing {
+        true => format!("{} ", PlaylistRow::PLAYING),
+        false => String::new(),
+    };
+    let mut width = width.saturating_sub(Line::raw(mark.as_str()).width());
+    if let Some((note, _)) = row.note() {
+        width = width.saturating_sub(NOTE_GAP + note.len());
+    }
+
+    let name = format!("{mark}{}", fit(&row.name, width));
+    let mut line = Line::from(Span::styled(name, style(row.tone())));
+    if let Some((note, tone)) = row.note() {
+        line.push_span(Span::styled(" ".repeat(NOTE_GAP), style(row.tone())));
+        line.push_span(Span::styled(note, style(tone)));
+    }
+    line
+}
+
 impl StatefulWidget for PlaylistWidget {
     type State = PlaylistWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let style = state.theme.style();
+        let theme = state.theme.inner();
 
-        let video_share = match state.video_share {
-            true => Line::styled("sharing", style.green()),
-            false => Line::styled("not sharing", style.red()),
+        let mut block = pane(Pane::Playlist.title(), &state.theme)
+            .title_bottom(count_line(state.rows.len(), theme));
+        // sharing is said only while it goes on
+        if let Some((note, tone)) = sharing_note(state.video_share) {
+            block = block.title_top(note_line(note, tone, theme).right_aligned());
+        }
+
+        // between the borders, behind the column of the cursor
+        let width = usize::from(area.width.saturating_sub(BORDERS)).saturating_sub(CURSOR.len());
+        let selection = state.nav_state.selection_range();
+        let selected = |index: usize| {
+            selection
+                .as_ref()
+                .is_some_and(|range| (range.lower..=range.upper).contains(&index))
         };
-
-        let scroll_block = Block::default()
-            .title_top(video_share.right_aligned())
-            .title("Playlist")
-            .title_bottom(Line::from(format!("({})", state.playlist.len())).right_aligned())
-            .borders(Borders::ALL)
-            .style(style);
-
-        let playlist: Vec<ListItem> = match state.nav_state.selection_range() {
-            Some(range) => state
-                .playlist
-                .iter()
-                .take(range.lower)
-                .map(|t| color_default(t, state))
-                .chain(
-                    state
-                        .playlist
-                        .iter()
-                        .skip(range.lower)
-                        .take(range.len().saturating_add(1))
-                        .map(|t| color_highlight(t, state)),
-                )
-                .chain(
-                    state
-                        .playlist
-                        .iter()
-                        .skip(range.upper.saturating_add(1))
-                        .map(|t| color_default(t, state)),
-                )
-                .collect(),
-            None => state
-                .playlist
-                .iter()
-                .map(|t| color_default(t, state))
-                .collect(),
-        };
+        let playlist: Vec<ListItem> = state
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(index, video)| ListItem::new(row(video, selected(index), width, theme)))
+            .collect();
 
         let playlist_len = playlist.len();
         let list = List::new(playlist)
-            .gray()
-            .block(scroll_block)
-            .highlight_style(state.theme.highlight())
-            .highlight_symbol("> ");
+            .block(block)
+            .highlight_style(theme.cursor())
+            .highlight_symbol(CURSOR);
 
         StatefulWidget::render(list, area, buf, state.nav_state.inner());
 
@@ -185,36 +200,52 @@ impl StatefulWidget for PlaylistWidget {
     }
 }
 
-fn color_selection<'a>(
-    video: &'a Video,
-    state: &PlaylistWidgetState,
-    highlight: bool,
-) -> ListItem<'a> {
-    if let Some(playing_video) = &state.playing_video
-        && video.eq(playing_video)
-    {
-        let mut highlight_color = state.theme.style().yellow();
-        if highlight {
-            highlight_color = state.theme.highlight().yellow();
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn video(name: &str, playing: bool, in_library: bool) -> PlaylistRow {
+        PlaylistRow {
+            name: name.to_string(),
+            playing,
+            in_library,
         }
-
-        // not the cursor's `>`: both can be on one row
-        let video_text = format!("▶ {}", video.as_str());
-        return ListItem::new(vec![Line::styled(video_text, highlight_color)]);
     }
 
-    match highlight {
-        true => ListItem::new(vec![
-            Line::from(video.as_str()).style(state.theme.highlight()),
-        ]),
-        false => ListItem::new(vec![Line::from(video.as_str()).style(state.theme.style())]),
+    fn text(video: &PlaylistRow, width: usize) -> String {
+        row(video, false, width, Theme::default()).to_string()
     }
-}
 
-fn color_highlight<'a>(video: &'a Video, state: &PlaylistWidgetState) -> ListItem<'a> {
-    color_selection(video, state, true)
-}
+    #[test]
+    fn a_row_is_the_name_of_its_video() {
+        assert_eq!(text(&video("ep1.mkv", false, true), 40), "ep1.mkv");
+    }
 
-fn color_default<'a>(video: &'a Video, state: &PlaylistWidgetState) -> ListItem<'a> {
-    color_selection(video, state, false)
+    #[test]
+    fn the_playing_video_has_its_mark() {
+        assert_eq!(text(&video("ep1.mkv", true, true), 40), "▶ ep1.mkv");
+    }
+
+    #[test]
+    fn a_video_that_is_not_in_the_library_says_so() {
+        let said = text(&video("ep1.mkv", true, false), 40);
+        assert_eq!(said, "▶ ep1.mkv  not in your library");
+    }
+
+    #[test]
+    fn a_long_name_gives_way_to_the_note() {
+        let lost = video("a name that is much too long for its row.mkv", false, false);
+        let said = text(&lost, 30);
+        assert_eq!(said, "a name th  not in your library");
+        assert_eq!(Line::raw(said).width(), 30);
+    }
+
+    #[test]
+    fn a_name_is_cut_by_what_it_takes_on_the_screen() {
+        // a wide character takes two cells, an accented one a single one
+        assert_eq!(fit("映画の夜.mkv", 5), "映画");
+        assert_eq!(fit("Señorita", 4), "Seño");
+        assert_eq!(fit("short", 40), "short");
+        assert_eq!(fit("short", 0), "");
+    }
 }

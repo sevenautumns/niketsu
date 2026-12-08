@@ -26,8 +26,9 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
 
 1. **Words come from core.** Labels, descriptions, status text and chat lines
    are produced by `niketsu_core::ui` (`Action::label`, the view models in
-   `present`). No string literal in a UI crate is shown to the user, except
-   key names in the TUI keymap.
+   `present`, the label and the placeholder of a `TextField`). No string
+   literal in a UI crate is shown to the user, except key names in the TUI
+   keymap and the names of a UI's own themes.
 2. **Every action is an `Action`.** A UI binds an `Action` to a key or a
    control; it never invents an action of its own. Both UIs match on `Action`
    exhaustively, so adding one does not compile until both have answered.
@@ -62,23 +63,23 @@ core set, with the same words and the same result. *How* it is triggered
 
 | Capability | iced | ratatui |
 |---|---|---|
-| Join a room (username, room, password); asked for on start unless joining automatically | yes | no start prompt |
-| See whether you are in a room, and which | partly | partly |
+| Join a room (username, room, password); asked for on start unless joining automatically | yes | yes |
+| See whether you are in a room, and which | partly | yes |
 | Settings: relay, port, join on start, keep sharing | relay, port, keep sharing missing | yes |
 | Library folders: add, remove | yes | yes |
 | Library: file count, scan progress, rescan, stop | yes | yes |
 | Search the library, matches marked | yes | yes |
 | Add from search: several at once | single only | yes |
 | Chat: read, scroll, send | yes | yes |
-| Users: name, ready or not, which one is you, who hosts, how many | no count | ready by colour only |
+| Users: name, ready or not, which one is you, who hosts, how many | no count | the host only on their own screen |
 | Set yourself ready / not ready | yes | yes |
 | Playlist: play, remove, reorder | yes | yes |
-| Playlist: which video plays, which are not in your library | yes | no library marker |
+| Playlist: which video plays, which are not in your library | yes | yes |
 | Playlist: add by pasting a name or URL | yes | yes |
 | Playlist: select several, act on all | no | yes |
 | Playlist: search and go to a found video, jump to the playing video | no | yes |
 | Share the playing video, stop sharing | yes | yes |
-| See who shares the playing video; stream it from them | stream only, blind | stream only, blind |
+| See who shares the playing video; stream it from them | stream only, blind | yes |
 | Recently added videos | no | yes |
 | Saved playlists: browse, load | no | yes |
 | Choose a theme | yes | yes |
@@ -128,11 +129,12 @@ The TUI's `space` menu is called **Menu**.
 | `Muted` | context, not content | timestamps, activity lines ("max paused playback"), log lines, placeholders |
 | `Accent` | where you are | focus, cursor, the playing video (with `▶`) |
 | `Good` | as it should be | Ready; an active share |
-| `Warning` | needs attention soon | Not ready; "not in your library"; warnings |
+| `Warning` | needs attention soon | Not ready; "not in your library"; "Not in a room"; warnings |
 | `Error` | it did not work | failed actions; a destructive control |
 
 - A chat line is `time`, optional `author`, `text`, `Tone`. No source header
-  ("Internal notification", "Room notification") is ever shown.
+  ("Internal notification", "Room notification") is ever shown. The user's
+  own name is bold.
 - A fuzzy match is marked by **underline**, not colour, in both UIs.
 - Markers: `▶` playing (both UIs). `>` cursor (TUI only). They never share a
   glyph.
@@ -176,7 +178,19 @@ and saved playlists. Only a drag puts a video where it is dropped.
 - `Theme` carries the tones. No `Color::` and no `.green()`-style shortcut
   outside `theme.rs`.
 - Panes are bordered. Focus is an `Accent` border; an entered pane also has a
-  bold title. An overlay has one border; its sections are split by a rule.
+  bold title. An overlay has one border, drawn like that of an entered pane;
+  its sections are split by a rule.
+- A form is a row for each field, its label and then its value, as tall as
+  its rows. No field has a frame of its own.
+- The row under a cursor has `>` in front, in a list and in a form. In a
+  list it is `Accent` and bold, and so are the rows of a selection. The chat
+  and the users show their cursor only while entered, so the newest chat
+  line keeps its tone.
+- What a frame says besides its title is on its right: the room on the
+  users, the time span on the recently added videos, "Sharing" on the
+  playlist; a count is at its lower right.
+- A playlist row is `▶` if it plays, the name, and what core notes about
+  the video. A name too long for the row is cut so that the note is read.
 - A scrollbar is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says

@@ -2,9 +2,9 @@ use niketsu_core::ui::Action;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Flex, Layout, Rect};
 use ratatui::text::{Line, Text};
-use ratatui::widgets::{Block, Borders, Paragraph, StatefulWidget, Widget};
+use ratatui::widgets::{Paragraph, StatefulWidget, Widget};
 
-use super::OverlayWidgetState;
+use super::{OverlayWidgetState, overlay};
 use crate::keymap::{self, Context};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
@@ -63,13 +63,10 @@ impl StatefulWidget for OptionsWidget {
     type State = OptionsWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let options_block = Block::default()
-            .title(Action::OpenMenu.label())
-            .borders(Borders::ALL);
-
+        let theme = state.theme.inner();
         let options_overlay = Paragraph::new(state.options.clone())
-            .style(state.theme.style())
-            .block(options_block);
+            .style(theme.base())
+            .block(overlay(Action::OpenMenu.label(), theme));
 
         options_overlay.render(area, buf);
     }

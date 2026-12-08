@@ -1,9 +1,9 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Path──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Enter a path separated by /                                                                                          │
-│Media Directories─────────────────────────────────────────────────────────────────────────────────────────────────────│
+┌Library folders───────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Folder with videos                                                                                                   │
+│─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────2│
 │ > /videos/shows                                                                                                      │
 │   /videos/films                                                                                                      │
 │                                                                                                                      │
@@ -38,7 +38,9 @@ source: client/ui/ratatui/src/view/tests.rs
  Enter: Add folder, Ctrl+D: Remove folder, Esc: Back
 
 styles, by row and columns
-    1  1..2 fg:Cyan BOLD | 2..119 fg:DarkGray
-    3  2..118 fg:Cyan BOLD
-    4  2..4 fg:Gray
-   34  0..150 fg:Magenta
+    0  0..1 fg:Magenta | 1..16 fg:Magenta BOLD | 16..120 fg:Magenta
+    1  0..1 fg:Magenta | 1..2 fg:Magenta REVERSED | 2..119 fg:DarkGray | 119..120 fg:Magenta
+    2  0..1 fg:Magenta | 118..119 fg:DarkGray | 119..120 fg:Magenta
+    3  0..1 fg:Magenta | 2..119 fg:Magenta BOLD | 119..120 fg:Magenta
+ 4-32  0..1 fg:Magenta | 119..120 fg:Magenta
+   33  0..120 fg:Magenta

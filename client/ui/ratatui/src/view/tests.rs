@@ -16,6 +16,9 @@
 //! and commit the accepted snapshot with the change. `cargo insta test
 //! --unreferenced delete` removes the snapshots no test asks for any more.
 
+// a snapshot names the colours of its cells
+#![allow(clippy::disallowed_types)]
+
 use std::cell::RefCell;
 use std::fmt::Write;
 use std::path::PathBuf;
@@ -24,6 +27,7 @@ use std::time::{Duration, SystemTime};
 use chrono::{Local, TimeZone};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use futures::FutureExt;
+use niketsu_core::chunk::SharedFile;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
@@ -32,8 +36,8 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, MessageLevel, MessageSource, PlayerMessage,
-    PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange, SettingsChange, UserChange,
-    UserInterface, UserInterfaceEvent, UserInterfaceTrait,
+    PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange, RoomStatus, SettingsChange,
+    UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -74,22 +78,22 @@ struct Tui {
 }
 
 impl Tui {
-    /// The TUI of a user in no room: core has published a room of one.
+    /// The TUI of a user in no room, who has left the join form it starts
+    /// with.
     fn not_in_a_room() -> Self {
-        let config = Config {
-            username: ME.into(),
-            room: ROOM.into(),
-            password: "secret".into(),
-            media_dirs: vec!["/videos/shows".into(), "/videos/films".into()],
-            ..Default::default()
-        };
+        let mut tui = Self::started(config());
+        assert_eq!(tui.context(), Context::JoinRoom);
+        tui.press(KeyCode::Esc);
+        tui
+    }
+
+    /// The TUI as it starts with `config`: core has published a room of
+    /// one.
+    fn started(config: Config) -> Self {
         let core = UserInterface::new(&config);
         SAVED_THEMES.with_borrow_mut(Vec::clear);
-        let view = RatatuiView {
-            app: App::with(config, RatatuiConfig::default(), save_theme, None),
-            model: core.model().clone(),
-            running: true,
-        };
+        let app = App::with(config, RatatuiConfig::default(), save_theme, None);
+        let view = RatatuiView::new(app, core.model().clone());
         let mut tui = Self { view, core };
         tui.core
             .user_list(UserList::new(Default::default(), [user(ME, false)]));
@@ -106,6 +110,7 @@ impl Tui {
             ROOM.into(),
             [user(ME, false), user("bob", true), user("carol", false)],
         ));
+        core.room_status(in_room(false));
         core.file_database(library());
         core.file_database_status(1.0);
         core.playlist(playlist());
@@ -232,6 +237,17 @@ impl Tui {
     }
 }
 
+/// The config of the tests' user, who does not join on start.
+fn config() -> Config {
+    Config {
+        username: ME.into(),
+        room: ROOM.into(),
+        password: "secret".into(),
+        media_dirs: vec!["/videos/shows".into(), "/videos/films".into()],
+        ..Default::default()
+    }
+}
+
 thread_local! {
     /// The themes the TUI of this test saved, by name. A test runs on a
     /// thread of its own.
@@ -246,6 +262,14 @@ fn save_theme(config: &RatatuiConfig) -> anyhow::Result<()> {
 
 fn saved_themes() -> Vec<String> {
     SAVED_THEMES.with_borrow(Vec::clone)
+}
+
+/// The room of the tests, hosted by their user or not.
+fn in_room(hosting: bool) -> RoomStatus {
+    RoomStatus::InRoom {
+        name: ROOM.into(),
+        hosting,
+    }
 }
 
 fn user(name: &str, ready: bool) -> UserStatus {
@@ -408,6 +432,32 @@ fn assert_screen(name: &str, picture: String) {
 }
 
 #[test]
+fn screen_on_start() {
+    let mut tui = Tui::started(config());
+    assert_screen("screen_on_start", tui.screen());
+}
+
+#[test]
+fn a_room_is_asked_for_on_start_unless_it_is_joined_on_start() {
+    let mut asks = Tui::started(config());
+    assert_eq!(asks.context(), Context::JoinRoom);
+    // joined with as the form stands, or left: the panes are next
+    asks.press(KeyCode::Enter);
+    assert_eq!(asks.context(), Context::Panes);
+    let room = RoomChange {
+        room: ROOM.into(),
+        password: "secret".to_string(),
+    };
+    assert!(asks.asked().contains(&room.into()));
+
+    let joins = Tui::started(Config {
+        auto_connect: true,
+        ..config()
+    });
+    assert_eq!(joins.context(), Context::Panes);
+}
+
+#[test]
 fn screen_not_in_a_room() {
     let mut tui = Tui::not_in_a_room();
     assert_screen("screen_not_in_a_room", tui.screen());
@@ -429,7 +479,7 @@ async fn pane_users() {
         .press(KeyCode::Down);
     assert_screen("pane_users_entered", tui.pane(|panes| panes.users));
 
-    tui.core.is_host(true);
+    tui.core.room_status(in_room(true));
     tui.published().await;
     assert_screen("pane_users_hosting", tui.pane(|panes| panes.users));
 }
@@ -803,6 +853,159 @@ async fn a_saved_playlist_is_added_below_the_cursor() {
 }
 
 #[tokio::test]
+async fn removed_videos_are_pasted_below_the_cursor_and_selected() {
+    let mut tui = Tui::in_room().await;
+    // the first two videos, taken off
+    tui.press(KeyCode::Enter)
+        .press(KeyCode::Char('x'))
+        .press(KeyCode::Char('d'));
+    assert_eq!(
+        tui.asked_playlist(),
+        [THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
+    );
+    tui.published().await;
+
+    tui.press(KeyCode::Down).press(KeyCode::Char('p'));
+    assert_eq!(
+        tui.asked_playlist(),
+        [THIRD, ACCENTED, FIRST, PLAYING, LONG, URL, NOT_IN_LIBRARY]
+    );
+
+    // the pasted videos are the selection: removing takes both off again
+    tui.press(KeyCode::Char('d'));
+    assert_eq!(
+        tui.asked_playlist(),
+        [THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
+    );
+}
+
+#[tokio::test]
+async fn copied_videos_are_moved_by_a_paste() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Enter)
+        .press(KeyCode::Char('y'))
+        .press(KeyCode::End)
+        .press(KeyCode::Char('p'));
+    // in the playlist once, where it was pasted
+    assert_eq!(
+        tui.asked_playlist(),
+        [PLAYING, THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY, FIRST]
+    );
+}
+
+#[tokio::test]
+async fn a_selection_is_reversed_where_it_is() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Enter)
+        .press(KeyCode::Char('x'))
+        .press(KeyCode::Char('x'))
+        .press(KeyCode::Char('r'));
+    assert_eq!(
+        tui.asked_playlist(),
+        [THIRD, PLAYING, FIRST, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
+    );
+}
+
+/// The playlist search of a user whose cursor is on the third video of the
+/// playlist, with what "harb" finds: the three episodes and the URL.
+async fn playlist_search() -> Tui {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Enter)
+        .press(KeyCode::Down)
+        .press(KeyCode::Down)
+        .press(KeyCode::Char('/'));
+    tui.searched().await;
+    tui.type_text("harb");
+    tui.searched().await;
+    let found = tui.view.app.playlist_search_widget_state.get_selected();
+    assert_eq!(found, Some(vec![Video::from(FIRST)]));
+    tui
+}
+
+#[tokio::test]
+async fn what_the_playlist_search_found_is_moved_below_the_cursor() {
+    let mut tui = playlist_search().await;
+    // the first two it found
+    tui.press_ctrl('x').press(KeyCode::Enter);
+    assert_eq!(
+        tui.asked_playlist(),
+        [THIRD, FIRST, PLAYING, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
+    );
+    assert_eq!(tui.context(), Context::Playlist);
+}
+
+#[tokio::test]
+async fn what_the_playlist_search_found_is_removed_wherever_it_is() {
+    let mut tui = playlist_search().await;
+    // the last two it found, which do not lie together in the playlist
+    tui.press(KeyCode::Down)
+        .press(KeyCode::Down)
+        .press_ctrl('x');
+    tui.press_ctrl('d');
+    assert_eq!(
+        tui.asked_playlist(),
+        [FIRST, PLAYING, ACCENTED, LONG, NOT_IN_LIBRARY]
+    );
+    assert_eq!(tui.context(), Context::Playlist);
+}
+
+#[tokio::test]
+async fn a_video_is_added_at_the_end_of_a_playlist_without_a_cursor() {
+    let mut tui = Tui::in_room().await;
+    tui.core.playlist(Playlist::default());
+    tui.published().await;
+    tui.view.app.playlist_widget_state.select(None);
+
+    tui.command("add to playlist Winter Garden.mkv");
+    assert_eq!(tui.asked_playlist(), ["Winter Garden.mkv"]);
+}
+
+#[tokio::test]
+async fn the_users_own_row_is_marked_from_the_start() {
+    let mut tui = Tui::not_in_a_room();
+    let users = tui.pane(|panes| panes.users);
+    assert!(
+        users.contains(&format!("{ME} ({})", UserRow::YOU)),
+        "{users}"
+    );
+}
+
+#[tokio::test]
+async fn sharing_is_said_only_while_it_goes_on() {
+    let mut tui = Tui::in_room().await;
+    let (said, _) = sharing_note(true).expect("a note while sharing");
+    assert!(!tui.pane(|panes| panes.playlist).contains(said));
+
+    tui.core.video_share(true);
+    tui.published().await;
+    assert!(tui.pane(|panes| panes.playlist).contains(said));
+}
+
+#[tokio::test]
+async fn a_user_who_shares_the_playing_video_is_marked() {
+    let mut tui = Tui::in_room().await;
+    assert!(!tui.pane(|panes| panes.users).contains(UserRow::SHARES));
+
+    let sharing = UserStatus {
+        offers: Some(SharedFile {
+            name: PLAYING.into(),
+            size: 1,
+        }),
+        ..user("bob", true)
+    };
+    tui.core.user_list(UserList::new(
+        ROOM.into(),
+        [user(ME, false), sharing, user("carol", false)],
+    ));
+    tui.published().await;
+    let users = tui.pane(|panes| panes.users);
+    assert!(
+        users.contains(&format!("bob ({})", UserRow::SHARES)),
+        "{users}"
+    );
+}
+
+#[tokio::test]
 async fn the_time_span_steps_on_and_back() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Up).press(KeyCode::Enter);
@@ -819,13 +1022,12 @@ async fn the_footer_follows_the_field_of_the_settings() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
     assert_eq!(tui.context(), Context::Settings);
-    let on_text = tui.overlay();
-    assert!(!on_text.contains(Action::SetJoinOnStart.label()));
+    let footer = format!("{}: {}", Key::Space.name(), Action::SetJoinOnStart.label());
+    assert!(!tui.overlay().contains(&footer));
 
     // past the relay and the port, onto the first switch
     tui.press(KeyCode::Down).press(KeyCode::Down);
     assert_eq!(tui.context(), Context::SettingsJoinOnStart);
-    let footer = format!("{}: {}", Key::Space.name(), Action::SetJoinOnStart.label());
     assert!(tui.overlay().contains(&footer));
 
     // a letter is text in the port, and nothing on a switch

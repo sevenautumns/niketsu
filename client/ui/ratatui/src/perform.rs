@@ -133,29 +133,29 @@ impl RatatuiView {
                 if context == C::Playlist
                     && let Some(video) = self.app.playlist_widget_state.get_current_video()
                 {
-                    self.select(video.clone());
+                    self.model.play(video.clone());
                 }
             }
             Action::Remove => match context {
                 C::Playlist => {
-                    if let Some(range) = self.app.playlist_widget_state.yank_clipboard() {
-                        self.remove_range(range);
+                    if let Some((first, last)) = self.app.playlist_widget_state.yank_clipboard() {
+                        self.model.remove_videos(first..=last);
                         self.app.playlist_widget_state.reset_offset();
                     }
                 }
                 C::SearchPlaylist => {
                     let found = self.app.playlist_search_widget_state.get_selected();
-                    for video in found.iter().flatten() {
-                        self.remove(video);
-                    }
+                    self.model.remove_each(&found.unwrap_or_default());
                     self.close_playlist_search();
                 }
                 _ => {}
             },
             Action::Move => {
                 if context == C::SearchPlaylist {
+                    // below the cursor of the playlist, wherever they were
                     if let Some(videos) = self.app.playlist_search_widget_state.get_selected() {
-                        self.move_range(videos);
+                        let cursor = self.app.playlist_widget_state.selected();
+                        self.model.place_videos(videos, cursor);
                     }
                     self.close_playlist_search();
                 }
@@ -298,9 +298,9 @@ impl RatatuiView {
             }
             Action::ReverseSelection => {
                 if context == C::Playlist
-                    && let Some(range) = self.app.playlist_widget_state.yank_clipboard()
+                    && let Some((first, last)) = self.app.playlist_widget_state.yank_clipboard()
                 {
-                    self.reverse_range(range);
+                    self.model.reverse_videos(first..=last);
                 }
             }
             Action::CopyName => {
@@ -453,7 +453,7 @@ impl RatatuiView {
             (Action::SendMessage, [_, ..]) => self.model.send_message(rest.to_string()),
             (Action::JoinRoom, [room]) => self.change_room(room, ""),
             (Action::JoinRoom, [room, password]) => self.change_room(room, password),
-            (Action::Remove, [_, ..]) => self.remove(&Video::from(rest)),
+            (Action::Remove, [_, ..]) => self.model.remove_each(&[Video::from(rest)]),
             (Action::Move, [_, .., position]) => {
                 // the name is all but the last word, with its spaces
                 let name = rest[..rest.len() - position.len()].trim_end();
@@ -543,38 +543,49 @@ impl RatatuiView {
 
     fn library_folders_changed(&mut self) {
         let folders = self.app.media_widget_state.get_paths();
-        self.change_media_dirs(folders.iter().map(Into::into).collect());
+        self.model
+            .change_db_paths(folders.iter().map(Into::into).collect());
     }
 
-    /// Adds `videos` to the playlist below the video under its cursor.
+    /// Adds `videos` to the playlist below the video under its cursor, and
+    /// at its end while it has no cursor.
     fn add_below_cursor(&mut self, videos: Vec<Video>) {
-        if videos.is_empty() {
-            return;
-        }
-        match self.app.playlist_widget_state.selected() {
-            Some(index) => self.insert_range(index + 1, videos),
-            None => self.insert_range(0, videos),
-        }
+        let cursor = self.app.playlist_widget_state.selected();
+        self.model.add_videos(videos, cursor);
     }
 
-    /// Adds the copied or removed videos below the video under the cursor,
+    /// Moves the video called `video` to `position`, counted from 0.
+    fn move_to(&mut self, video: &Video, position: usize) {
+        let Some(from) = self.model.playlist.get_inner_arc().find(video) else {
+            return;
+        };
+        // core counts in the playlist as it is before the move, in which
+        // the videos behind this one are one place further down
+        let to = match position > from {
+            true => position.saturating_add(1),
+            false => position,
+        };
+        self.model.move_videos(from..=from, to);
+    }
+
+    /// Puts the copied or removed videos below the video under the cursor,
     /// and selects them.
     fn paste_videos(&mut self) {
         let playlist = &self.app.playlist_widget_state;
         let Some(videos) = playlist.get_clipboard() else {
             return;
         };
-        let pasted = videos.len();
-        let index = match playlist.selected() {
-            Some(index) => index.saturating_add(1),
-            None => 0,
+        let Some(first) = videos.first().cloned() else {
+            return;
         };
-        self.append_at(index, videos);
+        let pasted = videos.len();
+        self.model.place_videos(videos, playlist.selected());
 
-        let playlist = &mut self.app.playlist_widget_state;
-        playlist.increase_list_len(pasted);
-        playlist.nav().down();
-        playlist.increase_selection_offset_by(pasted.saturating_sub(1));
+        // the model has the videos in their place already
+        self.show_playlist();
+        if let Some(first) = self.model.playlist.get_inner_arc().find(&first) {
+            self.app.playlist_widget_state.select_from(first, pasted);
+        }
     }
 
     fn close_library_search(&mut self) {

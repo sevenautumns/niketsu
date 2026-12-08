@@ -1,7 +1,7 @@
-use delegate::delegate;
+use niketsu_core::ui::Tone;
 use ratatui::style::{Color, Modifier, Style};
 use serde_with::{DeserializeFromStr, SerializeDisplay};
-use strum::{Display, EnumIter, EnumString};
+use strum::{Display, EnumIter, EnumString, IntoEnumIterator};
 
 pub trait ThemedWidget {
     fn set_state(&mut self, state: ThemeState) {
@@ -13,186 +13,283 @@ pub trait ThemedWidget {
     fn theme(&mut self) -> &mut ThemeWrapper;
 }
 
+/// The cursor of a list, in front of the row it is on. Never the mark of
+/// the playing video: both can be on one row.
+pub const CURSOR: &str = "> ";
+
+/// The colours of the TUI. A widget asks for the style of a [`Tone`] and of
+/// what the user's place on the screen looks like; no colour has a name
+/// outside this file (`client/ui/DESIGN.md` §5).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Theme {
-    pub bg: Color,
-    pub fg: Color,
-    pub accent: Color,
-    pub highlight_bg: Color,
-    pub highlight_fg: Color,
+    bg: Color,
+    /// `Tone::Normal`.
+    fg: Color,
+    muted: Color,
+    accent: Color,
+    good: Color,
+    warning: Color,
+    error: Color,
+    /// Behind the row under the cursor, and behind a selection.
+    cursor_bg: Color,
+}
+
+const fn rgb(red: u8, green: u8, blue: u8) -> Color {
+    Color::Rgb(red, green, blue)
 }
 
 //TODO: check if these themes are approximately correct
 impl Theme {
-    pub const fn new(bg: Color, fg: Color, accent: Color, hbg: Color, hfg: Color) -> Self {
-        Self {
-            bg,
-            fg,
-            accent,
-            highlight_bg: hbg,
-            highlight_fg: hfg,
+    /// The colours of the terminal itself.
+    pub const NIKETSU: Self = Self {
+        bg: Color::Reset,
+        fg: Color::White,
+        muted: Color::DarkGray,
+        accent: Color::Magenta,
+        good: Color::Green,
+        warning: Color::Yellow,
+        error: Color::Red,
+        cursor_bg: Color::Reset,
+    };
+
+    pub const DRACULA: Self = Self {
+        bg: rgb(40, 42, 54),
+        fg: rgb(248, 248, 242),
+        muted: rgb(98, 114, 164),
+        accent: rgb(255, 121, 198),
+        good: rgb(80, 250, 123),
+        warning: rgb(255, 184, 108),
+        error: rgb(255, 85, 85),
+        cursor_bg: rgb(68, 71, 90),
+    };
+
+    pub const GRUVBOX_DARK: Self = Self {
+        bg: rgb(29, 32, 33),
+        fg: rgb(235, 219, 178),
+        muted: rgb(146, 131, 116),
+        accent: rgb(250, 189, 47),
+        good: rgb(184, 187, 38),
+        warning: rgb(254, 128, 25),
+        error: rgb(251, 73, 52),
+        cursor_bg: rgb(50, 48, 47),
+    };
+
+    pub const CATPPUCCIN_FRAPPE: Self = Self {
+        bg: rgb(48, 52, 70),
+        fg: rgb(198, 208, 245),
+        muted: rgb(131, 139, 167),
+        accent: rgb(202, 158, 230),
+        good: rgb(166, 209, 137),
+        warning: rgb(229, 200, 144),
+        error: rgb(231, 130, 132),
+        cursor_bg: rgb(65, 69, 89),
+    };
+
+    pub const TOKYO_NIGHT: Self = Self {
+        bg: rgb(26, 27, 38),
+        fg: rgb(192, 202, 245),
+        muted: rgb(86, 95, 137),
+        accent: rgb(122, 162, 247),
+        good: rgb(158, 206, 106),
+        warning: rgb(224, 175, 104),
+        error: rgb(247, 118, 142),
+        cursor_bg: rgb(22, 22, 30),
+    };
+
+    pub const NORD: Self = Self {
+        bg: rgb(46, 52, 64),
+        fg: rgb(216, 222, 233),
+        muted: rgb(97, 110, 136),
+        accent: rgb(136, 192, 208),
+        good: rgb(163, 190, 140),
+        warning: rgb(235, 203, 139),
+        error: rgb(191, 97, 106),
+        cursor_bg: rgb(59, 66, 82),
+    };
+
+    pub const OXOCARBON_DARK: Self = Self {
+        bg: rgb(22, 22, 22),
+        fg: rgb(244, 244, 244),
+        muted: rgb(111, 111, 111),
+        accent: rgb(15, 98, 254),
+        good: rgb(66, 190, 101),
+        warning: rgb(241, 194, 27),
+        error: rgb(250, 77, 86),
+        cursor_bg: rgb(38, 38, 38),
+    };
+
+    pub const LIGHT: Self = Self {
+        bg: rgb(255, 255, 255),
+        fg: rgb(0, 0, 0),
+        muted: rgb(120, 120, 120),
+        accent: rgb(94, 124, 226),
+        good: rgb(26, 127, 55),
+        warning: rgb(154, 103, 0),
+        error: rgb(207, 34, 46),
+        cursor_bg: rgb(245, 245, 245),
+    };
+
+    pub const DARK: Self = Self {
+        bg: rgb(32, 34, 37),
+        fg: rgb(230, 230, 230),
+        muted: rgb(140, 144, 150),
+        accent: rgb(94, 124, 226),
+        good: rgb(106, 190, 120),
+        warning: rgb(229, 192, 123),
+        error: rgb(224, 108, 117),
+        cursor_bg: rgb(42, 44, 47),
+    };
+
+    pub const SOLARIZED_LIGHT: Self = Self {
+        bg: rgb(253, 246, 227),
+        fg: rgb(101, 123, 131),
+        muted: rgb(147, 161, 161),
+        accent: rgb(42, 161, 152),
+        good: rgb(133, 153, 0),
+        warning: rgb(181, 137, 0),
+        error: rgb(220, 50, 47),
+        cursor_bg: rgb(238, 232, 213),
+    };
+
+    pub const SOLARIZED_DARK: Self = Self {
+        bg: rgb(0, 43, 54),
+        fg: rgb(131, 148, 150),
+        muted: rgb(88, 110, 117),
+        accent: rgb(42, 161, 152),
+        good: rgb(133, 153, 0),
+        warning: rgb(181, 137, 0),
+        error: rgb(220, 50, 47),
+        cursor_bg: rgb(7, 54, 66),
+    };
+
+    pub const GRUVBOX_LIGHT: Self = Self {
+        bg: rgb(251, 241, 199),
+        fg: rgb(40, 40, 40),
+        muted: rgb(124, 111, 100),
+        accent: rgb(69, 133, 136),
+        good: rgb(121, 116, 14),
+        warning: rgb(181, 118, 20),
+        error: rgb(157, 0, 6),
+        cursor_bg: rgb(235, 219, 178),
+    };
+
+    pub const KANAGAWA_WAVE: Self = Self {
+        bg: rgb(31, 31, 40),
+        fg: rgb(220, 215, 186),
+        muted: rgb(114, 113, 105),
+        accent: rgb(126, 156, 216),
+        good: rgb(152, 187, 108),
+        warning: rgb(230, 195, 132),
+        error: rgb(255, 93, 98),
+        cursor_bg: rgb(34, 50, 73),
+    };
+
+    pub const ATSUI: Self = Self {
+        bg: rgb(34, 20, 12),
+        fg: rgb(199, 90, 36),
+        muted: rgb(128, 70, 45),
+        accent: rgb(222, 184, 135),
+        good: rgb(150, 170, 70),
+        warning: rgb(255, 200, 60),
+        error: rgb(240, 40, 60),
+        cursor_bg: rgb(55, 30, 20),
+    };
+
+    pub const AUTUMN: Self = Self {
+        bg: rgb(52, 34, 23),
+        fg: rgb(136, 99, 65),
+        muted: rgb(100, 75, 55),
+        accent: rgb(190, 165, 130),
+        good: rgb(140, 150, 80),
+        warning: rgb(215, 165, 60),
+        error: rgb(200, 70, 50),
+        cursor_bg: rgb(80, 55, 40),
+    };
+
+    /// Text that means `tone`.
+    pub fn tone(self, tone: Tone) -> Style {
+        let fg = match tone {
+            Tone::Normal => self.fg,
+            Tone::Muted => self.muted,
+            Tone::Accent => self.accent,
+            Tone::Good => self.good,
+            Tone::Warning => self.warning,
+            Tone::Error => self.error,
+        };
+        Style::default().bg(self.bg).fg(fg)
+    }
+
+    /// Text that means nothing special, and the ground everything is
+    /// drawn on.
+    pub fn base(self) -> Style {
+        self.tone(Tone::Normal)
+    }
+
+    /// Where the user is, said louder than by the accent alone: the title
+    /// of what they are inside, the field of a form they are on.
+    pub fn here(self) -> Style {
+        self.tone(Tone::Accent).add_modifier(Modifier::BOLD)
+    }
+
+    /// The row under the cursor of a list, and the rows of a selection.
+    pub fn cursor(self) -> Style {
+        self.here().bg(self.cursor_bg)
+    }
+
+    /// The cursor of a text field that is typed into.
+    pub fn text_cursor(self) -> Style {
+        self.tone(Tone::Accent).add_modifier(Modifier::REVERSED)
+    }
+
+    /// The border of a pane, by where the focus is.
+    pub fn border(self, state: ThemeState) -> Style {
+        match state {
+            ThemeState::Unfocused => self.base(),
+            ThemeState::Focused | ThemeState::Entered => self.tone(Tone::Accent),
         }
     }
 
-    pub const NIKETSU: Self = Self::new(
-        Color::Reset,
-        Color::White,
-        Color::Magenta,
-        Color::Reset,
-        Color::Cyan,
-    );
-
-    pub const DRACULA: Self = Self::new(
-        Color::Rgb(40, 42, 54),
-        Color::Rgb(248, 248, 242),
-        Color::Rgb(255, 121, 198),
-        Color::Rgb(68, 71, 90),
-        Color::Rgb(139, 233, 253),
-    );
-
-    pub const GRUVBOX_DARK: Self = Self::new(
-        Color::Rgb(29, 32, 33),
-        Color::Rgb(235, 219, 178),
-        Color::Rgb(250, 189, 47),
-        Color::Rgb(50, 48, 47),
-        Color::Rgb(131, 165, 152),
-    );
-
-    pub const CATPPUCCIN_FRAPPE: Theme = Theme {
-        bg: Color::Rgb(48, 52, 70),
-        fg: Color::Rgb(198, 208, 245),
-        accent: Color::Rgb(202, 158, 230),
-        highlight_bg: Color::Rgb(65, 69, 89),
-        highlight_fg: Color::Rgb(153, 209, 219),
-    };
-
-    pub const TOKYO_NIGHT: Theme = Theme {
-        bg: Color::Rgb(26, 27, 38),
-        fg: Color::Rgb(192, 202, 245),
-        accent: Color::Rgb(122, 162, 247),
-        highlight_bg: Color::Rgb(22, 22, 30),
-        highlight_fg: Color::Rgb(125, 207, 255),
-    };
-
-    pub const NORD: Theme = Theme {
-        bg: Color::Rgb(46, 52, 64),
-        fg: Color::Rgb(216, 222, 233),
-        accent: Color::Rgb(136, 192, 208),
-        highlight_bg: Color::Rgb(59, 66, 82),
-        highlight_fg: Color::Rgb(143, 188, 187),
-    };
-
-    pub const OXOCARBON_DARK: Theme = Theme {
-        bg: Color::Rgb(22, 22, 22),
-        fg: Color::Rgb(244, 244, 244),
-        accent: Color::Rgb(15, 98, 254),
-        highlight_bg: Color::Rgb(38, 38, 38),
-        highlight_fg: Color::Rgb(130, 207, 255),
-    };
-
-    pub const LIGHT: Self = Self::new(
-        Color::Rgb(255, 255, 255),
-        Color::Rgb(0, 0, 0),
-        Color::Rgb(94, 124, 226),
-        Color::Rgb(245, 245, 245),
-        Color::Rgb(94, 124, 226),
-    );
-
-    pub const DARK: Self = Self::new(
-        Color::Rgb(32, 34, 37),
-        Color::Rgb(230, 230, 230),
-        Color::Rgb(94, 124, 226),
-        Color::Rgb(42, 44, 47),
-        Color::Rgb(94, 124, 226),
-    );
-
-    pub const SOLARIZED_LIGHT: Self = Self::new(
-        Color::Rgb(253, 246, 227),
-        Color::Rgb(101, 123, 131),
-        Color::Rgb(42, 161, 152),
-        Color::Rgb(238, 232, 213),
-        Color::Rgb(38, 139, 210),
-    );
-
-    pub const SOLARIZED_DARK: Self = Self::new(
-        Color::Rgb(0, 43, 54),
-        Color::Rgb(131, 148, 150),
-        Color::Rgb(42, 161, 152),
-        Color::Rgb(7, 54, 66),
-        Color::Rgb(38, 139, 210),
-    );
-
-    pub const GRUVBOX_LIGHT: Self = Self::new(
-        Color::Rgb(251, 241, 199),
-        Color::Rgb(40, 40, 40),
-        Color::Rgb(69, 133, 136),
-        Color::Rgb(235, 219, 178),
-        Color::Rgb(7, 102, 120),
-    );
-
-    pub const KANAGAWA_WAVE: Self = Self::new(
-        Color::Rgb(31, 31, 40),
-        Color::Rgb(220, 215, 186),
-        Color::Rgb(126, 156, 216),
-        Color::Rgb(34, 50, 73),
-        Color::Rgb(127, 180, 202),
-    );
-
-    pub const ATSUI: Self = Self::new(
-        Color::Rgb(34, 20, 12),
-        Color::Rgb(199, 90, 36),
-        Color::Rgb(222, 184, 135),
-        Color::Rgb(55, 30, 20),
-        Color::Rgb(255, 140, 0),
-    );
-
-    pub const AUTUMN: Self = Self::new(
-        Color::Rgb(52, 34, 23),
-        Color::Rgb(136, 99, 65),
-        Color::Rgb(190, 165, 130),
-        Color::Rgb(80, 55, 40),
-        Color::Rgb(180, 130, 90),
-    );
-
-    pub fn base(self) -> Style {
-        Style::default().bg(self.bg).fg(self.fg)
-    }
-
-    pub fn accent(self) -> Style {
-        Style::default().bg(self.bg).fg(self.accent)
-    }
-
-    pub fn highlight_fg(self) -> Style {
-        Style::default().bg(self.bg).fg(self.highlight_fg)
-    }
-
-    pub fn highlight(self) -> Style {
-        Style::default()
-            .bg(self.highlight_bg)
-            .fg(self.highlight_fg)
-            .add_modifier(Modifier::BOLD)
+    /// The title of a pane, by where the focus is.
+    pub fn title(self, state: ThemeState) -> Style {
+        match state {
+            ThemeState::Unfocused => self.base(),
+            ThemeState::Focused => self.tone(Tone::Accent),
+            ThemeState::Entered => self.here(),
+        }
     }
 }
 
+/// A theme by its name, as the settings show it and `ratatui.toml` keeps
+/// it. The themes are in the order the settings step through them.
 #[derive(
-    SerializeDisplay, DeserializeFromStr, EnumIter, EnumString, Clone, Default, Debug, Display,
+    SerializeDisplay,
+    DeserializeFromStr,
+    EnumIter,
+    EnumString,
+    Clone,
+    Default,
+    Debug,
+    Display,
+    PartialEq,
+    Eq,
 )]
 pub enum ThemeSelection {
     #[default]
     Niketsu,
-    Dark,
     Light,
-    #[strum(serialize = "Solarized Dark")]
-    SolarizedDark,
-    #[strum(serialize = "Solarized Light")]
-    SolarizedLight,
+    Dark,
     Dracula,
-    #[strum(serialize = "Gruvbox Dark")]
-    GruvboxDark,
     #[strum(serialize = "Gruvbox Light")]
     GruvboxLight,
-    #[strum(serialize = "Catpuccin Frappe")]
-    CatpuccinFrappe,
+    #[strum(serialize = "Gruvbox Dark")]
+    GruvboxDark,
+    #[strum(serialize = "Solarized Light")]
+    SolarizedLight,
+    #[strum(serialize = "Solarized Dark")]
+    SolarizedDark,
+    /// Read under the name it was saved with while that was misspelt, too.
+    #[strum(to_string = "Catppuccin Frappe", serialize = "Catpuccin Frappe")]
+    CatppuccinFrappe,
     #[strum(serialize = "Tokyo Night")]
     TokyoNight,
     Nord,
@@ -200,8 +297,8 @@ pub enum ThemeSelection {
     OxocarbonDark,
     #[strum(serialize = "Kanagawa Wave")]
     KanagawaWave,
-    Atsui,
     Autumn,
+    Atsui,
 }
 
 impl From<ThemeSelection> for Theme {
@@ -221,7 +318,7 @@ impl ThemeSelection {
             ThemeSelection::SolarizedDark => Theme::SOLARIZED_DARK,
             ThemeSelection::SolarizedLight => Theme::SOLARIZED_LIGHT,
             ThemeSelection::GruvboxLight => Theme::GRUVBOX_LIGHT,
-            ThemeSelection::CatpuccinFrappe => Theme::CATPPUCCIN_FRAPPE,
+            ThemeSelection::CatppuccinFrappe => Theme::CATPPUCCIN_FRAPPE,
             ThemeSelection::TokyoNight => Theme::TOKYO_NIGHT,
             ThemeSelection::Nord => Theme::NORD,
             ThemeSelection::OxocarbonDark => Theme::OXOCARBON_DARK,
@@ -231,48 +328,25 @@ impl ThemeSelection {
         }
     }
 
+    /// The theme after this one; after the last one, the first.
     pub fn next(&self) -> ThemeSelection {
-        match self {
-            ThemeSelection::Niketsu => ThemeSelection::Light,
-            ThemeSelection::Light => ThemeSelection::Dark,
-            ThemeSelection::Dark => ThemeSelection::Dracula,
-            ThemeSelection::Dracula => ThemeSelection::GruvboxLight,
-            ThemeSelection::GruvboxLight => ThemeSelection::GruvboxDark,
-            ThemeSelection::GruvboxDark => ThemeSelection::SolarizedLight,
-            ThemeSelection::SolarizedLight => ThemeSelection::SolarizedDark,
-            ThemeSelection::SolarizedDark => ThemeSelection::CatpuccinFrappe,
-            ThemeSelection::CatpuccinFrappe => ThemeSelection::TokyoNight,
-            ThemeSelection::TokyoNight => ThemeSelection::Nord,
-            ThemeSelection::Nord => ThemeSelection::OxocarbonDark,
-            ThemeSelection::OxocarbonDark => ThemeSelection::KanagawaWave,
-            ThemeSelection::KanagawaWave => ThemeSelection::Autumn,
-            ThemeSelection::Autumn => ThemeSelection::Atsui,
-            ThemeSelection::Atsui => ThemeSelection::Niketsu,
-        }
+        Self::after(self, Self::iter())
     }
 
+    /// The theme before this one; before the first one, the last.
     pub fn previous(&self) -> ThemeSelection {
-        match self {
-            ThemeSelection::Niketsu => ThemeSelection::Atsui,
-            ThemeSelection::Light => ThemeSelection::Niketsu,
-            ThemeSelection::Dark => ThemeSelection::Light,
-            ThemeSelection::Dracula => ThemeSelection::Dark,
-            ThemeSelection::GruvboxLight => ThemeSelection::Dracula,
-            ThemeSelection::GruvboxDark => ThemeSelection::GruvboxLight,
-            ThemeSelection::SolarizedLight => ThemeSelection::GruvboxDark,
-            ThemeSelection::SolarizedDark => ThemeSelection::SolarizedLight,
-            ThemeSelection::CatpuccinFrappe => ThemeSelection::SolarizedDark,
-            ThemeSelection::TokyoNight => ThemeSelection::CatpuccinFrappe,
-            ThemeSelection::Nord => ThemeSelection::TokyoNight,
-            ThemeSelection::OxocarbonDark => ThemeSelection::Nord,
-            ThemeSelection::KanagawaWave => ThemeSelection::OxocarbonDark,
-            ThemeSelection::Autumn => ThemeSelection::KanagawaWave,
-            ThemeSelection::Atsui => ThemeSelection::Autumn,
-        }
+        Self::after(self, Self::iter().rev())
+    }
+
+    /// What follows `theme` in `themes`, taken as a circle.
+    fn after(theme: &Self, themes: impl Iterator<Item = Self> + Clone) -> Self {
+        let mut from_it = themes.cycle().skip_while(|other| other != theme);
+        from_it.nth(1).unwrap_or_default()
     }
 }
 
-#[derive(Clone, Default, Debug)]
+/// Where the focus is, as a pane sees it.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub enum ThemeState {
     /// A pane the focus is not on.
     #[default]
@@ -283,6 +357,7 @@ pub enum ThemeState {
     Entered,
 }
 
+/// The theme of a widget, and where the focus is for it.
 #[derive(Clone, Default, Debug)]
 pub struct ThemeWrapper {
     inner: Theme,
@@ -305,24 +380,80 @@ impl ThemeWrapper {
         self.state = state;
     }
 
-    pub fn style(&self) -> Style {
-        match self.state {
-            ThemeState::Unfocused => self.inner.base(),
-            ThemeState::Entered => self.inner.highlight_fg(),
-            ThemeState::Focused => self.inner.accent(),
-        }
+    /// Whether the user is inside the pane.
+    pub fn entered(&self) -> bool {
+        self.state == ThemeState::Entered
+    }
+
+    pub fn border(&self) -> Style {
+        self.inner.border(self.state)
+    }
+
+    pub fn title(&self) -> Style {
+        self.inner.title(self.state)
     }
 
     pub fn inner(&self) -> Theme {
         self.inner
     }
 
-    delegate! {
-        to self.inner {
-            pub fn highlight(&self) -> Style;
-            pub fn highlight_fg(&self) -> Style;
-            pub fn base(&self) -> Style;
-            pub fn accent(&self) -> Style;
+    pub fn base(&self) -> Style {
+        self.inner.base()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use super::*;
+
+    #[test]
+    fn the_themes_step_in_a_circle_through_every_one() {
+        let count = ThemeSelection::iter().count();
+        let mut theme = ThemeSelection::default();
+        let mut seen = vec![theme.clone()];
+        for _ in 1..count {
+            theme = theme.next();
+            assert!(!seen.contains(&theme), "{theme} comes twice");
+            assert_eq!(theme.previous(), seen[seen.len() - 1]);
+            seen.push(theme.clone());
+        }
+        assert_eq!(theme.next(), ThemeSelection::default());
+        assert_eq!(ThemeSelection::default().previous(), theme);
+    }
+
+    #[test]
+    fn a_theme_is_read_by_the_name_it_is_written_with() {
+        for theme in ThemeSelection::iter() {
+            assert_eq!(ThemeSelection::from_str(&theme.to_string()), Ok(theme));
+        }
+    }
+
+    #[test]
+    fn the_misspelt_name_of_a_theme_is_still_read() {
+        let saved = ThemeSelection::from_str("Catpuccin Frappe");
+        assert_eq!(saved, Ok(ThemeSelection::CatppuccinFrappe));
+        assert_eq!(
+            ThemeSelection::CatppuccinFrappe.to_string(),
+            "Catppuccin Frappe"
+        );
+    }
+
+    #[test]
+    fn every_tone_is_told_from_plain_text_in_every_theme() {
+        let tones = [
+            Tone::Muted,
+            Tone::Accent,
+            Tone::Good,
+            Tone::Warning,
+            Tone::Error,
+        ];
+        for selection in ThemeSelection::iter() {
+            let theme = selection.theme();
+            for tone in tones {
+                assert_ne!(theme.tone(tone), theme.base(), "{tone:?} in {selection}");
+            }
         }
     }
 }

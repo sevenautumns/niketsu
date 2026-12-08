@@ -1,10 +1,10 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Users in room lounge [CLIENT]────────────────────────────────────────────┐┌Database─────────────────────────────────────────────────────────────────┐
-│alice                                                                    ││  ███████████████████████████6 files loaded ███████████████████████████  │
-│bob                                                                      │└─────────────────────────────────────────────────────────────────────────┘
-│carol                                                                    │┌Recently added videos (Monthly)──────────────────────────────────────────┐
+┌Users─────────────────────────────────────────────────────────Room lounge┐┌Library──────────────────────────────────────────────────────────────────┐
+│alice (you)  Not ready                                                   ││ 6 videos                                                                │
+│bob          Ready                                                       │└─────────────────────────────────────────────────────────────────────────┘
+│carol        Not ready                                                   │┌Recently added videos──────────────────────────────────────────Past month┐
 │                                                                         ││> Harbour Lights - 01.mkv                                                │
 │                                                                         ││  Harbour Lights - 02.mkv                                                │
 │                                                                         ││  Harbour Lights - 03.mkv                                                │
@@ -12,21 +12,21 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         ││                                                                         │
 └──────────────────────────────────────────────────────────────────────(3)┘│                                                                         │
 ┌Chat─────────────────────────────────────────────────────────────────────┐│                                                                         │
-│Room notification at 20:15:01:                                           ││                                                                         │
-│alice joined the room                                                    │└──────────────────────────────────────────────────────────────────────(4)┘
-│bob at 20:15:07:                                                         │┌Playlist──────────────────────────────────────────────────────not sharing┐
-│ready when you are                                                       ││> Harbour Lights - 01.mkv                                                │
-│alice at 20:15:12:                                                       ││  ▶ Harbour Lights - 02.mkv                                              │
-│one minute, getting tea                                                  ││  Harbour Lights - 03.mkv                                                │
-│carol at 20:15:30:                                                       ││  Señorita Ōkami - 01.mkv                                                │
-│I have only seen the first one, and that was years ago, so do not expect ││  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro│
-│me to remember who anybody is or why they are on that boat               ││  https://example.org/watch?v=harbour                                    │
-│User action of bob at 20:15:41:                                          ││  Lost Reel.mkv                                                          │
-│bob started playback                                                     ││                                                                         │
-│Room notification at 20:15:42:                                           ││                                                                         │
-│Username changed to alice_synergy                                        ││                                                                         │
-│Internal notification at 20:15:55:                                       ││                                                                         │
-│Nobody in the room shares this video.                                    ││                                                                         │
+│20:15 alice joined the room                                              ││                                                                         │
+│20:15 bob: ready when you are                                            │└──────────────────────────────────────────────────────────────────────(4)┘
+│20:15 alice: one minute, getting tea                                     │┌Playlist─────────────────────────────────────────────────────────────────┐
+│20:15 carol: I have only seen the first one, and that was years ago,     ││> Harbour Lights - 01.mkv                                                │
+│      so do not expect me to remember who anybody is or why they are on  ││  ▶ Harbour Lights - 02.mkv                                              │
+│      that boat                                                          ││  Harbour Lights - 03.mkv                                                │
+│20:15 bob started playback                                               ││  Señorita Ōkami - 01.mkv                                                │
+│20:15 Username changed to alice_synergy                                  ││  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro│
+│20:15 Nobody in the room shares this video.                              ││  https://example.org/watch?v=harbour                                    │
+│                                                                         ││  Lost Reel.mkv  not in your library                                     │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
+│                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
@@ -38,31 +38,29 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘│                                                                         │
-┌Message here─────────────────────────────────────────────────────────────┐│                                                                         │
-│ Write a message                                                         ││                                                                         │
+┌Message──────────────────────────────────────────────────────────────────┐│                                                                         │
+│ Message to the room                                                     ││                                                                         │
 │                                                                         ││                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────(7)┘
  Tab: Next, Enter: Open, Space: Menu, ?: Help, q: Quit
 
 styles, by row and columns
-    1  1..74 fg:Red | 78..105 fg:Green | 105..119 fg:Black bg:Green | 119..120 fg:Reset bg:Green | 120..147 fg:Green
-    2  1..74 fg:Green
-    3  1..74 fg:Red
-    4  76..149 fg:Cyan BOLD
-   11  1..74 fg:LightRed
-   13  1..74 fg:Gray | 75..138 fg:Magenta | 138..149 fg:Red | 149..150 fg:Magenta
-   14  75..76 fg:Magenta | 76..149 fg:Cyan BOLD | 149..150 fg:Magenta
-   15  1..74 fg:Gray | 75..76 fg:Magenta | 76..78 fg:Gray | 78..149 fg:Yellow | 149..150 fg:Magenta
-   16  75..76 fg:Magenta | 76..78 fg:Gray | 78..150 fg:Magenta
-   17  1..74 fg:Gray | 75..76 fg:Magenta | 76..78 fg:Gray | 78..150 fg:Magenta
-18-19  75..76 fg:Magenta | 76..78 fg:Gray | 78..150 fg:Magenta
-   20  1..74 fg:Magenta | 75..76 fg:Magenta | 76..78 fg:Gray | 78..150 fg:Magenta
-   21  75..150 fg:Magenta
-   22  1..74 fg:LightRed | 75..150 fg:Magenta
-   23  75..150 fg:Magenta
-24-25  1..74 fg:Cyan BOLD | 75..150 fg:Magenta
-26-37  75..150 fg:Magenta
-   38  2..74 fg:DarkGray | 75..150 fg:Magenta
-   39  1..74 fg:DarkGray | 75..150 fg:Magenta
-   40  75..150 fg:Magenta
-   41  0..150 fg:Magenta
+    1  6..12 fg:DarkGray | 14..23 fg:Yellow
+    2  14..19 fg:Green
+    3  14..23 fg:Yellow | 139..149 fg:DarkGray
+    4  76..149 fg:Magenta BOLD
+    9  71..74 fg:DarkGray
+   11  1..28 fg:DarkGray
+   12  1..7 fg:DarkGray | 146..149 fg:DarkGray
+   13  1..7 fg:DarkGray | 7..13 BOLD | 75..150 fg:Magenta
+   14  1..7 fg:DarkGray | 75..76 fg:Magenta | 76..149 fg:Magenta BOLD | 149..150 fg:Magenta
+   15  75..76 fg:Magenta | 78..103 fg:Magenta | 149..150 fg:Magenta
+   16  75..76 fg:Magenta | 149..150 fg:Magenta
+   17  1..27 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
+   18  1..7 fg:DarkGray | 7..40 fg:Yellow | 75..76 fg:Magenta | 149..150 fg:Magenta
+   19  1..7 fg:DarkGray | 7..44 fg:Red | 75..76 fg:Magenta | 149..150 fg:Magenta
+   20  75..76 fg:Magenta | 93..112 fg:Yellow | 149..150 fg:Magenta
+21-37  75..76 fg:Magenta | 149..150 fg:Magenta
+   38  2..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
+   39  1..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
+   40  75..146 fg:Magenta | 146..149 fg:DarkGray | 149..150 fg:Magenta

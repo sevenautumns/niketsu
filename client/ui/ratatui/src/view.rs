@@ -1,5 +1,4 @@
 use std::io::{self, Stdout};
-use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
 
@@ -18,7 +17,9 @@ use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::PlaylistBrowser;
-use niketsu_core::ui::{UiModel, UserInterface};
+use niketsu_core::ui::{
+    ChatLine, LibraryStatus, PlaylistRow, RoomStatus, TextField, UiModel, UserInterface, UserRow,
+};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::CrosstermBackend;
 use ratatui::{Frame, Terminal};
@@ -27,6 +28,7 @@ use tracing::warn;
 
 use super::widget::playlist::PlaylistWidget;
 use crate::config::{RatatuiConfig, ThemeSaver};
+use crate::handler::login::Login;
 use crate::handler::{OverlayState, RenderHandler, State};
 use crate::keymap::Context;
 use crate::theme::{ThemeSelection, ThemeState, ThemedWidget};
@@ -163,8 +165,9 @@ impl App {
         clipboard: Option<Clipboard>,
     ) -> App {
         let theme = theme_config.theme_selection.theme();
+        let joins_on_start = config.auto_connect;
 
-        App {
+        let mut app = App {
             chat_widget_state: ChatWidgetState::new(theme),
             database_widget_state: DatabaseWidgetState::new(theme),
             users_widget_state: UsersWidgetState::new(theme),
@@ -180,21 +183,15 @@ impl App {
             settings_widget_state: SettingsWidgetState::new(&config, &theme_config.theme_selection),
             help_widget_state: HelpWidgetState::new(theme),
             login_widget_state: LoginWidgetState::new(&config, theme),
-            browser_search_widget_state: SearchWidgetState::new(
-                "Database Search".to_string(),
-                theme,
-            ),
+            browser_search_widget_state: SearchWidgetState::new(TextField::LibrarySearch, theme),
             media_widget_state: MediaDirWidgetState::new(config.media_dirs, theme),
-            playlist_search_widget_state: SearchWidgetState::new(
-                "Playlist Search".to_string(),
-                theme,
-            ),
+            playlist_search_widget_state: SearchWidgetState::new(TextField::PlaylistSearch, theme),
             playlist_browser_widget_state: PlaylistBrowserWidgetState::new(theme),
             video_name_widget_state: VideoNameWidgetState::new("".to_string(), theme),
             recently_widget_state: RecentlyWidgetState::new(theme),
             footer_widget_state: {
                 let mut footer_widget_state = FooterWidgetState::new(theme);
-                footer_widget_state.set_content(Context::Panes, false);
+                footer_widget_state.set_content(Context::Panes);
                 footer_widget_state
             },
             current_browser_search: None,
@@ -206,7 +203,12 @@ impl App {
             prev_state: None,
             mode: Mode::Normal,
             prev_mode: None,
+        };
+        // a room is asked for on start, unless niketsu joins one itself
+        if !joins_on_start {
+            app.open(OverlayState::from(Login {}));
         }
+        app
     }
 
     pub fn set_current_state(&mut self, state: State) {
@@ -307,9 +309,7 @@ impl App {
 
     /// Brings the footer in line with where the user is.
     pub fn set_footer(&mut self) {
-        let context = self.context();
-        let entered = self.mode == Mode::Entered || context == Context::Menu;
-        self.footer_widget_state.set_content(context, entered);
+        self.footer_widget_state.set_content(self.context());
     }
 }
 
@@ -327,14 +327,22 @@ impl RatatuiView {
         Pin<Box<dyn Future<Output = anyhow::Result<()>>>>,
     ) {
         let ui = UserInterface::new(&config);
-        let app = App::new(config);
-        let mut view = Self {
-            app,
-            model: ui.model().clone(),
-            running: true,
-        };
+        let mut view = Self::new(App::new(config), ui.model().clone());
         let handle = Box::pin(async move { view.run().await });
         (ui, handle)
+    }
+
+    /// A view of `model`. It shows from the start what the model holds
+    /// from the start: who the user is.
+    fn new(app: App, model: UiModel) -> Self {
+        let mut view = Self {
+            app,
+            model,
+            running: true,
+        };
+        view.show_users();
+        view.show_chat();
+        view
     }
 
     pub async fn run(&mut self) -> Result<()> {
@@ -443,64 +451,97 @@ impl RatatuiView {
         self.highlight();
     }
 
+    /// Takes in what core has published since the last time. What a pane
+    /// shows is worked out by core from several of its values, so it is
+    /// shown anew when any of them changed.
     fn handle_notify(&mut self) {
-        self.model.running.on_change(|running| {
-            self.running = running;
-        });
+        let model = &self.model;
+        let running = model.running.changed();
+        let library = model.file_database.changed();
+        let scan = model.file_database_status.changed();
+        let playlist = model.playlist.changed();
+        let playing = model.playing_video.changed();
+        let messages = model.messages.changed();
+        let users = model.user_list.changed();
+        let user = model.user.changed();
+        let room = model.room_status.changed();
+        let sharing = model.video_share.changed();
+        let config = model.config.changed();
 
-        self.model.file_database_status.on_change(|status| {
+        if running {
+            self.running = self.model.running.get_inner();
+        }
+        if library {
+            let library = self.model.file_database.get_inner();
             self.app
-                .database_widget_state
-                .set_file_database_status((status * 100.0) as u16);
-        });
-
-        self.model.file_database.on_change(|db| {
-            self.app.database_widget_state.set_file_database(db.clone());
-            self.app.browser_search_widget_state.set_store(db.clone());
-            self.app.recently_widget_state.set_file_database(db);
+                .browser_search_widget_state
+                .set_store(library.clone());
+            self.app.recently_widget_state.set_file_database(library);
             let query = self.app.browser_search_widget_state.get_input();
             self.app.search_browser(query);
-        });
-
-        self.model.playlist.on_change(|playlist| {
-            self.app
-                .playlist_widget_state
-                .set_playlist(playlist.clone());
+        }
+        if library || scan {
+            self.show_library();
+        }
+        if playlist {
+            let playlist = self.model.playlist.get_inner();
             self.app.playlist_search_widget_state.set_store(playlist);
-        });
-
-        self.model.messages.on_change_arc(|messages| {
-            self.app.chat_widget_state.set_messages(messages);
-            self.app.chat_widget_state.update_cursor_latest();
-        });
-
-        self.model.user_list.on_change(|users| {
-            self.app.users_widget_state.set_user_list(users);
-        });
-
-        self.model.is_host.on_change(|is_host| {
-            self.app.users_widget_state.set_is_host(is_host);
-        });
-
-        self.model.user.on_change(|user| {
-            self.app.users_widget_state.set_user(user.clone());
-            self.app.chat_widget_state.set_user(user);
-        });
-
-        self.model.playing_video.on_change(|video| {
-            self.app.playlist_widget_state.set_playing_video(video);
-        });
-
-        self.model.video_share.on_change(|sharing| {
+        }
+        if playlist || playing || library {
+            self.show_playlist();
+        }
+        if messages || user {
+            self.show_chat();
+        }
+        if users || user || room {
+            self.show_users();
+        }
+        if sharing {
+            let sharing = self.model.video_share.get_inner();
             self.app.playlist_widget_state.set_video_share(sharing);
-        });
-
+        }
         // the forms that stay open after a change show what core has made
         // of it; the join form is filled when it opens
-        self.model.config.on_change(|config| {
+        if config {
+            let config = self.model.config.get_inner();
             self.app.settings_widget_state.follow(&config);
             self.app.media_widget_state.set_paths(config.media_dirs);
-        });
+        }
+    }
+
+    fn show_library(&mut self) {
+        let progress = self.model.file_database_status.get_inner();
+        let videos = self.model.file_database.get_inner_arc().len();
+        let status = LibraryStatus::new(progress, videos);
+        self.app.database_widget_state.set_status(status);
+    }
+
+    /// Shows the playlist as the model has it now: also right after an
+    /// edit, which the model shows before the room has taken it.
+    pub(crate) fn show_playlist(&mut self) {
+        let playlist = self.model.playlist.get_inner();
+        let playing = self.model.playing_video.get_inner_arc();
+        let library = self.model.file_database.get_inner_arc();
+        let rows = PlaylistRow::all(&playlist, playing.as_ref().as_ref(), &library);
+        self.app.playlist_widget_state.set_playlist(playlist, rows);
+    }
+
+    fn show_chat(&mut self) {
+        let me = self.model.user.get_inner_arc();
+        let messages = self.model.messages.get_inner_arc();
+        let lines = messages
+            .iter()
+            .map(|message| ChatLine::new(message, &me.name));
+        self.app.chat_widget_state.set_lines(lines.collect());
+    }
+
+    fn show_users(&mut self) {
+        let me = self.model.user.get_inner_arc();
+        let users = self.model.user_list.get_inner_arc();
+        let room = self.model.room_status.get_inner();
+        let hosting = matches!(room, RoomStatus::InRoom { hosting: true, .. });
+        let rows = UserRow::all(&users, &me, hosting);
+        self.app.users_widget_state.set_users(rows, room);
     }
 
     fn render(f: &mut Frame, app: &mut App) {
@@ -562,82 +603,6 @@ impl RatatuiView {
 
     pub fn hover_highlight(&mut self) {
         self.app.set_pane_state(self.app.state, ThemeState::Focused);
-    }
-
-    pub fn insert(&self, index: usize, video: &Video) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        let saturated_index = std::cmp::min(index, updated_playlist.len());
-        updated_playlist.insert(saturated_index, video.clone());
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn insert_range(&self, index: usize, videos: Vec<Video>) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        let saturated_index = std::cmp::min(index, updated_playlist.len());
-        updated_playlist.insert_range(saturated_index, videos);
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn remove(&self, video: &Video) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        if updated_playlist.remove_by_video(video).is_some() {
-            self.model.playlist.set(updated_playlist.clone());
-            self.model.change_playlist(updated_playlist);
-        }
-    }
-
-    pub fn remove_range(&self, positions: (usize, usize)) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        updated_playlist.remove_range(positions.0..=positions.1);
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn move_range(&self, videos: Vec<Video>) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-
-        for video in videos.iter() {
-            if updated_playlist.remove_by_video(video).is_some() {
-                self.model.playlist.set(updated_playlist.clone());
-            }
-        }
-
-        if let Some(index) = self.app.playlist_widget_state.selected() {
-            self.insert_range(index + 1, videos);
-        } else {
-            self.insert_range(0, videos);
-        }
-    }
-
-    pub fn reverse_range(&self, positions: (usize, usize)) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        updated_playlist.reverse_range(positions.0..=positions.1);
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn append_at(&self, index: usize, videos: Vec<Video>) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        updated_playlist.append_at(index, videos.into_iter());
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub(crate) fn move_to(&mut self, video: &Video, index: usize) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        updated_playlist.move_video(video, index);
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn select(&mut self, video: Video) {
-        self.model.change_video(video)
-    }
-
-    pub fn change_media_dirs(&mut self, paths: Vec<PathBuf>) {
-        self.model.change_db_paths(paths)
     }
 
     /// Changes the theme: the screen takes it and it is written down, in

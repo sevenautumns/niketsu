@@ -1,6 +1,5 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
 use ratatui::text::Text;
 use ratatui::widgets::{Paragraph, StatefulWidget, Widget};
 
@@ -13,7 +12,6 @@ pub struct FooterWidget;
 pub struct FooterWidgetState {
     content: String,
     theme: ThemeWrapper,
-    style: Style,
 }
 
 impl ThemedWidget for FooterWidgetState {
@@ -27,18 +25,12 @@ impl FooterWidgetState {
         Self {
             content: "".to_string(),
             theme: ThemeWrapper::new(theme),
-            style: theme.base(),
         }
     }
 
     /// Shows the bindings of `context` that the keymap marks for the
-    /// footer, each as its keys and the label of its action. `entered`
-    /// says whether the user is inside a pane or the menu.
-    pub fn set_content(&mut self, context: Context, entered: bool) {
-        self.style = match entered {
-            true => self.theme.highlight_fg(),
-            false => self.theme.accent(),
-        };
+    /// footer, each as its keys and the label of its action.
+    pub fn set_content(&mut self, context: Context) {
         self.content = keymap::bindings(context)
             .filter(|binding| binding.in_footer)
             .map(|binding| format!("{}: {}", binding.key_names("/"), binding.action.label()))
@@ -53,7 +45,7 @@ impl StatefulWidget for FooterWidget {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let content = &state.content;
         let nav_description =
-            Paragraph::new(Text::raw(format!("{}{}", " ", content))).style(state.style);
+            Paragraph::new(Text::raw(format!("{}{}", " ", content))).style(state.theme.base());
         nav_description.render(area, buf);
     }
 }
