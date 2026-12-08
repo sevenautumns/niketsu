@@ -577,7 +577,7 @@ impl RatatuiView {
         let args = args.as_slice();
 
         match args {
-            ["w", msg @ ..] | ["write", msg @ ..] => self.model.send_message(msg.concat()),
+            ["w", msg @ ..] | ["write", msg @ ..] => self.model.send_message(msg.join(" ")),
             ["room-change", password, room] | ["sc", password, room] => {
                 self.handle_room_change(password.to_string(), RoomName::from(*room))
             }

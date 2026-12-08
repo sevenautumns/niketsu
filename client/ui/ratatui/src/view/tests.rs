@@ -525,3 +525,14 @@ async fn overlay_help() {
         tui.press(KeyCode::Right);
     }
 }
+
+#[tokio::test]
+async fn command_line_writes_a_message_with_its_spaces() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(':'))
+        .type_text("w hello big world")
+        .press(KeyCode::Enter);
+    let messages = tui.view.model.messages.get_inner_arc();
+    let last = messages.get(messages.len() - 1).expect("a message");
+    assert_eq!(last.message, "hello big world");
+}
