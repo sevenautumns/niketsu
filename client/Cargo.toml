@@ -43,3 +43,7 @@ chrono.workspace = true
 
 [[example]]
 name = "ratatui"
+
+[[example]]
+name = "iced"
+required-features = ["iced"]
