@@ -82,6 +82,7 @@ The rules that most often get broken:
 - **Saving is implicit and core's job.** No save button; no UI writes `config.toml`.
 - **Added videos go after the selected playlist entry**, at the end when nothing is selected.
 - **The normal state shows no badge**; a button is named by its verb, not by the current state.
+- **A key of the TUI is a row in its keymap** (`client/ui/ratatui/src/keymap.rs`), answered in `RatatuiView::perform`. Footer, help, menu and command line are written from that table; no other file names a key.
 
 Three checks hold this up. The TUI's screens are snapshots (`client/ui/ratatui/src/view/tests.rs`, `insta`): a change to a screen fails until its snapshot is reviewed and committed. `client/core/tests/vocabulary.rs` fails on a string that says a word of DESIGN.md §4's "Never say" column; its allowlist only shrinks. Each UI crate has a `clippy.toml` that bans literal colours, switched on by `PLAN.md` sessions 6 and 7.
 

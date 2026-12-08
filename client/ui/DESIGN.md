@@ -31,6 +31,8 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
 2. **Every action is an `Action`.** A UI binds an `Action` to a key or a
    control; it never invents an action of its own. Both UIs match on `Action`
    exhaustively, so adding one does not compile until both have answered.
+   A text field is a control: the TUI's keymap lists its action without a
+   key.
 3. **Behaviour comes from core.** Playlist edits, joining, settings and
    sharing go through `UiModel` commands. A UI does not edit a `Playlist` or a
    `Config` value itself.
@@ -48,8 +50,9 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    sharing", "client", "connected" are not.
 9. **Every action is discoverable on screen.** TUI: footer and help, both
    generated from the keymap. iced: a visible control; a shortcut is extra.
-10. **One source for key bindings.** The TUI keymap table drives dispatch,
-    footer and help. Nobody writes a key name anywhere else.
+10. **One source for key bindings.** The TUI keymap table
+    (`client/ui/ratatui/src/keymap.rs`) drives dispatch, footer, help and
+    menu. Nobody writes a key name anywhere else.
 
 ## 3. The core set
 
@@ -73,7 +76,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Playlist: which video plays, which are not in your library | yes | no library marker |
 | Playlist: add by pasting a name or URL | yes | yes |
 | Playlist: select several, act on all | no | yes |
-| Playlist: search, jump to the playing video | no | yes |
+| Playlist: search and go to a found video, jump to the playing video | no | yes |
 | Share the playing video, stop sharing | yes | yes |
 | See who shares the playing video; stream it from them | stream only, blind | stream only, blind |
 | Recently added videos | no | yes |
@@ -176,7 +179,13 @@ and saved playlists. Only a drag puts a video where it is dropped.
   bold title. An overlay has one border; its sections are split by a rule.
 - A scrollbar is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
+  The help has a tab for every context, lists all of its bindings, and says
+  what the action under the cursor does.
 - Keys are written as their name (`Enter`, `Esc`, `Ctrl+D`), once, no glyph.
+- An action that steps through choices (theme, time span) has a key to step
+  on and one to step back, bound as one action.
+- On the command line an action is typed as its label reads
+  (`rescan library`); nothing else is a command.
 
 ## 8. Copy
 
@@ -199,7 +208,8 @@ and saved playlists. Only a drag puts a video where it is dropped.
 3. If it is a capability, add a row to §3.
 4. Answer the `Action` in both UIs. A UI that cannot offer it yet returns
    `Unsupported` and the row in §3 says "no".
-5. TUI: add the binding to the keymap. Do not touch footer or help.
+5. TUI: add the binding to the keymap and answer the action in `perform`.
+   Do not touch footer, help or menu.
 6. Use tokens and tones. If a new one seems needed, add it here first.
 7. Update the screen snapshots and look at the diff.
 
