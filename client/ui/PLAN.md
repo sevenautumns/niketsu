@@ -44,8 +44,14 @@ XDG_CONFIG_HOME=$(mktemp -d) XDG_DATA_HOME=$(mktemp -d) \
   cargo run -p niketsu --no-default-features --features ratatui --example ratatui
 ```
 
-Run it inside `tmux new-session -d -x 150 -y 42 …` and read the screen with
-`tmux capture-pane -p` to check a change without a person at the terminal.
+To check a change without a person at the terminal, run it in tmux and read
+the screen with `tmux capture-pane -p`. The two variables go into the
+session's own command, `tmux new-session -d -x 150 -y 42 "env
+XDG_CONFIG_HOME=… XDG_DATA_HOME=… cargo run …"`: a tmux server that is
+already running gives a new session its own environment, not the one of
+the shell that asks for it, and the TUI then writes into the real config
+directory. Look at `/proc/<pid>/environ` of the running TUI before
+pressing a key that saves.
 iced has no such harness yet: its sessions need a person to look at the window.
 
 ## The sessions
@@ -418,8 +424,10 @@ are generated output.
 - [ ] `perform` uses the playlist commands of session 4; the seven mutation
       helpers in `view.rs` (`insert` … `move_to`) and the `increase_list_len`
       workaround go.
-- [ ] Saving: `save_login_info`, `save_settings`, `save_media_dir` go; forms
+- [x] Saving: `save_login_info`, `save_settings`, `save_media_dir` go; forms
       fill from `UiModel.config`; the theme is saved when it changes.
+      Done ahead of the session, on the maintainer's word after session 5
+      (branch `ui/tui-implicit-saving`); see the note below.
 - [ ] The join overlay opens on start unless joining automatically.
 - [ ] `ThemeSelection::next/previous` from `EnumIter`. Accept the misspelt
       stored name "Catpuccin Frappe" on load.
@@ -427,6 +435,29 @@ are generated output.
 Done when: snapshot diffs reviewed against `DESIGN.md`; no ratatui entry left
 in the vocabulary allowlist; lint ban on; the ratatui crate writes no
 `config.toml`.
+
+**Done before the session** (saving, and two points session 5 left open):
+
+- *Landed.* The ratatui crate writes no `config.toml`: `RatatuiView.config`
+  and the three `save_*` are gone. Joining asks core for the room and the
+  name; a switch of the settings is asked for when it is turned, with the
+  relay and the port as they are saved; Enter confirms the relay and the
+  port and closes the form, Esc drops them; a library folder is asked for
+  as it is added or removed. The theme is shown and written to
+  `ratatui.toml` when it changes, through the `ThemeSaver` that `App::with`
+  takes, so a test records it and none writes the user's file. Restore
+  defaults is `UiModel::restore_defaults()` and the default theme. The join
+  form is filled from `UiModel.config` when it opens, the settings too;
+  while they are open they follow a config that changes
+  (`SettingsWidgetState::follow`), but a text field that holds an edit
+  keeps it. The labels of moving around say "Move up", "Move to first" and
+  so on (`Action::MoveUp` … `MoveToLast`), so the help no longer reads
+  "Up  Up".
+- *Next sessions must know.* A test may confirm a form now, and several do
+  (`view/tests.rs`). Settings that are the ones core has are not asked for
+  again (`change_settings` in `perform.rs`). What session 5 says of
+  `save_*`, `reset_settings`, Restore defaults and "no test may confirm a
+  form" no longer holds; the playlist helpers it names are still there.
 
 **Hand-off:** _to be written_
 
@@ -628,3 +659,10 @@ _Things a session noticed and did not do._
   a space in it: the second word is the password.
 - **Session 5.** `App.prev_state` is written and never read, and
   `UsersWidgetState::toggle_ready` has no caller.
+- **After session 5.** A text field that is filled has its cursor at the
+  start: opening the settings or the join form and typing puts the
+  letters in front of what is there (`TextAreaWrapper::new`). Seen while
+  writing the tests of saving; they say so where they type.
+- **After session 5.** Removing a library folder does not tell the list
+  its new length (`MediaDirWidgetState::remove_path`); it is right again
+  once core has answered with the config.
