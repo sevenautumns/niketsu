@@ -10,7 +10,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │one minute, getting tea                                                  █
 │carol at 20:15:30:                                                       █
 │I have only seen the first one, and that was years ago, so do not expect █
-│to remember who anybody is or why they are on that boat                  █
+│me to remember who anybody is or why they are on that boat               █
 │User action of bob at 20:15:41:                                          █
 │bob started playback                                                     █
 │Room notification at 20:15:42:                                           █

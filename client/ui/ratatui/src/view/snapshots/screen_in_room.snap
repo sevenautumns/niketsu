@@ -20,7 +20,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │one minute, getting tea                                                  █│  Harbour Lights - 03.mkv                                                █
 │carol at 20:15:30:                                                       █│  Señorita Ōkami - 01.mkv                                                █
 │I have only seen the first one, and that was years ago, so do not expect █│  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro█
-│to remember who anybody is or why they are on that boat                  █│  https://example.org/watch?v=harbour                                    █
+│me to remember who anybody is or why they are on that boat               █│  https://example.org/watch?v=harbour                                    █
 │User action of bob at 20:15:41:                                          █│  Lost Reel.mkv                                                          █
 │bob started playback                                                     █│                                                                         █
 │Room notification at 20:15:42:                                           █│                                                                         █

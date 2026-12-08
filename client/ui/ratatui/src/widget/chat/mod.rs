@@ -108,6 +108,14 @@ impl StatefulWidget for ChatWidget {
         use niketsu_core::ui::MessageSource::*;
         let style = state.theme.style();
 
+        let messages_block = Block::default()
+            .style(style)
+            .title("Chat")
+            .borders(Borders::ALL);
+        // the scrollbar is drawn on the border, so the lines have all of
+        // what is between the borders
+        let width = messages_block.inner(area).width as usize;
+
         let messages: Vec<ListItem> = state
             .messages
             .iter()
@@ -134,7 +142,7 @@ impl StatefulWidget for ChatWidget {
                         Line::styled(message, state.theme.base().red())
                     }
                 };
-                let tail_message = textwrap::fill(t.message.as_str(), area.width as usize);
+                let tail_message = textwrap::fill(t.message.as_str(), width);
                 let mut message_lines: Vec<Line> = tail_message
                     .split('\n')
                     .map(|l| Line::from(l.to_string()).style(style))
@@ -143,11 +151,6 @@ impl StatefulWidget for ChatWidget {
                 ListItem::new(message_lines)
             })
             .collect();
-
-        let messages_block = Block::default()
-            .style(style)
-            .title("Chat")
-            .borders(Borders::ALL);
 
         let messages_len = messages.len();
         let messages_list = List::new(messages)
