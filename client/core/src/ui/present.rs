@@ -243,9 +243,19 @@ impl LibraryStatus {
     }
 }
 
+/// Whether [`Action::StreamFromUser`](super::Action::StreamFromUser) has
+/// anything to do: the playing video is not in this user's library, and
+/// another user shares it. A front end offers the action only then.
+pub fn can_stream_from_user(playlist: &[PlaylistRow], users: &[UserRow]) -> bool {
+    let missing = |video: &PlaylistRow| video.playing && !video.in_library;
+    let shared = |user: &UserRow| user.shares_playing && !user.is_me;
+    playlist.iter().any(missing) && users.iter().any(shared)
+}
+
 /// Whether this user is in a room, and in which.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RoomStatus {
+    #[default]
     NotInRoom,
     InRoom {
         name: RoomName,
@@ -466,6 +476,57 @@ mod tests {
         let playlist = Playlist::from_iter(["ep1.mkv"]);
         let rows = PlaylistRow::all(&playlist, None, &FileStore::default());
         assert!(!rows[0].playing);
+    }
+
+    fn playlist_row(playing: bool, in_library: bool) -> PlaylistRow {
+        PlaylistRow {
+            name: "ep1.mkv".to_string(),
+            playing,
+            in_library,
+        }
+    }
+
+    fn user_row(is_me: bool, shares_playing: bool) -> UserRow {
+        UserRow {
+            name: "alice".into(),
+            is_me,
+            is_host: false,
+            ready: false,
+            shares_playing,
+        }
+    }
+
+    #[test]
+    fn a_video_can_be_streamed_when_it_plays_is_not_in_the_library_and_is_shared() {
+        let playlist = [playlist_row(false, false), playlist_row(true, false)];
+        let users = [user_row(true, false), user_row(false, true)];
+        assert!(can_stream_from_user(&playlist, &users));
+    }
+
+    #[test]
+    fn nothing_can_be_streamed_while_nothing_plays() {
+        let users = [user_row(false, true)];
+        assert!(!can_stream_from_user(&[], &users));
+        assert!(!can_stream_from_user(&[playlist_row(false, false)], &users));
+    }
+
+    #[test]
+    fn a_video_in_the_library_is_not_streamed() {
+        let users = [user_row(false, true)];
+        assert!(!can_stream_from_user(&[playlist_row(true, true)], &users));
+    }
+
+    #[test]
+    fn a_video_nobody_else_shares_cannot_be_streamed() {
+        let playlist = [playlist_row(true, false)];
+        assert!(!can_stream_from_user(&playlist, &[]));
+        assert!(!can_stream_from_user(&playlist, &[user_row(false, false)]));
+        assert!(!can_stream_from_user(&playlist, &[user_row(true, true)]));
+    }
+
+    #[test]
+    fn a_user_is_in_no_room_until_they_join_one() {
+        assert_eq!(RoomStatus::default(), RoomStatus::NotInRoom);
     }
 
     #[test]
