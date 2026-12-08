@@ -195,12 +195,6 @@ impl TextAreaWrapper {
         text_area
     }
 
-    pub fn bordered(theme: Theme) -> Self {
-        let mut text_area = Self::from((Some("".to_string()), None, true));
-        text_area.with_style(theme);
-        text_area
-    }
-
     fn highlight(&mut self, block_style: Style, cursor_style: Style) {
         self.inner.set_tab_length(2);
         self.inner.set_style(

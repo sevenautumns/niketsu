@@ -548,3 +548,15 @@ async fn chat_input_is_the_same_after_a_message_is_sent() {
     tui.type_text("back in a minute").press(KeyCode::Enter);
     assert_eq!(tui.pane(|panes| panes.chat_input), empty);
 }
+
+#[tokio::test]
+async fn library_folders_are_the_same_when_opened_again() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    let first = tui.overlay();
+
+    tui.press(KeyCode::Esc)
+        .press(KeyCode::Char(' '))
+        .press(KeyCode::Char('m'));
+    assert_eq!(tui.overlay(), first);
+}
