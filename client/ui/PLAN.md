@@ -414,22 +414,22 @@ are generated output.
 
 ## Session 6 — TUI: screens on the shared layer
 
-- [ ] Widgets render `ChatLine`, `UserRow`, `PlaylistRow`, `LibraryStatus`,
+- [x] Widgets render `ChatLine`, `UserRow`, `PlaylistRow`, `LibraryStatus`,
       `RoomStatus`. Ready is text plus tone; `host` on the host's row;
       "not in your library" marked; who shares the playing video marked;
       sharing shown only while sharing.
-- [ ] `Theme` gains the tones; widgets style through it. Then switch on the
+- [x] `Theme` gains the tones; widgets style through it. Then switch on the
       lint ban: `ratatui::style::Color` and the `Stylize` colour shortcuts
       outside `theme.rs`, denied at the crate root.
-- [ ] `perform` uses the playlist commands of session 4; the seven mutation
+- [x] `perform` uses the playlist commands of session 4; the seven mutation
       helpers in `view.rs` (`insert` … `move_to`) and the `increase_list_len`
       workaround go.
 - [x] Saving: `save_login_info`, `save_settings`, `save_media_dir` go; forms
       fill from `UiModel.config`; the theme is saved when it changes.
       Done ahead of the session, on the maintainer's word after session 5
       (branch `ui/tui-implicit-saving`); see the note below.
-- [ ] The join overlay opens on start unless joining automatically.
-- [ ] `ThemeSelection::next/previous` from `EnumIter`. Accept the misspelt
+- [x] The join overlay opens on start unless joining automatically.
+- [x] `ThemeSelection::next/previous` from `EnumIter`. Accept the misspelt
       stored name "Catpuccin Frappe" on load.
 
 Done when: snapshot diffs reviewed against `DESIGN.md`; no ratatui entry left
@@ -459,7 +459,55 @@ in the vocabulary allowlist; lint ban on; the ratatui crate writes no
   `save_*`, `reset_settings`, Restore defaults and "no test may confirm a
   form" no longer holds; the playlist helpers it names are still there.
 
-**Hand-off:** _to be written_
+**Hand-off:**
+
+- *Landed.* `RatatuiView::handle_notify` hands the widgets core's view
+  models (`show_users`, `show_chat`, `show_playlist`, `show_library`),
+  worked out anew when any value they are made of changed, and the user's
+  own row and name are known from the start. `Theme` has a colour for
+  each `Tone` and styles for the border, the title, the cursor and a text
+  cursor; the crate root denies the colour lints and allows them on
+  `mod theme` alone. Focus, forms and lists are drawn as `DESIGN.md` §7
+  now says, and every title, label and placeholder comes from core: the
+  vocabulary allowlist has no entry of the TUI. `perform` edits the
+  playlist through `UiModel` only; the helpers of `view.rs` and
+  `increase_list_len` are gone. The join form opens on start unless
+  `auto_connect`. The themes step in the order of the enum, and
+  "Catpuccin Frappe" is read and written back as "Catppuccin Frappe".
+- *Deviated.* Core gained what the session needed and the plan did not
+  list. Commands: `UiModel::{place_videos, remove_each, reverse_videos}`
+  over `Playlist::{place_after, remove_each, reverse_at}`, for a paste, for
+  what the playlist search found and for reversing; `Playlist::{append_at,
+  insert_range, reverse_range}` lost their last caller and went. Words, in
+  `ui::present`: `TextField` (label and placeholder), `Timespan` (the
+  filter itself stays in the TUI until F4), `switch`, `sharing_note` and
+  `RoomStatus::tone`. A theme has one accent where it had two colours for
+  "focused" and "entered", and the row under a cursor no longer takes a
+  colour of its own, so a tone is lost there and its words are not. The
+  forms lost their framed fields and the join form its greeting and its
+  hint; the library draws a gauge only while it scans; the footer is plain
+  text; a match is underlined and not coloured. A chat line is one row,
+  time first, and the chat shows its cursor only while entered. With
+  nothing selected a video is added at the end, where the TUI put it at
+  the top. `move <video> <position>` on the command line moves a video the
+  playlist holds and adds none. A paste moves videos that were copied: a
+  video is in the playlist once. Theme names stay literals of the TUI;
+  `DESIGN.md` §2 rule 1 says so, and §3, §5 and §7 say what else is new.
+- *Next sessions must know.* A screen that shows something core describes
+  takes it in a `show_*` of `view.rs`, never from `UiModel` in a widget. A
+  style comes from `Theme` (`tone`, `base`, `here`, `cursor`,
+  `text_cursor`, `border`, `title`) and a frame from `pane`, `overlay` or
+  `rule` in `widget/mod.rs`; a new theme needs all eight colours, and a
+  test holds every tone apart from plain text. `Tui::not_in_a_room()`
+  leaves the join form by Esc; `Tui::started(config)` is the screen as it
+  starts. A test that moves the cursor of the playlist between two
+  edits of it calls `published()` after the first, as the event loop
+  would. Session 7: the words and commands
+  above are there for iced too; `can_stream_from_user` is still called by
+  nobody, the TUI sends the request and core answers in the chat when
+  nobody shares. Session 9: the TUI no longer reads `UiModel.is_host`
+  or calls `change_playlist` and `change_video`; `Playlist::{push,
+  move_video, remove_by_video}` are iced's until session 8.
 
 ## Session 7 — iced: look
 
@@ -668,3 +716,26 @@ _Things a session noticed and did not do._
 - **After session 5.** Removing a library folder does not tell the list
   its new length (`MediaDirWidgetState::remove_path`); it is right again
   once core has answered with the config.
+- **Session 6.** The mock core of the examples (`client/examples/core_mock.rs`)
+  never publishes a `RoomStatus`, so the TUI run from it says "Not in a
+  room" above a room full of users.
+- **Session 6.** In the themes Niketsu and Tokyo Night the ground behind
+  the cursor is the background, or nearly: the row under a cursor shows by
+  its mark, its accent and bold alone there. The colours a theme had
+  before were kept as they were; the four new ones of each (muted, good,
+  warning, error) were chosen from its palette and seen in a terminal for
+  Niketsu and Dracula only.
+- **Session 6.** The TUI still formats what it counts: "(3)" at the lower
+  right of a list, "3/6" on the rule of a search, the tab "9/16" of the
+  help. The prompt of the command line, ":", is a literal of
+  `widget/command` that happens to be its key.
+- **Session 6.** `UsersWidgetState::toggle_ready` went with the rewrite of
+  its widget; `App.prev_state` is still written and never read.
+- **Session 6.** The first Down in the users pane puts the cursor on the
+  first row instead of moving it, because the pane starts without one.
+- **Session 6.** The chat makes a `ChatLine` of every message it keeps,
+  up to 1000, each time one arrives. Not measured; if it shows, keep the
+  lines and add the new one.
+- **Session 6.** tui-textarea draws a placeholder one cell to the right
+  of where typed text starts, so an empty field and a filled one are not
+  flush in a form.
