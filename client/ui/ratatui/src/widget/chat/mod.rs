@@ -4,15 +4,12 @@ use niketsu_core::ui::PlayerMessage;
 use niketsu_core::user::UserStatus;
 use niketsu_core::util::RingBuffer;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Margin, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::Stylize;
-use ratatui::symbols::scrollbar;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{
-    Block, Borders, List, ListItem, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget,
-};
+use ratatui::widgets::{Block, Borders, List, ListItem, ScrollbarState, StatefulWidget};
 
-use super::ListStateWrapper;
+use super::{ListStateWrapper, render_scrollbar};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 pub struct ChatWidget;
@@ -153,6 +150,7 @@ impl StatefulWidget for ChatWidget {
             .collect();
 
         let messages_len = messages.len();
+        let rows = messages.iter().map(ListItem::height).sum();
         let messages_list = List::new(messages)
             .gray()
             .block(messages_block)
@@ -160,21 +158,7 @@ impl StatefulWidget for ChatWidget {
 
         StatefulWidget::render(messages_list, area, buf, state.list_state.inner());
 
-        let scrollbar = Scrollbar::default()
-            .orientation(ScrollbarOrientation::VerticalRight)
-            .symbols(scrollbar::VERTICAL)
-            .begin_symbol(None)
-            .end_symbol(None);
-
-        let mut state = state.vertical_scroll_state;
-        state = state.content_length(messages_len);
-        scrollbar.render(
-            area.inner(Margin {
-                vertical: 1,
-                horizontal: 0,
-            }),
-            buf,
-            &mut state,
-        );
+        let scroll_state = state.vertical_scroll_state.content_length(messages_len);
+        render_scrollbar(area, buf, scroll_state, rows);
     }
 }

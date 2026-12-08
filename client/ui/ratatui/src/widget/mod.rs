@@ -1,8 +1,12 @@
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Flex, Layout, Rect};
+use ratatui::layout::{Constraint, Flex, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::symbols::scrollbar;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, ListState, Widget};
+use ratatui::widgets::{
+    Block, Borders, ListState, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget,
+    Widget,
+};
 use tui_textarea::{Input, TextArea};
 
 use crate::theme::Theme;
@@ -262,6 +266,21 @@ impl TextAreaWrapper {
     fn input(&mut self, input: impl Into<Input>) -> bool {
         self.inner.input(input)
     }
+}
+
+/// Draws a scrollbar on the right border of the bordered `area`, unless all
+/// `rows` of its content fit between its borders.
+fn render_scrollbar(area: Rect, buf: &mut Buffer, mut state: ScrollbarState, rows: usize) {
+    let track = area.inner(Margin::new(0, 1));
+    if rows <= track.height as usize {
+        return;
+    }
+    Scrollbar::default()
+        .orientation(ScrollbarOrientation::VerticalRight)
+        .symbols(scrollbar::VERTICAL)
+        .begin_symbol(None)
+        .end_symbol(None)
+        .render(track, buf, &mut state);
 }
 
 /// `name` with the characters a search matched marked. `hits` counts
