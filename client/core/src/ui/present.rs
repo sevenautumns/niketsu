@@ -167,10 +167,16 @@ impl fmt::Display for Timespan {
     }
 }
 
+/// How many recently added videos there are at most. A front end shows
+/// and counts them all, and one that lays out a row for each of them stays
+/// quick with this many.
+pub const RECENTLY_ADDED_AT_MOST: usize = 1_000;
+
 /// The recently added videos: those that came into `library` within
-/// `timespan` before `now`, the newest first. When a video came is the
-/// time its file was last changed; one without such a time, or with one
-/// that lies after `now`, is none of them.
+/// `timespan` before `now`, the newest first, and of more than
+/// [`RECENTLY_ADDED_AT_MOST`] the newest. When a video came is the time
+/// its file was last changed; one without such a time, or with one that
+/// lies after `now`, is none of them.
 pub fn recently_added(library: &FileStore, timespan: Timespan, now: SystemTime) -> Vec<Video> {
     let came = |file: &FileEntry| {
         let came = *file.modified()?;
@@ -183,7 +189,8 @@ pub fn recently_added(library: &FileStore, timespan: Timespan, now: SystemTime) 
         .collect();
     // two that came together stay in the order of the library
     recent.sort_by_key(|(came, _)| Reverse(*came));
-    recent.into_iter().map(|(_, video)| video).collect()
+    let newest = recent.into_iter().take(RECENTLY_ADDED_AT_MOST);
+    newest.map(|(_, video)| video).collect()
 }
 
 /// Whether a switch of the settings is on, in words.
@@ -599,6 +606,21 @@ mod tests {
             recently_added(&FileStore::default(), Timespan::Month, now),
             []
         );
+    }
+
+    #[test]
+    fn of_too_many_recently_added_videos_the_newest_are_left() {
+        let now = noon();
+        let second = Duration::from_secs(1);
+        let most = u32::try_from(RECENTLY_ADDED_AT_MOST).expect("a small number");
+        // one more than there may be, each a second older than the one before
+        let files = (0..=most).map(|age| file(&format!("{age:04}.mkv"), Some(now - age * second)));
+        let recent = recently_added(&FileStore::from_iter(files), Timespan::Day, now);
+
+        assert_eq!(recent.len(), RECENTLY_ADDED_AT_MOST);
+        assert_eq!(recent[0].as_str(), "0000.mkv");
+        let oldest_left = format!("{:04}.mkv", most - 1);
+        assert_eq!(recent[recent.len() - 1].as_str(), oldest_left);
     }
 
     #[test]

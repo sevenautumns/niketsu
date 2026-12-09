@@ -1788,8 +1788,10 @@ async fn the_recently_added_videos_are_those_of_the_time_span_newest_first() {
     );
     window.send(TimespanChange(Timespan::Week)).await;
     assert_eq!(window.all_of(recent).await, [NOT_IN_PLAYLIST, THIRD]);
+    assert!(window.shows("(2)"), "they are counted");
     window.send(TimespanChange(Timespan::Day)).await;
     assert_eq!(window.all_of(recent).await, [NOT_IN_PLAYLIST]);
+    assert!(window.shows("(1)"));
 
     // the time span is kept while niketsu runs
     window.press(Named::Escape).await;
@@ -1844,6 +1846,24 @@ async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
     assert_eq!(window.asked(), [], "the first click moves the cursor");
     window.click_found(recent, 2).await;
     assert_eq!(window.asked_playlist(), [FIRST, PLAYING, "Other.mkv"]);
+}
+
+#[tokio::test]
+async fn every_recently_added_video_is_shown_and_counted() {
+    // more than a search for a name shows of what it found
+    const RECENT: usize = 150;
+    let recent = Search::Recent;
+    let mut window = Window::in_room().await;
+    let files = (0..RECENT).map(|video| file(&numbered(video), HOUR));
+    window.core.file_database(FileStore::from_iter(files));
+    window.published();
+
+    window.click(Action::ShowRecentlyAdded.label()).await;
+    assert!(window.shows(&format!("({RECENT})")));
+    window.click_found(recent, 0).await;
+    window.send(ShiftHeld(true)).await;
+    window.click_found(recent, RECENT - 1).await;
+    assert_eq!(window.found_in(recent).len(), RECENT);
 }
 
 #[tokio::test]

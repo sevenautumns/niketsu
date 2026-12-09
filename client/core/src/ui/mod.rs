@@ -29,8 +29,9 @@ pub mod selection;
 
 pub use action::{Action, Scope};
 pub use present::{
-    ChatLine, LibraryStatus, Pane, PlaylistRow, RoomStatus, TextField, Timespan, Tone, UserRow,
-    can_stream_from_user, recently_added, sharing_note, switch, video_count,
+    ChatLine, LibraryStatus, Pane, PlaylistRow, RECENTLY_ADDED_AT_MOST, RoomStatus, TextField,
+    Timespan, Tone, UserRow, can_stream_from_user, recently_added, sharing_note, switch,
+    video_count,
 };
 pub use selection::Selection;
 
