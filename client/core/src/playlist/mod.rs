@@ -143,7 +143,7 @@ impl Playlist {
         self.playlist.iter().skip(from).take(to - from + 1)
     }
 
-    pub fn move_range(&mut self, range: Range<usize>, mut target_index: usize) {
+    fn move_range(&mut self, range: Range<usize>, mut target_index: usize) {
         let slice = self.playlist.drain(range.clone()).collect_vec();
 
         let target_adjustment = target_index
@@ -156,40 +156,9 @@ impl Playlist {
         self.playlist.extend(rest);
     }
 
-    pub fn move_indices(&mut self, indices: &[usize], mut target_index: usize) {
-        let indices = indices.iter().unique().sorted().copied();
-        let mut moved = Vec::default();
-        for i in indices.enumerate().map(|(offset, i)| i - offset) {
-            moved.push(self.playlist.remove(i));
-            if target_index > i {
-                target_index -= 1;
-            }
-        }
-        let target_index = target_index.min(self.playlist.len());
-        let rest = self.playlist.split_off(target_index);
-        self.playlist.extend(moved);
-        self.playlist.extend(rest);
-    }
-
-    pub fn remove(&mut self, index: usize) {
-        if self.playlist.get(index).is_some() {
-            self.playlist.remove(index);
-        }
-    }
-
     pub fn push(&mut self, video: Video) {
         if !self.contains(&video) {
             self.playlist.push(video);
-        }
-    }
-
-    pub fn append(&mut self, videos: impl Iterator<Item = Video>) {
-        self.playlist.extend(videos.collect_vec())
-    }
-
-    pub fn insert(&mut self, index: usize, video: Video) {
-        if !self.contains(&video) {
-            self.playlist.insert(index, video)
         }
     }
 
@@ -276,7 +245,7 @@ impl Playlist {
         start..end.clamp(start, len)
     }
 
-    pub fn remove_range<R: RangeBounds<usize>>(&mut self, range: R) -> Vec<Video> {
+    fn remove_range<R: RangeBounds<usize>>(&mut self, range: R) -> Vec<Video> {
         self.playlist.drain(range).collect_vec()
     }
 
@@ -569,21 +538,6 @@ mod tests {
     }
 
     #[test]
-    fn test_remove_from_playlist() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        assert_eq!(playlist.len(), 2);
-
-        playlist.remove(0);
-        assert_eq!(playlist.len(), 1);
-        assert_eq!(playlist.get(0), Some(&video2));
-    }
-
-    #[test]
     fn test_get_range() {
         let mut playlist = Playlist::default();
 
@@ -634,13 +588,6 @@ mod tests {
     }
 
     #[test]
-    fn test_edge_cases() {
-        let mut empty_playlist = Playlist::default();
-        // Removing from an empty playlist should not panic.
-        empty_playlist.remove(0);
-    }
-
-    #[test]
     fn test_iteration() {
         let mut playlist = Playlist::default();
         let video1 = Video::from("Video 1");
@@ -672,32 +619,12 @@ mod tests {
         let cloned_playlist = playlist.clone();
 
         // Modify the original playlist.
-        playlist.remove(0);
+        playlist.remove_at(0..1);
 
         // Verify that the cloned playlist remains unchanged.
         assert_eq!(cloned_playlist.len(), 2);
         assert_eq!(cloned_playlist.get(0), Some(&video1));
         assert_eq!(cloned_playlist.get(1), Some(&video2));
-    }
-
-    #[test]
-    fn test_insert_into_playlist() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-
-        playlist.push(video1.clone());
-        playlist.push(video3.clone());
-
-        // Insert Video 2 at index 1.
-        playlist.insert(1, video2.clone());
-
-        // Verify the resulting playlist.
-        assert_eq!(playlist.len(), 3);
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-        assert_eq!(playlist.get(2), Some(&video3));
     }
 
     #[test]
@@ -775,82 +702,6 @@ mod tests {
     }
 
     #[test]
-    fn test_move_indices() {
-        let mut playlist = Playlist::default();
-
-        // Initialize the playlist with 5 elements.
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-        let video4 = Video::from("Video 4");
-        let video5 = Video::from("Video 5");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-        playlist.push(video4.clone());
-        playlist.push(video5.clone());
-
-        // Verify the initial order of videos in the playlist.
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-        assert_eq!(playlist.get(2), Some(&video3));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        // Define the indices to be moved.
-        let indices_to_move = vec![1, 3];
-
-        // Move the specified indices to index 0.
-        playlist.move_indices(&indices_to_move, 0);
-
-        // Verify the new order of videos in the playlist.
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video4));
-        assert_eq!(playlist.get(2), Some(&video1));
-        assert_eq!(playlist.get(3), Some(&video3));
-        assert_eq!(playlist.get(4), Some(&video5));
-    }
-
-    #[test]
-    fn test_move_indices_to_back() {
-        let mut playlist = Playlist::default();
-
-        // Initialize the playlist with 5 elements.
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-        let video4 = Video::from("Video 4");
-        let video5 = Video::from("Video 5");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-        playlist.push(video4.clone());
-        playlist.push(video5.clone());
-
-        // Verify the initial order of videos in the playlist.
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-        assert_eq!(playlist.get(2), Some(&video3));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        // Define the indices to be moved to the back.
-        let indices_to_move = vec![0, 2, 4];
-
-        // Move the specified indices to the back.
-        playlist.move_indices(&indices_to_move, playlist.len());
-
-        // Verify the new order of videos in the playlist.
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video4));
-        assert_eq!(playlist.get(2), Some(&video1));
-        assert_eq!(playlist.get(3), Some(&video3));
-        assert_eq!(playlist.get(4), Some(&video5));
-    }
-
-    #[test]
     fn test_no_duplicate_elements() {
         let mut playlist = Playlist::default();
         let video1 = Video::from("Video 1");
@@ -862,14 +713,6 @@ mod tests {
         playlist.push(video1.clone());
 
         // Verify that the duplicate Video 1 is not in the playlist.
-        assert_eq!(playlist.len(), 2);
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-
-        // Attempt to insert Video 2 again at index 0.
-        playlist.insert(0, video2.clone());
-
-        // Verify that the duplicate Video 1 is not inserted.
         assert_eq!(playlist.len(), 2);
         assert_eq!(playlist.get(0), Some(&video1));
         assert_eq!(playlist.get(1), Some(&video2));
