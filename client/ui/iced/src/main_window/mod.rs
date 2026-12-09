@@ -6,7 +6,7 @@ use super::message::Message;
 use super::view::ViewModel;
 use super::widget::playlist::{self, PlaylistWidget};
 use super::widget::search::{self, Search};
-use super::widget::{Heading, chat, database, pane, rooms, settings};
+use super::widget::{Heading, chat, database, help, pane, rooms, settings};
 use crate::message::PaneResized;
 use crate::styling::{self, space as gap};
 
@@ -42,6 +42,8 @@ fn chat_pane(view_model: &ViewModel) -> Element<'_, Message> {
                 .push(settings::open_button())
                 .push(search::open_button(Search::Library))
                 .push(search::open_button(Search::Recent))
+                .push(search::open_button(Search::Saved))
+                .push(help::open_button())
                 .spacing(gap::S)
                 .wrap(),
         )

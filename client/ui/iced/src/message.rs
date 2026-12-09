@@ -9,19 +9,21 @@ use std::time::Duration;
 
 use enum_dispatch::enum_dispatch;
 use iced::Task;
-use iced::keyboard::key::Named;
 use iced::widget::pane_grid;
 use niketsu_core::ui::Action;
 use tracing::debug;
 
 use crate::perform::Place;
+use crate::shortcuts::{self, Key};
 use crate::view::ViewModel;
 use crate::widget::chat::message::{MessageInput, ScrollMessages};
 use crate::widget::operation::typing;
 use crate::widget::playlist::message::{
     AddVideo, AutoScroll, Dragged, Interaction, OpenContext, Press, Release,
 };
-use crate::widget::search::message::{Click, Query, SearchFinished, TimespanChange};
+use crate::widget::search::message::{
+    Click, Query, SavedPlaylistsRead, SearchFinished, TimespanChange,
+};
 use crate::widget::settings::message::{
     FolderInput, PasswordInput, PortInput, RelayInput, RemoveFolder, RoomInput, ThemeChange,
     UsernameInput,
@@ -67,12 +69,13 @@ pub enum Message {
     // the chat
     ScrollMessages,
     MessageInput,
-    // the searches of the library and of the playlist, and the recently
-    // added videos
+    // the searches of the library, of the playlist and of the saved
+    // playlists, and the recently added videos
     Query,
     TimespanChange,
     Click,
     SearchFinished,
+    SavedPlaylistsRead,
 }
 
 impl MessageHandler for Action {
@@ -131,36 +134,28 @@ impl MessageHandler for SplitSettled {
     }
 }
 
-/// A named key press observed by the runtime, along with whether Shift
-/// was held and whether some widget already captured it (e.g. a focused
-/// text input).
+/// A key of the table of [`shortcuts`] was pressed. `captured` says that a
+/// widget has taken the press already: a field that has the keyboard.
 #[derive(Debug, Clone, Copy)]
 pub struct KeyPress {
-    pub key: Named,
-    pub shift: bool,
+    pub key: Key,
     pub captured: bool,
 }
 
 impl KeyPress {
-    /// The action the key triggers where the user is. iced binds few keys:
-    /// every action has a control, and a key is extra.
+    /// The action the key triggers where the user is, as the table of
+    /// [`shortcuts`] binds it. iced binds few keys: every action has a
+    /// control, and a key is extra.
     fn action(self, place: Place) -> Option<Action> {
         match (place, self.key) {
-            (_, Named::Escape) => Some(Action::Back),
-            // the cursor of a list: of the found videos in a search, of
-            // the playlist in the window
-            (Place::Search(_), Named::ArrowDown) if self.shift => Some(Action::ExtendSelection),
-            (Place::Search(_), Named::ArrowUp) => Some(Action::MoveUp),
-            (Place::Search(_), Named::ArrowDown) => Some(Action::MoveDown),
-            (Place::Window, Named::ArrowDown) if self.shift && !self.captured => {
-                Some(Action::ExtendSelection)
-            }
-            (Place::Window, Named::ArrowUp) if !self.captured => Some(Action::MoveUp),
-            (Place::Window, Named::ArrowDown) if !self.captured => Some(Action::MoveDown),
-            // in the field of a search Enter is its own submit already
-            (Place::Search(of), Named::Enter) if !self.captured => Some(of.action()),
-            (Place::Window, Named::Space) if !self.captured => Some(Action::SetReady),
-            _ => None,
+            // the menu of a video is the window's own and no part of the
+            // help, so no row says how it is left
+            (Place::VideoMenu, Key::Esc) => Some(Action::Back),
+            // a key a field took is text, or Enter in that field, which
+            // the field sends itself; Esc leaves a place from its fields
+            // as well
+            (_, key) if self.captured && key != Key::Esc => None,
+            (_, key) => shortcuts::lookup(place, key),
         }
     }
 
@@ -170,7 +165,7 @@ impl KeyPress {
     /// field has the keyboard on purpose: there the keys move in what it
     /// found.
     fn moves_in_playlist(self, place: Place) -> bool {
-        place == Place::Window && matches!(self.key, Named::ArrowUp | Named::ArrowDown)
+        place == Place::Window && matches!(self.key, Key::Up | Key::Down | Key::ShiftDown)
     }
 }
 

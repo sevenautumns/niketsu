@@ -27,6 +27,7 @@ use futures::{FutureExt, StreamExt};
 use iced::advanced::renderer::Headless;
 use iced::advanced::widget::Operation;
 use iced::advanced::widget::operation::{Outcome, Scrollable};
+use iced::keyboard::Modifiers;
 use iced::keyboard::key::Named;
 use iced::widget::{Id, pane_grid};
 use iced::{Font, Rectangle, Size, Task, Theme, Vector};
@@ -36,19 +37,22 @@ use iced_test::selector::Candidate;
 use iced_test::simulator;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
+use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
+use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileRequest, FileShareChange, LISTED_AT_MOST, PlaylistChange,
     RestoreDefaults, RoomChange, RoomStatus, Scope, SettingsChange, TextField, Timespan,
     UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow,
-    VideoChange, cut_off_note,
+    VideoChange, cut_off_note, video_count,
 };
 use niketsu_core::user::UserStatus;
 
 use crate::config::IcedConfig;
 use crate::message::{KeyPress, Message, MessageHandler, ModelChanged, PaneResized, ShiftHeld};
 use crate::perform::{Place, Unsupported};
+use crate::shortcuts::{Key, Section};
 use crate::styling::text_size;
 use crate::view::{Flags, ViewModel};
 use crate::widget::chat::message::MessageInput;
@@ -57,7 +61,7 @@ use crate::widget::operation::List;
 use crate::widget::playlist::LIST as PLAYLIST;
 use crate::widget::playlist::message::{AddVideo, Dragged, OpenContext, Press, Release};
 use crate::widget::search::Search;
-use crate::widget::search::message::{Click, Query, TimespanChange};
+use crate::widget::search::message::{Click, Query, SavedPlaylistsRead, TimespanChange};
 use crate::widget::settings::message::{PortInput, RemoveFolder, ThemeChange};
 use crate::widget::settings::{FOLDER, PORT, RELAY, ROOM, USERNAME};
 
@@ -69,6 +73,10 @@ const PLAYING: &str = "Harbour Lights - 02.mkv";
 const THIRD: &str = "Harbour Lights - 03.mkv";
 const NOT_IN_LIBRARY: &str = "Lost Reel.mkv";
 const NOT_IN_PLAYLIST: &str = "Winter Garden.mkv";
+/// A video of a saved playlist that is in neither the library nor the
+/// playlist.
+const SAVED_ONLY: &str = "Night Ferry.mkv";
+const MATINEE: &str = "Matinee - 01.mkv";
 
 thread_local! {
     /// What the window of this test wrote down as its own, in order. A
@@ -136,6 +144,28 @@ fn library() -> FileStore {
 
 fn playlist() -> Playlist {
     Playlist::from_iter([FIRST, PLAYING, THIRD, NOT_IN_LIBRARY])
+}
+
+/// A playlist saved from `room` under `name`, which holds `videos`.
+fn saved_as(room: &str, name: &str, videos: &[&str]) -> NamedPlaylist {
+    NamedPlaylist {
+        name: name.into(),
+        room: room.into(),
+        playlist: PlaylistHandler::new(Playlist::from_iter(videos.iter().copied()), None),
+    }
+}
+
+/// The saved playlists: two of the room the user is in, one of another.
+fn saved_playlists() -> PlaylistBrowser {
+    PlaylistBrowser::from_iter([
+        saved_as(LOUNGE, "2026-11-01_200000.yaml", &[FIRST, PLAYING]),
+        saved_as(
+            LOUNGE,
+            "2026-11-08_200000.yaml",
+            &[THIRD, NOT_IN_PLAYLIST, SAVED_ONLY],
+        ),
+        saved_as("matinee", "2026-10-05_150000.yaml", &[MATINEE]),
+    ])
 }
 
 /// The size of the window the tests lay out: the one niketsu opens with.
@@ -270,6 +300,14 @@ impl Window {
         window
     }
 
+    /// The window of [`in_room`](Self::in_room) once it has read the saved
+    /// playlists, as it does when it starts.
+    async fn with_saved() -> Self {
+        let mut window = Self::in_room().await;
+        window.send(SavedPlaylistsRead(saved_playlists())).await;
+        window
+    }
+
     /// Takes in what core published, as the window does on its notify.
     fn published(&mut self) {
         let _snap_the_chat = ModelChanged.handle(&mut self.view_model);
@@ -400,24 +438,27 @@ impl Window {
 
     /// A key pressed while no field has the focus.
     async fn press(&mut self, key: Named) {
-        let (shift, captured) = (false, false);
-        self.send(KeyPress {
-            key,
-            shift,
-            captured,
-        })
-        .await;
+        self.press_with(key, Modifiers::empty()).await;
     }
 
     /// A key pressed with Shift held, while no field has the focus.
     async fn press_with_shift(&mut self, key: Named) {
-        let (shift, captured) = (true, false);
-        self.send(KeyPress {
-            key,
-            shift,
-            captured,
-        })
-        .await;
+        self.press_with(key, Modifiers::SHIFT).await;
+    }
+
+    /// A key pressed with `modifiers` held, while no field has the focus:
+    /// the window is told of it as the key its table of shortcuts names.
+    async fn press_with(&mut self, key: Named, modifiers: Modifiers) {
+        let key = Key::of(&iced::keyboard::Key::Named(key), modifiers);
+        let key = key.expect("a key the table of shortcuts names");
+        let captured = false;
+        self.send(KeyPress { key, captured }).await;
+    }
+
+    /// A key a field took, which has the keyboard.
+    async fn type_key(&mut self, key: Key) {
+        let captured = true;
+        self.send(KeyPress { key, captured }).await;
     }
 
     /// Every plain text the window shows: labels, buttons, headings, rows.
@@ -989,15 +1030,17 @@ async fn space_sets_ready_in_the_window_and_escape_leaves_a_modal() {
     assert_eq!(window.asked(), [ready.into()]);
 
     // a space typed into a field is text
-    let typed = KeyPress {
-        key: Named::Space,
-        shift: false,
-        captured: true,
-    };
-    window.send(typed).await;
+    window.type_key(Key::Space).await;
     assert_eq!(window.asked(), []);
 
-    for open in [Action::OpenSettings, Action::SearchLibrary] {
+    let lie_on_the_window = [
+        Action::OpenSettings,
+        Action::SearchLibrary,
+        Action::ShowRecentlyAdded,
+        Action::OpenSavedPlaylists,
+        Action::OpenHelp,
+    ];
+    for open in lie_on_the_window {
         window.click(open.label()).await;
         assert_ne!(window.place(), Place::Window);
         window.press(Named::Space).await;
@@ -1152,12 +1195,7 @@ async fn shift_and_down_take_the_next_video_in() {
 
     // not while the key is typed into a field, and not below a modal
     window.pick(FIRST).await;
-    let typed = KeyPress {
-        key: Named::ArrowDown,
-        shift: true,
-        captured: true,
-    };
-    window.send(typed).await;
+    window.type_key(Key::ShiftDown).await;
     window.click(Action::OpenSettings.label()).await;
     window.press_with_shift(Named::ArrowDown).await;
     window.press(Named::Escape).await;
@@ -1355,6 +1393,38 @@ async fn a_video_from_outside_lands_below_the_picked_one_or_at_the_end() {
     window.click(Action::OpenSettings.label()).await;
     window.send(Action::AddFromClipboard).await;
     assert_eq!(window.asked(), []);
+}
+
+#[tokio::test]
+async fn del_removes_the_picked_videos_and_the_key_to_paste_adds_from_the_clipboard() {
+    let mut window = Window::in_room().await;
+    window.pick(PLAYING).await;
+    window.pick_up_to(THIRD).await;
+    window.press(Named::Delete).await;
+    assert_eq!(window.asked_playlist(), [FIRST, NOT_IN_LIBRARY]);
+
+    window
+        .core
+        .playlist(Playlist::from_iter([FIRST, NOT_IN_LIBRARY]));
+    window.published();
+    window.pick(FIRST).await;
+    window.clipboard = Some("Pasted.mkv".into());
+    let (key, captured) = (Key::Paste, false);
+    window.send(KeyPress { key, captured }).await;
+    assert_eq!(
+        window.asked_playlist(),
+        [FIRST, "Pasted.mkv", NOT_IN_LIBRARY]
+    );
+
+    // both are a field's while it has the keyboard, and neither reaches
+    // the playlist below what lies on the window
+    window.type_key(Key::Del).await;
+    window.type_key(Key::Paste).await;
+    window.click(Action::OpenSettings.label()).await;
+    window.press(Named::Delete).await;
+    window.send(KeyPress { key, captured }).await;
+    assert_eq!(window.asked(), []);
+    assert_eq!(window.picked(), [FIRST]);
 }
 
 // the cursor of the playlist
@@ -1958,15 +2028,211 @@ async fn a_time_span_asked_for_elsewhere_opens_the_recently_added_videos() {
     assert_eq!(window.asked(), []);
 }
 
-// every action
-
-/// The actions of the core set the window does not offer yet, by the
-/// feature session of `client/ui/PLAN.md` that owns them. Each is a "no",
-/// or a "missing", in the table of `client/ui/DESIGN.md` §3.
-const NOT_YET: &[(&str, &[Action])] = &[("F5", &[Action::OpenSavedPlaylists, Action::OpenHelp])];
+// the saved playlists
 
 #[tokio::test]
-async fn what_the_window_does_not_offer_has_a_session_that_owns_it() {
+async fn a_saved_playlist_is_added_whole_below_the_picked_video() {
+    let search = Search::Saved;
+    let mut window = Window::with_saved().await;
+    window.pick(FIRST).await;
+    window.click(Action::OpenSavedPlaylists.label()).await;
+    assert_eq!(window.place(), Place::Search(search));
+
+    // the one under the cursor shows what it holds, and how much that is
+    assert_eq!(window.found_in(search), [FIRST, PLAYING]);
+    assert!(window.shows(&video_count(2)));
+    assert!(!window.shows(SAVED_ONLY));
+    window.press(Named::ArrowDown).await;
+    assert_eq!(
+        window.found_in(search),
+        [THIRD, NOT_IN_PLAYLIST, SAVED_ONLY]
+    );
+    assert!(window.shows(&video_count(3)));
+    assert!(window.shows(SAVED_ONLY));
+
+    // a video the playlist holds stays where it is
+    window.click(Action::AddToPlaylist.label()).await;
+    assert_eq!(
+        window.asked_playlist(),
+        [
+            FIRST,
+            NOT_IN_PLAYLIST,
+            SAVED_ONLY,
+            PLAYING,
+            THIRD,
+            NOT_IN_LIBRARY
+        ]
+    );
+    assert_eq!(
+        window.place(),
+        Place::Window,
+        "the search has done its part"
+    );
+}
+
+#[tokio::test]
+async fn a_saved_playlist_is_added_by_enter_and_by_a_second_click() {
+    let search = Search::Saved;
+    let mut window = Window::with_saved().await;
+    window.click(Action::OpenSavedPlaylists.label()).await;
+    window.press(Named::ArrowUp).await;
+    assert_eq!(window.found_in(search), [MATINEE], "the cursor goes round");
+    window.press(Named::Enter).await;
+    // nothing is picked: at the end
+    assert_eq!(
+        window.asked_playlist(),
+        [FIRST, PLAYING, THIRD, NOT_IN_LIBRARY, MATINEE]
+    );
+    assert_eq!(window.place(), Place::Window);
+
+    window.click(Action::OpenSavedPlaylists.label()).await;
+    window.click_found(search, 1).await;
+    assert_eq!(window.asked(), [], "the first click puts the cursor there");
+    window.click_found(search, 1).await;
+    assert_eq!(
+        window.asked_playlist(),
+        [
+            FIRST,
+            PLAYING,
+            THIRD,
+            NOT_IN_LIBRARY,
+            MATINEE,
+            NOT_IN_PLAYLIST,
+            SAVED_ONLY
+        ]
+    );
+    assert_eq!(window.place(), Place::Window);
+}
+
+#[tokio::test]
+async fn one_saved_playlist_is_added_and_no_second_one_with_it() {
+    let search = Search::Saved;
+    let mut window = Window::with_saved().await;
+    window.click(Action::OpenSavedPlaylists.label()).await;
+    window.press_with_shift(Named::ArrowDown).await;
+    assert_eq!(window.found_in(search), [FIRST, PLAYING]);
+    window.send(ShiftHeld(true)).await;
+    window.click_found(search, 2).await;
+    window.send(ShiftHeld(false)).await;
+    assert_eq!(window.found_in(search), [MATINEE]);
+}
+
+#[tokio::test]
+async fn the_saved_playlists_are_searched_by_their_room_and_their_name() {
+    let search = Search::Saved;
+    let mut window = Window::with_saved().await;
+    window.click(Action::OpenSavedPlaylists.label()).await;
+    window.look_for(search, "matinee").await;
+    assert_eq!(window.found_in(search), [MATINEE]);
+    window.look_for(search, "11-08").await;
+    assert_eq!(
+        window.found_in(search),
+        [THIRD, NOT_IN_PLAYLIST, SAVED_ONLY]
+    );
+
+    // nothing found is nothing to add
+    window.look_for(search, "no playlist is called this").await;
+    assert!(window.found_in(search).is_empty());
+    assert_eq!(window.clicked(Action::AddToPlaylist.label()).len(), 0);
+    window.press(Named::Enter).await;
+    assert_eq!(window.asked(), []);
+    assert_eq!(window.place(), Place::Search(search));
+
+    window.press(Named::Escape).await;
+    assert_eq!(window.place(), Place::Window);
+}
+
+#[tokio::test]
+async fn saved_playlists_that_are_read_while_the_search_is_open_are_shown() {
+    let search = Search::Saved;
+    let mut window = Window::in_room().await;
+    window.click(Action::OpenSavedPlaylists.label()).await;
+    assert!(window.found_in(search).is_empty(), "none is read yet");
+
+    window.send(SavedPlaylistsRead(saved_playlists())).await;
+    assert_eq!(window.found_in(search), [FIRST, PLAYING]);
+}
+
+#[tokio::test]
+async fn more_saved_playlists_than_there_may_be_are_cut_off_with_a_note() {
+    let mut window = Window::in_room().await;
+    let many =
+        (0..=LISTED_AT_MOST).map(|playlist| saved_as(LOUNGE, &format!("{playlist:04}"), &[]));
+    window.send(SavedPlaylistsRead(many.collect())).await;
+    let (cut_off, _) = cut_off_note(LISTED_AT_MOST).expect("a note");
+    assert!(!window.shows(&cut_off));
+
+    window.click(Action::OpenSavedPlaylists.label()).await;
+    assert!(window.shows(&cut_off));
+}
+
+// the help
+
+#[tokio::test]
+async fn the_help_lists_every_binding_in_the_words_of_core() {
+    let mut window = Window::in_room().await;
+    window.click(Action::OpenHelp.label()).await;
+    assert_eq!(window.place(), Place::Help);
+
+    let mut expected: Vec<String> =
+        vec![Action::OpenHelp.label().into(), Action::Back.label().into()];
+    for section in Section::ALL {
+        expected.push(section.title().into());
+        for binding in section.bindings() {
+            expected.push(binding.action.label().into());
+            expected.push(binding.action.description().into());
+            // nothing, for an action that its control alone triggers
+            let inputs: Vec<&str> = binding.inputs.iter().map(|input| input.name()).collect();
+            expected.push(inputs.join(", "));
+        }
+    }
+
+    // the modal lies on the window: its texts are the last ones
+    let texts = window.texts();
+    let modal = &texts[texts.len() - expected.len()..];
+    assert_eq!(modal, expected);
+}
+
+#[tokio::test]
+async fn the_help_says_the_keys_that_no_control_says() {
+    let mut window = Window::in_room().await;
+    window.click(Action::OpenHelp.label()).await;
+    // what a row of a list is clicked or dragged for, and the keys
+    for said in [
+        "Double click",
+        "Shift+Down, Shift+Click",
+        "Drag",
+        "Del",
+        "Enter, Double click",
+        "Space",
+        "Esc",
+    ] {
+        assert!(window.shows(said), "{said:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_help_is_left_by_its_button_and_by_esc() {
+    let mut window = Window::in_room().await;
+    window.click(Action::OpenHelp.label()).await;
+    assert_eq!(window.place(), Place::Help);
+    window.press(Named::Escape).await;
+    assert_eq!(window.place(), Place::Window);
+
+    window.click(Action::OpenHelp.label()).await;
+    // the button of the help is the last one that says so
+    let back = window.clicked(Action::Back.label());
+    for message in back {
+        window.send(message).await;
+    }
+    assert_eq!(window.place(), Place::Window);
+    assert_eq!(window.asked(), [], "reading the help asks for nothing");
+}
+
+// every action
+
+#[tokio::test]
+async fn the_window_offers_every_action_of_the_core_set() {
     let mut window = Window::in_room().await;
     let mut unsupported = Vec::new();
     for action in Action::ALL {
@@ -1979,14 +2245,8 @@ async fn what_the_window_does_not_offer_has_a_session_that_owns_it() {
         of_scope.copied().collect()
     };
 
-    let mut not_yet: Vec<Action> = NOT_YET
-        .iter()
-        .flat_map(|(_, actions)| *actions)
-        .copied()
-        .collect();
-    let in_order = |action: &Action| Action::ALL.iter().position(|other| other == action);
-    not_yet.sort_by_key(in_order);
-    assert_eq!(of(Scope::CoreSet), not_yet);
+    // a gap would be a "no" in the table of `client/ui/DESIGN.md` §3
+    assert_eq!(of(Scope::CoreSet), []);
 
     // none of the TUI's extras is offered, and they need not be
     let extras = Action::ALL
@@ -2009,10 +2269,11 @@ async fn what_the_window_does_not_offer_has_a_session_that_owns_it() {
 #[tokio::test]
 async fn an_action_that_is_not_offered_does_nothing() {
     let mut window = Window::in_room().await;
-    for (_, actions) in NOT_YET {
-        for action in *actions {
-            window.send(*action).await;
-        }
+    let extras = Action::ALL
+        .iter()
+        .filter(|action| action.scope() == Scope::Ratatui);
+    for action in extras {
+        window.send(*action).await;
     }
     assert_eq!(window.asked(), []);
     assert_eq!(window.place(), Place::Window);

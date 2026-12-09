@@ -7,6 +7,7 @@ use crate::styling::{self, space as gap, text_size};
 
 pub mod chat;
 pub mod database;
+pub mod help;
 pub mod operation;
 pub mod playlist;
 pub mod rooms;

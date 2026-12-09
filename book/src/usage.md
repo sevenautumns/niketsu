@@ -62,6 +62,9 @@ The room has one playlist, and every user can change it.
 - **Recently added videos** lists the videos that came into your library in
   the past day, week or month, the newest first, to add them to the playlist.
   Of more than a thousand it lists the newest.
+- **Saved playlists** lists the playlists niketsu saved from your rooms, each
+  by its room and its name, with the videos it holds. **Add to playlist**
+  adds all videos of the one you chose.
 - A name or a URL in the clipboard is added by pasting it. A URL is played by
   mpv directly, so it needs no file.
 - **Play** plays a video for the room, **Remove** takes it off the playlist.
@@ -120,13 +123,13 @@ library folders and what you typed to join a room stay.
 The theme is kept apart from these, for the window in `iced.toml` and for the
 terminal in `ratatui.toml`, next to `config.toml`.
 
-## In the terminal
+## Help
 
-The bottom row lists the keys of the pane you are in. `?` opens the help,
-which lists every action and its key; `Space` opens the menu.
+In the window, **Help** lists every action, what it does, and what triggers
+it besides its button: a key, a double click, a drag.
 
-The terminal also has what the window does not yet: the playlists saved from
-your rooms.
+In the terminal the bottom row lists the keys of the pane you are in. `?`
+opens the help, which lists every action and its key; `Space` opens the menu.
 
 ## When something does not work
 

@@ -4,12 +4,11 @@ use std::sync::Arc;
 
 use futures::Future;
 use iced::advanced::subscription::Recipe;
-use iced::keyboard::Key;
-use iced::keyboard::key::Named;
 use iced::widget::pane_grid;
 use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
 use niketsu_core::config::Config;
 use niketsu_core::log_err;
+use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::ui::{
     ChatLine, LibraryStatus, NAME, PlaylistRow, UiModel, UserInterface, UserRow,
     can_stream_from_user,
@@ -28,10 +27,11 @@ use crate::config::{IcedConfig, IcedConfigSaver};
 use crate::main_window::PaneKind;
 use crate::message::{KeyPress, MessageHandler, ModelChanged, ShiftHeld};
 use crate::perform::Place;
+use crate::shortcuts::Key;
 use crate::styling::text_size;
-use crate::widget::search::message::search as search_for;
+use crate::widget::search::message::{SavedPlaylistsRead, search as search_for};
 use crate::widget::search::{self, Search, SearchState};
-use crate::widget::{modal, settings};
+use crate::widget::{help, modal, settings};
 
 #[derive(Debug)]
 pub struct ViewModel {
@@ -44,11 +44,17 @@ pub struct ViewModel {
     pub playlist_widget_state: PlaylistWidgetState,
     pub chat_widget_state: ChatWidgetState,
     pub database_widget_state: DatabaseWidgetState,
-    /// The search of the library, the one of the playlist, and the
-    /// recently added videos.
+    /// The search of the library, the one of the playlist, the recently
+    /// added videos, and the search of the saved playlists.
     pub file_search_widget_state: SearchState,
     pub playlist_search_widget_state: SearchState,
     pub recently_added_widget_state: SearchState,
+    pub saved_playlists_widget_state: SearchState,
+    /// The playlists saved from the user's rooms, as they were when niketsu
+    /// started: none until they are read.
+    pub saved_playlists: PlaylistBrowser,
+    /// Whether the help lies on the window.
+    pub help_open: bool,
     pub panes: pane_grid::State<PaneKind>,
     /// Whether a click on a row of a list selects up to that row, where it
     /// picks the row alone otherwise: while Shift is held.
@@ -81,6 +87,9 @@ impl ViewModel {
             file_search_widget_state: Default::default(),
             playlist_search_widget_state: Default::default(),
             recently_added_widget_state: Default::default(),
+            saved_playlists_widget_state: Default::default(),
+            saved_playlists: Default::default(),
+            help_open: false,
             panes,
             selects_several: false,
         };
@@ -102,6 +111,7 @@ impl ViewModel {
             )),
             Place::Search(of) => Some(search::view(of, self.search(of))),
             Place::VideoMenu => Some(playlist::context_view(&self.playlist_widget_state)),
+            Place::Help => Some(help::view()),
         };
         modal(base, overlay)
     }
@@ -125,6 +135,7 @@ impl ViewModel {
             Search::Library => &self.file_search_widget_state,
             Search::Playlist => &self.playlist_search_widget_state,
             Search::Recent => &self.recently_added_widget_state,
+            Search::Saved => &self.saved_playlists_widget_state,
         }
     }
 
@@ -133,6 +144,7 @@ impl ViewModel {
             Search::Library => &mut self.file_search_widget_state,
             Search::Playlist => &mut self.playlist_search_widget_state,
             Search::Recent => &mut self.recently_added_widget_state,
+            Search::Saved => &mut self.saved_playlists_widget_state,
         }
     }
 
@@ -251,8 +263,14 @@ impl View {
         };
         let view = Box::pin(async {
             iced::application(
-                move || View {
-                    view_model: ViewModel::new(flags.clone()),
+                move || {
+                    let view_model = ViewModel::new(flags.clone());
+                    // the saved playlists are read once, as the TUI reads
+                    // them: those of this run are not among them
+                    let saved = Task::perform(PlaylistBrowser::get_all(), |saved| {
+                        SavedPlaylistsRead(saved).into()
+                    });
+                    (View { view_model }, saved)
                 },
                 Self::update,
                 Self::view,
@@ -293,30 +311,20 @@ impl View {
     }
 }
 
+/// What the window is told of the keyboard: whether Shift is held, and a
+/// press of a key the table of shortcuts names.
 fn key_press(event: Event, status: event::Status, _window: window::Id) -> Option<Message> {
-    let (key, modifiers) = match event {
+    match event {
         Event::Keyboard(iced::keyboard::Event::ModifiersChanged(modifiers)) => {
-            return Some(ShiftHeld(modifiers.shift()).into());
+            Some(ShiftHeld(modifiers.shift()).into())
         }
-        Event::Keyboard(iced::keyboard::Event::KeyPressed {
-            key: Key::Named(key),
-            modifiers,
-            ..
-        }) => (key, modifiers),
-        _ => return None,
-    };
-    matches!(
-        key,
-        Named::Space | Named::Escape | Named::Enter | Named::ArrowUp | Named::ArrowDown
-    )
-    .then(|| {
-        KeyPress {
-            key,
-            shift: modifiers.shift(),
-            captured: matches!(status, event::Status::Captured),
+        Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+            let key = Key::of(&key, modifiers)?;
+            let captured = matches!(status, event::Status::Captured);
+            Some(KeyPress { key, captured }.into())
         }
-        .into()
-    })
+        _ => None,
+    }
 }
 
 pub struct ModelSubscription {

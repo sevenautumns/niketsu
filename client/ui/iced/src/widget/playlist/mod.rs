@@ -3,8 +3,6 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use iced::advanced::widget::Operation;
-use iced::keyboard::Key;
-use iced::keyboard::key::Named;
 use iced::mouse::Cursor;
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, Container, Id, button, row, text};
@@ -378,19 +376,9 @@ impl iced::advanced::Widget<Message, Theme, Renderer> for PlaylistWidget<'_> {
             inner_state.cursor_position = cursor_position;
         }
 
+        // the keys of the playlist are in the table of shortcuts: here is
+        // what the pointer does to it
         match &event {
-            // Widgets earlier in the tree (e.g. a focused chat input)
-            // may have captured the key press already; leave it alone.
-            iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. })
-                if !shell.is_event_captured() =>
-            {
-                if modifiers.is_empty() && *key == Key::Named(Named::Delete) {
-                    shell.publish(Action::Remove.into());
-                }
-                if modifiers.command() && key.as_ref() == Key::Character("v") {
-                    shell.publish(Action::AddFromClipboard.into());
-                }
-            }
             iced::Event::Mouse(event) => match event {
                 iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left) => {
                     if let Cursor::Available(cursor_position) = cursor {

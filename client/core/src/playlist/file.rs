@@ -11,6 +11,7 @@ use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use rayon::slice::ParallelSliceMut;
 use tokio::sync::Semaphore;
 
+use super::Video;
 use super::handler::PlaylistHandler;
 use crate::PROJECT_DIRS;
 use crate::room::RoomName;
@@ -46,7 +47,7 @@ impl PlaylistBrowser {
             .flatten()
             .filter_map(|playlist| {
                 matcher
-                    .fuzzy_indices(&format!("{}/{}", playlist.room, playlist.name), query)
+                    .fuzzy_indices(&playlist.title(), query)
                     .map(|(score, hits)| FuzzyResult {
                         score,
                         hits,
@@ -239,9 +240,43 @@ pub struct NamedPlaylist {
     pub playlist: PlaylistHandler,
 }
 
+impl NamedPlaylist {
+    /// What a list of saved playlists calls this one: the room it is
+    /// from, then its name. A search looks through this, and what it
+    /// matched ([`FuzzyResult::hits`]) are places in it.
+    pub fn title(&self) -> String {
+        format!("{}/{}", self.room, self.name)
+    }
+
+    /// The videos of the playlist, in their order.
+    pub fn videos(&self) -> Vec<Video> {
+        self.playlist.get_playlist().iter().cloned().collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::playlist::Playlist;
+
+    #[test]
+    fn a_saved_playlist_is_found_by_its_title_and_gives_its_videos() {
+        let videos = Playlist::from_iter(["a.mkv", "b.mkv"]);
+        let saved = NamedPlaylist {
+            name: "evening".to_string(),
+            room: arcstr::literal!("lounge"),
+            playlist: PlaylistHandler::new(videos, None),
+        };
+        assert_eq!(saved.title(), "lounge/evening");
+        assert_eq!(saved.videos(), ["a.mkv", "b.mkv"].map(Video::from));
+
+        // what a search matched are places in the title
+        let browser = PlaylistBrowser::from_iter([saved.clone()]);
+        let found = browser.fuzzy_search("eve");
+        let title: Vec<char> = saved.title().chars().collect();
+        let matched: String = found[0].hits.iter().map(|hit| title[*hit]).collect();
+        assert_eq!(matched, "eve");
+    }
 
     #[test]
     fn test_fuzzy_search() {

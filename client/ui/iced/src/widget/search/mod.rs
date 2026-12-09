@@ -3,19 +3,20 @@
 //! playlist are searched in the same modal; a [`Search`] says where the
 //! videos come from and what is done with a found one. The recently added
 //! videos are a search of the library as well, by when a video came and
-//! not by its name: in place of the field they have their time span.
+//! not by its name: in place of the field they have their time span. And
+//! the saved playlists are searched in it: there a row is a playlist, which
+//! stands for all of its videos, shown beside the list.
 
 use std::time::Instant;
 
-use iced::widget::text::Span;
+use iced::widget::text::{Span, Wrapping};
 use iced::widget::{
     Button, Column, Container, Id, Row, Scrollable, Text, TextInput, pick_list, rich_text, span,
 };
 use iced::{Alignment, Element, Length};
 use itertools::Itertools;
 use niketsu_core::playlist::Video;
-use niketsu_core::ui::{Action, Selection, TextField, Timespan, cut_off_note};
-use niketsu_core::util::FuzzyResult;
+use niketsu_core::ui::{Action, Selection, TextField, Timespan, Tone, cut_off_note, video_count};
 
 use self::message::{Click, Query, TimespanChange};
 use crate::message::Message;
@@ -36,6 +37,9 @@ pub enum Search {
     /// The library, for the videos that came into it lately, to add to
     /// the playlist.
     Recent,
+    /// The playlists saved from the user's rooms, for one whose videos
+    /// are added to the playlist.
+    Saved,
 }
 
 impl Search {
@@ -45,6 +49,7 @@ impl Search {
             Search::Library => Action::SearchLibrary,
             Search::Playlist => Action::SearchPlaylist,
             Search::Recent => Action::ShowRecentlyAdded,
+            Search::Saved => Action::OpenSavedPlaylists,
         }
     }
 
@@ -52,17 +57,27 @@ impl Search {
     /// search, by Enter and by a second click on a found video.
     pub const fn action(self) -> Action {
         match self {
-            Search::Library | Search::Recent => Action::AddToPlaylist,
+            Search::Library | Search::Recent | Search::Saved => Action::AddToPlaylist,
             Search::Playlist => Action::GoToVideo,
         }
     }
 
-    /// Whether several found videos can be selected. Several are added
-    /// together; the playlist goes to one.
+    /// Whether several found rows can be selected. Several videos are
+    /// added together; the playlist goes to one, and of the saved
+    /// playlists one is added.
     pub const fn selects_several(self) -> bool {
         match self {
             Search::Library | Search::Recent => true,
-            Search::Playlist => false,
+            Search::Playlist | Search::Saved => false,
+        }
+    }
+
+    /// Whether a found row stands for more videos than it names, which
+    /// are then shown beside the list for the row under the cursor.
+    const fn shows_videos(self) -> bool {
+        match self {
+            Search::Saved => true,
+            Search::Library | Search::Playlist | Search::Recent => false,
         }
     }
 
@@ -72,6 +87,7 @@ impl Search {
         match self {
             Search::Library => Some(TextField::LibrarySearch),
             Search::Playlist => Some(TextField::PlaylistSearch),
+            Search::Saved => Some(TextField::SavedPlaylistSearch),
             Search::Recent => None,
         }
     }
@@ -81,6 +97,7 @@ impl Search {
         match self {
             Search::Library => Some("library_search_query"),
             Search::Playlist => Some("playlist_search_query"),
+            Search::Saved => Some("saved_playlists_query"),
             Search::Recent => None,
         }
     }
@@ -100,6 +117,10 @@ impl Search {
                 scroll: "recently_added",
                 reached: "recently_added_reached",
             },
+            Search::Saved => List {
+                scroll: "saved_playlists",
+                reached: "saved_playlists_reached",
+            },
         }
     }
 }
@@ -111,11 +132,32 @@ pub fn open_button(search: Search) -> Element<'static, Message> {
         .into()
 }
 
-/// The name of a found video, with what the search matched underlined.
-fn name(found: &FuzzyResult<Video>) -> Vec<Span<'_, String>> {
+/// A row of what a search found: what it says, where the search matched
+/// that, and the videos it stands for. A found video stands for itself, a
+/// saved playlist for the videos it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub name: String,
+    /// The characters of the name the search matched, by their place.
+    pub hits: Vec<usize>,
+    pub videos: Vec<Video>,
+}
+
+impl Found {
+    /// A video the search found by `hits` in its name.
+    pub fn video(video: Video, hits: Vec<usize>) -> Self {
+        Self {
+            name: video.as_str().to_string(),
+            hits,
+            videos: vec![video],
+        }
+    }
+}
+
+/// The name of a found row, with what the search matched underlined.
+fn name(found: &Found) -> Vec<Span<'_, String>> {
     found
-        .entry
-        .as_str()
+        .name
         .chars()
         .enumerate()
         .chunk_by(|(i, _)| found.hits.contains(i))
@@ -146,6 +188,16 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
     let results = Column::with_children(results)
         .spacing(gap::XS)
         .width(Length::Fill);
+    let results = Scrollable::new(results).id(Id::new(list.scroll));
+    // beside the found rows, what the one under the cursor stands for
+    let results: Element<'_, Message> = match search.shows_videos() {
+        true => Row::new()
+            .push(Container::new(results).width(Length::Fill))
+            .push(videos(state.under_cursor()))
+            .spacing(gap::M)
+            .into(),
+        false => results.into(),
+    };
     // what narrows the videos down: a part of their name that is typed,
     // or for the recently added ones, named as such and counted, their
     // time span at the right, where the TUI has it
@@ -189,12 +241,35 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
         base = base.push(Text::new(note).style(styling::tone(tone)));
     }
     if !state.results.is_empty() {
-        base = base.push(Scrollable::new(results).id(Id::new(list.scroll)));
+        base = base.push(results);
     }
 
     Container::new(base)
         .style(styling::modal)
         .padding(gap::M)
+        .into()
+}
+
+/// The videos a found row stands for: how many they are, and their names
+/// in their order.
+fn videos(found: Option<&Found>) -> Element<'_, Message> {
+    let videos = found
+        .map(|found| found.videos.as_slice())
+        .unwrap_or_default();
+    let count = Text::new(video_count(videos.len())).style(styling::tone(Tone::Muted));
+    let names = videos
+        .iter()
+        .map(|video| Text::new(video.as_str()).wrapping(Wrapping::None).into());
+    let names = Column::with_children(names)
+        .spacing(gap::XS)
+        .width(Length::Fill)
+        .clip(true);
+    Column::new()
+        .push(count)
+        .push(Scrollable::new(names))
+        .spacing(gap::S)
+        .padding(gap::XS)
+        .width(Length::Fill)
         .into()
 }
 
@@ -204,8 +279,8 @@ pub struct SearchState {
     /// How far back the recently added videos go. A search for a name
     /// does not ask.
     timespan: Timespan,
-    results: Vec<FuzzyResult<Video>>,
-    /// The found videos something is done with: the one under the cursor,
+    results: Vec<Found>,
+    /// The found rows something is done with: the one under the cursor,
     /// and those taken in with it.
     selection: Selection,
     last_click: Option<Instant>,
@@ -227,21 +302,29 @@ impl SearchState {
 
     /// What the search found. The cursor stays where it was, on a row the
     /// new list has, and what was selected with it is selected no more.
-    pub fn show(&mut self, results: Vec<FuzzyResult<Video>>) {
+    pub fn show(&mut self, results: Vec<Found>) {
         let cursor = self.selection.cursor().unwrap_or_default();
         self.selection.move_to(cursor.checked_rem(results.len()));
         self.results = results;
     }
 
-    /// The found videos that are selected, in the order they were found.
+    /// The videos of the found rows that are selected, in the order they
+    /// were found.
     pub fn selected(&self) -> Vec<Video> {
         let rows = self.selection.rows(self.results.len());
         let found = rows.and_then(|rows| self.results.get(rows));
-        let videos = found.into_iter().flatten();
-        videos.map(|found| found.entry.clone()).collect()
+        let found = found.into_iter().flatten();
+        found.flat_map(|found| found.videos.clone()).collect()
     }
 
-    fn has_selected(&self) -> bool {
+    /// The found row under the cursor.
+    fn under_cursor(&self) -> Option<&Found> {
+        self.results.get(self.selection.cursor()?)
+    }
+
+    /// Whether a found row is under the cursor: there is something to do
+    /// what the search is for with.
+    pub fn has_selected(&self) -> bool {
         self.selection.rows(self.results.len()).is_some()
     }
 
