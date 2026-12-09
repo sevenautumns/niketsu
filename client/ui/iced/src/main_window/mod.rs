@@ -104,7 +104,9 @@ fn controls_pane(view_model: &ViewModel) -> Element<'_, Message> {
         .push(go_to_playing)
         .spacing(gap::S)
         .wrap();
+    // the scrollbar stands beside the rows, not over their notes
     let videos = Scrollable::new(PlaylistWidget::new(playlist))
+        .spacing(gap::XS)
         .width(Length::Fill)
         .height(Length::Fill)
         .id(Id::new(playlist::SCROLL));
