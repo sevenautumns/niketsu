@@ -25,12 +25,14 @@ use crate::util::{Observed, RingBuffer};
 
 pub mod action;
 pub mod present;
+pub mod selection;
 
 pub use action::{Action, Scope};
 pub use present::{
     ChatLine, LibraryStatus, Pane, PlaylistRow, RoomStatus, TextField, Timespan, Tone, UserRow,
-    can_stream_from_user, sharing_note, switch,
+    can_stream_from_user, sharing_note, switch, video_count,
 };
+pub use selection::Selection;
 
 /// What the program is called wherever a user reads its name: in the title
 /// of a window as in a sentence, and it is what they type to start it.

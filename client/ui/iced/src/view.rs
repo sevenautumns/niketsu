@@ -26,7 +26,7 @@ use super::widget::settings::SettingsWidgetState;
 use super::{PreExistingTokioRuntime, main_window};
 use crate::config::{IcedConfig, IcedConfigSaver};
 use crate::main_window::PaneKind;
-use crate::message::{KeyPress, MessageHandler, ModelChanged};
+use crate::message::{KeyPress, MessageHandler, ModelChanged, ShiftHeld};
 use crate::perform::Place;
 use crate::styling::text_size;
 use crate::widget::file_search::{self, FileSearchWidgetState};
@@ -45,6 +45,9 @@ pub struct ViewModel {
     pub database_widget_state: DatabaseWidgetState,
     pub file_search_widget_state: FileSearchWidgetState,
     pub panes: pane_grid::State<PaneKind>,
+    /// Whether a click on a row of a list selects up to that row, where it
+    /// picks the row alone otherwise: while Shift is held.
+    pub selects_several: bool,
 }
 
 impl ViewModel {
@@ -72,6 +75,7 @@ impl ViewModel {
             database_widget_state: Default::default(),
             file_search_widget_state: Default::default(),
             panes,
+            selects_several: false,
         };
         // what the model holds from the start is shown from the start
         view_model.show_library();
@@ -258,12 +262,16 @@ impl View {
 }
 
 fn key_press(event: Event, status: event::Status, _window: window::Id) -> Option<Message> {
-    let Event::Keyboard(iced::keyboard::Event::KeyPressed {
-        key: Key::Named(key),
-        ..
-    }) = event
-    else {
-        return None;
+    let (key, modifiers) = match event {
+        Event::Keyboard(iced::keyboard::Event::ModifiersChanged(modifiers)) => {
+            return Some(ShiftHeld(modifiers.shift()).into());
+        }
+        Event::Keyboard(iced::keyboard::Event::KeyPressed {
+            key: Key::Named(key),
+            modifiers,
+            ..
+        }) => (key, modifiers),
+        _ => return None,
     };
     matches!(
         key,
@@ -272,6 +280,7 @@ fn key_press(event: Event, status: event::Status, _window: window::Id) -> Option
     .then(|| {
         KeyPress {
             key,
+            shift: modifiers.shift(),
             captured: matches!(status, event::Status::Captured),
         }
         .into()

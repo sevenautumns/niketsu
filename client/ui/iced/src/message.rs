@@ -18,7 +18,9 @@ use crate::perform::Place;
 use crate::view::ViewModel;
 use crate::widget::chat::message::{MessageInput, ScrollMessages};
 use crate::widget::file_search::message::{Click, Query, SearchFinished};
-use crate::widget::playlist::message::{AddVideo, AutoScroll, Dragged, Interaction, OpenContext};
+use crate::widget::playlist::message::{
+    AddVideo, AutoScroll, Dragged, Interaction, OpenContext, Press, Release,
+};
 use crate::widget::settings::message::{
     FolderInput, PasswordInput, PortInput, RelayInput, RemoveFolder, RoomInput, ThemeChange,
     UsernameInput,
@@ -41,6 +43,7 @@ pub enum Message {
     Perform(Action),
     ModelChanged,
     KeyPress,
+    ShiftHeld,
     PaneResized,
     SplitSettled,
     // the settings
@@ -53,6 +56,8 @@ pub enum Message {
     RemoveFolder,
     ThemeChange,
     // the playlist
+    Press,
+    Release,
     Interaction,
     Dragged,
     AutoScroll,
@@ -123,11 +128,13 @@ impl MessageHandler for SplitSettled {
     }
 }
 
-/// A named key press observed by the runtime, along with whether some
-/// widget already captured it (e.g. a focused text input).
+/// A named key press observed by the runtime, along with whether Shift
+/// was held and whether some widget already captured it (e.g. a focused
+/// text input).
 #[derive(Debug, Clone, Copy)]
 pub struct KeyPress {
     pub key: Named,
+    pub shift: bool,
     pub captured: bool,
 }
 
@@ -138,7 +145,11 @@ impl KeyPress {
         match (place, self.key) {
             (_, Named::Escape) => Some(Action::Back),
             (Place::Search, Named::ArrowUp) => Some(Action::MoveUp),
+            (Place::Search, Named::ArrowDown) if self.shift => Some(Action::ExtendSelection),
             (Place::Search, Named::ArrowDown) => Some(Action::MoveDown),
+            (Place::Window, Named::ArrowDown) if self.shift && !self.captured => {
+                Some(Action::ExtendSelection)
+            }
             // in the field of the search Enter is its own submit already
             (Place::Search, Named::Enter) if !self.captured => Some(Action::AddToPlaylist),
             (Place::Window, Named::Space) if !self.captured => Some(Action::SetReady),
@@ -153,5 +164,18 @@ impl MessageHandler for KeyPress {
             Some(action) => action.handle(model),
             None => Task::none(),
         }
+    }
+}
+
+/// Shift was pressed or let go of. While it is held, a click on a row of
+/// a list selects the rows from the picked one to it: a click cannot say
+/// which keys are held, so the window keeps it.
+#[derive(Debug, Clone, Copy)]
+pub struct ShiftHeld(pub bool);
+
+impl MessageHandler for ShiftHeld {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.selects_several = self.0;
+        Task::none()
     }
 }

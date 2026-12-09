@@ -81,6 +81,7 @@ The rules that most often get broken:
 - **Colour by `Tone`, sizes by token.** No literal colour and no numeric literal in a view.
 - **Saving is implicit and core's job.** No save button; no UI writes `config.toml`.
 - **Added videos go after the selected playlist entry**, at the end when nothing is selected.
+- **Several rows are selected through `niketsu_core::ui::Selection`**: a cursor and the rows taken in with it, positions only. A list of either UI keeps one in place of a cursor of its own, so that what moving the cursor does to a selection is decided once.
 - **The normal state shows no badge**; a button is named by its verb, not by the current state.
 - **A key of the TUI is a row in its keymap** (`client/ui/ratatui/src/keymap.rs`), answered in `RatatuiView::perform`. Footer, help, menu and command line are written from that table; no other file names a key.
 - **A control of iced sends its `Action` as its message**, answered in `ViewModel::perform` (`client/ui/iced/src/perform.rs`), one match without a wildcard like the TUI's. Another message exists only for what an action cannot carry: typed text, a clicked row, where a video was dropped. All are handled through the one `MessageHandler`.

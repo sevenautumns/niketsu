@@ -95,17 +95,8 @@ impl RecentlyWidgetState {
     }
 
     pub fn get_selected(&mut self) -> Option<Vec<FileEntry>> {
-        match self.nav_state.selection_range() {
-            Some(range) => Some(
-                self.recent_videos
-                    .iter()
-                    .skip(range.lower)
-                    .take(range.len().saturating_add(1))
-                    .cloned()
-                    .collect(),
-            ),
-            None => None,
-        }
+        let rows = self.nav_state.selection_range()?;
+        Some(self.recent_videos.get(rows)?.to_vec())
     }
 
     /// The list the cursor moves in.
@@ -129,15 +120,10 @@ impl StatefulWidget for RecentlyWidget {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = state.theme.inner();
 
-        let selection = state.nav_state.selection_range();
-        let style = |index: usize| {
-            let selected = selection
-                .as_ref()
-                .is_some_and(|range| (range.lower..=range.upper).contains(&index));
-            match selected {
-                true => theme.cursor(),
-                false => theme.base(),
-            }
+        let nav = &state.nav_state;
+        let style = |index: usize| match nav.selects(index) {
+            true => theme.cursor(),
+            false => theme.base(),
         };
         let recently_added: Vec<ListItem> = state
             .recent_videos
@@ -158,7 +144,7 @@ impl StatefulWidget for RecentlyWidget {
             .highlight_symbol(CURSOR)
             .highlight_style(theme.cursor());
 
-        StatefulWidget::render(video_list, area, buf, state.nav_state.inner());
+        state.nav_state.render(video_list, area, buf);
     }
 }
 

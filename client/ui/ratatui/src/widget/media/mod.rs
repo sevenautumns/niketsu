@@ -128,6 +128,6 @@ impl StatefulWidget for MediaDirWidget {
         state
             .input_field
             .render(input, buf, theme, TextField::LibraryFolder, true);
-        StatefulWidget::render(media_path_list, folders, buf, state.nav_state.inner());
+        state.nav_state.render(media_path_list, folders, buf);
     }
 }

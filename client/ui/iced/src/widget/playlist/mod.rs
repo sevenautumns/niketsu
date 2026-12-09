@@ -1,3 +1,4 @@
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -9,7 +10,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{Column, Container, button, row, text};
 use iced::{Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::ui::{Action, PlaylistRow, Tone};
+use niketsu_core::ui::{Action, PlaylistRow, Selection, Tone, video_count};
 use tracing::trace;
 
 use self::message::*;
@@ -37,17 +38,19 @@ const AUTOSCROLL_SPEED: f32 = 8.0;
 /// The id of what the playlist scrolls in.
 pub const SCROLL: &str = "playlist";
 
-/// The menu of a playlist video, opened by a right click on it.
+/// The menu of the picked videos, opened by a right click on one of them.
+/// It says what it is about: one video by its name, several by how many
+/// they are. One video is played, so several have nothing to play.
 pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
-    let video = state
-        .context
-        .as_ref()
-        .map(|v| v.video.as_str())
-        .unwrap_or_default();
+    let only = state.only_picked();
+    let about = match only {
+        Some(video) => text(video.as_str()),
+        None => text(video_count(state.picked_videos().len())),
+    };
     let wide = |action: Action| button(text(action.label()).width(Length::Fill).center());
     let play_button = wide(Action::Play)
         .style(styling::primary)
-        .on_press(Action::Play.into())
+        .on_press_maybe(only.map(|_| Action::Play.into()))
         .width(Length::Fill);
     let remove_button = wide(Action::Remove)
         .style(styling::destructive)
@@ -56,7 +59,7 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
     let close_button = button(Action::Back.label())
         .style(styling::plain)
         .on_press(Action::Back.into());
-    let top_row = row!(text(video).width(Length::Fill), close_button)
+    let top_row = row!(about.width(Length::Fill), close_button)
         .spacing(gap::S)
         .align_y(Alignment::Center);
     let base = Column::new()
@@ -111,10 +114,8 @@ pub struct PlaylistWidget<'a> {
 
 impl<'a> PlaylistWidget<'a> {
     pub fn new(state: &'a PlaylistWidgetState) -> Self {
-        let rows = state.playlist.iter().zip(&state.rows).map(|(name, row)| {
-            let picked = state.selected.as_ref().is_some_and(|s| name.eq(&s.video));
-            video(row, picked)
-        });
+        let rows = state.rows.iter().enumerate();
+        let rows = rows.map(|(index, row)| video(row, state.selection.contains(index)));
 
         Self {
             state,
@@ -158,20 +159,13 @@ impl<'a> PlaylistWidget<'a> {
         if closest.0.is_infinite() {
             return None;
         }
-        // If we are below or above the selected file, dont send an index
+        // A place among the dragged videos, or right above or below them,
+        // is where they are already.
         if let FileInteraction::Pressing(_) = self.state.interaction
-            && let Some(sele) = &self.state.selected
+            && let Some(picked) = self.state.picked_rows()
+            && (*picked.start()..=picked.end().saturating_add(1)).contains(&closest.1.index)
         {
-            if let Some(clos) = self.state.playlist.get(closest.1.index.saturating_sub(1))
-                && clos.eq(&sele.video)
-            {
-                return None;
-            }
-            if let Some(clos) = self.state.playlist.get(closest.1.index)
-                && clos.eq(&sele.video)
-            {
-                return None;
-            }
+            return None;
         }
         Some(closest.1)
     }
@@ -180,14 +174,11 @@ impl<'a> PlaylistWidget<'a> {
         &self,
         layout: iced::advanced::Layout<'_>,
         cursor_position: Point,
-    ) -> Option<VideoIndex> {
+    ) -> Option<Video> {
         let files = self.state.playlist.iter().zip(layout.children());
-        for (index, (file, lay)) in files.enumerate() {
+        for (file, lay) in files {
             if lay.bounds().contains(cursor_position) {
-                return Some(VideoIndex {
-                    index,
-                    video: file.clone(),
-                });
+                return Some(file.clone());
             }
         }
 
@@ -200,25 +191,8 @@ impl<'a> PlaylistWidget<'a> {
         cursor_position: Point,
         shell: &mut iced::advanced::Shell<'_, Message>,
     ) {
-        if let Some(file) = self.file_at_position(layout, cursor_position) {
-            // if let Some(i) = self.state.file_index(&file) {
-            let interaction = FileInteraction::Pressing(Instant::now());
-            shell.publish(
-                Interaction {
-                    video: Some(file.clone()),
-                    interaction,
-                }
-                .into(),
-            );
-
-            if let Some(prev_file) = &self.state.selected
-                && let FileInteraction::Released(when) = self.state.interaction
-                && file.eq(prev_file)
-                && when.elapsed() < MAX_DOUBLE_CLICK_INTERVAL
-            {
-                // the press before this message has picked the video
-                shell.publish(Action::Play.into());
-            }
+        if let Some(video) = self.file_at_position(layout, cursor_position) {
+            shell.publish(Press { video }.into());
         }
     }
 
@@ -235,44 +209,19 @@ impl<'a> PlaylistWidget<'a> {
                 if let Some(video) = file.as_deref().and_then(AddVideo::file) {
                     shell.publish(video.into());
                 }
-                shell.publish(
-                    Interaction {
-                        video: self.state.selected.clone(),
-                        interaction: FileInteraction::None,
-                    }
-                    .into(),
-                );
+                shell.publish(Interaction(FileInteraction::None).into());
             }
             FileInteraction::Pressing(_) => {
                 if dragged
                     && let Some(Index { index: to, .. }) =
                         self.closest_index(layout, state.cursor_position)
-                    && let Some(file) = &self.state.selected
                 {
-                    shell.publish(
-                        Dragged {
-                            video: file.clone().video,
-                            to,
-                        }
-                        .into(),
-                    )
+                    shell.publish(Dragged { to }.into())
                 }
-                shell.publish(
-                    Interaction {
-                        video: self.state.selected.clone(),
-                        interaction: FileInteraction::Released(Instant::now()),
-                    }
-                    .into(),
-                )
+                shell.publish(Release { dragged }.into())
             }
             FileInteraction::Released(_) => {
-                shell.publish(
-                    Interaction {
-                        video: self.state.selected.clone(),
-                        interaction: FileInteraction::None,
-                    }
-                    .into(),
-                );
+                shell.publish(Interaction(FileInteraction::None).into());
             }
             FileInteraction::None => (),
         }
@@ -441,9 +390,9 @@ impl iced::advanced::Widget<Message, Theme, Renderer> for PlaylistWidget<'_> {
                 }
                 iced::mouse::Event::ButtonPressed(iced::mouse::Button::Right) => {
                     if let Cursor::Available(cursor_position) = cursor
-                        && let Some(file) = self.file_at_position(layout, cursor_position)
+                        && let Some(video) = self.file_at_position(layout, cursor_position)
                     {
-                        shell.publish(OpenContext { video: file }.into());
+                        shell.publish(OpenContext { video }.into());
                     }
                 }
                 _ => {}
@@ -464,25 +413,15 @@ impl iced::advanced::Widget<Message, Theme, Renderer> for PlaylistWidget<'_> {
                 iced::window::Event::FileHovered(_)
                     if !self.state.interaction.is_press_extern() =>
                 {
-                    shell.publish(
-                        Interaction {
-                            video: self.state.selected.clone(),
-                            interaction: FileInteraction::PressingExternal,
-                        }
-                        .into(),
-                    )
+                    shell.publish(Interaction(FileInteraction::PressingExternal).into())
                 }
                 iced::window::Event::FileDropped(file) => {
                     trace!(?file, "file dropped");
                     self.released(Some(file.clone()), false, inner_state, layout, shell)
                 }
-                iced::window::Event::FilesHoveredLeft => shell.publish(
-                    Interaction {
-                        video: self.state.selected.clone(),
-                        interaction: FileInteraction::None,
-                    }
-                    .into(),
-                ),
+                iced::window::Event::FilesHoveredLeft => {
+                    shell.publish(Interaction(FileInteraction::None).into())
+                }
                 // Scroll the surrounding Scrollable while a dragged
                 // entry hovers near the edge of the visible area.
                 iced::window::Event::RedrawRequested(_) if self.drag_active(inner_state) => {
@@ -557,11 +496,16 @@ pub struct PlaylistWidgetState {
     playlist: Playlist,
     /// The playlist as core describes it, a row for a video of `playlist`.
     rows: Vec<PlaylistRow>,
-    /// The picked video: the one last pressed.
-    selected: Option<VideoIndex>,
+    /// The picked videos: the one last pressed is under the cursor, and
+    /// with Shift held the videos from it to another were taken in.
+    selection: Selection,
+    /// The row that was pressed among several picked videos. They stay
+    /// picked while the press lasts, so that they can be dragged together;
+    /// let go of without a drag, the row is picked alone.
+    held: Option<usize>,
     interaction: FileInteraction,
-    /// The video whose menu is open.
-    context: Option<VideoIndex>,
+    /// Whether the menu of the picked videos is open.
+    menu: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -583,58 +527,167 @@ impl FileInteraction {
 }
 
 impl PlaylistWidgetState {
-    /// Shows the playlist as core has it and describes it. A picked video
-    /// stays picked wherever it is now, unless it is gone.
+    /// Shows the playlist as core has it and describes it. Picked videos
+    /// stay picked wherever they are now.
     pub fn show(&mut self, playlist: Playlist, rows: Vec<PlaylistRow>) {
-        let still_there = |video: &VideoIndex| {
-            let index = playlist.find(&video.video)?;
-            Some(VideoIndex {
-                index,
-                video: video.video.clone(),
-            })
-        };
-        self.selected = self.selected.as_ref().and_then(still_there);
-        self.context = self.context.as_ref().and_then(still_there);
-        if self.selected.is_none() && !self.interaction.is_press_extern() {
-            self.interaction = FileInteraction::None;
+        if playlist != self.playlist {
+            self.selection = self.selection_in(&playlist);
+            self.held = None;
+        }
+        if self.selection.cursor().is_none() {
+            self.menu = false;
+            if !self.interaction.is_press_extern() {
+                self.interaction = FileInteraction::None;
+            }
         }
         self.playlist = playlist;
         self.rows = rows;
+    }
+
+    /// The picked videos as a selection of `playlist`, which takes the
+    /// place of the one shown. A selection is rows that lie together, and
+    /// it stays the videos the user picked: where those no longer lie
+    /// together, or some are gone, only the video under the cursor stays
+    /// picked, and none when that one is gone.
+    fn selection_in(&self, playlist: &Playlist) -> Selection {
+        let now_at = |row: usize| playlist.find(self.playlist.get(row)?);
+        let Some(cursor) = self.selection.cursor().and_then(now_at) else {
+            return Selection::default();
+        };
+        let alone = Selection::at(cursor);
+        let picked = self.picked_rows().into_iter().flatten();
+        let mut rows: Vec<Option<usize>> = picked.map(now_at).collect();
+        rows.sort_unstable();
+        let (Some(&Some(first)), Some(&Some(last))) = (rows.first(), rows.last()) else {
+            // a video is gone: `None` sorts first
+            return alone;
+        };
+        let together = last - first + 1 == rows.len();
+        // the cursor is at one end of a selection, which reaches to the other
+        let reach = match cursor {
+            _ if !together => return alone,
+            cursor if cursor == first => last,
+            cursor if cursor == last => first,
+            _ => return alone,
+        };
+        let mut selection = alone;
+        selection.extend_to(reach);
+        selection
     }
 
     pub fn rows(&self) -> &[PlaylistRow] {
         &self.rows
     }
 
-    pub fn file_interaction(&mut self, video: Option<VideoIndex>, interaction: FileInteraction) {
-        self.selected = video;
+    /// The pointer was pressed on `video`. That picks it alone; with
+    /// `extend` it picks the videos from the one under the cursor to it.
+    /// A press among several picked videos leaves them picked until it is
+    /// let go of, because it may start a drag of them all.
+    ///
+    /// Says whether this is the second press on the one picked video soon
+    /// after the first: that plays it.
+    pub fn press(&mut self, video: &Video, extend: bool) -> bool {
+        let Some(row) = self.playlist.find(video) else {
+            return false;
+        };
+        let soon = matches!(
+            self.interaction,
+            FileInteraction::Released(when) if when.elapsed() < MAX_DOUBLE_CLICK_INTERVAL
+        );
+        let again = soon && !extend && self.selection == Selection::at(row);
+        self.held = None;
+        if extend {
+            self.selection.extend_to(row);
+        } else if self.selection.contains(row) {
+            self.held = Some(row);
+        } else {
+            self.selection = Selection::at(row);
+        }
+        self.interaction = FileInteraction::Pressing(Instant::now());
+        again
+    }
+
+    /// The press was let go of. If it was no drag, it was a click: on one
+    /// of several picked videos it picks that one alone, and a second one
+    /// soon after plays the video. A drag is neither.
+    pub fn release(&mut self, dragged: bool) {
+        let held = self.held.take();
+        if dragged {
+            self.interaction = FileInteraction::None;
+            return;
+        }
+        if let Some(row) = held {
+            self.selection = Selection::at(row);
+        }
+        self.interaction = FileInteraction::Released(Instant::now());
+    }
+
+    pub fn interaction(&mut self, interaction: FileInteraction) {
         self.interaction = interaction;
     }
 
-    /// Where the picked video is in the playlist.
+    /// Takes the video below the picked ones in as well.
+    pub fn extend(&mut self) {
+        self.selection.extend(self.playlist.len());
+    }
+
+    /// Where the video under the cursor is in the playlist: the one an
+    /// added video lands below.
     pub fn picked(&self) -> Option<usize> {
-        self.selected.as_ref().map(|picked| picked.index)
+        self.picked_rows().and(self.selection.cursor())
     }
 
+    /// The video under the cursor.
     pub fn picked_video(&self) -> Option<Video> {
-        self.selected.as_ref().map(|picked| picked.video.clone())
+        self.playlist.get(self.picked()?).cloned()
     }
 
-    pub fn open_menu(&mut self, video: VideoIndex) {
-        self.context = Some(video);
+    /// The picked video, if it is one and not several.
+    fn only_picked(&self) -> Option<&Video> {
+        let rows = self.picked_rows()?;
+        match rows.start() == rows.end() {
+            true => self.playlist.get(*rows.start()),
+            false => None,
+        }
+    }
+
+    /// The picked video, if it is one and not several.
+    pub fn only_picked_video(&self) -> Option<Video> {
+        self.only_picked().cloned()
+    }
+
+    /// Where the picked videos are in the playlist.
+    fn picked_rows(&self) -> Option<RangeInclusive<usize>> {
+        self.selection.rows(self.playlist.len())
+    }
+
+    /// The picked videos, in the order of the playlist.
+    pub fn picked_videos(&self) -> Vec<Video> {
+        let Some(rows) = self.picked_rows() else {
+            return Vec::new();
+        };
+        let videos = self.playlist.iter().skip(*rows.start());
+        videos.take(rows.count()).cloned().collect()
+    }
+
+    /// Opens the menu of the picked videos for a right click on `video`:
+    /// if that is none of them, it is picked alone first.
+    pub fn open_menu(&mut self, video: &Video) {
+        let Some(row) = self.playlist.find(video) else {
+            return;
+        };
+        if !self.selection.contains(row) {
+            self.selection = Selection::at(row);
+        }
+        self.menu = true;
     }
 
     pub fn menu_open(&self) -> bool {
-        self.context.is_some()
+        self.menu
     }
 
     pub fn close_menu(&mut self) {
-        self.context = None;
-    }
-
-    /// The video whose menu is open, which closes the menu.
-    pub fn take_menu(&mut self) -> Option<Video> {
-        self.context.take().map(|video| video.video)
+        self.menu = false;
     }
 }
 
@@ -642,12 +695,6 @@ impl<'a> From<PlaylistWidget<'a>> for Element<'a, Message> {
     fn from(table: PlaylistWidget<'a>) -> Self {
         Element::new(table)
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VideoIndex {
-    pub index: usize,
-    pub video: Video,
 }
 
 /// A place between two videos, where a dragged one can be dropped.

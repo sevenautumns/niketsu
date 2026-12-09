@@ -37,14 +37,13 @@ use niketsu_core::ui::{
 use niketsu_core::user::UserStatus;
 
 use crate::config::IcedConfig;
-use crate::message::{KeyPress, Message, MessageHandler, ModelChanged, PaneResized};
+use crate::message::{KeyPress, Message, MessageHandler, ModelChanged, PaneResized, ShiftHeld};
 use crate::perform::{Place, Unsupported};
 use crate::view::{Flags, ViewModel};
 use crate::widget::chat::message::MessageInput;
 use crate::widget::chat::{self};
 use crate::widget::file_search::message::{Click, Query};
-use crate::widget::playlist::message::{AddVideo, Dragged, Interaction, OpenContext};
-use crate::widget::playlist::{FileInteraction, VideoIndex};
+use crate::widget::playlist::message::{AddVideo, Dragged, OpenContext, Press, Release};
 use crate::widget::settings::message::{PortInput, RemoveFolder, ThemeChange};
 use crate::widget::settings::{FOLDER, PORT, RELAY, ROOM, USERNAME};
 
@@ -234,8 +233,24 @@ impl Window {
 
     /// A key pressed while no field has the focus.
     async fn press(&mut self, key: Named) {
-        let captured = false;
-        self.send(KeyPress { key, captured }).await;
+        let (shift, captured) = (false, false);
+        self.send(KeyPress {
+            key,
+            shift,
+            captured,
+        })
+        .await;
+    }
+
+    /// A key pressed with Shift held, while no field has the focus.
+    async fn press_with_shift(&mut self, key: Named) {
+        let (shift, captured) = (true, false);
+        self.send(KeyPress {
+            key,
+            shift,
+            captured,
+        })
+        .await;
     }
 
     /// Every plain text the window shows: labels, buttons, headings, rows.
@@ -277,22 +292,51 @@ impl Window {
             .collect()
     }
 
-    /// Picks the video `name` of the playlist, as a press on its row does.
+    /// Picks the video `name` of the playlist, as a click on its row does.
     async fn pick(&mut self, name: &str) {
-        let video = self.video(name);
-        self.send(Interaction {
-            video: Some(video),
-            interaction: FileInteraction::None,
-        })
-        .await;
+        self.hold(name).await;
+        self.send(Release { dragged: false }).await;
     }
 
-    /// The video `name` and where it is in the playlist.
-    fn video(&self, name: &str) -> VideoIndex {
+    /// Presses the pointer on the video `name` of the playlist, and holds
+    /// it there.
+    async fn hold(&mut self, name: &str) {
         let video = Video::from(name);
-        let playlist = self.view_model.model.playlist.get_inner_arc();
-        let index = playlist.find(&video).expect("a video of the playlist");
-        VideoIndex { index, video }
+        self.send(Press { video }).await;
+    }
+
+    /// Picks the videos of the playlist from the picked one to `name`, as
+    /// a click on its row with Shift held does.
+    async fn pick_up_to(&mut self, name: &str) {
+        self.send(ShiftHeld(true)).await;
+        self.pick(name).await;
+        self.send(ShiftHeld(false)).await;
+    }
+
+    /// Drags the picked videos of the playlist by the video `name`, and
+    /// drops them in front of the video at `to`.
+    async fn drag(&mut self, name: &str, to: usize) {
+        self.hold(name).await;
+        self.send(Dragged { to }).await;
+        self.send(Release { dragged: true }).await;
+    }
+
+    /// Opens the menu of the playlist by a right click on the video `name`.
+    async fn open_menu_on(&mut self, name: &str) {
+        let video = Video::from(name);
+        self.send(OpenContext { video }).await;
+    }
+
+    /// The picked videos of the playlist.
+    fn picked(&self) -> Vec<String> {
+        let picked = self.view_model.playlist_widget_state.picked_videos();
+        picked.iter().map(|video| video.as_str().into()).collect()
+    }
+
+    /// The found videos of the search that are selected.
+    fn found(&self) -> Vec<String> {
+        let found = self.view_model.file_search_widget_state.selected();
+        found.iter().map(|video| video.as_str().into()).collect()
     }
 }
 
@@ -760,8 +804,12 @@ async fn space_sets_ready_in_the_window_and_escape_leaves_a_modal() {
     assert_eq!(window.asked(), [ready.into()]);
 
     // a space typed into a field is text
-    let (key, captured) = (Named::Space, true);
-    window.send(KeyPress { key, captured }).await;
+    let typed = KeyPress {
+        key: Named::Space,
+        shift: false,
+        captured: true,
+    };
+    window.send(typed).await;
     assert_eq!(window.asked(), []);
 
     for open in [Action::OpenSettings, Action::SearchLibrary] {
@@ -779,9 +827,9 @@ async fn space_sets_ready_in_the_window_and_escape_leaves_a_modal() {
 #[tokio::test]
 async fn the_menu_of_a_video_plays_and_removes_it() {
     let mut window = Window::in_room().await;
-    let video = window.video(THIRD);
-    window.send(OpenContext { video }).await;
+    window.open_menu_on(THIRD).await;
     assert_eq!(window.place(), Place::VideoMenu);
+    assert!(window.shows(THIRD), "the menu says what it is about");
     window.click(Action::Play.label()).await;
     let played = VideoChange {
         video: Video::from(THIRD),
@@ -789,12 +837,18 @@ async fn the_menu_of_a_video_plays_and_removes_it() {
     assert_eq!(window.asked(), [played.into()]);
     assert_eq!(window.place(), Place::Window);
 
-    let video = window.video(FIRST);
-    window.send(OpenContext { video }).await;
+    window.open_menu_on(FIRST).await;
     window.click(Action::Remove.label()).await;
     assert_eq!(window.asked_playlist(), [PLAYING, THIRD, NOT_IN_LIBRARY]);
     assert_eq!(window.place(), Place::Window);
     assert!(!window.shows(FIRST));
+
+    // a right click picks the video it is on, and Back leaves it picked
+    window.open_menu_on(THIRD).await;
+    window.click(Action::Back.label()).await;
+    assert_eq!(window.place(), Place::Window);
+    assert_eq!(window.picked(), [THIRD]);
+    assert_eq!(window.asked(), []);
 }
 
 #[tokio::test]
@@ -828,33 +882,243 @@ async fn the_picked_video_is_the_one_played_and_removed() {
 #[tokio::test]
 async fn a_dragged_video_goes_where_it_is_dropped() {
     let mut window = Window::in_room().await;
-    let dragged = |name: &str, to: usize| Dragged {
-        video: Video::from(name),
-        to,
-    };
     // in front of the first
-    window.send(dragged(THIRD, 0)).await;
+    window.drag(THIRD, 0).await;
     assert_eq!(
         window.asked_playlist(),
         [THIRD, FIRST, PLAYING, NOT_IN_LIBRARY]
     );
+    assert_eq!(window.picked(), [THIRD], "the press picked it");
     // behind the last
-    window.send(dragged(THIRD, 4)).await;
+    window.drag(THIRD, 4).await;
     assert_eq!(
         window.asked_playlist(),
         [FIRST, PLAYING, NOT_IN_LIBRARY, THIRD]
     );
     // down by one: in front of the video two places on
-    window.send(dragged(FIRST, 2)).await;
+    window.drag(FIRST, 2).await;
     assert_eq!(
         window.asked_playlist(),
         [PLAYING, FIRST, NOT_IN_LIBRARY, THIRD]
     );
     // dropped where it is, and a video that is gone: nothing
-    window.send(dragged(PLAYING, 0)).await;
-    window.send(dragged(PLAYING, 1)).await;
-    window.send(dragged("Gone.mkv", 0)).await;
+    window.drag(PLAYING, 0).await;
+    window.drag(PLAYING, 1).await;
+    window.drag("Gone.mkv", 0).await;
     assert_eq!(window.asked(), []);
+}
+
+#[tokio::test]
+async fn a_second_press_soon_after_the_first_plays_the_video() {
+    let mut window = Window::in_room().await;
+    window.pick(THIRD).await;
+    assert_eq!(window.asked(), [], "one click picks");
+    window.pick(THIRD).await;
+    let played = VideoChange {
+        video: Video::from(THIRD),
+    };
+    assert_eq!(window.asked(), [played.into()]);
+
+    // on another video it is a first press again, with Shift held it
+    // selects, and a drag is no click
+    window.pick(FIRST).await;
+    window.pick_up_to(FIRST).await;
+    window.drag(PLAYING, 1).await;
+    window.pick(PLAYING).await;
+    assert_eq!(window.asked(), []);
+}
+
+// several videos of the playlist
+
+#[tokio::test]
+async fn shift_and_a_click_pick_the_videos_up_to_the_clicked_one() {
+    let mut window = Window::in_room().await;
+    // nothing picked: the clicked video is the first
+    window.pick_up_to(PLAYING).await;
+    assert_eq!(window.picked(), [PLAYING]);
+
+    window.pick_up_to(NOT_IN_LIBRARY).await;
+    assert_eq!(window.picked(), [PLAYING, THIRD, NOT_IN_LIBRARY]);
+    // from the picked video again, this time upwards
+    window.pick_up_to(FIRST).await;
+    assert_eq!(window.picked(), [FIRST, PLAYING]);
+
+    // a click without Shift picks one video
+    window.pick(THIRD).await;
+    assert_eq!(window.picked(), [THIRD]);
+    assert_eq!(window.asked(), [], "picking asks for nothing");
+}
+
+#[tokio::test]
+async fn shift_and_down_take_the_next_video_in() {
+    let mut window = Window::in_room().await;
+    window.press_with_shift(Named::ArrowDown).await;
+    assert!(
+        window.picked().is_empty(),
+        "nothing picked, nothing taken in"
+    );
+
+    window.pick(PLAYING).await;
+    window.press_with_shift(Named::ArrowDown).await;
+    assert_eq!(window.picked(), [PLAYING, THIRD]);
+    window.send(Action::ExtendSelection).await;
+    window.send(Action::ExtendSelection).await;
+    assert_eq!(window.picked(), [PLAYING, THIRD, NOT_IN_LIBRARY]);
+
+    // not while the key is typed into a field, and not below a modal
+    window.pick(FIRST).await;
+    let typed = KeyPress {
+        key: Named::ArrowDown,
+        shift: true,
+        captured: true,
+    };
+    window.send(typed).await;
+    window.click(Action::OpenSettings.label()).await;
+    window.press_with_shift(Named::ArrowDown).await;
+    window.press(Named::Escape).await;
+    assert_eq!(window.picked(), [FIRST]);
+}
+
+#[tokio::test]
+async fn several_picked_videos_are_removed_together() {
+    let mut window = Window::in_room().await;
+    window.pick(PLAYING).await;
+    window.pick_up_to(THIRD).await;
+    window.send(Action::Remove).await;
+    assert_eq!(window.asked_playlist(), [FIRST, NOT_IN_LIBRARY]);
+    assert!(window.picked().is_empty(), "what is gone is picked no more");
+}
+
+#[tokio::test]
+async fn of_several_picked_videos_the_one_under_the_cursor_plays() {
+    let mut window = Window::in_room().await;
+    window.pick(THIRD).await;
+    window.pick_up_to(FIRST).await;
+    window.send(Action::Play).await;
+    let played = VideoChange {
+        video: Video::from(THIRD),
+    };
+    assert_eq!(window.asked(), [played.into()]);
+}
+
+#[tokio::test]
+async fn several_picked_videos_are_dragged_together() {
+    let mut window = Window::in_room().await;
+    window.pick(FIRST).await;
+    window.pick_up_to(PLAYING).await;
+
+    // by either of them, behind the last video
+    window.drag(PLAYING, 4).await;
+    assert_eq!(
+        window.asked_playlist(),
+        [THIRD, NOT_IN_LIBRARY, FIRST, PLAYING]
+    );
+    assert_eq!(window.picked(), [FIRST, PLAYING], "picked where they are");
+
+    // and back up by one place
+    window.drag(FIRST, 1).await;
+    assert_eq!(
+        window.asked_playlist(),
+        [THIRD, FIRST, PLAYING, NOT_IN_LIBRARY]
+    );
+
+    // by a video that is none of them, that one alone
+    window.drag(THIRD, 4).await;
+    assert_eq!(
+        window.asked_playlist(),
+        [FIRST, PLAYING, NOT_IN_LIBRARY, THIRD]
+    );
+    assert_eq!(window.picked(), [THIRD]);
+}
+
+#[tokio::test]
+async fn a_click_on_one_of_several_picked_videos_picks_it_alone() {
+    let mut window = Window::in_room().await;
+    window.pick(FIRST).await;
+    window.pick_up_to(THIRD).await;
+
+    // while the press lasts they stay picked: it may become a drag
+    window.hold(PLAYING).await;
+    assert_eq!(window.picked(), [FIRST, PLAYING, THIRD]);
+    window.send(Release { dragged: false }).await;
+    assert_eq!(window.picked(), [PLAYING]);
+    assert_eq!(window.asked(), []);
+
+    // a drag that ends where it began leaves them picked
+    window.pick_up_to(THIRD).await;
+    window.hold(PLAYING).await;
+    window.send(Release { dragged: true }).await;
+    assert_eq!(window.picked(), [PLAYING, THIRD]);
+}
+
+#[tokio::test]
+async fn the_menu_of_several_videos_removes_them_and_plays_none() {
+    let mut window = Window::in_room().await;
+    window.pick(FIRST).await;
+    window.pick_up_to(THIRD).await;
+    window.open_menu_on(PLAYING).await;
+    assert_eq!(window.place(), Place::VideoMenu);
+    assert_eq!(window.picked(), [FIRST, PLAYING, THIRD]);
+    assert!(window.shows("3 videos"), "the menu says what it is about");
+
+    // one video is played: several have no button for it
+    let clicked = window.clicked(Action::Play.label());
+    let performs = |message: &Message| matches!(message, Message::Perform(_));
+    assert!(!clicked.iter().any(performs), "{clicked:?}");
+    window.send(Action::Play).await;
+    assert_eq!(window.asked(), []);
+    assert_eq!(window.place(), Place::VideoMenu);
+
+    window.click(Action::Remove.label()).await;
+    assert_eq!(window.asked_playlist(), [NOT_IN_LIBRARY]);
+    assert_eq!(window.place(), Place::Window);
+}
+
+#[tokio::test]
+async fn a_right_click_next_to_the_picked_videos_picks_the_one_it_is_on() {
+    let mut window = Window::in_room().await;
+    window.pick(FIRST).await;
+    window.pick_up_to(PLAYING).await;
+    window.open_menu_on(NOT_IN_LIBRARY).await;
+    assert_eq!(window.picked(), [NOT_IN_LIBRARY]);
+    assert!(!window.shows("2 videos"));
+    window.click(Action::Remove.label()).await;
+    assert_eq!(window.asked_playlist(), [FIRST, PLAYING, THIRD]);
+}
+
+#[tokio::test]
+async fn picked_videos_stay_picked_while_they_lie_together() {
+    let mut window = Window::in_room().await;
+    window.pick(THIRD).await;
+    window.pick_up_to(PLAYING).await;
+
+    // the room adds a video in front of them, and moves them
+    let moved = [NOT_IN_PLAYLIST, FIRST, NOT_IN_LIBRARY, PLAYING, THIRD];
+    window.core.playlist(Playlist::from_iter(moved));
+    window.published();
+    assert_eq!(window.picked(), [PLAYING, THIRD]);
+
+    // a video comes between them: only the one under the cursor is one
+    // the user picked for certain
+    let between = [PLAYING, NOT_IN_PLAYLIST, THIRD];
+    window.core.playlist(Playlist::from_iter(between));
+    window.published();
+    assert_eq!(window.picked(), [THIRD]);
+
+    // one of them is gone
+    window.pick_up_to(PLAYING).await;
+    assert_eq!(window.picked(), [PLAYING, NOT_IN_PLAYLIST, THIRD]);
+    window.core.playlist(Playlist::from_iter([PLAYING, THIRD]));
+    window.published();
+    assert_eq!(window.picked(), [THIRD]);
+
+    // and then the one under the cursor
+    window.pick_up_to(PLAYING).await;
+    window.open_menu_on(PLAYING).await;
+    window.core.playlist(Playlist::from_iter([PLAYING]));
+    window.published();
+    assert!(window.picked().is_empty());
+    assert_eq!(window.place(), Place::Window, "a menu of nothing closes");
 }
 
 #[tokio::test]
@@ -915,16 +1179,14 @@ async fn a_found_video_lands_below_the_picked_one_or_at_the_end() {
     let mut window = Window::in_room().await;
     window.click(Action::SearchLibrary.label()).await;
     assert_eq!(window.place(), Place::Search);
-    let search = &window.view_model.file_search_widget_state;
-    assert!(search.under_cursor().is_some(), "all videos are found");
+    assert_eq!(window.found().len(), 1, "all videos are found");
 
     window
         .send(Query {
             query: "winter".into(),
         })
         .await;
-    let found = window.view_model.file_search_widget_state.under_cursor();
-    assert_eq!(found, Some(Video::from(NOT_IN_PLAYLIST)));
+    assert_eq!(window.found(), [NOT_IN_PLAYLIST]);
 
     // Enter outside the field, as in it
     window.press(Named::Enter).await;
@@ -954,8 +1216,9 @@ async fn the_cursor_of_the_search_goes_round_and_a_second_click_adds() {
     let mut window = Window::in_room().await;
     window.click(Action::SearchLibrary.label()).await;
     let under_cursor = |window: &Window| {
-        let found = window.view_model.file_search_widget_state.under_cursor();
-        found.expect("a found video")
+        let found = window.found();
+        assert_eq!(found.len(), 1, "one found video under the cursor");
+        found[0].clone()
     };
     let first = under_cursor(&window);
 
@@ -976,13 +1239,94 @@ async fn the_cursor_of_the_search_goes_round_and_a_second_click_adds() {
     assert_eq!(window.asked_playlist(), [second.as_str()]);
 }
 
+#[tokio::test]
+async fn several_found_videos_are_added_together() {
+    let mut window = Window::in_room().await;
+    window
+        .core
+        .playlist(Playlist::from_iter([FIRST, "Other.mkv"]));
+    window.published();
+    window.pick(FIRST).await;
+    window.click(Action::SearchLibrary.label()).await;
+    window
+        .send(Query {
+            query: "harbour".into(),
+        })
+        .await;
+    assert_eq!(window.found().len(), 1);
+
+    // Shift and a click select up to the clicked video
+    window.send(Click { index: 0 }).await;
+    window.send(ShiftHeld(true)).await;
+    window.send(Click { index: 2 }).await;
+    window.send(ShiftHeld(false)).await;
+    let found = window.found();
+    assert_eq!(found.len(), 3);
+    assert_eq!(window.asked(), [], "selecting asks for nothing");
+
+    // below the picked video, in the order they were found; the one the
+    // playlist holds stays where it is
+    window.click(Action::AddToPlaylist.label()).await;
+    let mut expected = vec![FIRST];
+    expected.extend(
+        found
+            .iter()
+            .map(String::as_str)
+            .filter(|name| *name != FIRST),
+    );
+    expected.push("Other.mkv");
+    assert_eq!(window.asked_playlist(), expected);
+}
+
+#[tokio::test]
+async fn shift_and_down_take_the_next_found_video_in() {
+    let mut window = Window::in_room().await;
+    window.core.playlist(Playlist::default());
+    window.published();
+    window.click(Action::SearchLibrary.label()).await;
+    window.press_with_shift(Named::ArrowDown).await;
+    let found = window.found();
+    assert_eq!(found.len(), 2);
+
+    // Enter adds them, and a cursor that moves leaves them
+    window.press(Named::Enter).await;
+    assert_eq!(window.asked_playlist(), found);
+    window.press(Named::ArrowDown).await;
+    assert_eq!(window.found(), [found[1].as_str()]);
+
+    // what a new search finds is not selected with what the last one found
+    window.press_with_shift(Named::ArrowDown).await;
+    assert_eq!(window.found().len(), 2);
+    window
+        .send(Query {
+            query: "harbour".into(),
+        })
+        .await;
+    assert_eq!(window.found().len(), 1);
+}
+
+#[tokio::test]
+async fn nothing_found_is_nothing_to_add() {
+    let mut window = Window::in_room().await;
+    window.click(Action::SearchLibrary.label()).await;
+    window
+        .send(Query {
+            query: "no video is called this".into(),
+        })
+        .await;
+    assert!(window.found().is_empty());
+    assert_eq!(window.clicked(Action::AddToPlaylist.label()).len(), 0);
+    window.press(Named::Enter).await;
+    window.press_with_shift(Named::ArrowDown).await;
+    assert_eq!(window.asked(), []);
+}
+
 // every action
 
 /// The actions of the core set the window does not offer yet, by the
 /// feature session of `client/ui/PLAN.md` that owns them. Each is a "no",
 /// or a "missing", in the table of `client/ui/DESIGN.md` §3.
 const NOT_YET: &[(&str, &[Action])] = &[
-    ("F2", &[Action::ExtendSelection]),
     (
         "F3",
         &[

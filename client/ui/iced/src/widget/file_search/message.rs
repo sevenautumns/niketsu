@@ -2,8 +2,6 @@
 //! [`Action`](niketsu_core::ui::Action) cannot say: what is typed, which
 //! row was clicked, what a search found.
 
-use std::time::Instant;
-
 use iced::Task;
 use niketsu_core::file_database::FileEntry;
 use niketsu_core::ui::{Action, UiModel};
@@ -11,7 +9,6 @@ use niketsu_core::util::FuzzyResult;
 
 use crate::message::{Message, MessageHandler};
 use crate::view::ViewModel;
-use crate::widget::playlist::MAX_DOUBLE_CLICK_INTERVAL;
 
 /// How many found videos the search shows at most.
 const SHOWN: usize = 100;
@@ -46,7 +43,8 @@ impl MessageHandler for Query {
 }
 
 /// A found video was clicked: the first click picks it, a second one soon
-/// after adds it to the playlist.
+/// after adds it to the playlist. With Shift held a click selects the
+/// videos from the picked one to it.
 #[derive(Debug, Clone)]
 pub struct Click {
     pub index: usize,
@@ -54,18 +52,11 @@ pub struct Click {
 
 impl MessageHandler for Click {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        let state = &mut model.file_search_widget_state;
-        let again = state.cursor_index == self.index;
-        let soon = state
-            .last_click
-            .is_some_and(|click| click.elapsed() < MAX_DOUBLE_CLICK_INTERVAL);
-        if again && soon {
-            state.last_click = None;
-            return Action::AddToPlaylist.handle(model);
+        let extend = model.selects_several;
+        match model.file_search_widget_state.click(self.index, extend) {
+            true => Action::AddToPlaylist.handle(model),
+            false => Task::none(),
         }
-        state.cursor_index = self.index;
-        state.last_click = Some(Instant::now());
-        Task::none()
     }
 }
 
@@ -80,11 +71,7 @@ impl MessageHandler for SearchFinished {
         let state = &mut model.file_search_widget_state;
         // A newer query may have started in the meantime; drop stale results.
         if self.query == state.query {
-            state.results = self.results.into_iter().take(SHOWN).collect();
-            state.cursor_index = state
-                .cursor_index
-                .checked_rem(state.results.len())
-                .unwrap_or_default();
+            state.show(self.results.into_iter().take(SHOWN).collect());
         }
         Task::none()
     }
