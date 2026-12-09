@@ -49,7 +49,7 @@ use ratatui::style::Color;
 
 use super::{App, Panes, RatatuiView};
 use crate::config::RatatuiConfig;
-use crate::handler::OverlayState;
+use crate::handler::{OverlayState, State};
 use crate::keymap::{Context, Key};
 use crate::theme::ThemeSelection;
 use crate::widget::OverlayWidgetState;
@@ -896,6 +896,28 @@ async fn every_overlay_of_the_menu_leads_back_to_where_it_was_opened() {
         assert_eq!(tui.context(), Context::Playlist, "after {key}");
     }
     assert_eq!(tui.asked(), []);
+}
+
+#[tokio::test]
+async fn tab_reaches_the_message_field_from_between_the_panes_and_from_inside_one() {
+    let mut tui = Tui::in_room().await;
+    // from the playlist, where the focus starts, to the chat and on
+    tui.press(KeyCode::Tab).press(KeyCode::Tab);
+    assert_eq!(tui.view.app.current_state(), State::ChatInput);
+    assert_eq!(tui.context(), Context::Panes);
+    tui.press(KeyCode::BackTab);
+    assert_eq!(tui.view.app.current_state(), State::Chat);
+
+    // inside a pane Tab goes into the next: what is typed is a message
+    tui.press(KeyCode::Enter).press(KeyCode::Tab);
+    assert_eq!(tui.context(), Context::ChatInput);
+    tui.type_text("hi").press(KeyCode::Enter);
+    let hi = niketsu_core::ui::UserMessage {
+        message: "hi".to_string(),
+    };
+    assert_eq!(tui.asked(), [hi.into()]);
+    tui.press(KeyCode::Tab);
+    assert_eq!(tui.context(), Context::Users);
 }
 
 #[tokio::test]

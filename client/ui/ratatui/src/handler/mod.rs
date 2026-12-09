@@ -40,25 +40,27 @@ pub enum State {
 }
 
 impl State {
-    /// The pane the focus moves on to.
+    /// The pane the focus moves on to: round the screen through every
+    /// pane, the field a message is written in after the chat it is for.
     pub fn next(self) -> State {
         match self {
-            State::Chat => State::Users,
-            State::ChatInput => State::Chat,
             State::Users => State::Recently,
             State::Recently => State::Playlist,
             State::Playlist => State::Chat,
+            State::Chat => State::ChatInput,
+            State::ChatInput => State::Users,
         }
     }
 
-    /// The pane the focus moves back to.
+    /// The pane the focus moves back to: the way of [`next`](Self::next),
+    /// the other way round.
     pub fn previous(self) -> State {
         match self {
+            State::Users => State::ChatInput,
+            State::ChatInput => State::Chat,
             State::Chat => State::Playlist,
-            State::ChatInput => State::Playlist,
-            State::Users => State::Chat,
-            State::Recently => State::Users,
             State::Playlist => State::Recently,
+            State::Recently => State::Users,
         }
     }
 
@@ -105,6 +107,40 @@ impl State {
             State::Playlist => Context::Playlist,
             State::Recently => Context::Recently,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PANES: [State; 5] = [
+        State::Users,
+        State::Recently,
+        State::Playlist,
+        State::Chat,
+        State::ChatInput,
+    ];
+
+    #[test]
+    fn the_focus_goes_round_through_every_pane_and_back_the_same_way() {
+        for start in PANES {
+            let mut seen = vec![start];
+            let mut pane = start.next();
+            while pane != start {
+                assert!(!seen.contains(&pane), "{pane:?} twice from {start:?}");
+                seen.push(pane);
+                pane = pane.next();
+            }
+            assert_eq!(seen.len(), PANES.len(), "from {start:?}");
+            assert_eq!(start.next().previous(), start);
+            assert_eq!(start.previous().next(), start);
+        }
+    }
+
+    #[test]
+    fn the_message_field_comes_after_the_chat() {
+        assert_eq!(State::Chat.next(), State::ChatInput);
     }
 }
 
