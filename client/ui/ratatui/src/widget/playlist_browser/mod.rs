@@ -164,7 +164,5 @@ impl StatefulWidget for PlaylistBrowserWidget {
 }
 
 fn mark_playlist_hits(result: &FuzzyResult<NamedPlaylist>, style: Style) -> ListItem<'static> {
-    // what the search of `PlaylistBrowser` matches against
-    let name = format!("{}/{}", result.entry.room, result.entry.name);
-    ListItem::new(mark_hits(&name, &result.hits, style))
+    ListItem::new(mark_hits(&result.entry.title(), &result.hits, style))
 }
