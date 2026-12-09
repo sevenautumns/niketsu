@@ -78,23 +78,21 @@ impl ViewModel {
             Action::StreamFromUser => self.model.video_file_request(),
 
             Action::Play => {
-                if let Some(video) = self.video_acted_on(place) {
+                if let Some(video) = self.video_played(place) {
                     self.model.play(video);
                 }
             }
             Action::Remove => {
-                if let Some(video) = self.video_acted_on(place) {
-                    self.model.remove_each(&[video]);
-                }
+                let videos = self.videos_acted_on(place);
+                self.model.remove_each(&videos);
             }
-            // a video is moved by dragging it: where it is dropped says
-            // where it goes, which the action alone does not
+            // videos are moved by dragging them: where they are dropped
+            // says where they go, which the action alone does not
             Action::Move => {}
             Action::AddToPlaylist => {
-                if place == Place::Search
-                    && let Some(video) = self.file_search_widget_state.under_cursor()
-                {
-                    self.add_below_picked(video);
+                if place == Place::Search {
+                    let found = self.file_search_widget_state.selected();
+                    self.add_below_picked(found);
                 }
             }
             Action::AddFromClipboard => {
@@ -103,8 +101,11 @@ impl ViewModel {
                     return Ok(iced::clipboard::read().and_then(add));
                 }
             }
-            // select several: F2 of `client/ui/PLAN.md`
-            Action::ExtendSelection => return Err(Unsupported),
+            Action::ExtendSelection => match place {
+                Place::Window => self.playlist_widget_state.extend(),
+                Place::Search => self.file_search_widget_state.extend(),
+                Place::Settings | Place::VideoMenu => {}
+            },
             // search the playlist: F3
             Action::SearchPlaylist | Action::GoToPlaying | Action::GoToVideo => {
                 return Err(Unsupported);
@@ -270,21 +271,39 @@ impl ViewModel {
         self.model.change_username(username.into());
     }
 
-    /// The video an action is about: the one whose menu is open, which the
-    /// action closes, and in the window the picked one.
-    fn video_acted_on(&mut self, place: Place) -> Option<Video> {
+    /// The videos an action is about: the picked ones, in the window and
+    /// in their menu, which the action closes.
+    fn videos_acted_on(&mut self, place: Place) -> Vec<Video> {
         match place {
-            Place::VideoMenu => self.playlist_widget_state.take_menu(),
+            Place::VideoMenu => {
+                self.playlist_widget_state.close_menu();
+                self.playlist_widget_state.picked_videos()
+            }
+            Place::Window => self.playlist_widget_state.picked_videos(),
+            Place::Settings | Place::Search => Vec::new(),
+        }
+    }
+
+    /// The video to play. One video plays: of several picked ones it is
+    /// the one under the cursor, as in the TUI, and their menu, which is
+    /// about them all, has none and stays open.
+    fn video_played(&mut self, place: Place) -> Option<Video> {
+        match place {
+            Place::VideoMenu => {
+                let only = self.playlist_widget_state.only_picked_video()?;
+                self.playlist_widget_state.close_menu();
+                Some(only)
+            }
             Place::Window => self.playlist_widget_state.picked_video(),
             Place::Settings | Place::Search => None,
         }
     }
 
-    /// Adds `video` to the playlist where `client/ui/DESIGN.md` §7 says:
+    /// Adds `videos` to the playlist where `client/ui/DESIGN.md` §7 says:
     /// below the picked video, and at the end when none is picked.
-    pub fn add_below_picked(&mut self, video: Video) {
+    pub fn add_below_picked(&mut self, videos: Vec<Video>) {
         let picked = self.playlist_widget_state.picked();
-        self.model.add_videos(vec![video], picked);
+        self.model.add_videos(videos, picked);
     }
 
     /// Asks core for `folders` as the library folders, and shows them.
