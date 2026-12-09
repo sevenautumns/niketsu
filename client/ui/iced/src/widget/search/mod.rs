@@ -305,11 +305,16 @@ impl SearchState {
         self.active
     }
 
-    /// Opens the search. What it shows comes from the search it asks for
-    /// now: until that answers, an empty list is not its answer.
+    /// Opens the search anew, as the TUI's: nothing typed, nothing found
+    /// yet, the cursor on the first row it will find. The time span of the
+    /// recently added videos stays as it was picked. Until the search it
+    /// asks for now answers, an empty list is not its answer.
     pub fn open(&mut self) {
         self.active = true;
         self.answered = false;
+        self.query.clear();
+        self.results.clear();
+        self.selection = Selection::default();
     }
 
     pub fn close(&mut self) {
