@@ -2,16 +2,12 @@ use iced::widget::{Button, Column, Container, Id, PaneGrid, Row, Scrollable, pan
 use iced::{Alignment, Element, Length};
 use niketsu_core::ui::{Action, Pane, sharing_note};
 
-use self::message::{MainMessage, ReadyButton};
 use super::message::Message;
 use super::view::ViewModel;
-use super::widget::playlist::PlaylistWidget;
+use super::widget::playlist::{self, PlaylistWidget};
 use super::widget::{Heading, chat, database, file_search, pane, rooms, settings};
-use crate::main_window::message::{RequestButton, ShareButton};
 use crate::message::PaneResized;
 use crate::styling::{self, space as gap};
-
-pub(super) mod message;
 
 /// Extra grabbable space around the pane split, in pixels.
 const RESIZE_LEEWAY: f32 = gap::M;
@@ -59,7 +55,7 @@ fn chat_pane(view_model: &ViewModel) -> Element<'_, Message> {
 fn controls(view_model: &ViewModel) -> Element<'_, Message> {
     let ready = toggler(view_model.user().ready)
         .label(Action::SetReady.label())
-        .on_toggle(|_| MainMessage::from(ReadyButton).into());
+        .on_toggle(|_| Action::SetReady.into());
 
     let share = match view_model.is_sharing() {
         true => Action::StopSharing,
@@ -67,11 +63,11 @@ fn controls(view_model: &ViewModel) -> Element<'_, Message> {
     };
     let share = Button::new(share.label())
         .style(styling::plain)
-        .on_press(MainMessage::from(ShareButton).into());
+        .on_press(share.into());
 
     let stream = view_model
         .can_stream()
-        .then(|| MainMessage::from(RequestButton).into());
+        .then(|| Action::StreamFromUser.into());
     let stream = Button::new(Action::StreamFromUser.label())
         .style(styling::plain)
         .on_press_maybe(stream);
@@ -96,7 +92,7 @@ fn controls_pane(view_model: &ViewModel) -> Element<'_, Message> {
         Scrollable::new(PlaylistWidget::new(playlist))
             .width(Length::Fill)
             .height(Length::Fill)
-            .id(Id::new("playlist")),
+            .id(Id::new(playlist::SCROLL)),
     );
 
     Column::new()

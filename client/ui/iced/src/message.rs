@@ -1,17 +1,34 @@
+//! What happens in the window, as messages, and what each one does.
+//!
+//! Something a user does that core has a word for is an [`Action`], and is
+//! performed in [`ViewModel::perform`](crate::perform). The other messages
+//! carry what an action cannot: what was typed, which row was clicked, where
+//! a video was dropped, what a search found.
+
+use std::time::Duration;
+
 use enum_dispatch::enum_dispatch;
 use iced::Task;
 use iced::keyboard::key::Named;
 use iced::widget::pane_grid;
-use niketsu_core::log_err;
+use niketsu_core::ui::Action;
+use tracing::debug;
 
-use super::main_window::message::MainMessage;
-use super::widget::chat::message::ChatWidgetMessage;
-use super::widget::database::message::DatabaseWidgetMessage;
-use super::widget::playlist::message::{CloseContext, PlaylistWidgetMessage};
+use crate::perform::Place;
 use crate::view::ViewModel;
-use crate::widget::file_search::message::{FileSearchWidgetMessage, KeyInput};
-use crate::widget::settings::message::{Abort, SettingsWidgetMessage};
+use crate::widget::chat::message::{MessageInput, ScrollMessages};
+use crate::widget::file_search::message::{Click, Query, SearchFinished};
+use crate::widget::playlist::message::{AddVideo, AutoScroll, Dragged, Interaction, OpenContext};
+use crate::widget::settings::message::{
+    FolderInput, PasswordInput, RemoveFolder, RoomInput, ThemeChange, UsernameInput,
+};
 
+/// How long the split between the panes has to rest before it counts as
+/// set and is written down.
+const SPLIT_SETTLES: Duration = Duration::from_millis(500);
+
+/// The one way a message is handled: it changes what the window shows, and
+/// may ask for more to be done.
 #[enum_dispatch]
 pub trait MessageHandler {
     fn handle(self, model: &mut ViewModel) -> Task<Message>;
@@ -20,18 +37,43 @@ pub trait MessageHandler {
 #[enum_dispatch(MessageHandler)]
 #[derive(Debug, Clone)]
 pub enum Message {
-    Main(MainMessage),
+    Perform(Action),
     ModelChanged,
     KeyPress,
     PaneResized,
-    //
-    SettingsWidget(SettingsWidgetMessage),
-    PlaylistWidget(PlaylistWidgetMessage),
-    ChatWidget(ChatWidgetMessage),
-    DatabaseWidget(DatabaseWidgetMessage),
-    FileSearchWidget(FileSearchWidgetMessage),
+    SplitSettled,
+    // the settings
+    UsernameInput,
+    RoomInput,
+    PasswordInput,
+    FolderInput,
+    RemoveFolder,
+    ThemeChange,
+    // the playlist
+    Interaction,
+    Dragged,
+    AutoScroll,
+    OpenContext,
+    AddVideo,
+    // the chat
+    ScrollMessages,
+    MessageInput,
+    // the search of the library
+    Query,
+    Click,
+    SearchFinished,
 }
 
+impl MessageHandler for Action {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.perform(self).unwrap_or_else(|unsupported| {
+            debug!(action = ?self, ?unsupported, "action asked for");
+            Task::none()
+        })
+    }
+}
+
+/// Core has published something.
 #[derive(Debug, Clone, Copy)]
 pub struct ModelChanged;
 
@@ -39,8 +81,6 @@ impl MessageHandler for ModelChanged {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
         model.update_from_inner_model();
         if !model.model.running.get_inner() {
-            // Persist layout changes (e.g. the pane split) made this session.
-            log_err!(model.settings_widget_state.iced_config().save());
             return iced::exit();
         }
         // Keep the chat pinned to the bottom when new messages arrive.
@@ -54,8 +94,28 @@ pub struct PaneResized(pub pane_grid::ResizeEvent);
 
 impl MessageHandler for PaneResized {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        model.panes.resize(self.0.split, self.0.ratio);
-        model.settings_widget_state.set_pane_ratio(self.0.ratio);
+        let ratio = self.0.ratio;
+        model.panes.resize(self.0.split, ratio);
+        model.iced_config.pane_ratio = ratio;
+        // a drag is many of these: the split is written once it rests
+        let settled = async move {
+            tokio::time::sleep(SPLIT_SETTLES).await;
+            ratio
+        };
+        Task::perform(settled, |ratio| SplitSettled(ratio).into())
+    }
+}
+
+/// The split has been at this ratio for a while.
+#[derive(Debug, Clone, Copy)]
+pub struct SplitSettled(pub f32);
+
+impl MessageHandler for SplitSettled {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        // dragged on since: the message of the later ratio writes it
+        if model.iced_config.pane_ratio == self.0 {
+            model.save_own();
+        }
         Task::none()
     }
 }
@@ -68,30 +128,27 @@ pub struct KeyPress {
     pub captured: bool,
 }
 
+impl KeyPress {
+    /// The action the key triggers where the user is. iced binds few keys:
+    /// every action has a control, and a key is extra.
+    fn action(self, place: Place) -> Option<Action> {
+        match (place, self.key) {
+            (_, Named::Escape) => Some(Action::Back),
+            (Place::Search, Named::ArrowUp) => Some(Action::MoveUp),
+            (Place::Search, Named::ArrowDown) => Some(Action::MoveDown),
+            // in the field of the search Enter is its own submit already
+            (Place::Search, Named::Enter) if !self.captured => Some(Action::AddToPlaylist),
+            (Place::Window, Named::Space) if !self.captured => Some(Action::SetReady),
+            _ => None,
+        }
+    }
+}
+
 impl MessageHandler for KeyPress {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        if model.file_search_widget_state.is_active() {
-            return FileSearchWidgetMessage::from(KeyInput {
-                key: self.key,
-                captured: self.captured,
-            })
-            .handle(model);
+        match self.action(model.place()) {
+            Some(action) => action.handle(model),
+            None => Task::none(),
         }
-        if model.settings_widget_state.is_active() {
-            if self.key == Named::Escape {
-                return SettingsWidgetMessage::from(Abort).handle(model);
-            }
-            return Task::none();
-        }
-        if model.playlist_widget_state.context_active() {
-            if self.key == Named::Escape {
-                return PlaylistWidgetMessage::from(CloseContext).handle(model);
-            }
-            return Task::none();
-        }
-        if !self.captured && self.key == Named::Space {
-            model.model.user_ready_toggle();
-        }
-        Task::none()
     }
 }

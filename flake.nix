@@ -139,6 +139,9 @@
         devShells.default = pkgs.mkShell {
           inputsFrom = [ packages.niketsu-client ];
           LD_LIBRARY_PATH = lib.optionalString isLinux (lib.makeLibraryPath libraries);
+          # the tests of the iced window lay it out in software, whatever
+          # graphics the machine has
+          ICED_TEST_BACKEND = "tiny-skia";
           nativeBuildInputs = with pkgs; [
             rust-toolchain
             cargo-audit

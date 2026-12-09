@@ -8,8 +8,7 @@ use iced::mouse::Cursor;
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, Container, button, row, text};
 use iced::{Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
-use niketsu_core::file_database::FileStore;
-use niketsu_core::playlist::{Playlist, *};
+use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::ui::{Action, PlaylistRow, Tone};
 use tracing::trace;
 
@@ -35,7 +34,10 @@ const AUTOSCROLL_EDGE: f32 = 30.0;
 /// Maximum autoscroll speed in pixels per frame.
 const AUTOSCROLL_SPEED: f32 = 8.0;
 
-/// The actions modal opened by right-clicking a playlist entry.
+/// The id of what the playlist scrolls in.
+pub const SCROLL: &str = "playlist";
+
+/// The menu of a playlist video, opened by a right click on it.
 pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
     let video = state
         .context
@@ -45,15 +47,15 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
     let wide = |action: Action| button(text(action.label()).width(Length::Fill).center());
     let play_button = wide(Action::Play)
         .style(styling::primary)
-        .on_press(ContextPlay.into())
+        .on_press(Action::Play.into())
         .width(Length::Fill);
     let remove_button = wide(Action::Remove)
         .style(styling::destructive)
-        .on_press(ContextRemove.into())
+        .on_press(Action::Remove.into())
         .width(Length::Fill);
     let close_button = button(Action::Back.label())
         .style(styling::plain)
-        .on_press(CloseContext.into());
+        .on_press(Action::Back.into());
     let top_row = row!(text(video).width(Length::Fill), close_button)
         .spacing(gap::S)
         .align_y(Alignment::Center);
@@ -65,15 +67,13 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
         .padding(gap::M)
         .width(width::MENU);
 
-    let base: Element<'_, PlaylistWidgetMessage> =
-        Container::new(base).style(styling::modal).into();
-    base.map(Message::from)
+    Container::new(base).style(styling::modal).into()
 }
 
 /// A video of the playlist as core describes it: the mark of the playing
 /// one, the name, and at the end of the row what core notes about it. A
 /// name too long for the row is cut, so that the note is read.
-fn video<'a>(row: &'a PlaylistRow, picked: bool) -> Element<'a, PlaylistWidgetMessage> {
+fn video<'a>(row: &'a PlaylistRow, picked: bool) -> Element<'a, Message> {
     let playing = match row.playing {
         true => PlaylistRow::PLAYING,
         false => "",
@@ -105,7 +105,7 @@ fn video<'a>(row: &'a PlaylistRow, picked: bool) -> Element<'a, PlaylistWidgetMe
 }
 
 pub struct PlaylistWidget<'a> {
-    base: Element<'a, PlaylistWidgetMessage>,
+    base: Element<'a, Message>,
     state: &'a PlaylistWidgetState,
 }
 
@@ -140,8 +140,7 @@ impl<'a> PlaylistWidget<'a> {
             let dist = (layout.position().y - cursor_position.y).abs();
             if dist < closest.0 {
                 closest.0 = dist;
-                closest.1.index_absolute = i;
-                closest.1.index_relative = i;
+                closest.1.index = i;
                 closest.1.position = layout.position();
             }
         }
@@ -151,19 +150,9 @@ impl<'a> PlaylistWidget<'a> {
             let dist = (bottom.y - cursor_position.y).abs();
             if dist < closest.0 {
                 closest.0 = dist;
-                closest.1.index_absolute = self.state.playlist.len();
-                closest.1.index_relative = self.state.playlist.len();
+                closest.1.index = self.state.playlist.len();
                 closest.1.position = bottom;
             }
-        }
-        // If the closest index is larger than the index of the selected video, adjust the relative index
-        if self
-            .state
-            .selected
-            .as_ref()
-            .is_some_and(|s| s.index < closest.1.index_absolute)
-        {
-            closest.1.index_relative = closest.1.index_absolute - 1;
         }
         // If no index was found return None
         if closest.0.is_infinite() {
@@ -173,15 +162,12 @@ impl<'a> PlaylistWidget<'a> {
         if let FileInteraction::Pressing(_) = self.state.interaction
             && let Some(sele) = &self.state.selected
         {
-            if let Some(clos) = self
-                .state
-                .playlist
-                .get(closest.1.index_absolute.saturating_sub(1))
+            if let Some(clos) = self.state.playlist.get(closest.1.index.saturating_sub(1))
                 && clos.eq(&sele.video)
             {
                 return None;
             }
-            if let Some(clos) = self.state.playlist.get(closest.1.index_absolute)
+            if let Some(clos) = self.state.playlist.get(closest.1.index)
                 && clos.eq(&sele.video)
             {
                 return None;
@@ -212,7 +198,7 @@ impl<'a> PlaylistWidget<'a> {
         &self,
         layout: iced::advanced::Layout<'_>,
         cursor_position: Point,
-        shell: &mut iced::advanced::Shell<'_, PlaylistWidgetMessage>,
+        shell: &mut iced::advanced::Shell<'_, Message>,
     ) {
         if let Some(file) = self.file_at_position(layout, cursor_position) {
             // if let Some(i) = self.state.file_index(&file) {
@@ -230,7 +216,8 @@ impl<'a> PlaylistWidget<'a> {
                 && file.eq(prev_file)
                 && when.elapsed() < MAX_DOUBLE_CLICK_INTERVAL
             {
-                shell.publish(DoubleClick { video: file.video }.into());
+                // the press before this message has picked the video
+                shell.publish(Action::Play.into());
             }
         }
     }
@@ -241,35 +228,31 @@ impl<'a> PlaylistWidget<'a> {
         dragged: bool,
         state: &InnerState,
         layout: iced::advanced::layout::Layout<'_>,
-        shell: &mut iced::advanced::Shell<'_, PlaylistWidgetMessage>,
+        shell: &mut iced::advanced::Shell<'_, Message>,
     ) {
         match &self.state.interaction {
             FileInteraction::PressingExternal => {
-                if let Some(name) = file.and_then(|f| {
-                    f.file_name()
-                        .and_then(|f| f.to_str().map(|f| f.to_string()))
-                }) {
-                    shell.publish(
-                        Move {
-                            video: Video::from(name.as_str()),
-                            pos: 0,
-                        }
-                        .into(),
-                    );
+                if let Some(video) = file.as_deref().and_then(AddVideo::file) {
+                    shell.publish(video.into());
                 }
+                shell.publish(
+                    Interaction {
+                        video: self.state.selected.clone(),
+                        interaction: FileInteraction::None,
+                    }
+                    .into(),
+                );
             }
             FileInteraction::Pressing(_) => {
                 if dragged
-                    && let Some(Index {
-                        index_relative: pos,
-                        ..
-                    }) = self.closest_index(layout, state.cursor_position)
+                    && let Some(Index { index: to, .. }) =
+                        self.closest_index(layout, state.cursor_position)
                     && let Some(file) = &self.state.selected
                 {
                     shell.publish(
-                        Move {
+                        Dragged {
                             video: file.clone().video,
-                            pos,
+                            to,
                         }
                         .into(),
                     )
@@ -302,20 +285,9 @@ impl<'a> PlaylistWidget<'a> {
                 .press_position
                 .is_some_and(|origin| origin.distance(inner.cursor_position) > DRAG_THRESHOLD)
     }
-
-    fn deleted(&self, shell: &mut iced::advanced::Shell<'_, PlaylistWidgetMessage>) {
-        if let Some(f) = &self.state.selected {
-            shell.publish(
-                Delete {
-                    video: f.video.clone(),
-                }
-                .into(),
-            )
-        }
-    }
 }
 
-impl iced::advanced::Widget<PlaylistWidgetMessage, Theme, Renderer> for PlaylistWidget<'_> {
+impl iced::advanced::Widget<Message, Theme, Renderer> for PlaylistWidget<'_> {
     fn tag(&self) -> iced::advanced::widget::tree::Tag {
         iced::advanced::widget::tree::Tag::of::<InnerState>()
     }
@@ -431,7 +403,7 @@ impl iced::advanced::Widget<PlaylistWidgetMessage, Theme, Renderer> for Playlist
         cursor: Cursor,
         renderer: &Renderer,
         clipboard: &mut dyn iced::advanced::Clipboard,
-        shell: &mut iced::advanced::Shell<'_, PlaylistWidgetMessage>,
+        shell: &mut iced::advanced::Shell<'_, Message>,
         viewport: &iced::Rectangle,
     ) {
         let inner_state = state.state.downcast_mut::<InnerState>();
@@ -449,21 +421,10 @@ impl iced::advanced::Widget<PlaylistWidgetMessage, Theme, Renderer> for Playlist
             {
                 // TODO arrow keys
                 if modifiers.is_empty() && *key == Key::Named(Named::Delete) {
-                    self.deleted(shell)
+                    shell.publish(Action::Remove.into());
                 }
-                // TODO use File input instead
-                if modifiers.command()
-                    && key.as_ref() == Key::Character("v")
-                    && let Some(clipboard) =
-                        clipboard.read(iced::advanced::clipboard::Kind::Standard)
-                {
-                    shell.publish(
-                        Move {
-                            video: Video::from(clipboard.as_str()),
-                            pos: 0,
-                        }
-                        .into(),
-                    )
+                if modifiers.command() && key.as_ref() == Key::Character("v") {
+                    shell.publish(Action::AddFromClipboard.into());
                 }
             }
             iced::Event::Mouse(event) => match event {
@@ -556,7 +517,13 @@ impl iced::advanced::Widget<PlaylistWidgetMessage, Theme, Renderer> for Playlist
             shell,
             viewport,
         );
-        shell.request_redraw();
+        // While a video is dragged the line that shows where it lands
+        // follows the pointer, and the playlist scrolls at its edges: both
+        // need the next frame. At rest nothing asks for one; asked for on
+        // every event, each redraw asked for the next.
+        if self.drag_active(inner_state) {
+            shell.request_redraw();
+        }
     }
 
     fn overlay<'b>(
@@ -566,7 +533,7 @@ impl iced::advanced::Widget<PlaylistWidgetMessage, Theme, Renderer> for Playlist
         renderer: &Renderer,
         rectangle: &Rectangle,
         translation: Vector,
-    ) -> Option<iced::advanced::overlay::Element<'b, PlaylistWidgetMessage, Theme, Renderer>> {
+    ) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, Renderer>> {
         self.base.as_widget_mut().overlay(
             &mut state.children[0],
             layout,
@@ -586,14 +553,14 @@ struct InnerState {
 
 #[derive(Debug, Default, Clone)]
 pub struct PlaylistWidgetState {
+    /// The videos of the playlist, as core has them.
     playlist: Playlist,
-    file_store: FileStore,
-    playing: Option<Video>,
     /// The playlist as core describes it, a row for a video of `playlist`.
     rows: Vec<PlaylistRow>,
+    /// The picked video: the one last pressed.
     selected: Option<VideoIndex>,
     interaction: FileInteraction,
-    /// The entry whose right-click actions modal is open.
+    /// The video whose menu is open.
     context: Option<VideoIndex>,
 }
 
@@ -616,15 +583,23 @@ impl FileInteraction {
 }
 
 impl PlaylistWidgetState {
-    pub fn move_video(&mut self, video: &Video, index: usize) {
-        self.playlist.move_video(video, index);
-        self.describe();
-    }
-
-    /// Asks core how the playlist reads, whenever something it reads from
-    /// has changed.
-    fn describe(&mut self) {
-        self.rows = PlaylistRow::all(&self.playlist, self.playing.as_ref(), &self.file_store);
+    /// Shows the playlist as core has it and describes it. A picked video
+    /// stays picked wherever it is now, unless it is gone.
+    pub fn show(&mut self, playlist: Playlist, rows: Vec<PlaylistRow>) {
+        let still_there = |video: &VideoIndex| {
+            let index = playlist.find(&video.video)?;
+            Some(VideoIndex {
+                index,
+                video: video.video.clone(),
+            })
+        };
+        self.selected = self.selected.as_ref().and_then(still_there);
+        self.context = self.context.as_ref().and_then(still_there);
+        if self.selected.is_none() && !self.interaction.is_press_extern() {
+            self.interaction = FileInteraction::None;
+        }
+        self.playlist = playlist;
+        self.rows = rows;
     }
 
     pub fn rows(&self) -> &[PlaylistRow] {
@@ -636,41 +611,36 @@ impl PlaylistWidgetState {
         self.interaction = interaction;
     }
 
-    pub fn delete_video(&mut self, video: &Video) {
-        self.playlist.remove_by_video(video);
-        self.describe();
+    /// Where the picked video is in the playlist.
+    pub fn picked(&self) -> Option<usize> {
+        self.selected.as_ref().map(|picked| picked.index)
     }
 
-    pub fn replace_playlist(&mut self, playlist: Playlist) {
-        self.playlist = playlist;
-
-        if let Some(video) = &self.selected
-            && self.playlist.find(&video.video).is_none()
-        {
-            self.selected = None;
-            self.interaction = FileInteraction::None;
-        }
-        self.describe();
+    pub fn picked_video(&self) -> Option<Video> {
+        self.selected.as_ref().map(|picked| picked.video.clone())
     }
 
-    pub fn update_file_store(&mut self, store: FileStore) {
-        self.file_store = store;
-        self.describe();
+    pub fn open_menu(&mut self, video: VideoIndex) {
+        self.context = Some(video);
     }
 
-    pub fn set_playing(&mut self, playing: Option<Video>) {
-        self.playing = playing;
-        self.describe();
-    }
-
-    pub fn context_active(&self) -> bool {
+    pub fn menu_open(&self) -> bool {
         self.context.is_some()
+    }
+
+    pub fn close_menu(&mut self) {
+        self.context = None;
+    }
+
+    /// The video whose menu is open, which closes the menu.
+    pub fn take_menu(&mut self) -> Option<Video> {
+        self.context.take().map(|video| video.video)
     }
 }
 
 impl<'a> From<PlaylistWidget<'a>> for Element<'a, Message> {
     fn from(table: PlaylistWidget<'a>) -> Self {
-        Element::new(table).map(Message::from)
+        Element::new(table)
     }
 }
 
@@ -680,11 +650,11 @@ pub struct VideoIndex {
     pub video: Video,
 }
 
+/// A place between two videos, where a dragged one can be dropped.
 #[derive(Default)]
 struct Index {
-    /// The index, which is used by the insert hint
-    index_absolute: usize,
-    /// The index, which is used by the playlist for moving
-    index_relative: usize,
+    /// The video the place is in front of, as the playlist counts them
+    /// now; its length for the place behind the last.
+    index: usize,
     position: Point,
 }

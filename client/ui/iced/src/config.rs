@@ -14,6 +14,10 @@ use tracing::{debug, warn};
 pub static PROJECT_DIRS: LazyLock<Option<ProjectDirs>> =
     LazyLock::new(|| ProjectDirs::from("de", "autumnal", "niketsu"));
 
+/// Where the window's own config goes when it changes: the user's file
+/// for niketsu, and wherever a test says for a test.
+pub type IcedConfigSaver = fn(&IcedConfig) -> Result<()>;
+
 #[serde_as]
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct IcedConfig {

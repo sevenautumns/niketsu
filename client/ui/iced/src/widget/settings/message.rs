@@ -1,198 +1,77 @@
-use std::path::PathBuf;
+//! What the settings are told that an [`Action`](niketsu_core::ui::Action)
+//! cannot say: what is typed into the join form or as a folder, which
+//! folder goes, which theme is picked.
 
-use arcstr::ArcStr;
-use enum_dispatch::enum_dispatch;
 use iced::{Task, Theme};
-use niketsu_core::config::Config;
-use niketsu_core::log_err;
-use niketsu_core::room::RoomName;
-use niketsu_core::ui::{RoomChange, UiModel};
 
-use super::SettingsWidgetState;
 use crate::message::{Message, MessageHandler};
 use crate::view::ViewModel;
 
-#[enum_dispatch]
-pub trait SettingsWidgetMessageTrait {
-    fn handle(self, ui: &mut SettingsWidgetState, model: &UiModel);
-}
-
-#[enum_dispatch(SettingsWidgetMessageTrait)]
 #[derive(Debug, Clone)]
-pub enum SettingsWidgetMessage {
-    Activate,
-    Abort,
-    Reset,
-    ConnectApplyClose,
-    ApplyClose,
-    ConnectApplyCloseSave,
-    ApplyCloseSave,
-    UsernameInput,
-    PathInput,
-    DeletePath,
-    AddPath,
-    RoomInput,
-    PasswordInput,
-    AutoConnectCheckbox,
-    ThemeChange,
-}
+pub struct UsernameInput(pub String);
 
-impl MessageHandler for SettingsWidgetMessage {
+impl MessageHandler for UsernameInput {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        SettingsWidgetMessageTrait::handle(self, &mut model.settings_widget_state, &model.model);
+        model.settings_widget_state.join.username = self.0;
         Task::none()
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct Activate;
+pub struct RoomInput(pub String);
 
-impl SettingsWidgetMessageTrait for Activate {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        state.active = true
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct Abort;
-
-impl SettingsWidgetMessageTrait for Abort {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        state.active = false
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct Reset;
-
-impl SettingsWidgetMessageTrait for Reset {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        state.config = Config::load_or_default()
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct ConnectApplyClose;
-
-impl SettingsWidgetMessageTrait for ConnectApplyClose {
-    fn handle(self, state: &mut SettingsWidgetState, model: &UiModel) {
-        ApplyClose.handle(state, model);
-        let config = state.config();
-        model.change_room(RoomChange {
-            password: config.password.clone(),
-            room: config.room.clone(),
-        });
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct ApplyClose;
-
-impl SettingsWidgetMessageTrait for ApplyClose {
-    fn handle(self, state: &mut SettingsWidgetState, model: &UiModel) {
-        state.active = false;
-        let config = state.config();
-        let media_dirs: Vec<_> = config.media_dirs.iter().map(PathBuf::from).collect();
-        let username = config.username.clone();
-        model.change_db_paths(media_dirs);
-        model.change_username(username);
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct ConnectApplyCloseSave;
-
-impl SettingsWidgetMessageTrait for ConnectApplyCloseSave {
-    fn handle(self, state: &mut SettingsWidgetState, model: &UiModel) {
-        ConnectApplyClose.handle(state, model);
-        log_err!(state.config().save());
-        log_err!(state.iced_config().save());
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct ApplyCloseSave;
-
-impl SettingsWidgetMessageTrait for ApplyCloseSave {
-    fn handle(self, state: &mut SettingsWidgetState, model: &UiModel) {
-        ApplyClose.handle(state, model);
-        log_err!(state.config().save());
-        log_err!(state.iced_config().save());
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct UsernameInput(pub ArcStr);
-
-impl SettingsWidgetMessageTrait for UsernameInput {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        state.config.username = self.0;
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct PathInput(pub usize, pub String);
-
-impl SettingsWidgetMessageTrait for PathInput {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        if let Some(d) = state.config.media_dirs.get_mut(self.0) {
-            *d = self.1
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct DeletePath(pub usize);
-
-impl SettingsWidgetMessageTrait for DeletePath {
-    fn handle(self, ui: &mut SettingsWidgetState, _: &UiModel) {
-        if self.0 < ui.config.media_dirs.len() {
-            ui.config.media_dirs.remove(self.0);
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct AddPath;
-
-impl SettingsWidgetMessageTrait for AddPath {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        state.config.media_dirs.push(Default::default());
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct RoomInput(pub RoomName);
-
-impl SettingsWidgetMessageTrait for RoomInput {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        state.config.room = self.0;
+impl MessageHandler for RoomInput {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.settings_widget_state.join.room = self.0;
+        Task::none()
     }
 }
 
 #[derive(Debug, Clone)]
 pub struct PasswordInput(pub String);
 
-impl SettingsWidgetMessageTrait for PasswordInput {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        state.config.password = self.0;
+impl MessageHandler for PasswordInput {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.settings_widget_state.join.password = self.0;
+        Task::none()
     }
 }
 
+/// A library folder is being typed. It is added by
+/// [`Action::AddLibraryFolder`](niketsu_core::ui::Action::AddLibraryFolder).
 #[derive(Debug, Clone)]
-pub struct AutoConnectCheckbox(pub bool);
+pub struct FolderInput(pub String);
 
-impl SettingsWidgetMessageTrait for AutoConnectCheckbox {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        state.config.auto_connect = self.0;
+impl MessageHandler for FolderInput {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.settings_widget_state.folder = self.0;
+        Task::none()
     }
 }
 
+/// The library folder at this place of the list is removed.
+#[derive(Debug, Clone)]
+pub struct RemoveFolder(pub usize);
+
+impl MessageHandler for RemoveFolder {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        let mut folders = model.settings_widget_state.folders().to_vec();
+        if self.0 < folders.len() {
+            folders.remove(self.0);
+            model.change_folders(folders);
+        }
+        Task::none()
+    }
+}
+
+/// A theme was picked. It is the window's own, and written down at once.
 #[derive(Debug, Clone)]
 pub struct ThemeChange(pub Theme);
 
-impl SettingsWidgetMessageTrait for ThemeChange {
-    fn handle(self, state: &mut SettingsWidgetState, _: &UiModel) {
-        state.iced_config.theme = self.0;
+impl MessageHandler for ThemeChange {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.iced_config.theme = self.0;
+        model.save_own();
+        Task::none()
     }
 }

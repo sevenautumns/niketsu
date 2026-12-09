@@ -1,6 +1,6 @@
 use iced::widget::{Column, Container, Row, Text, center, mouse_area, opaque, space, stack};
 use iced::{Alignment, Element, Length};
-use niketsu_core::ui::Tone;
+use niketsu_core::ui::{Action, Tone};
 
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size};
@@ -13,19 +13,19 @@ pub mod rooms;
 pub mod settings;
 
 /// Lays an optional modal centered on top of `base`, blocking
-/// interaction with `base` and turning clicks next to the content into
-/// its `on_blur` message. The stack is kept even without a modal, so
+/// interaction with `base`. A click next to the modal leaves it, as its
+/// button to go back does. The stack is kept even without a modal, so
 /// that opening one doesn't change the shape of the widget tree (which
 /// would reset widget state such as scroll positions in `base`).
 pub fn modal<'a>(
     base: Element<'a, Message>,
-    overlay: Option<(Element<'a, Message>, Message)>,
+    overlay: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let layers = stack![base];
     match overlay {
-        Some((content, on_blur)) => layers
+        Some(content) => layers
             .push(opaque(
-                mouse_area(center(opaque(content)).padding(gap::L)).on_press(on_blur),
+                mouse_area(center(opaque(content)).padding(gap::L)).on_press(Action::Back.into()),
             ))
             .into(),
         None => layers.into(),

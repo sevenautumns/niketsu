@@ -4,11 +4,8 @@ use iced::widget::{Button, Container, ProgressBar, Row, Text, space};
 use iced::{Alignment, Element, Length, Padding};
 use niketsu_core::ui::{Action, LibraryStatus, Pane};
 
-use self::message::{DatabaseWidgetMessage, StartDbUpdate, StopDbUpdate};
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size};
-
-pub mod message;
 
 /// A scan is counted in percent.
 const PERCENT: RangeInclusive<f32> = 0.0..=100.0;
@@ -23,28 +20,25 @@ pub fn view(state: &DatabaseWidgetState) -> Element<'_, Message> {
         .spacing(gap::M)
         .align_y(Alignment::Center);
 
-    let (row, action, message): (_, _, DatabaseWidgetMessage) = match state.status {
+    let (row, action) = match state.status {
         LibraryStatus::Scanning(percent) => {
             let bar = ProgressBar::new(PERCENT, f32::from(percent))
                 .girth(text_size::BODY)
                 .style(styling::progress);
-            (row.push(bar), Action::StopScan, StopDbUpdate.into())
+            (row.push(bar), Action::StopScan)
         }
-        LibraryStatus::Ready { .. } => (
-            row.push(space().width(Length::Fill)),
-            Action::RescanLibrary,
-            StartDbUpdate.into(),
-        ),
+        LibraryStatus::Ready { .. } => {
+            (row.push(space().width(Length::Fill)), Action::RescanLibrary)
+        }
     };
     let button = Button::new(action.label())
         .style(styling::plain)
-        .on_press(message);
+        .on_press(action.into());
 
-    let base: Element<'_, DatabaseWidgetMessage> = Container::new(row.push(button))
+    Container::new(row.push(button))
         .padding(Padding::ZERO.left(gap::S + styling::BORDER))
         .width(Length::Fill)
-        .into();
-    base.map(Message::from)
+        .into()
 }
 
 #[derive(Debug, Clone)]
