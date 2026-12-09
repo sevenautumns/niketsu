@@ -72,7 +72,7 @@ core set, with the same words and the same result. *How* it is triggered
 |---|---|---|
 | Join a room (username, room, password); asked for on start unless joining automatically | yes | yes |
 | See whether you are in a room, and which | yes | yes |
-| Settings: relay, port, join on start, keep sharing | relay, port, keep sharing missing | yes |
+| Settings: relay, port, join on start, keep sharing | yes | yes |
 | Library folders: add, remove | yes | yes |
 | Library: file count, scan progress, rescan, stop | yes | yes |
 | Search the library, matches marked | yes | yes |
@@ -90,7 +90,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Recently added videos | no | yes |
 | Saved playlists: browse, load | no | yes |
 | Choose a theme | yes | yes |
-| Help: every action and how to trigger it | no; nothing on screen says that a second click plays a video or adds a found one, that Delete removes, Ctrl+V adds from the clipboard and a drag moves | yes |
+| Help: every action and how to trigger it | no; nothing on screen says that a second click plays a video or adds a found one, that Delete removes, Ctrl+V adds from the clipboard and a drag moves, or that Enter takes over a relay and a port that were typed | yes |
 
 Not in the core set, and free to exist in one UI only: drag and drop, dropping
 files from the desktop, resizing panes, the context menu (iced); the command
@@ -197,10 +197,14 @@ and saved playlists. Only a drag puts a video where it is dropped.
 - A chat line is its time, who wrote it, and what was said; a line too long
   for the pane goes on below what was said, not below the time.
 - The settings are one modal: the join form, whose button "Join room" is
-  the one primary button, then what niketsu keeps, each control taking
-  effect as it changes, then the library folders, each with its button to
-  remove it and below them a field to add one. Restore defaults and Back
-  are at its top. Nothing in it asks to be saved.
+  the one primary button, then what niketsu keeps, in the order of the
+  TUI's settings, then the library folders, each with its button to remove
+  it and below them a field to add one. Restore defaults and Back are at
+  its top. Nothing in it asks to be saved.
+- A switch and the theme take effect as they change. The relay and the
+  port are typed, and Enter in either field takes over both, unless the
+  port is not a port; the modal stays open. Back drops what was typed and
+  not taken over.
 - A control sends its `Action`. Keys are extra: Esc leaves a modal, Space
   sets ready, Up, Down and Enter work the search, Delete removes the picked
   video and Ctrl+V adds from the clipboard.
