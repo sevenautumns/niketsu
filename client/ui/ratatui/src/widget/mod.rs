@@ -1,4 +1,4 @@
-use niketsu_core::ui::{TextField, Tone};
+use niketsu_core::ui::{TextField, Tone, cut_off_note};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect, Size};
 use ratatui::style::{Modifier, Style};
@@ -208,6 +208,16 @@ fn note_line(note: impl Into<String>, tone: Tone, theme: Theme) -> Line<'static>
 /// How many of something a list holds, for the lower right of its frame.
 fn count_line(count: usize, theme: Theme) -> Line<'static> {
     note_line(format!("({count})"), Tone::Muted, theme).right_aligned()
+}
+
+/// What core says of a list of `shown` entries that it cut off at
+/// `at_most`, for the left end of the line that counts the list. Empty
+/// for a list that was not cut off.
+fn cut_off_line(shown: usize, at_most: usize, theme: Theme) -> Line<'static> {
+    match cut_off_note(shown, at_most) {
+        Some((note, tone)) => note_line(note, tone, theme).left_aligned(),
+        None => Line::default(),
+    }
 }
 
 /// A row of a form: the cursor's mark if the cursor is on it, and its

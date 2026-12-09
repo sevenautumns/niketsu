@@ -30,8 +30,8 @@ pub mod selection;
 pub use action::{Action, Scope};
 pub use present::{
     ChatLine, LibraryStatus, Pane, PlaylistRow, RECENTLY_ADDED_AT_MOST, RoomStatus, TextField,
-    Timespan, Tone, UserRow, can_stream_from_user, recently_added, sharing_note, switch,
-    video_count,
+    Timespan, Tone, UserRow, can_stream_from_user, cut_off_note, recently_added, sharing_note,
+    switch, video_count,
 };
 pub use selection::Selection;
 
