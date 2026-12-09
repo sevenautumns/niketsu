@@ -8,11 +8,14 @@ use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    MessageLevel, MessageSource, PlayerMessageInner, UserChange, UserInterfaceEvent,
+    MessageLevel, MessageSource, PlayerMessageInner, RoomStatus, UserChange, UserInterfaceEvent,
     UserInterfaceTrait,
 };
 use niketsu_core::user::UserStatus;
 use tracing::info;
+
+/// The room the mock's user hosts, and the others join one by one.
+const ROOM: &str = "mock";
 
 pub struct CoreMock<T: UserInterfaceTrait> {
     ui: T,
@@ -25,25 +28,29 @@ pub struct CoreMock<T: UserInterfaceTrait> {
 
 impl<T: UserInterfaceTrait> CoreMock<T> {
     pub fn new(ui: T) -> Self {
-        let mut mock = Self {
+        let me = UserStatus {
+            name: "ThisUser".into(),
+            hosts: true,
+            ..Default::default()
+        };
+        Self {
             ui,
             file_database_status: 0.0,
             file_database: FileStore::default(),
             playlist: Default::default(),
-            user_list: Default::default(),
+            user_list: UserList::new(ROOM.into(), [me]),
             user_change: UserChange {
                 name: arcstr::literal!("ThisUser"),
                 ready: false,
             },
-        };
-        mock.user_list.insert(UserStatus {
-            name: "ThisUser".into(),
-            ..Default::default()
-        });
-        mock
+        }
     }
 
     pub async fn run(mut self) {
+        self.ui.room_status(RoomStatus::InRoom {
+            name: ROOM.into(),
+            hosting: true,
+        });
         let mut i = 0;
         loop {
             tokio::select! {

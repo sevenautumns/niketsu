@@ -109,7 +109,11 @@ pub fn show(core: &mut impl UserInterfaceTrait, scene: &str) {
             size: 1,
         });
     }
-    let users = [user(ME, false), user("bob", true), carol];
+    let me = UserStatus {
+        hosts: true,
+        ..user(ME, false)
+    };
+    let users = [me, user("bob", true), carol];
     core.user_list(UserList::new(ROOM.into(), users));
     core.room_status(RoomStatus::InRoom {
         name: ROOM.into(),
