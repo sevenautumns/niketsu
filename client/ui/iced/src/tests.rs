@@ -2010,6 +2010,20 @@ async fn more_recently_added_videos_than_there_may_be_are_cut_off_with_a_note() 
 }
 
 #[tokio::test]
+async fn the_search_of_the_library_follows_the_library_while_it_is_open() {
+    let mut window = Window::in_room().await;
+    window.click(Action::SearchLibrary.label()).await;
+    window.look_for(Search::Library, "new").await;
+    assert!(window.all_of(Search::Library).await.is_empty());
+
+    // a scan finds the video while the search is open: as in the TUI
+    let scanned = [file(FIRST, HOUR), file("New.mkv", HOUR)];
+    window.core.file_database(FileStore::from_iter(scanned));
+    window.send(ModelChanged).await;
+    assert_eq!(window.all_of(Search::Library).await, ["New.mkv"]);
+}
+
+#[tokio::test]
 async fn the_recently_added_videos_follow_the_library_while_they_are_shown() {
     let recent = Search::Recent;
     let mut window = Window::in_room().await;

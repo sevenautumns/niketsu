@@ -249,8 +249,9 @@ of the line that counts it. A list that was not cut off says nothing.
   underlined. The button says what the search is for: "Add to playlist"
   for the found videos that are selected, "Go to video" for the one under
   the cursor; either closes the search. Enter and a second click on a
-  found video do the same. The search of the playlist selects one video, and
-  looks through the playlist anew when it changes.
+  found video do the same. The search of the playlist selects one video. A search
+  looks again through what it searches when that changes, the library or
+  the playlist, as the TUI's do.
 - The recently added videos are that modal too, opened by the button next
   to "Search library". In place of the field it says what it shows and how
   many, like the heading of a pane, and at the right has the time spans to
