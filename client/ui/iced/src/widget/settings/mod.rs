@@ -7,7 +7,8 @@ use niketsu_core::config::Config;
 use niketsu_core::ui::{Action, TextField};
 
 use self::message::{
-    FolderInput, PasswordInput, RemoveFolder, RoomInput, ThemeChange, UsernameInput,
+    FolderInput, PasswordInput, PortInput, RelayInput, RemoveFolder, RoomInput, ThemeChange,
+    UsernameInput,
 };
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size, width};
@@ -18,6 +19,8 @@ pub mod message;
 pub const USERNAME: &str = "join_username";
 pub const ROOM: &str = "join_room";
 pub const PASSWORD: &str = "join_password";
+pub const RELAY: &str = "settings_relay";
+pub const PORT: &str = "settings_port";
 pub const FOLDER: &str = "library_folder";
 
 pub fn open_button() -> Element<'static, Message> {
@@ -34,6 +37,21 @@ fn field<'a>(label: &'a str, control: impl Into<Element<'a, Message>>) -> Row<'a
         .align_y(Alignment::Center)
 }
 
+/// A field that is typed into. Enter in it is `entered`: what was typed
+/// takes effect then, and not before.
+fn typed_field<'a>(
+    field: TextField,
+    id: &'static str,
+    typed: &'a str,
+    on_input: impl Fn(String) -> Message + 'a,
+    entered: Action,
+) -> TextInput<'a, Message> {
+    text_input(field.placeholder(), typed)
+        .id(Id::new(id))
+        .on_input(on_input)
+        .on_submit(entered.into())
+}
+
 /// A field of the join form. Enter in any of them joins the room.
 fn join_field<'a>(
     field: TextField,
@@ -41,16 +59,14 @@ fn join_field<'a>(
     typed: &'a str,
     on_input: impl Fn(String) -> Message + 'a,
 ) -> TextInput<'a, Message> {
-    text_input(field.placeholder(), typed)
-        .id(Id::new(id))
-        .on_input(on_input)
-        .on_submit(Action::JoinRoom.into())
+    typed_field(field, id, typed, on_input, Action::JoinRoom)
 }
 
 /// The settings: the form a room is joined with and its one main button,
-/// then what niketsu keeps, each control taking effect as it changes, and
-/// the library folders. Nothing here is saved by the user: a change is
-/// asked of core, which applies and keeps it.
+/// then what niketsu keeps, and the library folders. A switch and the theme
+/// take effect as they change, the relay and the port with Enter. Nothing
+/// here is saved by the user: a change is asked of core, which applies and
+/// keeps it.
 pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Message> {
     let title = row![
         text(Action::OpenSettings.label())
@@ -103,8 +119,32 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
 
     let kept = column![
         field(
+            TextField::Relay.label(),
+            typed_field(
+                TextField::Relay,
+                RELAY,
+                &state.reached.relay,
+                |relay| RelayInput(relay).into(),
+                Action::SetRelay,
+            ),
+        ),
+        field(
+            TextField::Port.label(),
+            typed_field(
+                TextField::Port,
+                PORT,
+                &state.reached.port,
+                |port| PortInput(port).into(),
+                Action::SetPort,
+            ),
+        ),
+        field(
             Action::SetJoinOnStart.label(),
             toggler(state.config.auto_connect).on_toggle(|_| Action::SetJoinOnStart.into()),
+        ),
+        field(
+            Action::SetKeepSharing.label(),
+            toggler(state.config.auto_share).on_toggle(|_| Action::SetKeepSharing.into()),
         ),
         field(
             Action::ChooseTheme.label(),
@@ -174,13 +214,31 @@ impl JoinForm {
     }
 }
 
+/// What is typed as the relay and its port: where rooms are reached.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReachedAt {
+    pub relay: String,
+    pub port: String,
+}
+
+impl ReachedAt {
+    /// The two fields as `config` fills them.
+    fn of(config: &Config) -> Self {
+        Self {
+            relay: config.relay.clone(),
+            port: config.port.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SettingsWidgetState {
-    /// The config as core has it. The switch and the folders show it, and
-    /// only core changes it: a change asked for is shown ahead of core's
-    /// answer, which is the config again.
+    /// The config as core has it. The switches and the folders show it,
+    /// and only core changes it: a change asked for is shown ahead of
+    /// core's answer, which is the config again.
     config: Config,
     join: JoinForm,
+    reached: ReachedAt,
     /// A library folder being typed.
     folder: String,
     active: bool,
@@ -190,6 +248,7 @@ impl SettingsWidgetState {
     pub fn new(config: &Config) -> Self {
         Self {
             join: JoinForm::of(config),
+            reached: ReachedAt::of(config),
             config: config.clone(),
             folder: String::new(),
             active: false,
@@ -212,7 +271,7 @@ impl SettingsWidgetState {
     }
 
     /// Takes over a config that changed while the settings may be open. A
-    /// field of the join form keeps what was typed into it.
+    /// field that is typed into keeps what was typed into it.
     pub fn follow(&mut self, config: &Config) {
         let (before, now) = (JoinForm::of(&self.config), JoinForm::of(config));
         if self.join.username == before.username {
@@ -224,7 +283,19 @@ impl SettingsWidgetState {
         if self.join.password == before.password {
             self.join.password = now.password;
         }
+        let (before, now) = (ReachedAt::of(&self.config), ReachedAt::of(config));
+        if self.reached.relay == before.relay {
+            self.reached.relay = now.relay;
+        }
+        if self.reached.port == before.port {
+            self.reached.port = now.port;
+        }
         self.config = config.clone();
+    }
+
+    /// The settings core keeps, as the form shows them.
+    pub fn config(&self) -> &Config {
+        &self.config
     }
 
     /// The username, the room and its password, as typed.
@@ -254,9 +325,30 @@ impl SettingsWidgetState {
         (!folder.is_empty()).then(|| folder.to_string())
     }
 
-    /// Turns "Join on start" around, and says what the config is then.
-    pub fn toggle_join_on_start(&mut self) -> &Config {
+    /// Turns "Join on start" around.
+    pub fn toggle_join_on_start(&mut self) {
         self.config.auto_connect = !self.config.auto_connect;
-        &self.config
+    }
+
+    /// Turns "Keep sharing when the video changes" around.
+    pub fn toggle_keep_sharing(&mut self) {
+        self.config.auto_share = !self.config.auto_share;
+    }
+
+    /// Takes over the relay and the port as typed, and says whether that
+    /// changed either. Nothing is taken over while the port is not a port.
+    pub fn take_over_reached(&mut self) -> bool {
+        let Ok(port) = self.reached.port.parse::<u16>() else {
+            return false;
+        };
+        let changed = self.reached.relay != self.config.relay || port != self.config.port;
+        self.config.relay = self.reached.relay.clone();
+        self.config.port = port;
+        changed
+    }
+
+    /// Drops what was typed as the relay and the port and not taken over.
+    pub fn drop_reached(&mut self) {
+        self.reached = ReachedAt::of(&self.config);
     }
 }

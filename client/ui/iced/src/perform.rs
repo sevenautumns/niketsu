@@ -17,9 +17,9 @@ use niketsu_core::ui::{Action, RoomChange, SettingsChange};
 use crate::config::IcedConfig;
 use crate::message::Message;
 use crate::view::ViewModel;
-use crate::widget::file_search;
 use crate::widget::file_search::message::search;
 use crate::widget::playlist::message::AddVideo;
+use crate::widget::{file_search, settings};
 
 /// The answer to an action the window does not offer yet. Its row of
 /// `client/ui/DESIGN.md` §3 says "no", and a feature session of
@@ -144,18 +144,26 @@ impl ViewModel {
             Action::OpenSavedPlaylists => return Err(Unsupported),
 
             Action::OpenSettings => self.open_settings(),
-            // relay, port and keep sharing: F1
-            Action::SetRelay | Action::SetPort | Action::SetKeepSharing => {
-                return Err(Unsupported);
-            }
+            // the relay and the port are typed, and Enter in either field
+            // takes over both: asked for elsewhere, the settings open on
+            // the field
+            Action::SetRelay => match place {
+                Place::Settings => self.take_over_reached(),
+                _ => return Ok(self.open_settings_on(settings::RELAY)),
+            },
+            Action::SetPort => match place {
+                Place::Settings => self.take_over_reached(),
+                _ => return Ok(self.open_settings_on(settings::PORT)),
+            },
+            // a switch is a change of its own, which leaves the relay and
+            // the port as they are kept
             Action::SetJoinOnStart => {
-                let config = self.settings_widget_state.toggle_join_on_start();
-                self.model.change_settings(SettingsChange {
-                    relay: config.relay.clone(),
-                    port: config.port,
-                    auto_connect: config.auto_connect,
-                    auto_share: config.auto_share,
-                });
+                self.settings_widget_state.toggle_join_on_start();
+                self.change_settings();
+            }
+            Action::SetKeepSharing => {
+                self.settings_widget_state.toggle_keep_sharing();
+                self.change_settings();
             }
             // which theme is said by the list of them, `ThemeChange`
             Action::ChooseTheme => {
@@ -164,7 +172,9 @@ impl ViewModel {
                 }
             }
             Action::RestoreDefaults => {
-                // core sets back what it keeps, the window its theme
+                // core sets back what it keeps, the window its theme; what
+                // was typed as the relay or the port goes with them
+                self.settings_widget_state.drop_reached();
                 self.model.restore_defaults();
                 self.iced_config.theme = IcedConfig::default().theme;
                 self.save_own();
@@ -220,6 +230,32 @@ impl ViewModel {
     fn open_settings(&mut self) {
         let config = self.model.config.get_inner_arc();
         self.settings_widget_state.open(&config);
+    }
+
+    /// Opens the settings with the cursor in the field `id`.
+    fn open_settings_on(&mut self, id: &'static str) -> Task<Message> {
+        self.open_settings();
+        iced::widget::operation::focus(iced::widget::Id::new(id))
+    }
+
+    /// Takes over the relay and the port as they are typed, unless the
+    /// port is not a port or both are the ones core has.
+    fn take_over_reached(&mut self) {
+        if self.settings_widget_state.take_over_reached() {
+            self.change_settings();
+        }
+    }
+
+    /// Asks core for the settings as the form shows them, ahead of core's
+    /// answer.
+    fn change_settings(&mut self) {
+        let config = self.settings_widget_state.config();
+        self.model.change_settings(SettingsChange {
+            relay: config.relay.clone(),
+            port: config.port,
+            auto_connect: config.auto_connect,
+            auto_share: config.auto_share,
+        });
     }
 
     /// Joins the room of the join form, under its username. Core keeps all

@@ -20,7 +20,8 @@ use crate::widget::chat::message::{MessageInput, ScrollMessages};
 use crate::widget::file_search::message::{Click, Query, SearchFinished};
 use crate::widget::playlist::message::{AddVideo, AutoScroll, Dragged, Interaction, OpenContext};
 use crate::widget::settings::message::{
-    FolderInput, PasswordInput, RemoveFolder, RoomInput, ThemeChange, UsernameInput,
+    FolderInput, PasswordInput, PortInput, RelayInput, RemoveFolder, RoomInput, ThemeChange,
+    UsernameInput,
 };
 
 /// How long the split between the panes has to rest before it counts as
@@ -46,6 +47,8 @@ pub enum Message {
     UsernameInput,
     RoomInput,
     PasswordInput,
+    RelayInput,
+    PortInput,
     FolderInput,
     RemoveFolder,
     ThemeChange,
