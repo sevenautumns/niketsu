@@ -73,8 +73,8 @@ The room has one playlist, and every user can change it.
   selection**.
 
 An added video lands below the selected one, or at the end when none is
-selected. A search lists the 300 videos that match best: type more of the
-name to find one that is not among them.
+selected. A search lists the 300 videos that match best and says so when
+there are more: type more of the name to find one that is not among them.
 
 A video marked `not in your library` is one you have no file for. You can
 still watch it when someone shares it.

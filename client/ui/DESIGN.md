@@ -183,7 +183,11 @@ recently added videos are the videos that came into the library within the
 picked time span, the newest first, and of more than 1,000 the newest
 (`recently_added`); a time span is a month until another is picked. A
 front end shows all it is given and cuts nothing off itself, so both show
-the same; where it counts, it counts what it shows.
+the same; where it counts, it counts what it shows. A list that core cut
+off says so in core's words (`cut_off_note`, "Only the first 300 results
+are shown"), `Muted`, between the field or the heading and the list: in
+iced as a line above the list, in the TUI at the left end of the line
+that counts it. A list that was not cut off says nothing.
 
 ### iced
 
