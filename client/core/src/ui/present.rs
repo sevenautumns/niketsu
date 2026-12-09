@@ -418,6 +418,20 @@ impl LibraryStatus {
     }
 }
 
+/// The port typed into the settings, read the one way both front ends
+/// read it: a number from 1 to 65535. `None` for anything else, which is
+/// not taken over.
+pub fn typed_port(typed: &str) -> Option<u16> {
+    typed.parse::<u16>().ok().filter(|port| *port != 0)
+}
+
+/// What a front end says while the port typed into the settings is not a
+/// port, and the tone to say it in. Nothing while it is one.
+pub fn port_note(typed: &str) -> Option<(&'static str, Tone)> {
+    let note = "The port is a number from 1 to 65535.";
+    typed_port(typed).is_none().then_some((note, Tone::Warning))
+}
+
 /// What a front end says at a list of `shown` entries that core cut off
 /// at [`LISTED_AT_MOST`], and the tone to say it in. Nothing at a shorter
 /// list: that is the normal state. A list that is exactly as long as it
@@ -683,6 +697,20 @@ mod tests {
             Tone::Muted,
         );
         assert_eq!(cut_off_note(LISTED_AT_MOST), Some(cut_off));
+    }
+
+    #[test]
+    fn a_port_is_a_number_from_one_to_the_highest_and_else_says_so() {
+        for (typed, port) in [("1", 1), ("7766", 7766), ("65535", 65535)] {
+            assert_eq!(typed_port(typed), Some(port));
+            assert_eq!(port_note(typed), None);
+        }
+        for typed in ["", "0", "65536", "-1", "77x", " 7766", "7.7"] {
+            assert_eq!(typed_port(typed), None, "{typed:?}");
+            let (note, tone) = port_note(typed).expect("a note");
+            assert_eq!(tone, Tone::Warning);
+            assert!(note.ends_with('.'), "an error is a sentence: {note}");
+        }
     }
 
     #[test]

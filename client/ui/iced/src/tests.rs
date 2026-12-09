@@ -45,7 +45,7 @@ use niketsu_core::ui::{
     Action, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST, PlaylistChange,
     RestoreDefaults, RoomStatus, Scope, SettingsChange, TextField, Timespan, UserChange,
     UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow, VideoChange,
-    cut_off_note, video_count,
+    cut_off_note, port_note, video_count,
 };
 use niketsu_core::user::UserStatus;
 
@@ -774,7 +774,12 @@ async fn a_port_that_is_not_a_port_is_not_asked_for() {
         window.press_in(PORT, Named::Enter).await;
         window.press_in(RELAY, Named::Enter).await;
         assert_eq!(window.asked(), [], "{not_a_port:?}");
+        // and core's note says why
+        let (note, _) = port_note(not_a_port).expect("a note");
+        assert!(window.shows(note), "{not_a_port:?}");
     }
+    window.send(PortInput("7766".into())).await;
+    assert!(!window.shows(port_note("").expect("a note").0));
 
     // a switch is asked for with the relay and the port core has
     window.send(Action::SetKeepSharing).await;
