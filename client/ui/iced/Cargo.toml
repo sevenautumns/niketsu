@@ -18,3 +18,7 @@ serde_with = "3.0"
 iced = { version = "0.14", features = ["tokio", "advanced"] }
 futures = "0.3"
 palette = "0.7"
+
+[dev-dependencies]
+iced_test = "0.14"
+tokio = { workspace = true, features = ["test-util"] }

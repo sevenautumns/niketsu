@@ -6,6 +6,9 @@ use super::{Heading, pane};
 use crate::message::Message;
 use crate::styling::{self, space as gap};
 
+/// The id of what the users scroll in.
+const ROWS: &str = "rooms";
+
 pub fn view(state: &UsersWidgetState) -> Element<'_, Message> {
     let users = Column::with_children(state.rows.iter().map(user))
         .spacing(gap::XS)
@@ -16,7 +19,7 @@ pub fn view(state: &UsersWidgetState) -> Element<'_, Message> {
     pane(
         heading,
         Scrollable::new(users)
-            .id(Id::new("rooms"))
+            .id(Id::new(ROWS))
             .height(Length::Fill)
             .width(Length::Fill),
     )

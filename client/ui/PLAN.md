@@ -53,7 +53,7 @@ the shell that asks for it, and the TUI then writes into the real config
 directory. Look at `/proc/<pid>/environ` of the running TUI before
 pressing a key that saves.
 The iced window runs on the same mock core, and writes `iced.toml` into
-that config directory when it closes:
+that config directory when its theme or its split changes:
 
 ```bash
 XDG_CONFIG_HOME=$(mktemp -d) \
@@ -61,12 +61,11 @@ XDG_CONFIG_HOME=$(mktemp -d) \
 ```
 
 `--example iced_scene` shows a scene that holds still, the one of the TUI's
-snapshots; `SCENE=room|sharing|stream|alone|start` picks its state. The
-buttons of its settings that say "Save" write the real `config.toml`
-unless `XDG_CONFIG_HOME` is set as above.
+snapshots; `SCENE=room|sharing|stream|alone|start` picks its state.
 
-It has no screen tests: its sessions need a person to look at the window.
-Without one at the screen, it runs under `xvfb-run` with
+What the window does and says is tested without a window
+(`client/ui/iced/src/tests.rs`). How it looks is not: that needs a person
+to look at it. Without one at the screen, it runs under `xvfb-run` with
 `ICED_BACKEND=tiny-skia`, `xdotool` clicks and types, and `import -window
 root` of ImageMagick takes the picture (`nix shell --inputs-from .
 nixpkgs#xvfb-run nixpkgs#imagemagick nixpkgs#xdotool`, inside `nix
@@ -610,26 +609,97 @@ modal; lint ban on; screenshots reviewed against `DESIGN.md` §7.
 
 ## Session 8 — iced: settings and plumbing
 
-- [ ] Settings modal on implicit save: a Join section (username, room,
+- [x] Settings modal on implicit save: a Join section (username, room,
       password, one **Join room** button) and settings below it, each control
       committing as it changes. Apply / Connect / "& Save" / Reset go. Forms
       fill from `UiModel.config`; the crate writes no `config.toml`.
-- [ ] Playlist and search use the playlist commands of session 4; added videos
+- [x] Playlist and search use the playlist commands of session 4; added videos
       follow `DESIGN.md` §7 for search, paste and file drop.
-- [ ] One message-handler signature instead of five traits; remove dead
+- [x] One message-handler signature instead of five traits; remove dead
       `MainMessage::{StartDbUpdate, StopDbUpdate}`.
-- [ ] Every `Action` answered by an exhaustive match; what iced cannot offer
+- [x] Every `Action` answered by an exhaustive match; what iced cannot offer
       yet returns `Unsupported` and is a "no" in `DESIGN.md` §3.
-- [ ] Measure the suspected repaint loop (`widget/playlist/mod.rs`,
+- [x] Measure the suspected repaint loop (`widget/playlist/mod.rs`,
       `request_redraw()` on every event in `update`); request a redraw only
       while dragging.
-- [ ] Screen tests: evaluate iced's headless test crate for 0.14; if it does
+- [x] Screen tests: evaluate iced's headless test crate for 0.14; if it does
       not fit, say so in the hand-off and keep screenshots per session.
 
 Done when: vocabulary allowlist has no iced entry; nothing in iced asks the
 user to save.
 
-**Hand-off:** _to be written_
+**Hand-off:**
+
+- *Landed.* A control sends its `Action` as its message
+  (`Message::Perform`), and `ViewModel::perform` of `perform.rs` answers
+  every action in one match without a wildcard, by where the user is
+  (`Place`: the window, the settings, the search, the menu of a video).
+  The other messages carry what an action cannot (typed text, a clicked
+  row, a dropped video, what a search found); all are one flat `Message`
+  handled through the one `MessageHandler`, and the five traits, the
+  nested enums and `main_window/message.rs` are gone. The settings are
+  the join form with the primary button "Join room" (Enter in a field
+  joins too), then "Join on start" and the theme, then the library
+  folders; each asks core, or writes `iced.toml`, as it changes, and the
+  form follows `UiModel.config` while it is open, keeping what is typed.
+  The crate reads and writes no `config.toml`. The playlist is edited by
+  `play`, `remove_each`, `move_videos` and `add_videos` alone, its rows
+  come from `ViewModel::show_playlist` like those of the other panes, and
+  a found, a pasted and a dropped video land below the picked one, or at
+  the end. The vocabulary allowlist is empty. The repaint loop was real:
+  with the redraw asked for on every event the playlist widget saw 51,629
+  redraws in ten idle seconds (`xvfb-run`, `ICED_BACKEND=tiny-skia`), and
+  2 now that it asks only while a video is dragged; a drag was checked in
+  the window, its line follows the pointer and the video lands where it
+  is dropped. `iced_test` 0.14 fits what the window does and says, and is
+  a dev-dependency: 25 tests in `src/tests.rs` lay the view out with its
+  `Simulator`, click a button by its label, type into a field by its id,
+  and read what core is asked for.
+- *Deviated.* "Reset" went as the plan says, and "Restore defaults" took
+  its place: it is `Action::RestoreDefaults`, core's settings and the
+  window's theme. A library folder is text with its button to remove it,
+  and a new one is typed into a field and added, as in the TUI; the
+  folders were fields that could be edited in place. "Join on start" is a
+  switch, and the fields of the join form are in the TUI's order.
+  `iced.toml` is written when the theme is picked and when the split of
+  the panes has rested for half a second, through the `IcedConfigSaver`
+  of `Flags`, and no longer when niketsu ends. Delete, Ctrl+V and Space
+  do nothing while a modal lies on the window; a click next to a modal
+  and Esc are `Action::Back`. An action whose control is in the settings
+  (`JoinRoom`, `OpenLibraryFolders`, `ChooseTheme`, the two of a folder)
+  opens them when it is asked for elsewhere, as the TUI opens the form of
+  a field. `Unsupported` is also the answer to the TUI's extras and to
+  the ways to move around that the window leaves to the mouse; a test
+  holds the unsupported actions of the core set to a list by feature
+  session (`NOT_YET`), which is the "no" and "missing" of `DESIGN.md` §3,
+  so §3 did not change. `iced_test` does not fit everything: its selector
+  finds no rich text (a chat line, a found video), no label of a switch
+  and no entry of a list to pick from, its widgets do not outlive a
+  message, so a drag cannot be simulated, and a picture would hang on the
+  renderer and its fonts; those are tested by their messages, and how the
+  window looks still needs a person or a screenshot. The dev shell sets
+  `ICED_TEST_BACKEND=tiny-skia`, so the tests lay out in software on any
+  machine; without it they pass too. `DESIGN.md` §7 says how the settings
+  are laid out and which keys iced has.
+- *Next sessions must know.* A new control is `on_press(Action::X.into())`
+  and an arm of `perform`; a message of its own is a struct with `impl
+  MessageHandler` and a variant of `Message`. A test starts from
+  `Window::in_room()` or `Window::started(config)`, sends or clicks, and
+  reads `asked()`; a field needs an `Id` to be typed into, and core's
+  answer is given by hand (`window.core.…`, then `published()`). F1:
+  relay, port and keep sharing go into the column `kept` of
+  `widget/settings/mod.rs`, a text field committing on Enter
+  (`DESIGN.md` §6), built from `SettingsWidgetState.config` like the
+  switch; take them off `NOT_YET` and out of the `Unsupported` arm. F2:
+  the playlist has one picked video (`picked`, `picked_video`), and the
+  search one cursor. F5: the keys of `DESIGN.md` §7 are in
+  `KeyPress::action` and in the playlist widget's `update`, the only two
+  places that name one. Session 9: no front end calls
+  `UiModel::{change_playlist, change_video}` or reads `is_host` any more,
+  `Playlist::{push, move_video, remove_by_video}` have no caller in a
+  front end (the mock core of the examples pushes), and no UI crate calls
+  `Config::save` or `Config::load_or_default`; the allowlist is empty and
+  its mechanism can go.
 
 ## Session 9 — Copy, book, clean-up
 
@@ -912,3 +982,18 @@ _Things a session noticed and did not do._
   screen. The snapshots `small_*` and `short*` are the overlays on a
   terminal of 80x24 and on shorter ones. Left as it was: the menu does not
   scroll, so a terminal of fewer than 17 rows cuts its last entries off.
+- **Session 8.** A found video is added by Enter or a second click, a
+  video is played by a second click and removed by Delete or the menu of
+  a right click, and Ctrl+V adds from the clipboard: still nothing on
+  screen says so (see session 7). `Action::Move` has no control either,
+  only the drag.
+- **Session 8.** The search of the library stays open after a video is
+  added, for the next one; the TUI closes its search. Which of the two it
+  is, is decided in each front end and not in core.
+- **Session 8.** Joining is two events from iced as well (`RoomChange`,
+  then `UserChange`), so core saves twice (see session 4).
+- **Session 8.** Every change of the library folders starts a scan of
+  all of them, in core; with a folder added or removed at once, as both
+  front ends do now, that is a scan for each.
+- **Session 8.** The dependency `palette` of the iced crate is still
+  unused (see sessions 1 and 7).

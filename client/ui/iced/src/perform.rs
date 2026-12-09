@@ -1,0 +1,260 @@
+//! What an action does in the window: every [`Action`] core knows is
+//! answered here, in [`ViewModel::perform`], by one match without a
+//! wildcard. A new action does not compile until it has an arm.
+//!
+//! A control that needs no more than its action sends the action as its
+//! message. An action that needs something the place does not have, a
+//! picked video or an open form, does nothing or opens the place where its
+//! control is.
+
+use std::path::PathBuf;
+
+use iced::Task;
+use niketsu_core::playlist::Video;
+use niketsu_core::room::RoomName;
+use niketsu_core::ui::{Action, RoomChange, SettingsChange};
+
+use crate::config::IcedConfig;
+use crate::message::Message;
+use crate::view::ViewModel;
+use crate::widget::file_search;
+use crate::widget::file_search::message::search;
+use crate::widget::playlist::message::AddVideo;
+
+/// The answer to an action the window does not offer yet. Its row of
+/// `client/ui/DESIGN.md` §3 says "no", and a feature session of
+/// `client/ui/PLAN.md` owns it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unsupported;
+
+/// Where the user is: in the main window, or in the modal that lies on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Window,
+    Settings,
+    Search,
+    /// The menu of a playlist video.
+    VideoMenu,
+}
+
+impl ViewModel {
+    pub fn place(&self) -> Place {
+        if self.settings_widget_state.is_active() {
+            Place::Settings
+        } else if self.file_search_widget_state.is_active() {
+            Place::Search
+        } else if self.playlist_widget_state.menu_open() {
+            Place::VideoMenu
+        } else {
+            Place::Window
+        }
+    }
+
+    /// Does `action` where the user is.
+    pub fn perform(&mut self, action: Action) -> Result<Task<Message>, Unsupported> {
+        let place = self.place();
+        match action {
+            Action::JoinRoom => match place {
+                Place::Settings => self.join_room(),
+                _ => self.open_settings(),
+            },
+            Action::SetReady => self.model.user_ready_toggle(),
+            Action::SendMessage => {
+                if let Some(message) = self.chat_widget_state.take_message() {
+                    self.model.send_message(message);
+                }
+            }
+
+            Action::ShareVideo => {
+                if !self.is_sharing() {
+                    self.model.video_share_toggle();
+                }
+            }
+            Action::StopSharing => {
+                if self.is_sharing() {
+                    self.model.video_share_toggle();
+                }
+            }
+            Action::StreamFromUser => self.model.video_file_request(),
+
+            Action::Play => {
+                if let Some(video) = self.video_acted_on(place) {
+                    self.model.play(video);
+                }
+            }
+            Action::Remove => {
+                if let Some(video) = self.video_acted_on(place) {
+                    self.model.remove_each(&[video]);
+                }
+            }
+            // a video is moved by dragging it: where it is dropped says
+            // where it goes, which the action alone does not
+            Action::Move => {}
+            Action::AddToPlaylist => {
+                if place == Place::Search
+                    && let Some(video) = self.file_search_widget_state.under_cursor()
+                {
+                    self.add_below_picked(video);
+                }
+            }
+            Action::AddFromClipboard => {
+                if place == Place::Window {
+                    let add = |name: String| Task::done(AddVideo::named(&name).into());
+                    return Ok(iced::clipboard::read().and_then(add));
+                }
+            }
+            // select several: F2 of `client/ui/PLAN.md`
+            Action::ExtendSelection => return Err(Unsupported),
+            // search the playlist: F3
+            Action::SearchPlaylist | Action::GoToPlaying | Action::GoToVideo => {
+                return Err(Unsupported);
+            }
+
+            // the library folders are a part of the settings
+            Action::OpenLibraryFolders => self.open_settings(),
+            Action::AddLibraryFolder => match place {
+                Place::Settings => {
+                    if let Some(folder) = self.settings_widget_state.take_folder() {
+                        let mut folders = self.settings_widget_state.folders().to_vec();
+                        folders.push(folder);
+                        self.change_folders(folders);
+                    }
+                }
+                _ => self.open_settings(),
+            },
+            // which folder is said by the button on its row, `RemoveFolder`
+            Action::RemoveLibraryFolder => {
+                if place != Place::Settings {
+                    self.open_settings();
+                }
+            }
+            Action::RescanLibrary => self.model.start_db_update(),
+            Action::StopScan => self.model.stop_db_update(),
+            Action::SearchLibrary => {
+                self.file_search_widget_state.open();
+                let query = self.file_search_widget_state.query().to_string();
+                return Ok(Task::batch([
+                    search(query, &self.model),
+                    iced::widget::operation::focus(iced::widget::Id::new(file_search::QUERY)),
+                ]));
+            }
+            // recently added videos: F4
+            Action::ShowRecentlyAdded | Action::ChooseTimespan => return Err(Unsupported),
+            // saved playlists: F5
+            Action::OpenSavedPlaylists => return Err(Unsupported),
+
+            Action::OpenSettings => self.open_settings(),
+            // relay, port and keep sharing: F1
+            Action::SetRelay | Action::SetPort | Action::SetKeepSharing => {
+                return Err(Unsupported);
+            }
+            Action::SetJoinOnStart => {
+                let config = self.settings_widget_state.toggle_join_on_start();
+                self.model.change_settings(SettingsChange {
+                    relay: config.relay.clone(),
+                    port: config.port,
+                    auto_connect: config.auto_connect,
+                    auto_share: config.auto_share,
+                });
+            }
+            // which theme is said by the list of them, `ThemeChange`
+            Action::ChooseTheme => {
+                if place != Place::Settings {
+                    self.open_settings();
+                }
+            }
+            Action::RestoreDefaults => {
+                // core sets back what it keeps, the window its theme
+                self.model.restore_defaults();
+                self.iced_config.theme = IcedConfig::default().theme;
+                self.save_own();
+            }
+
+            // help: F5
+            Action::OpenHelp => return Err(Unsupported),
+
+            // what only the TUI offers
+            Action::OpenMenu
+            | Action::OpenCommandLine
+            | Action::CopyVideos
+            | Action::PasteVideos
+            | Action::ReverseSelection
+            | Action::CopyName
+            | Action::ShowFullName
+            | Action::Quit => return Err(Unsupported),
+
+            Action::MoveUp => {
+                if place == Place::Search {
+                    self.file_search_widget_state.up();
+                }
+            }
+            Action::MoveDown => {
+                if place == Place::Search {
+                    self.file_search_widget_state.down();
+                }
+            }
+            // the window is moved around in by the mouse, and by the keys
+            // iced gives its own widgets
+            Action::MoveLeft
+            | Action::MoveRight
+            | Action::PageUp
+            | Action::PageDown
+            | Action::MoveToFirst
+            | Action::MoveToLast
+            | Action::FocusNext
+            | Action::FocusPrevious
+            | Action::Open
+            | Action::Confirm => return Err(Unsupported),
+            Action::Back => match place {
+                Place::Window => {}
+                Place::Settings => self.settings_widget_state.close(),
+                Place::Search => self.file_search_widget_state.close(),
+                Place::VideoMenu => self.playlist_widget_state.close_menu(),
+            },
+        }
+        Ok(Task::none())
+    }
+
+    /// Opens the settings, with the join form as core has it: what was
+    /// typed and not joined with is gone.
+    fn open_settings(&mut self) {
+        let config = self.model.config.get_inner_arc();
+        self.settings_widget_state.open(&config);
+    }
+
+    /// Joins the room of the join form, under its username. Core keeps all
+    /// three for the next start.
+    fn join_room(&mut self) {
+        let (username, room, password) = self.settings_widget_state.join();
+        self.settings_widget_state.close();
+        self.model.change_room(RoomChange {
+            room: RoomName::from(room),
+            password,
+        });
+        self.model.change_username(username.into());
+    }
+
+    /// The video an action is about: the one whose menu is open, which the
+    /// action closes, and in the window the picked one.
+    fn video_acted_on(&mut self, place: Place) -> Option<Video> {
+        match place {
+            Place::VideoMenu => self.playlist_widget_state.take_menu(),
+            Place::Window => self.playlist_widget_state.picked_video(),
+            Place::Settings | Place::Search => None,
+        }
+    }
+
+    /// Adds `video` to the playlist where `client/ui/DESIGN.md` §7 says:
+    /// below the picked video, and at the end when none is picked.
+    pub fn add_below_picked(&mut self, video: Video) {
+        let picked = self.playlist_widget_state.picked();
+        self.model.add_videos(vec![video], picked);
+    }
+
+    /// Asks core for `folders` as the library folders, and shows them.
+    pub fn change_folders(&mut self, folders: Vec<String>) {
+        let paths = folders.iter().map(PathBuf::from).collect();
+        self.settings_widget_state.show_folders(folders);
+        self.model.change_db_paths(paths);
+    }
+}

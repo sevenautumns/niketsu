@@ -9,8 +9,10 @@ use iced::keyboard::key::Named;
 use iced::widget::pane_grid;
 use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
 use niketsu_core::config::Config;
+use niketsu_core::log_err;
 use niketsu_core::ui::{
-    ChatLine, LibraryStatus, RoomStatus, UiModel, UserInterface, UserRow, can_stream_from_user,
+    ChatLine, LibraryStatus, PlaylistRow, RoomStatus, UiModel, UserInterface, UserRow,
+    can_stream_from_user,
 };
 use niketsu_core::user::UserStatus;
 use tokio::sync::Notify;
@@ -22,19 +24,20 @@ use super::widget::playlist::{self, PlaylistWidgetState};
 use super::widget::rooms::UsersWidgetState;
 use super::widget::settings::SettingsWidgetState;
 use super::{PreExistingTokioRuntime, main_window};
-use crate::config::IcedConfig;
+use crate::config::{IcedConfig, IcedConfigSaver};
 use crate::main_window::PaneKind;
 use crate::message::{KeyPress, MessageHandler, ModelChanged};
+use crate::perform::Place;
 use crate::styling::text_size;
-use crate::widget::file_search::message::{Close as CloseFileSearch, FileSearchWidgetMessage};
 use crate::widget::file_search::{self, FileSearchWidgetState};
-use crate::widget::playlist::message::{CloseContext, PlaylistWidgetMessage};
-use crate::widget::settings::message::{Abort, SettingsWidgetMessage};
 use crate::widget::{modal, settings};
 
 #[derive(Debug)]
 pub struct ViewModel {
     pub model: UiModel,
+    /// What is the window's own: its theme and the split of its panes.
+    pub iced_config: IcedConfig,
+    save_iced_config: IcedConfigSaver,
     pub settings_widget_state: SettingsWidgetState,
     pub users_widget_state: UsersWidgetState,
     pub playlist_widget_state: PlaylistWidgetState,
@@ -52,12 +55,16 @@ impl ViewModel {
             a: Box::new(pane_grid::Configuration::Pane(PaneKind::Chat)),
             b: Box::new(pane_grid::Configuration::Pane(PaneKind::Controls)),
         });
-        let mut settings = SettingsWidgetState::new(flags.config.clone(), flags.iced_config);
-        if !flags.config.auto_connect {
-            settings.activate();
+        // a room is asked for on start, unless it is joined without asking
+        let config = flags.ui_model.config.get_inner_arc();
+        let mut settings = SettingsWidgetState::new(&config);
+        if !config.auto_connect {
+            settings.open(&config);
         }
         let mut view_model = Self {
             model: flags.ui_model,
+            iced_config: flags.iced_config,
+            save_iced_config: flags.save_iced_config,
             settings_widget_state: settings,
             users_widget_state: Default::default(),
             playlist_widget_state: Default::default(),
@@ -70,31 +77,28 @@ impl ViewModel {
         view_model.show_library();
         view_model.show_chat();
         view_model.show_users();
+        view_model.show_playlist();
         view_model
     }
 
     pub fn view(&self) -> Element<'_, Message> {
         let base = main_window::view(self);
-        let overlay: Option<(Element<'_, Message>, Message)> =
-            if self.settings_widget_state.is_active() {
-                Some((
-                    settings::view(&self.settings_widget_state),
-                    SettingsWidgetMessage::from(Abort).into(),
-                ))
-            } else if self.file_search_widget_state.is_active() {
-                Some((
-                    file_search::view(&self.file_search_widget_state),
-                    FileSearchWidgetMessage::from(CloseFileSearch).into(),
-                ))
-            } else if self.playlist_widget_state.context_active() {
-                Some((
-                    playlist::context_view(&self.playlist_widget_state),
-                    PlaylistWidgetMessage::from(CloseContext).into(),
-                ))
-            } else {
-                None
-            };
+        let overlay = match self.place() {
+            Place::Window => None,
+            Place::Settings => Some(settings::view(
+                &self.settings_widget_state,
+                &self.iced_config.theme,
+            )),
+            Place::Search => Some(file_search::view(&self.file_search_widget_state)),
+            Place::VideoMenu => Some(playlist::context_view(&self.playlist_widget_state)),
+        };
         modal(base, overlay)
+    }
+
+    /// Writes down what is the window's own. Core does the same for the
+    /// config; nothing of either waits for the user to save it.
+    pub fn save_own(&self) {
+        log_err!((self.save_iced_config)(&self.iced_config));
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
@@ -106,8 +110,8 @@ impl ViewModel {
     }
 
     /// Takes over what changed in the model. What core describes (the chat,
-    /// the users, the library) is described anew when any value it is made
-    /// of changed.
+    /// the users, the library, the playlist) is described anew when any
+    /// value it is made of changed.
     pub fn update_from_inner_model(&mut self) {
         let model = &self.model;
         let library = model.file_database.changed();
@@ -116,17 +120,10 @@ impl ViewModel {
         let users = model.user_list.changed();
         let user = model.user.changed();
         let room = model.room_status.changed();
+        let playlist = model.playlist.changed();
+        let playing = model.playing_video.changed();
+        let config = model.config.changed();
 
-        self.model
-            .playlist
-            .on_change(|playlist| self.playlist_widget_state.replace_playlist(playlist));
-        self.model
-            .playing_video
-            .on_change(|playing| self.playlist_widget_state.set_playing(playing));
-        if library {
-            let library = self.model.file_database.get_inner();
-            self.playlist_widget_state.update_file_store(library);
-        }
         if library || scan {
             self.show_library();
         }
@@ -136,6 +133,21 @@ impl ViewModel {
         if users || user || room {
             self.show_users();
         }
+        if playlist || playing || library {
+            self.show_playlist();
+        }
+        if config {
+            let config = self.model.config.get_inner_arc();
+            self.settings_widget_state.follow(&config);
+        }
+    }
+
+    fn show_playlist(&mut self) {
+        let playlist = self.model.playlist.get_inner();
+        let playing = self.model.playing_video.get_inner_arc();
+        let library = self.model.file_database.get_inner_arc();
+        let rows = PlaylistRow::all(&playlist, playing.as_ref().as_ref(), &library);
+        self.playlist_widget_state.show(playlist, rows);
     }
 
     fn show_library(&mut self) {
@@ -180,7 +192,8 @@ impl ViewModel {
 #[derive(Clone)]
 pub struct Flags {
     pub iced_config: IcedConfig,
-    pub config: Config,
+    /// Where the window's own config goes when it changes.
+    pub save_iced_config: IcedConfigSaver,
     pub ui_model: UiModel,
 }
 
@@ -197,8 +210,8 @@ impl View {
     ) {
         let ui = UserInterface::new(&config);
         let flags = Flags {
-            config,
             iced_config: IcedConfig::load_or_default(),
+            save_iced_config: IcedConfig::save,
             ui_model: ui.model().clone(),
         };
         let view = Box::pin(async {
@@ -232,11 +245,7 @@ impl View {
     }
 
     fn theme(&self) -> Theme {
-        self.view_model
-            .settings_widget_state
-            .iced_config()
-            .theme
-            .clone()
+        self.view_model.iced_config.theme.clone()
     }
 
     fn subscription(&self) -> Subscription<Message> {

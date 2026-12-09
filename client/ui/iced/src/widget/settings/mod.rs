@@ -1,187 +1,262 @@
 use iced::widget::{
-    Button, Column, Container, Row, Scrollable, button, checkbox, column, pick_list, row, text,
-    text_input,
+    Button, Column, Container, Id, Row, Scrollable, TextInput, button, column, pick_list, row,
+    space, text, text_input, toggler,
 };
 use iced::{Alignment, Element, Length, Theme};
-use message::ThemeChange;
 use niketsu_core::config::Config;
 use niketsu_core::ui::{Action, TextField};
 
 use self::message::{
-    Abort, Activate, AddPath, ApplyClose, ApplyCloseSave, AutoConnectCheckbox, ConnectApplyClose,
-    ConnectApplyCloseSave, DeletePath, PasswordInput, PathInput, Reset, RoomInput,
-    SettingsWidgetMessage, UsernameInput,
+    FolderInput, PasswordInput, RemoveFolder, RoomInput, ThemeChange, UsernameInput,
 };
-use crate::config::IcedConfig;
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size, width};
 
 pub mod message;
 
+/// The ids of the fields that are typed into.
+pub const USERNAME: &str = "join_username";
+pub const ROOM: &str = "join_room";
+pub const PASSWORD: &str = "join_password";
+pub const FOLDER: &str = "library_folder";
+
 pub fn open_button() -> Element<'static, Message> {
     Button::new(Action::OpenSettings.label())
-        .on_press(SettingsWidgetMessage::from(Activate).into())
+        .on_press(Action::OpenSettings.into())
         .style(styling::plain)
         .into()
 }
 
 /// A row of a form: what the control is, as text, and the control.
-fn field<'a>(
-    label: &'a str,
-    control: impl Into<Element<'a, SettingsWidgetMessage>>,
-) -> Row<'a, SettingsWidgetMessage> {
+fn field<'a>(label: &'a str, control: impl Into<Element<'a, Message>>) -> Row<'a, Message> {
     row![text(label).width(width::LABEL), control.into()]
         .spacing(gap::M)
         .align_y(Alignment::Center)
 }
 
-/// A button as wide as its share of the row, its words in the middle.
-fn wide<'a>(label: &'a str) -> Button<'a, SettingsWidgetMessage> {
-    button(text(label).width(Length::Fill).center()).width(Length::Fill)
+/// A field of the join form. Enter in any of them joins the room.
+fn join_field<'a>(
+    field: TextField,
+    id: &'static str,
+    typed: &'a str,
+    on_input: impl Fn(String) -> Message + 'a,
+) -> TextInput<'a, Message> {
+    text_input(field.placeholder(), typed)
+        .id(Id::new(id))
+        .on_input(on_input)
+        .on_submit(Action::JoinRoom.into())
 }
 
-// The buttons that apply, connect and save, and the words on them, go with
-// session 8 of `client/ui/PLAN.md`, which puts this form on implicit saving.
-pub fn view(state: &SettingsWidgetState) -> Element<'_, Message> {
-    let folders: Vec<_> = state
-        .config
-        .media_dirs
-        .iter()
-        .enumerate()
-        .map(|(i, d)| {
-            row![
-                text_input(TextField::LibraryFolder.placeholder(), d)
-                    .on_input(move |p| PathInput(i, p).into()),
-                button(Action::RemoveLibraryFolder.label())
-                    .style(styling::destructive)
-                    .on_press(DeletePath(i).into()),
-            ]
-            .spacing(gap::S)
-            .into()
-        })
-        .collect();
-
+/// The settings: the form a room is joined with and its one main button,
+/// then what niketsu keeps, each control taking effect as it changes, and
+/// the library folders. Nothing here is saved by the user: a change is
+/// asked of core, which applies and keeps it.
+pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Message> {
     let title = row![
         text(Action::OpenSettings.label())
             .size(text_size::TITLE)
             .width(Length::Fill),
-        button("Reset").style(styling::plain).on_press(Reset.into()),
+        button(Action::RestoreDefaults.label())
+            .style(styling::plain)
+            .on_press(Action::RestoreDefaults.into()),
         button(Action::Back.label())
             .style(styling::plain)
-            .on_press(Abort.into()),
+            .on_press(Action::Back.into()),
     ]
     .spacing(gap::S)
     .align_y(Alignment::Center);
 
-    let general = column![
-        text("General").size(text_size::HEADING),
+    let join = column![
+        field(
+            TextField::Username.label(),
+            join_field(
+                TextField::Username,
+                USERNAME,
+                &state.join.username,
+                |name| { UsernameInput(name).into() }
+            ),
+        ),
         field(
             TextField::Room.label(),
-            text_input(TextField::Room.placeholder(), &state.config.room)
-                .on_input(|u| RoomInput(u.into()).into()),
+            join_field(TextField::Room, ROOM, &state.join.room, |room| {
+                RoomInput(room).into()
+            }),
         ),
         field(
             TextField::Password.label(),
-            text_input(TextField::Password.placeholder(), &state.config.password)
-                .on_input(|u| PasswordInput(u).into())
-                .secure(true),
+            join_field(
+                TextField::Password,
+                PASSWORD,
+                &state.join.password,
+                |password| { PasswordInput(password).into() }
+            )
+            .secure(true),
         ),
-        field(
-            TextField::Username.label(),
-            text_input(TextField::Username.placeholder(), &state.config.username)
-                .on_input(|u| UsernameInput(u.into()).into()),
-        ),
+        row![
+            space().width(Length::Fill),
+            button(Action::JoinRoom.label())
+                .style(styling::primary)
+                .on_press(Action::JoinRoom.into()),
+        ],
+    ]
+    .spacing(gap::M);
+
+    let kept = column![
         field(
             Action::SetJoinOnStart.label(),
-            checkbox(state.config.auto_connect).on_toggle(|b| AutoConnectCheckbox(b).into()),
+            toggler(state.config.auto_connect).on_toggle(|_| Action::SetJoinOnStart.into()),
         ),
         field(
             Action::ChooseTheme.label(),
-            pick_list(Theme::ALL, Some(state.iced_config.theme.clone()), |theme| {
+            pick_list(Theme::ALL, Some(theme.clone()), |theme| {
                 ThemeChange(theme).into()
             }),
         ),
     ]
     .spacing(gap::M);
 
+    let folders = state.folders().iter().enumerate().map(|(place, folder)| {
+        row![
+            text(folder.as_str()).width(Length::Fill),
+            button(Action::RemoveLibraryFolder.label())
+                .style(styling::destructive)
+                .on_press(RemoveFolder(place).into()),
+        ]
+        .spacing(gap::S)
+        .align_y(Alignment::Center)
+        .into()
+    });
     let library = column![
         text(Action::OpenLibraryFolders.label()).size(text_size::HEADING),
         Column::with_children(folders).spacing(gap::S),
-        button(Action::AddLibraryFolder.label())
-            .style(styling::plain)
-            .on_press(AddPath.into()),
+        row![
+            text_input(TextField::LibraryFolder.placeholder(), &state.folder)
+                .id(Id::new(FOLDER))
+                .on_input(|folder| FolderInput(folder).into())
+                .on_submit(Action::AddLibraryFolder.into()),
+            button(Action::AddLibraryFolder.label())
+                .style(styling::plain)
+                .on_press(Action::AddLibraryFolder.into()),
+        ]
+        .spacing(gap::S),
     ]
     .spacing(gap::M);
 
-    let confirm = column![
-        row![
-            wide("Apply")
-                .style(styling::plain)
-                .on_press(ApplyClose.into()),
-            wide("Connect")
-                .style(styling::primary)
-                .on_press(ConnectApplyClose.into()),
-        ]
-        .spacing(gap::S),
-        row![
-            wide("Apply & Save")
-                .style(styling::plain)
-                .on_press(ApplyCloseSave.into()),
-            wide("Connect & Save")
-                .style(styling::plain)
-                .on_press(ConnectApplyCloseSave.into()),
-        ]
-        .spacing(gap::S),
-    ]
-    .spacing(gap::S);
-
-    let form = column![title, general, library, confirm]
+    let form = column![title, join, kept, library]
         .width(Length::Fill)
         .spacing(gap::L)
         .padding(gap::M);
 
-    let base: Element<'_, SettingsWidgetMessage> = Container::new(Scrollable::new(form))
+    Container::new(Scrollable::new(form))
         .style(styling::modal)
         .padding(gap::M)
         .max_width(width::FORM)
         .center_y(Length::Shrink)
-        .into();
-    base.map(Message::from)
+        .into()
+}
+
+/// What is typed into the join form.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JoinForm {
+    pub username: String,
+    pub room: String,
+    pub password: String,
+}
+
+impl JoinForm {
+    /// The form as `config` fills it.
+    fn of(config: &Config) -> Self {
+        Self {
+            username: config.username.to_string(),
+            room: config.room.to_string(),
+            password: config.password.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
 pub struct SettingsWidgetState {
-    iced_config: IcedConfig,
+    /// The config as core has it. The switch and the folders show it, and
+    /// only core changes it: a change asked for is shown ahead of core's
+    /// answer, which is the config again.
     config: Config,
+    join: JoinForm,
+    /// A library folder being typed.
+    folder: String,
     active: bool,
 }
 
 impl SettingsWidgetState {
-    pub fn new(config: Config, iced_config: IcedConfig) -> Self {
+    pub fn new(config: &Config) -> Self {
         Self {
-            iced_config,
-            config,
+            join: JoinForm::of(config),
+            config: config.clone(),
+            folder: String::new(),
             active: false,
         }
     }
 
-    pub fn activate(&mut self) {
+    /// Opens the settings as `config` has them: what was typed before and
+    /// not committed is gone.
+    pub fn open(&mut self, config: &Config) {
+        *self = Self::new(config);
         self.active = true;
+    }
+
+    pub fn close(&mut self) {
+        self.active = false;
     }
 
     pub fn is_active(&self) -> bool {
         self.active
     }
 
-    pub fn config(&self) -> &Config {
+    /// Takes over a config that changed while the settings may be open. A
+    /// field of the join form keeps what was typed into it.
+    pub fn follow(&mut self, config: &Config) {
+        let (before, now) = (JoinForm::of(&self.config), JoinForm::of(config));
+        if self.join.username == before.username {
+            self.join.username = now.username;
+        }
+        if self.join.room == before.room {
+            self.join.room = now.room;
+        }
+        if self.join.password == before.password {
+            self.join.password = now.password;
+        }
+        self.config = config.clone();
+    }
+
+    /// The username, the room and its password, as typed.
+    pub fn join(&self) -> (String, String, String) {
+        let JoinForm {
+            username,
+            room,
+            password,
+        } = self.join.clone();
+        (username, room, password)
+    }
+
+    /// The library folders.
+    pub fn folders(&self) -> &[String] {
+        &self.config.media_dirs
+    }
+
+    /// Shows `folders` as the library folders, ahead of core's answer.
+    pub fn show_folders(&mut self, folders: Vec<String>) {
+        self.config.media_dirs = folders;
+    }
+
+    /// The folder that was typed, if any, which leaves the field empty.
+    pub fn take_folder(&mut self) -> Option<String> {
+        let folder = std::mem::take(&mut self.folder);
+        let folder = folder.trim();
+        (!folder.is_empty()).then(|| folder.to_string())
+    }
+
+    /// Turns "Join on start" around, and says what the config is then.
+    pub fn toggle_join_on_start(&mut self) -> &Config {
+        self.config.auto_connect = !self.config.auto_connect;
         &self.config
-    }
-
-    pub fn iced_config(&self) -> &IcedConfig {
-        &self.iced_config
-    }
-
-    pub fn set_pane_ratio(&mut self, ratio: f32) {
-        self.iced_config.pane_ratio = ratio;
     }
 }
