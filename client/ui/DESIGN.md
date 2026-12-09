@@ -176,18 +176,24 @@ every video of a selection: they are removed, moved or added together, in
 their order. One video plays: of several, the one under the cursor. An added
 video lands below the cursor.
 
-**How long a list is, is core's to say.** A search gives the 300 entries
-that match best (`fuzzy::FOUND_AT_MOST`), of the library, of the playlist
-and of the saved playlists; with nothing typed those are the first 300. The
-recently added videos are the videos that came into the library within the
-picked time span, the newest first, and of more than 1,000 the newest
-(`recently_added`); a time span is a month until another is picked. A
-front end shows all it is given and cuts nothing off itself, so both show
-the same; where it counts, it counts what it shows. A list that core cut
-off says so in core's words (`cut_off_note`, "Only the first 300 results
-are shown"), `Muted`, between the field or the heading and the list: in
-iced as a line above the list, in the TUI at the left end of the line
-that counts it. A list that was not cut off says nothing.
+**How long a list is, is core's to say, and it is one number: 1,000**
+(`ui::LISTED_AT_MOST`). It holds for every list core makes for a front end
+to show:
+
+| List | Its first 1,000 are |
+|---|---|
+| Search library | the videos that match best; with nothing typed, the first of the library |
+| Search playlist | the videos that match best; with nothing typed, the first of the playlist |
+| Saved playlists | the playlists that match best |
+| Recently added videos | the newest of the picked time span, a month until another is picked |
+
+The playlist itself, the users and the chat are not such lists and are
+shown whole. A front end shows all it is given and cuts nothing off
+itself, so both show the same; where it counts, it counts what it shows. A
+list that core cut off says so in core's words (`cut_off_note`, "Only the
+first 1,000 results are shown"), `Muted`, between the field or the heading
+and the list: in iced as a line above the list, in the TUI at the left end
+of the line that counts it. A list that was not cut off says nothing.
 
 ### iced
 

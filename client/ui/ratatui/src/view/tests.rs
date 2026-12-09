@@ -30,16 +30,15 @@ use futures::FutureExt;
 use niketsu_core::chunk::SharedFile;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
-use niketsu_core::fuzzy::FOUND_AT_MOST;
 use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
 use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    Action, FileDatabaseChange, FileShareChange, MessageLevel, MessageSource, PlayerMessage,
-    PlayerMessageInner, PlaylistChange, RECENTLY_ADDED_AT_MOST, RestoreDefaults, RoomChange,
-    RoomStatus, SettingsChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait,
-    UserRow, cut_off_note, sharing_note,
+    Action, FileDatabaseChange, FileShareChange, LISTED_AT_MOST, MessageLevel, MessageSource,
+    PlayerMessage, PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange, RoomStatus,
+    SettingsChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow,
+    cut_off_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -620,9 +619,9 @@ async fn overlay_search_library() {
 
 #[tokio::test]
 async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
-    let more = FOUND_AT_MOST + 50;
+    let more = LISTED_AT_MOST + 50;
     let file = |video: usize| {
-        let name = format!("Long Run - {video:03}.mkv");
+        let name = format!("Long Run - {video:04}.mkv");
         let path = PathBuf::from("/videos/shows").join(&name);
         FileEntry::new(name, path, None)
     };
@@ -637,14 +636,14 @@ async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
     tui.searched().await;
     let search = tui.overlay();
     assert!(
-        search.contains(&format!("{FOUND_AT_MOST}/{more}")),
+        search.contains(&format!("{LISTED_AT_MOST}/{more}")),
         "{search}"
     );
 
     // the rule says that there is more, until the search finds fewer
-    let (cut_off, _) = cut_off_note(FOUND_AT_MOST, FOUND_AT_MOST).expect("a note");
+    let (cut_off, _) = cut_off_note(LISTED_AT_MOST).expect("a note");
     assert!(search.contains(&cut_off), "{search}");
-    tui.type_text("007");
+    tui.type_text("0007");
     tui.searched().await;
     let search = tui.overlay();
     assert!(search.contains(&format!("1/{more}")), "{search}");
@@ -660,13 +659,13 @@ async fn more_recently_added_videos_than_there_may_be_are_cut_off_with_a_note() 
         FileEntry::new(name, path, Some(now - HOUR))
     };
     let mut tui = Tui::in_room().await;
-    let at_most = RECENTLY_ADDED_AT_MOST;
+    let at_most = LISTED_AT_MOST;
     tui.core
         .file_database(FileStore::from_iter((0..=at_most).map(file)));
     tui.published().await;
 
     let recent = tui.pane(|panes| panes.recently);
-    let (cut_off, _) = cut_off_note(at_most, at_most).expect("a note");
+    let (cut_off, _) = cut_off_note(at_most).expect("a note");
     assert!(recent.contains(&cut_off), "{recent}");
     assert!(recent.contains(&format!("({at_most})")), "{recent}");
 }

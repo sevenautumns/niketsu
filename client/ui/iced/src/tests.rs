@@ -36,14 +36,13 @@ use iced_test::selector::Candidate;
 use iced_test::simulator;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
-use niketsu_core::fuzzy::FOUND_AT_MOST;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    Action, FileDatabaseChange, FileRequest, FileShareChange, PlaylistChange,
-    RECENTLY_ADDED_AT_MOST, RestoreDefaults, RoomChange, RoomStatus, Scope, SettingsChange,
-    TextField, Timespan, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait,
-    UserMessage, UserRow, VideoChange, cut_off_note,
+    Action, FileDatabaseChange, FileRequest, FileShareChange, LISTED_AT_MOST, PlaylistChange,
+    RestoreDefaults, RoomChange, RoomStatus, Scope, SettingsChange, TextField, Timespan,
+    UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow,
+    VideoChange, cut_off_note,
 };
 use niketsu_core::user::UserStatus;
 
@@ -1623,7 +1622,7 @@ async fn nothing_found_is_nothing_to_add() {
 #[tokio::test]
 async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
     let mut window = Window::in_room().await;
-    let more = FOUND_AT_MOST + 50;
+    let more = LISTED_AT_MOST + 50;
     let files = (0..more).map(|video| file(&numbered(video), HOUR));
     window.core.file_database(FileStore::from_iter(files));
     window.published();
@@ -1632,14 +1631,20 @@ async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
     window.click(Action::SearchLibrary.label()).await;
     window.click_found(Search::Library, 0).await;
     window.send(ShiftHeld(true)).await;
-    window.click_found(Search::Library, FOUND_AT_MOST - 1).await;
+    window
+        .click_found(Search::Library, LISTED_AT_MOST - 1)
+        .await;
     window.send(ShiftHeld(false)).await;
-    assert_eq!(window.found().len(), FOUND_AT_MOST);
+    assert_eq!(window.found().len(), LISTED_AT_MOST);
     window.press_with_shift(Named::ArrowDown).await;
-    assert_eq!(window.found().len(), FOUND_AT_MOST, "there is no row below");
+    assert_eq!(
+        window.found().len(),
+        LISTED_AT_MOST,
+        "there is no row below"
+    );
 
     // the search says that there is more, until it finds fewer
-    let (cut_off, _) = cut_off_note(FOUND_AT_MOST, FOUND_AT_MOST).expect("a note");
+    let (cut_off, _) = cut_off_note(LISTED_AT_MOST).expect("a note");
     assert!(window.shows(&cut_off));
     window.look_for(Search::Library, &numbered(7)).await;
     assert_eq!(window.found(), [numbered(7)]);
@@ -1878,8 +1883,8 @@ async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
 
 #[tokio::test]
 async fn every_recently_added_video_is_shown_and_counted() {
-    // more than a search gives of what it found
-    const RECENT: usize = FOUND_AT_MOST + 50;
+    // more than the window shows at once
+    const RECENT: usize = 150;
     let recent = Search::Recent;
     let mut window = Window::in_room().await;
     let files = (0..RECENT).map(|video| file(&numbered(video), HOUR));
@@ -1902,13 +1907,13 @@ async fn every_recently_added_video_is_shown_and_counted() {
 #[tokio::test]
 async fn more_recently_added_videos_than_there_may_be_are_cut_off_with_a_note() {
     let mut window = Window::in_room().await;
-    let files = (0..=RECENTLY_ADDED_AT_MOST).map(|video| file(&format!("{video:04}.mkv"), HOUR));
+    let files = (0..=LISTED_AT_MOST).map(|video| file(&format!("{video:04}.mkv"), HOUR));
     window.core.file_database(FileStore::from_iter(files));
     window.published();
 
     window.click(Action::ShowRecentlyAdded.label()).await;
-    let at_most = RECENTLY_ADDED_AT_MOST;
-    let (cut_off, _) = cut_off_note(at_most, at_most).expect("a note");
+    let at_most = LISTED_AT_MOST;
+    let (cut_off, _) = cut_off_note(at_most).expect("a note");
     assert!(window.shows(&cut_off));
     assert!(
         window.shows(&format!("({at_most})")),
