@@ -60,8 +60,10 @@ use crate::widget::chat::{self};
 use crate::widget::operation::List;
 use crate::widget::playlist::LIST as PLAYLIST;
 use crate::widget::playlist::message::{AddVideo, Dragged, OpenContext, Press, Release};
-use crate::widget::search::Search;
-use crate::widget::search::message::{Click, Query, SavedPlaylistsRead, TimespanChange};
+use crate::widget::search::message::{
+    Click, Query, SavedPlaylistsRead, SearchFinished, TimespanChange,
+};
+use crate::widget::search::{Found, Search};
 use crate::widget::settings::message::{PortInput, RemoveFolder, ThemeChange};
 use crate::widget::settings::{FOLDER, PORT, RELAY, ROOM, USERNAME};
 
@@ -1760,6 +1762,26 @@ async fn a_search_that_found_nothing_says_so() {
 }
 
 // the search of the playlist
+
+#[tokio::test]
+async fn an_answer_to_an_earlier_search_that_comes_last_is_not_shown() {
+    let search = Search::Playlist;
+    let mut window = Window::in_room().await;
+    // asked when it opened, and asked again for "lost"
+    window.click(Action::SearchPlaylist.label()).await;
+    window.look_for(search, "lost").await;
+    assert_eq!(window.found_in(search), [NOT_IN_LIBRARY]);
+
+    // the answer to its opening, for the same words as now, comes last
+    window.look_for(search, "").await;
+    let stale = SearchFinished {
+        search,
+        asked: 1,
+        results: vec![Found::video(THIRD.into(), Vec::new())],
+    };
+    window.send(stale).await;
+    assert_eq!(window.found_in(search), [FIRST]);
+}
 
 #[tokio::test]
 async fn a_video_found_in_the_playlist_is_gone_to() {

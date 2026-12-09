@@ -24,11 +24,11 @@ use crate::widget::operation::reveal;
 /// so are the saved playlists, which the window has read.
 pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
     let query = model.search(search).query.clone();
-    let asked = query.clone();
+    let asked = model.search_mut(search).ask();
     let finished = move |results| -> Message {
         SearchFinished {
             search,
-            query: asked,
+            asked,
             results,
         }
         .into()
@@ -130,15 +130,18 @@ impl MessageHandler for Click {
 #[derive(Debug, Clone)]
 pub struct SearchFinished {
     pub search: Search,
-    pub query: String,
+    /// Which asking of the search this answers (see [`SearchState::ask`](super::SearchState::ask)).
+    pub asked: u64,
     pub results: Vec<Found>,
 }
 
 impl MessageHandler for SearchFinished {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
         let state = model.search_mut(self.search);
-        // A newer query may have started in the meantime; drop stale results.
-        if self.query != state.query {
+        // the search was asked again since, for other words or for the same
+        // ones of a list that changed: only the answer to the last asking
+        // is shown, whichever finishes first
+        if self.asked != state.asked {
             return Task::none();
         }
         state.show(self.results);
