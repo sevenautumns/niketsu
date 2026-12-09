@@ -16,10 +16,6 @@ use crate::message::{Message, MessageHandler};
 use crate::view::ViewModel;
 use crate::widget::operation::reveal;
 
-/// How many found videos a search for a name shows at most: the best of
-/// them. How many recently added videos there are is core's to say.
-const SHOWN: usize = 100;
-
 /// Looks through what `search` looks through, for what it is narrowed
 /// down to: its query, or the time span of the recently added videos. A
 /// search for a name reports back with a [`SearchFinished`] once it is
@@ -43,14 +39,13 @@ pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
                 .get_inner_arc()
                 .fuzzy_search(query);
             let video = |file: FileEntry| Video::from(&file.file_name_arc());
-            Task::perform(found, move |found| finished(shown(found, video)))
+            Task::perform(found, move |found| finished(videos(found, video)))
         }
         Search::Playlist => {
             let found = model.model.playlist.get_inner_arc().fuzzy_search(query);
-            Task::perform(found, move |found| finished(shown(found, |video| video)))
+            Task::perform(found, move |found| finished(videos(found, |video| video)))
         }
-        // core picks them out, all are shown, and nothing of their names
-        // is matched
+        // core picks them out, and nothing of their names is matched
         Search::Recent => {
             let library = model.model.file_database.get_inner_arc();
             let timespan = model.search(search).timespan;
@@ -66,13 +61,14 @@ pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
     }
 }
 
-/// The first of what was found, as the videos a search shows.
-fn shown<T: Clone>(
+/// What was found, as the videos a search shows: all that core gives,
+/// which says how many that are at most.
+fn videos<T: Clone>(
     found: Vec<FuzzyResult<T>>,
     video: impl Fn(T) -> Video,
 ) -> Vec<FuzzyResult<Video>> {
-    let first = found.into_iter().take(SHOWN);
-    first
+    let found = found.into_iter();
+    found
         .map(|found| FuzzyResult {
             score: found.score,
             hits: found.hits,

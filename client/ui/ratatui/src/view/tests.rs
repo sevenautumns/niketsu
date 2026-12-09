@@ -30,6 +30,7 @@ use futures::FutureExt;
 use niketsu_core::chunk::SharedFile;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
+use niketsu_core::fuzzy::FOUND_AT_MOST;
 use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
 use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
@@ -614,6 +615,30 @@ async fn overlay_search_library() {
     tui.type_text("01").press_ctrl('x');
     tui.searched().await;
     assert_screen("overlay_search_library_query", tui.overlay());
+}
+
+#[tokio::test]
+async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
+    let more = FOUND_AT_MOST + 50;
+    let file = |video: usize| {
+        let name = format!("Long Run - {video:03}.mkv");
+        let path = PathBuf::from("/videos/shows").join(&name);
+        FileEntry::new(name, path, None)
+    };
+    let mut tui = Tui::in_room().await;
+    tui.core
+        .file_database(FileStore::from_iter((0..more).map(file)));
+    tui.published().await;
+
+    // with nothing typed every video is found: the rule counts what is
+    // shown, and the videos of the library
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('/'));
+    tui.searched().await;
+    let search = tui.overlay();
+    assert!(
+        search.contains(&format!("{FOUND_AT_MOST}/{more}")),
+        "{search}"
+    );
 }
 
 #[tokio::test]
