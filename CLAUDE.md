@@ -71,7 +71,7 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 
 ## UI design — read before touching `client/ui` or `client/core/src/ui`
 
-**`client/ui/DESIGN.md` is the standard for both front ends. Consistency between iced and ratatui outranks any local improvement.** Read it before adding or changing anything a user can see. Both front ends meet it, apart from the gaps the table of its §3 names; `client/ui/PLAN.md` tracks those until its last feature session is merged.
+**`client/ui/DESIGN.md` is the standard for both front ends. Consistency between iced and ratatui outranks any local improvement.** Read it before adding or changing anything a user can see. Both front ends meet it: a gap would be a "no" in the table of its §3, and there is none.
 
 The rules that most often get broken:
 
@@ -85,6 +85,7 @@ The rules that most often get broken:
 - **The normal state shows no badge**; a button is named by its verb, not by the current state.
 - **A key of the TUI is a row in its keymap** (`client/ui/ratatui/src/keymap.rs`), answered in `RatatuiView::perform`. Footer, help, menu and command line are written from that table; no other file names a key.
 - **A control of iced sends its `Action` as its message**, answered in `ViewModel::perform` (`client/ui/iced/src/perform.rs`), one match without a wildcard like the TUI's. Another message exists only for what an action cannot carry: typed text, a clicked row, where a video was dropped. All are handled through the one `MessageHandler`.
+- **A key of iced is a row in its table of shortcuts** (`client/ui/iced/src/shortcuts.rs`), which also lists every action the window offers and what the mouse does to a row. A key press is looked up in it and the help is written from it; no other file names a key.
 
 Four checks hold this up. The TUI's screens are snapshots (`client/ui/ratatui/src/view/tests.rs`, `insta`): a change to a screen fails until its snapshot is reviewed and committed. `client/core/tests/vocabulary.rs` fails on a string that says a word of DESIGN.md §4's "Never say" column; it excuses no file. Each UI crate has a `clippy.toml` that bans literal colours, and in iced the button styles that show a state: only `theme.rs` (TUI) and `styling.rs` (iced) name one. The iced window is tested without a window (`client/ui/iced/src/tests.rs`, `iced_test`): a click or a key goes into its laid-out view, and the test reads what core is asked for. That checks what the window does and says, not how it looks.
 

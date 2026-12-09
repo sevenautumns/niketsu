@@ -1,8 +1,7 @@
 # UI design rules
 
 niketsu has two front ends, `iced` and `ratatui`. They are one product. This
-file is the standard both are held to, and both meet it, apart from the gaps
-the table of §3 names; `PLAN.md` next to it tracks those. Where the code and
+file is the standard both are held to, and both meet it. Where the code and
 this file disagree, the code is wrong.
 
 The philosophy is the "motivated move": every colour, border, label and badge
@@ -29,9 +28,10 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    are produced by `niketsu_core::ui` (`Action::label`, the view models in
    `present`, the label and the placeholder of a `TextField`, the program's
    own name in `NAME`). No word in a UI crate is shown to the user, except
-   key names in the TUI keymap and the names of a UI's own themes. What
-   joins two of core's words or stands around a number, a space, a comma, a
-   colon, brackets, is drawing.
+   the names of keys in the TUI keymap, the names of keys and of what the
+   mouse does in iced's table of shortcuts, and the names of a UI's own
+   themes. What joins two of core's words or stands around a number, a
+   space, a comma, a colon, brackets, is drawing.
 2. **Every action is an `Action`.** A UI binds an `Action` to a key or a
    control; it never invents an action of its own. Both UIs match on `Action`
    exhaustively, so adding one does not compile until both have answered.
@@ -56,11 +56,14 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    room", "Scanning", "Sharing", "not in your library" are shown; "not
    sharing", "client", "connected" are not.
 9. **Every action is discoverable on screen.** TUI: footer and help, both
-   generated from the keymap. iced: a visible control; a shortcut is extra.
-   Where iced has only the shortcut so far is the last row of §3.
+   generated from the keymap. iced: a visible control; a shortcut is extra,
+   and its help, generated from its table of shortcuts, says every action
+   and what triggers it besides its control.
 10. **One source for key bindings.** The TUI keymap table
     (`client/ui/ratatui/src/keymap.rs`) drives dispatch, footer, help and
-    menu. Nobody writes a key name anywhere else.
+    menu. iced's table of shortcuts (`client/ui/iced/src/shortcuts.rs`)
+    drives the dispatch of its keys and its help. Nobody writes a key name
+    anywhere else.
 
 ## 3. The core set
 
@@ -88,9 +91,9 @@ core set, with the same words and the same result. *How* it is triggered
 | Share the playing video, stop sharing | yes | yes |
 | See who shares the playing video; stream it from them | yes | yes |
 | Recently added videos | yes | yes |
-| Saved playlists: browse, load | no | yes |
+| Saved playlists: browse, load | yes | yes |
 | Choose a theme | yes | yes |
-| Help: every action and how to trigger it | no; nothing on screen says that a second click plays a video, that Shift with a click or with Down selects several, that Delete removes, Ctrl+V adds from the clipboard and a drag moves, or that Enter takes over a relay and a port that were typed | yes |
+| Help: every action and how to trigger it | yes | yes |
 
 Not in the core set, and free to exist in one UI only: drag and drop, dropping
 files from the desktop, resizing panes, the context menu (iced); the command
@@ -98,7 +101,7 @@ line, yank/paste registers, reversing a selection, copying a name (ratatui).
 These still use core's words and commands.
 
 A capability enters the core set by adding a row here. A row that is "no"
-for one UI is a known gap with an owner in `PLAN.md`, not a licence.
+for one UI is a known gap to be closed, not a licence.
 
 ## 4. Vocabulary
 
@@ -248,6 +251,16 @@ of the line that counts it. A list that was not cut off says nothing.
   many, like the heading of a pane, and at the right has the time spans to
   pick from; its button is "Add to playlist". They are those of the
   library as it is while they are shown.
+- The saved playlists are that modal as well, opened by the button next to
+  "Recently added videos". A found row is a playlist, by its room and its
+  name, and beside the list stand the videos of the one under the cursor
+  and how many they are. One playlist is selected; "Add to playlist" adds
+  its videos and closes the modal. They are those niketsu found when it
+  started.
+- The help is a modal, opened by the button "Help" next to that. It lists
+  every part of the window, and under it each action offered there: its
+  label, what it does, and at the end of the row what triggers it besides
+  its control.
 - A list scrolls to the row a key moved its cursor to, took into the
   selection or went to: just far enough to show the row in full, and not
   at all when it shows already.
@@ -262,13 +275,16 @@ of the line that counts it. A list that was not cut off says nothing.
   port are typed, and Enter in either field takes over both, unless the
   port is not a port; the modal stays open. Back drops what was typed and
   not taken over.
-- A control sends its `Action`. Keys are extra: Esc leaves a modal, Space
-  sets ready, Up and Down move the cursor of the playlist and of a search,
-  Enter does what the button of a search does, Shift with Down takes the
-  next row into the selection, of the playlist, of the library's search
-  and of the recently added videos, Delete removes the picked videos and
-  Ctrl+V adds from the clipboard. Up and Down are the playlist's only
-  while no field has the keyboard.
+- A control sends its `Action`. Keys are extra, and each is a row of the
+  table of shortcuts, which the help is written from: Esc leaves a modal,
+  Space sets ready, Up and Down move the cursor of the playlist and of a
+  search, Enter does what the button of a search does, Shift with Down
+  takes the next row into the selection, of the playlist, of the library's
+  search and of the recently added videos, Del removes the picked videos
+  and Ctrl+V adds from the clipboard. A key that a field took is the
+  field's, but Esc; Up and Down are the playlist's only while no field has
+  the keyboard. The table also says what the mouse does to a row, a double
+  click, a click with Shift held, a drag, which the row itself answers.
 
 ### ratatui
 
@@ -342,7 +358,9 @@ of the line that counts it. A list that was not cut off says nothing.
 4. Answer the `Action` in both UIs. A UI that cannot offer it yet returns
    `Unsupported` and the row in §3 says "no".
 5. TUI: add the binding to the keymap and answer the action in `perform`.
-   Do not touch footer, help or menu.
+   Do not touch footer, help or menu. iced: give it a control, answer the
+   action in `perform`, and add a row to the table of shortcuts, with what
+   else triggers it. Do not touch the help.
 6. Use tokens and tones. If a new one seems needed, add it here first.
 7. Update the screen snapshots and look at the diff.
 
