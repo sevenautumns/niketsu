@@ -172,7 +172,9 @@ impl Action {
                 "Add the videos to the playlist, below the current one or at the end."
             }
             Action::AddFromClipboard => "Add the name or URL in the clipboard to the playlist.",
-            Action::ExtendSelection => "Take the next video into the selection as well.",
+            Action::ExtendSelection => {
+                "Move to another video, and take it and those on the way into the selection."
+            }
             Action::SearchPlaylist => "Find videos in the playlist by a part of their name.",
             Action::GoToPlaying => "Move to the video that is playing.",
             Action::GoToVideo => "Move to the video the search found.",
