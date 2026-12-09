@@ -35,7 +35,7 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    Action, FileDatabaseChange, FileShareChange, LISTED_AT_MOST, MessageLevel, MessageSource,
+    Action, FileDatabaseChange, FileShareChange, Join, LISTED_AT_MOST, MessageLevel, MessageSource,
     PlayerMessage, PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange, RoomStatus,
     SettingsChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow,
     cut_off_note, sharing_note,
@@ -473,11 +473,12 @@ fn a_room_is_asked_for_on_start_unless_it_is_joined_on_start() {
     // joined with as the form stands, or left: the panes are next
     asks.press(KeyCode::Enter);
     assert_eq!(asks.context(), Context::Panes);
-    let room = RoomChange {
+    let join = Join {
+        username: ME.into(),
         room: ROOM.into(),
         password: "secret".to_string(),
     };
-    assert!(asks.asked().contains(&room.into()));
+    assert_eq!(asks.asked(), [join.into()]);
 
     let joins = Tui::started(Config {
         auto_connect: true,
@@ -1307,15 +1308,13 @@ async fn joining_asks_core_for_the_room_and_the_name() {
     // the form holds what the config holds; the name gets a letter more
     tui.type_text("x").press(KeyCode::Enter);
 
-    let room = RoomChange {
+    // one thing is asked for, so that core saves once
+    let join = Join {
+        username: format!("{ME}x").into(),
         room: ROOM.into(),
         password: "secret".to_string(),
     };
-    let name = UserChange {
-        name: format!("{ME}x").into(),
-        ready: false,
-    };
-    assert_eq!(tui.asked(), [room.into(), name.into()]);
+    assert_eq!(tui.asked(), [join.into()]);
     assert_eq!(tui.context(), Context::Panes);
 }
 
