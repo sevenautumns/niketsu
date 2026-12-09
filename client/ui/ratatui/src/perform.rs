@@ -40,7 +40,8 @@ impl RatatuiView {
     }
 
     /// A key the keymap does not bind in `context`: text where text is
-    /// written, the end of an overlay that any key closes, nothing else.
+    /// written, nothing else. An overlay is left by the keys it binds to
+    /// that, so that a slip of the finger closes nothing.
     fn unbound(&mut self, context: Context, event: KeyEvent) {
         let app = &mut self.app;
         match context {
@@ -49,10 +50,12 @@ impl RatatuiView {
             | Context::Chat
             | Context::Recently
             | Context::Playlist
+            | Context::Menu
+            | Context::Help
+            | Context::VideoName
             | Context::SettingsJoinOnStart
             | Context::SettingsKeepSharing
             | Context::SettingsTheme => {}
-            Context::Menu | Context::Help | Context::VideoName => app.reset_overlay(),
             Context::ChatInput => app.chat_input_widget_state.input(event),
             Context::CommandLine => app.command_input_widget_state.input(event),
             Context::JoinRoom => app.login_widget_state.input(event),

@@ -858,14 +858,29 @@ async fn a_choice_from_the_menu_closes_it() {
 }
 
 #[tokio::test]
-async fn a_key_the_menu_does_not_bind_closes_it() {
-    let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Enter).press(KeyCode::Char(' '));
-    assert_eq!(tui.context(), Context::Menu);
+async fn an_overlay_is_left_by_esc_and_by_the_key_that_opened_it_and_by_no_other() {
+    // the menu, the help, and a name shown in full: what any key closed
+    let opened_by = [
+        (Context::Menu, KeyCode::Char(' ')),
+        (Context::Help, KeyCode::Char('?')),
+        (Context::VideoName, KeyCode::Char('f')),
+    ];
+    for (overlay, key) in opened_by {
+        let mut tui = Tui::in_room().await;
+        tui.press(KeyCode::Enter).press(KeyCode::Down);
 
-    tui.press(KeyCode::Char('z'));
-    assert_eq!(tui.context(), Context::Playlist);
-    assert_eq!(tui.asked(), []);
+        tui.press(key);
+        assert_eq!(tui.context(), overlay);
+        // a key it does not bind, and one that is bound where it was opened
+        tui.press(KeyCode::Char('z')).press(KeyCode::Char('d'));
+        assert_eq!(tui.context(), overlay, "a slip of the finger closes it");
+
+        tui.press(key);
+        assert_eq!(tui.context(), Context::Playlist, "{overlay:?}");
+        tui.press(key).press(KeyCode::Esc);
+        assert_eq!(tui.context(), Context::Playlist, "{overlay:?}");
+        assert_eq!(tui.asked(), [], "{overlay:?}");
+    }
 }
 
 #[tokio::test]

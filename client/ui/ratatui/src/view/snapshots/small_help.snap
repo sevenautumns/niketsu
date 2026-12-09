@@ -15,7 +15,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Space      Menu                                        │
 │   :          Command line                                │
 └──────────────────────────────────────────────────────────┘
- Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc/?: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..60 fg:Magenta
