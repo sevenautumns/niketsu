@@ -32,6 +32,10 @@ pub use present::{
     can_stream_from_user, sharing_note, switch,
 };
 
+/// What the program is called wherever a user reads its name: in the title
+/// of a window as in a sentence, and it is what they type to start it.
+pub const NAME: &str = "niketsu";
+
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait UserInterfaceTrait: std::fmt::Debug + Send {
@@ -45,7 +49,6 @@ pub trait UserInterfaceTrait: std::fmt::Debug + Send {
     fn username_change(&mut self, username: ArcStr);
     fn abort(&mut self);
     fn video_share(&mut self, video_share: bool);
-    fn is_host(&mut self, is_host: bool);
     /// Whether this user is in a room, and in which.
     fn room_status(&mut self, status: RoomStatus);
     /// The config as it is now, whenever it changed.
@@ -413,7 +416,6 @@ impl UserInterface {
             user_list: Observed::<_>::default_with_notify(&notify),
             user: Observed::<_>::new(user, &notify),
             video_share: Observed::new(false, &notify),
-            is_host: Observed::new(false, &notify),
             room_status: Observed::<_>::default_with_notify(&notify),
             config: Observed::new(config.clone(), &notify),
             messages: Observed::new(RingBuffer::new(1000), &notify),
@@ -480,10 +482,6 @@ impl UserInterfaceTrait for UserInterface {
         self.model.video_share.set(video_share)
     }
 
-    fn is_host(&mut self, is_host: bool) {
-        self.model.is_host.set(is_host)
-    }
-
     fn room_status(&mut self, status: RoomStatus) {
         self.model.room_status.set(status)
     }
@@ -507,8 +505,6 @@ pub struct UiModel {
     pub user: Observed<UserStatus>,
     pub messages: Observed<RingBuffer<PlayerMessage>>,
     pub video_share: Observed<bool>,
-    /// Goes with session 9 of `client/ui/PLAN.md`: `room_status` says it.
-    pub is_host: Observed<bool>,
     pub room_status: Observed<RoomStatus>,
     /// The config as core has it and has saved it. A form fills from it;
     /// nothing but core changes or writes it.
@@ -682,28 +678,6 @@ impl UiModel {
         let res = self
             .events
             .send(UserInterfaceEvent::RoomChange(request))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
-    }
-
-    /// Goes with session 9 of `client/ui/PLAN.md`: [`play`](Self::play)
-    /// is its name.
-    pub fn change_video(&self, video: Video) {
-        self.play(video)
-    }
-
-    /// Goes with session 9 of `client/ui/PLAN.md`: the playlist is edited
-    /// by [`add_videos`](Self::add_videos),
-    /// [`remove_videos`](Self::remove_videos) and
-    /// [`move_videos`](Self::move_videos).
-    pub fn change_playlist(&self, playlist: Playlist) {
-        trace!("change playlist");
-        self.playlist.set(playlist.clone());
-        let res = self
-            .events
-            .send(UserInterfaceEvent::PlaylistChange(PlaylistChange {
-                playlist,
-            }))
             .map_err(anyhow::Error::from);
         crate::log_err!(res)
     }
@@ -1260,7 +1234,7 @@ mod tests {
             .withf(|line| {
                 let chat = ChatLine::new(line, "max");
                 chat.tone == Tone::Error
-                    && chat.text == "Your settings could not be saved: disk full"
+                    && chat.text == "Your settings could not be saved: disk full."
             })
             .return_const(());
         let mut core = mocks.core(Config::default());
@@ -1495,25 +1469,5 @@ mod tests {
         model.change_room(request.clone());
 
         assert_eq!(events.try_recv(), Ok(request.into()));
-    }
-
-    #[test]
-    fn test_change_video() {
-        let (model, mut events) = model(&Config::default());
-        let video = Video::from("video1");
-
-        model.change_video(video.clone());
-
-        assert_eq!(events.try_recv(), Ok(VideoChange { video }.into()));
-    }
-
-    #[test]
-    fn test_change_playlist() {
-        let (model, mut events) = model(&Config::default());
-        let playlist = Playlist::from_iter(["video1"]);
-
-        model.change_playlist(playlist.clone());
-
-        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
     }
 }

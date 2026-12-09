@@ -143,18 +143,6 @@ impl Playlist {
         self.playlist.iter().skip(from).take(to - from + 1)
     }
 
-    pub fn move_video(&mut self, video: &Video, index: usize) {
-        let mut new_index = index;
-        if let Some(old_index) = self.find(video) {
-            let video = self.playlist.remove(old_index);
-            new_index = new_index.min(self.playlist.len());
-            self.playlist.insert(new_index, video);
-        } else {
-            new_index = new_index.min(self.playlist.len());
-            self.playlist.insert(new_index, video.clone());
-        }
-    }
-
     pub fn move_range(&mut self, range: Range<usize>, mut target_index: usize) {
         let slice = self.playlist.drain(range.clone()).collect_vec();
 
@@ -187,13 +175,6 @@ impl Playlist {
         if self.playlist.get(index).is_some() {
             self.playlist.remove(index);
         }
-    }
-
-    pub fn remove_by_video(&mut self, video: &Video) -> Option<Video> {
-        if let Some(index) = self.find(video) {
-            return Some(self.playlist.remove(index));
-        }
-        None
     }
 
     pub fn push(&mut self, video: Video) {
@@ -603,42 +584,6 @@ mod tests {
     }
 
     #[test]
-    fn test_remove_by_video() {
-        let mut playlist = Playlist::default();
-        let video_url1 = "https://www.example.com/video1.mp4";
-        let video_url2 = "https://www.example.com/video2.mp4";
-
-        playlist.push(Video::from(video_url1));
-        playlist.push(Video::from(video_url2));
-
-        let removed = playlist.remove_by_video(&Video::from(video_url1));
-
-        assert_eq!(playlist.len(), 1);
-        assert_eq!(removed, Some(Video::from(video_url1)));
-        assert_eq!(playlist.get(0), Some(&Video::from(video_url2)));
-    }
-
-    #[test]
-    fn test_remove_by_video_none() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-
-        playlist.push(video1.clone());
-        assert_eq!(playlist.len(), 1);
-
-        // Attempt to remove Video 2, which is not in the playlist.
-        let removed_video = playlist.remove_by_video(&video2);
-
-        // Verify that the playlist remains unchanged.
-        assert_eq!(playlist.len(), 1);
-        assert_eq!(playlist.get(0), Some(&video1));
-
-        // Verify that the remove_by_video method returns None.
-        assert_eq!(removed_video, None);
-    }
-
-    #[test]
     fn test_get_range() {
         let mut playlist = Playlist::default();
 
@@ -662,68 +607,6 @@ mod tests {
         assert_eq!(range_result.first(), Some(&&video2));
         assert_eq!(range_result.get(1), Some(&&video3));
         assert_eq!(range_result.get(2), Some(&&video4));
-    }
-
-    #[test]
-    fn test_move_video_within_playlist() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-
-        // Move video2 to the beginning
-        playlist.move_video(&video2, 0);
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video1));
-        assert_eq!(playlist.get(2), Some(&video3));
-    }
-
-    #[test]
-    fn test_move_video_within_playlist_back() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-        let video4 = Video::from("Video 4");
-        let video5 = Video::from("Video 5");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-        playlist.push(video4.clone());
-        playlist.push(video5.clone());
-
-        // Move video2 to the beginning
-        playlist.move_video(&video2, 3);
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video3));
-        assert_eq!(playlist.get(2), Some(&video4));
-        assert_eq!(playlist.get(3), Some(&video2));
-        assert_eq!(playlist.get(4), Some(&video5));
-    }
-
-    #[test]
-    fn test_move_video() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-
-        // Move Video 2 to the beginning.
-        playlist.move_video(&video2, 0);
-
-        // Verify the order of videos in the playlist.
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video1));
-        assert_eq!(playlist.get(2), Some(&video3));
     }
 
     #[test]
@@ -755,11 +638,6 @@ mod tests {
         let mut empty_playlist = Playlist::default();
         // Removing from an empty playlist should not panic.
         empty_playlist.remove(0);
-
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        // Moving in an empty playlist should not panic.
-        playlist.move_video(&video1, 0);
     }
 
     #[test]
@@ -803,25 +681,6 @@ mod tests {
     }
 
     #[test]
-    fn test_move_video_new_index_greater_than_old_index() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-
-        // Move Video 2 to a new index greater than its old index.
-        playlist.move_video(&video2, 2);
-
-        // Verify that Video 2 and 3 are in the correct position.
-        assert_eq!(playlist.get(1), Some(&video3));
-        assert_eq!(playlist.get(2), Some(&video2));
-    }
-
-    #[test]
     fn test_insert_into_playlist() {
         let mut playlist = Playlist::default();
         let video1 = Video::from("Video 1");
@@ -839,89 +698,6 @@ mod tests {
         assert_eq!(playlist.get(0), Some(&video1));
         assert_eq!(playlist.get(1), Some(&video2));
         assert_eq!(playlist.get(2), Some(&video3));
-    }
-
-    #[test]
-    fn test_move_first_element_to_right_and_back() {
-        let mut playlist = Playlist::default();
-
-        // Initialize the playlist with 5 elements.
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-        let video4 = Video::from("Video 4");
-        let video5 = Video::from("Video 5");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-        playlist.push(video4.clone());
-        playlist.push(video5.clone());
-
-        // Verify the initial order of videos in the playlist.
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-        assert_eq!(playlist.get(2), Some(&video3));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        // Move the first element (Video 1) one by one to the right.
-        playlist.move_video(&video1, 1);
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video1));
-        assert_eq!(playlist.get(2), Some(&video3));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        playlist.move_video(&video1, 2);
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video3));
-        assert_eq!(playlist.get(2), Some(&video1));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        playlist.move_video(&video1, 3);
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video3));
-        assert_eq!(playlist.get(2), Some(&video4));
-        assert_eq!(playlist.get(3), Some(&video1));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        playlist.move_video(&video1, 4);
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video3));
-        assert_eq!(playlist.get(2), Some(&video4));
-        assert_eq!(playlist.get(3), Some(&video5));
-        assert_eq!(playlist.get(4), Some(&video1));
-
-        // Move the first element (Video 1) one by one back to the left.
-        playlist.move_video(&video1, 3);
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video3));
-        assert_eq!(playlist.get(2), Some(&video4));
-        assert_eq!(playlist.get(3), Some(&video1));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        playlist.move_video(&video1, 2);
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video3));
-        assert_eq!(playlist.get(2), Some(&video1));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        playlist.move_video(&video1, 1);
-        assert_eq!(playlist.get(0), Some(&video2));
-        assert_eq!(playlist.get(1), Some(&video1));
-        assert_eq!(playlist.get(2), Some(&video3));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        playlist.move_video(&video1, 0);
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-        assert_eq!(playlist.get(2), Some(&video3));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
     }
 
     #[test]

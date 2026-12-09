@@ -269,9 +269,8 @@ impl MediaPlayerTrait for FakePlayer {
 pub struct UiState {
     pub playlist: Playlist,
     pub playing_video: Option<Video>,
-    /// `None` until the core has reported a role, i.e. before the first
-    /// connection.
-    pub is_host: Option<bool>,
+    /// The room the user is shown, and whether they host it.
+    pub room: RoomStatus,
     pub video_share: bool,
     pub users: UserList,
     /// The lines of the chat, oldest first.
@@ -279,6 +278,15 @@ pub struct UiState {
 }
 
 impl UiState {
+    /// Whether the user hosts the room they are shown; `None` while they
+    /// are shown none.
+    pub fn hosts(&self) -> Option<bool> {
+        match self.room {
+            RoomStatus::NotInRoom => None,
+            RoomStatus::InRoom { hosting, .. } => Some(hosting),
+        }
+    }
+
     /// The names in the user list, sorted.
     pub fn user_names(&self) -> Vec<String> {
         let mut names: Vec<_> = self.users.iter().map(|u| u.name.to_string()).collect();
@@ -385,11 +393,10 @@ impl UserInterfaceTrait for FakeUi {
         self.lock().video_share = video_share;
     }
 
-    fn is_host(&mut self, is_host: bool) {
-        self.lock().is_host = Some(is_host);
+    fn room_status(&mut self, status: RoomStatus) {
+        self.lock().room = status;
     }
 
-    fn room_status(&mut self, _status: RoomStatus) {}
     fn config(&mut self, _config: Config) {}
 
     async fn event(&mut self) -> UserInterfaceEvent {
@@ -556,7 +563,7 @@ impl Peer {
     /// the first peer to arrive.
     pub async fn hosting(self) -> Self {
         eventually(&format!("{} hosts the room", self.name), || {
-            self.ui.state().is_host == Some(true)
+            self.ui.state().hosts() == Some(true)
         })
         .await;
         self

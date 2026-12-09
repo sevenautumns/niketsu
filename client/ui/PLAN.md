@@ -62,6 +62,8 @@ XDG_CONFIG_HOME=$(mktemp -d) \
 
 `--example iced_scene` shows a scene that holds still, the one of the TUI's
 snapshots; `SCENE=room|sharing|stream|alone|start` picks its state.
+`--features ratatui --example ratatui_scene` shows the TUI on the same
+scene: both take it from `client/examples/scene/mod.rs`.
 
 What the window does and says is tested without a window
 (`client/ui/iced/src/tests.rs`). How it looks is not: that needs a person
@@ -69,7 +71,18 @@ to look at it. Without one at the screen, it runs under `xvfb-run` with
 `ICED_BACKEND=tiny-skia`, `xdotool` clicks and types, and `import -window
 root` of ImageMagick takes the picture (`nix shell --inputs-from .
 nixpkgs#xvfb-run nixpkgs#imagemagick nixpkgs#xdotool`, inside `nix
-develop`).
+develop`). The pointer starts in the middle of the screen, on the split of
+the panes, which lights up under it: `xdotool mousemove` it away first.
+
+The book's two screenshots (`book/src/images/niketsu_iced.png`,
+`niketsu_ratatui.png`) are the two scene examples at 1280x800, `SCENE`
+unset. The window: on a screen of that size (`xvfb-run -s "-screen 0
+1280x800x24"`), `xdotool windowsize <id> 1280 800`, then `import -window
+root`. The TUI: in a terminal on the same kind of screen, `xterm -fa
+"DejaVu Sans Mono" -fs 12 -geometry 128x40+0+0 -b 0 +sb -bg '#1e1e1e' -fg
+'#d4d4d4' -e env XDG_CONFIG_HOME=… XDG_DATA_HOME=… TERM=xterm-256color
+target/debug/examples/ratatui_scene` (`nixpkgs#xterm`), then `import
+-window <id>`. Retake both when a session changes the main screen.
 
 ## The sessions
 
@@ -703,21 +716,73 @@ user to save.
 
 ## Session 9 — Copy, book, clean-up
 
-- [ ] Delete the old `UiModel` methods and `is_host` kept alive since
+- [x] Delete the old `UiModel` methods and `is_host` kept alive since
       session 4. The vocabulary allowlist is empty; delete the mechanism.
-- [ ] `book/src/usage.md` and `contribute.md` rewritten to `DESIGN.md` §8; the
+- [x] `book/src/usage.md` and `contribute.md` rewritten to `DESIGN.md` §8; the
       "Start" button that does not exist goes; the config table uses the
       settings' names.
-- [ ] New screenshots of both UIs, same room, users and playlist (iced: from
+- [x] New screenshots of both UIs, same room, users and playlist (iced: from
       a person).
-- [ ] Window title and binary name spelled the same everywhere.
-- [ ] `DESIGN.md` §3 brought up to date; list what is still "no".
+- [x] Window title and binary name spelled the same everywhere.
+- [x] `DESIGN.md` §3 brought up to date; list what is still "no".
 
 Done when: `DESIGN.md` has no sentence that is target rather than fact, apart
 from the "no" rows of §3. Remove the "target, not the code" caveat from the
 `CLAUDE.md` section.
 
-**Hand-off:** _to be written_
+**Hand-off:**
+
+- *Landed.* `UserInterfaceTrait::is_host`, `UiModel.is_host` and
+  `UiModel::{change_playlist, change_video}` are gone; whether this user
+  hosts is `RoomStatus::InRoom { hosting }` and nothing else, and the two
+  test harnesses (dance, e2e) read it there. The vocabulary test has no
+  allowlist: a word of the "Never say" column fails wherever it stands.
+  `book/src/usage.md` and `contribute.md` are rewritten: the words are the
+  labels on screen, the settings are a table of their names with the key
+  of `config.toml` beside each, and "Start", the save buttons and `space +
+  h` are gone. Both screenshots are new and show one room: the scene of
+  `iced_scene` moved into `client/examples/scene/mod.rs`, and the new
+  `--example ratatui_scene` shows the TUI on it. The program is `niketsu`
+  everywhere a user reads it: the title of the window said "Niketsu" and
+  takes `niketsu_core::ui::NAME` now, the book's title and its "About"
+  said "Niketsu", and three pages called the binary `niketsu-client`.
+  `DESIGN.md` says what is, and the caveat is off `CLAUDE.md`. Still open
+  in §3, all of it iced's but the first: who hosts, on a client's screen,
+  in both front ends (session 10); relay, port and keep sharing in the
+  settings (F1); adding several found videos, selecting several in the
+  playlist (F2); searching the playlist, jumping to the playing video
+  (F3); recently added videos (F4); saved playlists, and the help (F5).
+- *Deviated.* The screenshot of iced is not from a person: both were taken
+  without one at the screen, as the top of this file says how, the window
+  drawn in software (`ICED_BACKEND=tiny-skia`). The maintainer can retake
+  it from `--example iced_scene`. Four sentences of `DESIGN.md` were
+  target and are fact now by saying less, not by a change of code: rule 1
+  of §2 lets a front end write what joins core's words and stands around a
+  number ("(3)", "bob: ", "3/6"); rule 6 says that only iced has tokens,
+  and that the TUI sizes its overlays in `widget/size.rs` and its panes in
+  `Panes::of`; rule 9 points to the last row of §3, which names what iced
+  does by a second click, a key or a drag and shows nowhere, to be closed
+  by its help (F5); §10 and the pull request template follow rule 6. §8
+  gained three rules: where a line ends in a full stop (an error does, a
+  status and what a user did do not; "Your settings could not be saved:
+  …" got its stop), how the program is spelled, and that the two pages of
+  the book follow it. Beyond the list: `Playlist::{move_video,
+  remove_by_video}` went with their tests, as sessions 6 and 8 said they
+  could, and the iced crate lost its unused dependency `palette`, noted
+  three times below. Of the book only the two pages named were rewritten;
+  the others had the name corrected and nothing else.
+- *Next sessions must know.* An implementation of `UserInterfaceTrait`
+  has no `is_host`; a test that asks whether a core hosts reads the room
+  status (`UiState::hosting()` in the dance harness, `hosts()` in e2e).
+  Session 10: `ConnectedMsg.is_host` and `CoreModel::is_host()` are core's
+  own and still there; the scene of the two examples hosts as alice
+  (`scene::show`), and `core_mock.rs` still publishes no room. F1 to F5:
+  `book/src/usage.md` lists under "In the terminal" what the window does
+  not have yet; take your feature off that list, and off the cell of the
+  help row in `DESIGN.md` §3 if you give one of its shortcuts a control.
+  A session that changes the main screen of either front end retakes the
+  book's screenshot of it, as the top of this file says. A new line of
+  core follows the full stop rule of `DESIGN.md` §8; no test holds it.
 
 ## Session 10 — Core: who hosts
 
@@ -997,3 +1062,29 @@ _Things a session noticed and did not do._
   front ends do now, that is a scan for each.
 - **Session 8.** The dependency `palette` of the iced crate is still
   unused (see sessions 1 and 7).
+- **Session 9.** The other pages of the book (`index.md`, `about.md`,
+  `building.md`, `downloads.md`, `support.md`, `news.md`) keep their
+  greetings, taglines and emoji, and say "client", "peer" and "server";
+  `DESIGN.md` §8 names only the two pages that were rewritten.
+  `images/witch-learning.svg` has no page left that shows it.
+- **Session 9.** `niketsu --help` says "file database" and "Auto-connect",
+  and its options are `--skip-database-refresh` and `--auto-connect`
+  (`client/src/cli.rs`). The vocabulary test reads no doc comment, and a
+  renamed option breaks what starts niketsu with it.
+- **Session 9.** Why a room was left is the text of an error of the
+  communicator, shown in the tone of a normal line: "Wrong password for
+  the room", and whatever libp2p says of a relay it cannot reach. It
+  follows neither §5 (it did not work, and is not an `Error`) nor §8.
+- **Session 9.** The flake calls the package `niketsu-client` and the
+  workflows build it by that name; the binary in it is `niketsu`. Left,
+  because the name of an attribute is not one a user of niketsu reads.
+- **Session 9.** `Playlist::{move_indices, remove, append, insert}` have
+  no caller outside their own tests, and `push` only the mock core of the
+  examples: a front end edits the playlist through `UiModel` alone
+  (`DESIGN.md` §2 rule 3), but these are still public.
+- **Session 9.** The links of the old `contribute.md` named issue
+  templates (`bug_report.md`, `feature_request.md`) that the repository
+  does not have; the new page links to a plain new issue.
+- **Session 9.** xterm draws the frames of the TUI with small gaps
+  between the cells of a vertical line, so the book's screenshot shows
+  them; a terminal that draws box characters itself does not.

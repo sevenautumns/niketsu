@@ -88,7 +88,7 @@ impl CoreModel {
     pub(crate) fn save_config(&mut self) {
         self.ui.config(self.config.clone());
         if let Err(error) = (self.save_config)(&self.config) {
-            let line = format!("Your settings could not be saved: {error}");
+            let line = format!("Your settings could not be saved: {error}.");
             self.ui.player_message(PlayerMessage::error(line));
         }
     }

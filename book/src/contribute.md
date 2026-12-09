@@ -1,54 +1,59 @@
-# Contribute to Niketsu 🚀
+# Contribute
 
-> Level up your game—be part of something epic. 🌟
+niketsu is developed on [GitHub](https://github.com/sevenautumns/niketsu).
 
-## Code Slingers Welcome 🛠 
+## Report a bug
 
-Got the chops in Rust? Perfect. Your expertise can elevate this project to the next stratosphere. 🌌
+Open a [bug report](https://github.com/sevenautumns/niketsu/issues/new).
+Say what you did, what you expected and what happened instead. What niketsu
+wrote in the chat helps, and so does its log; `--log-level-chat debug` shows
+more of it.
 
-To start:
+## Ask for a feature
+
+Open a [feature request](https://github.com/sevenautumns/niketsu/issues/new).
+
+## Change the code
+
+niketsu is written in Rust. [Building](./building.md) says how to build it.
+
 ```bash
 git clone https://github.com/sevenautumns/niketsu.git
 cd niketsu
 ```
 
-## Bug Busters 🐛
+1. Fork the repository.
+2. Make a branch for your change.
+3. Commit it. Commit messages follow
+   [conventional commits](https://www.conventionalcommits.org/en/v1.0.0/).
+4. Open a pull request to `main`.
 
-Spotted a glitch in the matrix? Report it, soldier. 🎯
+Before you open it, run what the checks run, inside `nix develop`:
 
-Open up a [bug report](https://github.com/sevenautumns/niketsu/issues/new?template=bug_report.md).
+```bash
+cargo nextest run
+treefmt
+nix flake check
+```
 
-## Feature Aficionados 💡
+### Changes to what a user sees
 
-Got an idea for a killer feature? We're all ears. 📣
+niketsu has a window and a terminal UI, and they are one product: the same
+actions, in the same words, with the same result. The rules for that are in
+[`client/ui/DESIGN.md`](https://github.com/sevenautumns/niketsu/blob/main/client/ui/DESIGN.md).
+Read it before you add or change anything a user can see. In short:
 
-Submit a [feature request](https://github.com/sevenautumns/niketsu/issues/new?template=feature_request.md).
+- A word, what an action does and what gets saved are decided once, in
+  `niketsu-core`. The two UIs only draw it and bind input to it.
+- A new action is answered in both UIs in the same change.
+- A changed screen of the terminal UI changes its snapshot. Look at the
+  difference with `cargo insta review` and commit it.
 
-## Pull Request Prodigies 🤝
+## Review
 
-Got code? Make a PR. Guidelines:
+Reading a [pull request](https://github.com/sevenautumns/niketsu/pulls) and
+saying what you see is a contribution too.
 
-1. Fork the repo 🍴
-2. Branch off 🌿
-3. Commit your changes 📝
-4. PR to `main` ➡️
+## Documentation
 
-Please follow [conventional commits](https://www.conventionalcommits.org/en/v1.0.0/) for commit messages.
-
-## Peer Review Paladins 👀
-
-Your keen eye can catch what others miss. Review some [pull requests](https://github.com/sevenautumns/niketsu/pulls). 👓
-
-## Docs Demigods 📜
-
-Help write the gospel. Update wikis, READMEs, and inline docs. 🖋
-
-## Community Catalysts 💬
-
-Join the convo. Discuss, enlighten, engage. 
-Currently, restricted to [Github](https://github.com/sevenautumns/niketsu).
-
-<br>
-<hr>
-
-Let's build something legendary. Welcome to the guild. 🛡️
+This book is in `book/src`. `mdbook serve book` shows it as you write.

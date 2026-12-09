@@ -19,7 +19,7 @@ For the Docker aficionados, you can even customize your setup with environment v
 
 ## Requirements
 
-Running the niketsu-client requires an installation of [mpv](https://mpv.io/) (preferably the latest version).
+Running niketsu requires an installation of [mpv](https://mpv.io/) (preferably the latest version).
 
 ## Hand-Craft Your Source Build 🚀
 

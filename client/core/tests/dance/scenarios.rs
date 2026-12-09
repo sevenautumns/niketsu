@@ -53,8 +53,8 @@ async fn selection_by_one_peer_loads_it_everywhere() {
     let bob = room.join("bob", &["ep1", "ep2"]);
     room.pump();
 
-    assert!(room.peer(alice).ui.state().is_host);
-    assert!(!room.peer(bob).ui.state().is_host);
+    assert!(room.peer(alice).ui.state().hosting());
+    assert!(!room.peer(bob).ui.state().hosting());
 
     room.peer(alice).act(ui::PlaylistChange {
         playlist: Playlist::from_iter(["ep1", "ep2"]),
@@ -353,8 +353,8 @@ async fn a_new_host_is_the_position_authority() {
     room.pump();
 
     assert_eq!(room.host_index(), bob);
-    assert!(!room.peer(alice).ui.state().is_host);
-    assert!(room.peer(bob).ui.state().is_host);
+    assert!(!room.peer(alice).ui.state().hosting());
+    assert!(room.peer(bob).ui.state().hosting());
 
     // the room plays by bob's clock now: a drifting alice is corrected
     start(&mut room, bob);
@@ -969,7 +969,7 @@ async fn a_new_host_knows_who_offers_the_video() {
 
     room.rehost(carol);
     room.pump();
-    assert!(room.peer(carol).ui.state().is_host);
+    assert!(room.peer(carol).ui.state().hosting());
     for who in [alice, bob, carol] {
         assert_eq!(offering(&mut room, who), ["bob"], "peer {who}");
     }

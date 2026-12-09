@@ -240,7 +240,6 @@ pub struct UiState {
     pub playlist: Playlist,
     pub playing_video: Option<Video>,
     pub video_share: bool,
-    pub is_host: bool,
     pub room: RoomStatus,
     pub users: UserList,
     /// The chat lines about what users did in the room, in order.
@@ -248,6 +247,11 @@ pub struct UiState {
 }
 
 impl UiState {
+    /// Whether the user is shown a room they host.
+    pub fn hosting(&self) -> bool {
+        matches!(self.room, RoomStatus::InRoom { hosting: true, .. })
+    }
+
     /// The user list as shown, name and ready flag per user.
     pub fn user_names(&self) -> Vec<(String, bool)> {
         self.users
@@ -266,7 +270,7 @@ impl UiHandle {
     }
 
     /// Mirrors the optimistic local set the real `UiModel` performs for
-    /// its own edits (e.g. `change_playlist`) before the event reaches
+    /// its own edits (e.g. `add_videos`) before the event reaches
     /// the core.
     pub fn set(&self, f: impl FnOnce(&mut UiState)) {
         f(&mut self.0.lock().unwrap())
@@ -310,10 +314,6 @@ impl UserInterfaceTrait for FakeUi {
 
     fn video_share(&mut self, video_share: bool) {
         self.0.lock().unwrap().video_share = video_share;
-    }
-
-    fn is_host(&mut self, is_host: bool) {
-        self.0.lock().unwrap().is_host = is_host;
     }
 
     fn room_status(&mut self, status: RoomStatus) {

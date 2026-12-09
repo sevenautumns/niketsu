@@ -1,8 +1,9 @@
 # UI design rules
 
 niketsu has two front ends, `iced` and `ratatui`. They are one product. This
-file is the standard both are held to. `PLAN.md` next to it tracks the work to
-get there; where the code does not match this file yet, the code is wrong.
+file is the standard both are held to, and both meet it, apart from the gaps
+the table of §3 names; `PLAN.md` next to it tracks those. Where the code and
+this file disagree, the code is wrong.
 
 The philosophy is the "motivated move": every colour, border, label and badge
 exists to tell the user where they are, what state the room is in, or what they
@@ -26,9 +27,11 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
 
 1. **Words come from core.** Labels, descriptions, status text and chat lines
    are produced by `niketsu_core::ui` (`Action::label`, the view models in
-   `present`, the label and the placeholder of a `TextField`). No string
-   literal in a UI crate is shown to the user, except key names in the TUI
-   keymap and the names of a UI's own themes.
+   `present`, the label and the placeholder of a `TextField`, the program's
+   own name in `NAME`). No word in a UI crate is shown to the user, except
+   key names in the TUI keymap and the names of a UI's own themes. What
+   joins two of core's words or stands around a number, a space, a comma, a
+   colon, brackets, is drawing.
 2. **Every action is an `Action`.** A UI binds an `Action` to a key or a
    control; it never invents an action of its own. Both UIs match on `Action`
    exhaustively, so adding one does not compile until both have answered.
@@ -42,8 +45,11 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    `config.toml`. See §6.
 5. **Colour has one meaning.** UIs style by `Tone` (§5), never by a literal
    colour. Colour is never the only signal: it is paired with text or a glyph.
-6. **Sizes come from tokens.** Spacing, text size, border and radius come from
-   the token set of the UI (§7). No numeric literal in a view.
+6. **Sizes come from tokens.** In iced, spacing, text size, border and radius
+   come from its token set (§7), and no view holds a numeric literal. The
+   TUI counts in cells and has two things to size: its overlays, by the
+   constants of `widget/size.rs` (§7), and its panes, in the one function
+   that splits the screen (`Panes::of`).
 7. **State is not a button label.** A control that performs an action is named
    by its verb. State is shown as a toggle, a marker or text.
 8. **Badges are for the exception.** The normal state shows nothing. "Not in a
@@ -51,6 +57,7 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    sharing", "client", "connected" are not.
 9. **Every action is discoverable on screen.** TUI: footer and help, both
    generated from the keymap. iced: a visible control; a shortcut is extra.
+   Where iced has only the shortcut so far is the last row of §3.
 10. **One source for key bindings.** The TUI keymap table
     (`client/ui/ratatui/src/keymap.rs`) drives dispatch, footer, help and
     menu. Nobody writes a key name anywhere else.
@@ -83,7 +90,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Recently added videos | no | yes |
 | Saved playlists: browse, load | no | yes |
 | Choose a theme | yes | yes |
-| Help: every action and how to trigger it | no | yes |
+| Help: every action and how to trigger it | no; nothing on screen says that a second click plays a video or adds a found one, that Delete removes, Ctrl+V adds from the clipboard and a drag moves | yes |
 
 Not in the core set, and free to exist in one UI only: drag and drop, dropping
 files from the desktop, resizing panes, the context menu (iced); the command
@@ -242,6 +249,11 @@ and saved playlists. Only a drag puts a video where it is dropped.
 ## 8. Copy
 
 - Sentence case. Actions are verbs. Status is a plain statement.
+- An error is a sentence and ends in a full stop. A status and what a user
+  did are statements without one, like a label: "Library scan finished",
+  "max paused playback".
+- The program is `niketsu`, in lower case, in a sentence, in the title of
+  its window and as the binary.
 - No greeting, no tagline, no exclamation, no emoji.
 - No word from the "Never say" column, and none of: client, peer, provider,
   internal, notification, widget, core.
@@ -250,6 +262,9 @@ and saved playlists. Only a drag puts a video where it is dropped.
 - An error says what happened and, if the user can act, what to do: "Nobody
   in the room shares this video."
 - Values are formatted for people: `12:34`, not `754.123456s`.
+- The book's pages on using niketsu and on contributing (`book/src/usage.md`,
+  `contribute.md`) follow these rules and §4, and name a control by the
+  label it has on screen.
 
 ## 9. Changing the UI
 
@@ -274,6 +289,6 @@ and saved playlists. Only a drag puts a video where it is dropped.
 | Parity | the `Action` is answered in both UIs; §3 is up to date |
 | Exception | the normal state shows no badge |
 | Signal | no meaning carried by colour alone |
-| Tokens | no numeric literal, no literal colour in a view |
+| Tokens | no literal colour in a view; no numeric literal in a view of iced; no size of a TUI overlay outside `widget/size.rs` |
 | Saving | no UI writes `config.toml`; nothing asks the user to save |
 | Discoverable | the action shows in the footer/help or as a control |
