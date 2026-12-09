@@ -422,6 +422,15 @@ pub fn bindings(context: Context) -> impl Iterator<Item = &'static Binding> {
     of(context).chain(context.within().into_iter().flat_map(of))
 }
 
+/// What a line of the command line starts with while it is typed: the key
+/// that opened it, as in vi. Written from the keymap, so that the prompt
+/// and the key cannot part.
+pub fn command_line_prompt() -> String {
+    let opens = bindings(Context::Panes).find(|binding| binding.action == Action::OpenCommandLine);
+    let key = opens.and_then(|binding| binding.keys.first());
+    key.map(|key| key.name()).unwrap_or_default()
+}
+
 /// The bindings the help lists under `tab`: its own and those of its parts,
 /// in the order of the keymap.
 pub fn listed(tab: Context) -> impl Iterator<Item = &'static Binding> {

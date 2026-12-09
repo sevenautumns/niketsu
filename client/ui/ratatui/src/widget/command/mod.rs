@@ -1,14 +1,13 @@
 use niketsu_core::ui::TextField;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, StatefulWidget, Widget};
 use tui_textarea::Input;
 
 use super::TextAreaWrapper;
+use crate::keymap::command_line_prompt;
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
-
-/// What a line of the command line starts with while it is typed.
-const PROMPT: &str = ":";
 
 pub struct CommandInputWidget;
 
@@ -58,12 +57,12 @@ impl StatefulWidget for CommandInputWidget {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = state.theme.inner();
         let prompt = match state.active {
-            true => PROMPT,
-            false => "",
+            true => command_line_prompt(),
+            false => String::new(),
         };
+        let width = Line::raw(prompt.as_str()).width() as u16;
         let [prompt_area, input] =
-            Layout::horizontal([Constraint::Length(PROMPT.len() as u16), Constraint::Min(0)])
-                .areas(area);
+            Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(area);
 
         Paragraph::new(prompt)
             .style(theme.base())
