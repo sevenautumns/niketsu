@@ -181,7 +181,11 @@ impl ViewModel {
             let config = self.model.config.get_inner_arc();
             self.settings_widget_state.follow(&config);
         }
-        let looked_through = [(Search::Playlist, playlist), (Search::Recent, library)];
+        let looked_through = [
+            (Search::Library, library),
+            (Search::Playlist, playlist),
+            (Search::Recent, library),
+        ];
         let anew: Vec<Search> = looked_through
             .into_iter()
             .filter(|(of, changed)| *changed && self.search(*of).is_active())
