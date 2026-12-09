@@ -15,6 +15,10 @@ To start a session: **"Do session N of `client/ui/PLAN.md`."**
 | Where added videos land | After the selected playlist entry; at the end when nothing is selected (`DESIGN.md` §7). |
 | Vocabulary | `DESIGN.md` §4 as written. Changing a word later is one line in core. |
 | What is a capability | Recently added videos and saved playlists are core set. Reversing a selection, the yank register, the command line and copying a name are TUI-only (`DESIGN.md` §3). |
+| Token values of iced | As session 7 set them (`DESIGN.md` §7): they looked good (2026-12-09). A value is one constant of `styling.rs` if that changes. |
+| The room password on disk | Kept in the keyring of the system where there is one, in `config.toml` as today where there is none. Work on core, after this plan (see "After this plan"). |
+| The book | `usage.md` is plain and follows `DESIGN.md` §8. Every other page is a joke on machine-written prose and stays one; only its facts are corrected. |
+| What is not a matter of the UI | Not in this plan and not on `dev/ui`: its own plan and its own branch, after this one. |
 
 ## Rules for every session
 
@@ -770,7 +774,10 @@ from the "no" rows of §3. Remove the "target, not the code" caveat from the
   remove_by_video}` went with their tests, as sessions 6 and 8 said they
   could, and the iced crate lost its unused dependency `palette`, noted
   three times below. Of the book only the two pages named were rewritten;
-  the others had the name corrected and nothing else.
+  the others had the name corrected and nothing else. Afterwards, on the
+  maintainer's word, `contribute.md` got its voice back, with the facts
+  the rewrite had added (branch `ui/book-voice-and-decisions`): the book
+  is a joke on purpose and only `usage.md` is plain.
 - *Next sessions must know.* An implementation of `UserInterfaceTrait`
   has no `is_host`; a test that asks whether a core hosts reads the room
   status (`UiState::hosting()` in the dance harness, `hosts()` in e2e).
@@ -871,22 +878,62 @@ delete this file.
 
 ## Open points
 
-Proposals made while planning, not decisions. Settle before the session named.
+None. The two proposals made while planning are decided: the password on
+disk and the token values of iced, both under "Decided" at the top.
+Session 4 writes the password to `config.toml` on every join, from either
+UI, and that holds until the keyring is there. The maintainer also took
+the screenshot of iced that no person made, and the rules of `DESIGN.md`
+§2 that session 9 changed to say what the code does (1, 6 and 9), as "ok
+for now" (2026-12-09).
 
-1. **Passwords on disk** (before 4). Implicit saving writes the room password
-   to `config.toml` in plain text on every join. The TUI does this today; iced
-   only with "& Save". Kept as is unless decided otherwise. Session 4 went
-   by that: core writes it on every join, from either UI. Still open: on
-   2026-12-09 the maintainer asked whether the keyring of the system can
-   hold it instead. It can, and it is work on core, not on a front end.
-2. **Token values** (before 7). iced headings drop from 29/39 px to 18/24 px,
-   borders from 2 px to 1 px. Session 7 went by that, and the body text
-   dropped from 16 px to 14 px with it. The maintainer saw the window on
-   2026-12-09: okay for now.
+## After this plan
 
-After session 9 the maintainer also took the screenshot of iced that no
-person made, and the rules of `DESIGN.md` §2 that session 9 changed to say
-what the code does (1, 6 and 9), as "ok for now" (2026-12-09).
+Agreed with the maintainer on 2026-12-09, to be planned once the feature
+sessions are done. Before this file is deleted, each list moves into a
+plan of its own.
+
+**How the front ends behave.** Both front ends, so `DESIGN.md` first:
+
+- The search of the library closes after an add, in iced as in the TUI.
+  It needs F2: until iced can add several at once, staying open is how
+  several are added.
+- Core says when there is something to share, as it says when there is
+  something to stream (`can_stream_from_user`); iced disables "Share this
+  video" without it, the TUI keeps its key and the line in the chat.
+
+The TUI alone:
+
+- An overlay is left by Esc and by the key that opened it. A key that is
+  bound to nothing does nothing in the help, the menu and a name shown in
+  full; today it closes them.
+- Tab goes through every pane in the order of the screen, the message
+  field among them; today it is reached by Down from the chat only.
+- `join room` on the command line takes a name in quotes, so a room can
+  have a space in its name.
+- A pane that is entered has its cursor on its first row; today the first
+  Down in the users pane puts it there instead of moving.
+- A library folder that is removed is gone from the list at once, not
+  when core has answered.
+- Left as it is: the menu does not scroll, and a terminal of fewer than
+  17 rows cuts it off.
+
+**Not a matter of the UI.** Separate plans, separate branches off `main`:
+
+- The room password in the keyring of the system, in `config.toml` where
+  there is none; a password already in the file moves over once. Not
+  looked at yet: the crate `keyring` as it is now, and whether it builds
+  with the Windows toolchain of the flake.
+- Why a room was left reaches core as something it can tell an error
+  from, so "Wrong password for the room" is shown as one.
+- Joining is one event, so core saves once and not twice.
+- A change of the library folders scans what changed, not every folder.
+- `--auto-connect` on the command line is not written to `config.toml`.
+- `CoreBuilder` has no default for `save_playlist`, as it has none for
+  `save_config`, so no test can write into the user's data directory.
+- Small: `Playlist::{move_indices, remove, append, insert}` have no
+  caller, `App.prev_state` is never read, `cargo clippy --all-targets`
+  fails in the tests of the communicator, the chat makes its lines anew
+  with every message (measure first).
 
 ## Found along the way
 
@@ -1072,7 +1119,8 @@ _Things a session noticed and did not do._
   `building.md`, `downloads.md`, `support.md`, `news.md`) keep their
   greetings, taglines and emoji. That is on purpose, the maintainer said
   on 2026-12-09: the book is a joke on machine-written prose and is not
-  held to `DESIGN.md` §8. Not a defect, and nothing to rewrite.
+  held to `DESIGN.md` §8. Not a defect, and nothing to rewrite;
+  `usage.md` alone is plain, and §8 says so.
   `images/witch-learning.svg` has no page left that shows it.
 - **Session 9.** `niketsu --help` said "file database" and "Auto-connect"
   (`client/src/cli.rs`). Reworded on the maintainer's word (branch

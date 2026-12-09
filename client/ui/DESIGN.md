@@ -262,9 +262,10 @@ and saved playlists. Only a drag puts a video where it is dropped.
 - An error says what happened and, if the user can act, what to do: "Nobody
   in the room shares this video."
 - Values are formatted for people: `12:34`, not `754.123456s`.
-- The book's pages on using niketsu and on contributing (`book/src/usage.md`,
-  `contribute.md`) follow these rules and §4, and name a control by the
-  label it has on screen.
+- The book's page on using niketsu (`book/src/usage.md`) follows these rules
+  and §4, and names a control by the label it has on screen. The rest of
+  the book is a joke on machine-written prose, on purpose, and is held to
+  none of this but the facts and the spelling of the name.
 
 ## 9. Changing the UI
 

@@ -1,34 +1,41 @@
-# Contribute
+# Contribute to niketsu 🚀
 
-niketsu is developed on [GitHub](https://github.com/sevenautumns/niketsu).
+> Level up your game—be part of something epic. 🌟
 
-## Report a bug
+## Code Slingers Welcome 🛠 
 
-Open a [bug report](https://github.com/sevenautumns/niketsu/issues/new).
-Say what you did, what you expected and what happened instead. What niketsu
-wrote in the chat helps, and so does its log; `--log-level-chat debug` shows
-more of it.
+Got the chops in Rust? Perfect. Your expertise can elevate this project to the next stratosphere. 🌌
 
-## Ask for a feature
-
-Open a [feature request](https://github.com/sevenautumns/niketsu/issues/new).
-
-## Change the code
-
-niketsu is written in Rust. [Building](./building.md) says how to build it.
-
+To start:
 ```bash
 git clone https://github.com/sevenautumns/niketsu.git
 cd niketsu
 ```
 
-1. Fork the repository.
-2. Make a branch for your change.
-3. Commit it. Commit messages follow
-   [conventional commits](https://www.conventionalcommits.org/en/v1.0.0/).
-4. Open a pull request to `main`.
+## Bug Busters 🐛
 
-Before you open it, run what the checks run, inside `nix develop`:
+Spotted a glitch in the matrix? Report it, soldier. 🎯
+
+Open up a [bug report](https://github.com/sevenautumns/niketsu/issues/new).
+
+## Feature Aficionados 💡
+
+Got an idea for a killer feature? We're all ears. 📣
+
+Submit a [feature request](https://github.com/sevenautumns/niketsu/issues/new).
+
+## Pull Request Prodigies 🤝
+
+Got code? Make a PR. Guidelines:
+
+1. Fork the repo 🍴
+2. Branch off 🌿
+3. Commit your changes 📝
+4. PR to `main` ➡️
+
+Please follow [conventional commits](https://www.conventionalcommits.org/en/v1.0.0/) for commit messages.
+
+Before you smash that button, run what our tireless CI runs (inside `nix develop`, where all the magic lives):
 
 ```bash
 cargo nextest run
@@ -36,24 +43,34 @@ treefmt
 nix flake check
 ```
 
-### Changes to what a user sees
+Green across the board? Chef's kiss. 👨‍🍳
 
-niketsu has a window and a terminal UI, and they are one product: the same
-actions, in the same words, with the same result. The rules for that are in
-[`client/ui/DESIGN.md`](https://github.com/sevenautumns/niketsu/blob/main/client/ui/DESIGN.md).
-Read it before you add or change anything a user can see. In short:
+## UI Virtuosos 🎨
 
-- A word, what an action does and what gets saved are decided once, in
-  `niketsu-core`. The two UIs only draw it and bind input to it.
-- A new action is answered in both UIs in the same change.
-- A changed screen of the terminal UI changes its snapshot. Look at the
-  difference with `cargo insta review` and commit it.
+Touching anything a user can see? Hold up. Our window and our terminal UI are one product: same actions, same words, same result. Synergy, but for real this time. 🤝
 
-## Review
+The law of the land is [`client/ui/DESIGN.md`](https://github.com/sevenautumns/niketsu/blob/main/client/ui/DESIGN.md). It is the one document around here that is not joking. Read it first. The highlights:
 
-Reading a [pull request](https://github.com/sevenautumns/niketsu/pulls) and
-saying what you see is a contribution too.
+- Words, behaviour and what gets saved are decided once, in `niketsu-core`. The UIs just draw. 🖌️
+- A new action lands in both UIs in the same change. No UI left behind.
+- Changed a screen of the terminal UI? Its snapshot will tell on you. Review it with `cargo insta review` and commit it. 📸
 
-## Documentation
+## Peer Review Paladins 👀
 
-This book is in `book/src`. `mdbook serve book` shows it as you write.
+Your keen eye can catch what others miss. Review some [pull requests](https://github.com/sevenautumns/niketsu/pulls). 👓
+
+## Docs Demigods 📜
+
+Help write the gospel. Update wikis, READMEs, and inline docs. 🖋
+
+This very book lives in `book/src`; `mdbook serve book` shows it as you write. 📖
+
+## Community Catalysts 💬
+
+Join the convo. Discuss, enlighten, engage. 
+Currently, restricted to [Github](https://github.com/sevenautumns/niketsu).
+
+<br>
+<hr>
+
+Let's build something legendary. Welcome to the guild. 🛡️
