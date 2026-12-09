@@ -176,6 +176,12 @@ every video of a selection: they are removed, moved or added together, in
 their order. One video plays: of several, the one under the cursor. An added
 video lands below the cursor.
 
+**The recently added videos are the videos that came into the library
+within the picked time span, the newest first, and of more than 1,000 the
+newest.** Core picks them out (`recently_added`), so both front ends show
+the same videos, all of them, and count them. A time span is a month until
+another is picked.
+
 ### iced
 
 - Spacing: `XS 2`, `S 5`, `M 10`, `L 20`. Text: `BODY 14`, `HEADING 18`,
@@ -225,10 +231,11 @@ video lands below the cursor.
   video do the same. The search of the playlist selects one video, and
   looks through the playlist anew when it changes.
 - The recently added videos are that modal too, opened by the button next
-  to "Search library". In place of the field it says what it shows and has
-  the time spans to pick from, a month until another is picked; its button
-  is "Add to playlist". They are those of the library as it is while they
-  are shown, the newest first.
+  to "Search library". In place of the field it says what it shows and how
+  many, like the heading of a pane, and at the right has the time spans to
+  pick from; its button is "Add to playlist". They are those of the
+  library as it is while they are shown. A search for a name shows the
+  best 100 of what it found; the recently added videos are all shown.
 - A list scrolls to the row a key moved its cursor to, took into the
   selection or went to: just far enough to show the row in full, and not
   at all when it shows already.

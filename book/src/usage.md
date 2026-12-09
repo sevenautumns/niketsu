@@ -61,6 +61,7 @@ The room has one playlist, and every user can change it.
   playlist.
 - **Recently added videos** lists the videos that came into your library in
   the past day, week or month, the newest first, to add them to the playlist.
+  Of more than a thousand it lists the newest.
 - A name or a URL in the clipboard is added by pasting it. A URL is played by
   mpv directly, so it needs no file.
 - **Play** plays a video for the room, **Remove** takes it off the playlist.
