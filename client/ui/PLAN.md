@@ -570,8 +570,9 @@ modal; lint ban on; screenshots reviewed against `DESIGN.md` §7.
   word outside the settings modal comes from core, and the allowlist holds
   one entry, "connect" of that modal. The body text is 14 px for the whole
   window (`Settings::default_text_size`); it was iced's 16.
-- *Deviated.* The maintainer has not yet seen the window: see "Review,
-  still open" below. The screenshots were taken without a person at the
+- *Deviated.* The maintainer looked at the window on 2026-12-09, after the
+  session, and found it "okay for now"; it was merged into `dev/ui` on
+  that. The screenshots were taken without a person at the
   screen, as the top of this file now says. Two examples were added for
   looking at the window: `--example iced` on the mock core, and
   `--example iced_scene` on the scene of the TUI's snapshots. Open point 2 went by its proposal. `DESIGN.md` §7 gained
@@ -606,63 +607,6 @@ modal; lint ban on; screenshots reviewed against `DESIGN.md` §7.
   is shown; relay, port and keep sharing are left. Session 9: the book's
   screenshots of iced can come from `--example iced_scene`, which shows
   the room, users and playlist of the TUI's snapshots.
-
-**Review, still open.** Written for the maintainer, who looks at the window
-on a desktop. Delete this part when session 7 is merged into `dev/ui`.
-
-*Where it stands.* The branch `ui/session-7-iced-look` holds the whole
-session, on top of `dev/ui` at `dcb8170`. `cargo nextest run`, `treefmt`
-and `nix flake check` were green on it. It is not merged into `dev/ui`:
-the session asks for the maintainer's look first. The before/after
-screenshots of the session were taken on the machine it ran on and are not
-in the tree; the scene they show is.
-
-*How to look.* In the dev shell, with a config directory of its own:
-
-```bash
-export XDG_CONFIG_HOME=$(mktemp -d)
-run() { SCENE=$1 cargo run -p niketsu --no-default-features --features iced --example iced_scene; }
-run room      # chat lines of every tone, users, the playing video, "not in your library"
-run sharing   # "Sharing" on the playlist, the button says "Stop sharing"
-run stream    # carol "shares this video", "Stream from another user" is enabled
-run alone     # "Not in a room", the scan bar, "Stop scan"
-run start     # the settings modal as niketsu starts
-```
-
-For the look before, the same on `dev/ui` (the example is not there: copy
-`client/examples/iced_scene/` over and build without the two lines of
-`Cargo.toml`). By hand in `room`: click and right-click a playlist row,
-drag one, open Search library and type, drag the split until the side
-pane is narrow, pick a light theme in the settings.
-
-*What to judge*, each with the place to change it:
-
-| Decision | Where |
-|---|---|
-| Body text 14 px (was iced's 16), headings 18/24 (were 29/39), borders 1 px (were 2): open point 2 | `styling.rs`, `text_size` and `BORDER`; `Settings::default_text_size` in `view.rs` |
-| Tone colours are moved until they read as text (contrast 4.5), so the red of an error is brighter than the red of "Remove" | `styling.rs`, `legible` and `LEGIBLE` |
-| Muted text is the text colour at 60 % | `styling.rs`, `MUTED` |
-| The frame of a pane is the theme's strong background, not its text colour | `styling.rs`, `frame` |
-| Every pane has a heading; users and playlist count their rows | `widget/mod.rs`, `Heading` and `pane` |
-| The library is a row without a frame, level with Settings and Search library | `widget/database/mod.rs` |
-| A playlist row is as wide as the pane, its note at the end; the picked row is a grey ground, not the accent | `widget/playlist/mod.rs`, `video`; `styling.rs`, `list_row` |
-| Ready is a switch at the lower left; the controls break into two rows in a narrow pane | `main_window/mod.rs`, `controls` |
-| No primary button in the main window; "Connect" in the settings, "Play" in the menu of a video | the `styling::primary` of each view |
-| A modal is closed by "Back", plain, where it was a red "Close" | `Action::Back` in the three modals |
-| "Send message" on the button of the chat, where it was "Send" | `Action::SendMessage.label()` in core, one line |
-
-*Then.* If it stays as it is: reword the first sentence of "Deviated" above,
-strike "Settled once the maintainer has seen the screenshots" from open
-point 2, delete this part, and merge:
-
-```bash
-git checkout dev/ui
-git merge --no-ff ui/session-7-iced-look -m "Merge session 7 of the UI plan: the look of iced"
-```
-
-Then session 8, or 9's half that does not need it. If something changes:
-change it on the branch, and `DESIGN.md` §7 with it where a token or a
-rule moves; `cargo insta` is not involved, iced has no snapshots.
 
 ## Session 8 — iced: settings and plumbing
 
@@ -800,8 +744,8 @@ Proposals made while planning, not decisions. Settle before the session named.
    by that: core writes it on every join, from either UI. Still open.
 2. **Token values** (before 7). iced headings drop from 29/39 px to 18/24 px,
    borders from 2 px to 1 px. Session 7 went by that, and the body text
-   dropped from 16 px to 14 px with it. Settled once the maintainer has
-   seen the screenshots.
+   dropped from 16 px to 14 px with it. The maintainer saw the window on
+   2026-12-09: okay for now.
 
 ## Found along the way
 
