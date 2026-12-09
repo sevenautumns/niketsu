@@ -902,3 +902,13 @@ _Things a session noticed and did not do._
   nothing checks that its scene stays the one of the TUI's snapshots.
 - **Session 7.** The dependency `palette` of the iced crate is still
   unused (see session 1).
+- **After session 7.** The overlays of the TUI were sized by four rules of
+  their own: a form was half the screen wide and as tall as its rows, the
+  help filled a terminal of up to 40 rows and was half of a taller one, a
+  list took four fifths of everything, and a name shown in full could
+  subtract below zero. Reworked on the maintainer's word (branch
+  `ui/tui-overlay-sizes`): one rule in `widget/size.rs`, written down in
+  `DESIGN.md` §7; an overlay says its `size`, `place` puts it on the
+  screen. The snapshots `small_*` and `short*` are the overlays on a
+  terminal of 80x24 and on shorter ones. Left as it was: the menu does not
+  scroll, so a terminal of fewer than 17 rows cuts its last entries off.

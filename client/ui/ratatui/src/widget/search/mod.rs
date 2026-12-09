@@ -5,11 +5,12 @@ use niketsu_core::fuzzy::{FuzzyEntry, FuzzySearch, FuzzySearchable};
 use niketsu_core::ui::TextField;
 use niketsu_core::util::FuzzyResult;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::widgets::{List, ListItem, Padding, StatefulWidget, Widget};
 use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
+use super::size::Span;
 use super::{OverlayWidgetState, TextAreaWrapper, mark_hits, overlay, rule};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
@@ -159,8 +160,8 @@ where
     E: FuzzyEntry,
     S: FuzzySearchable<E>,
 {
-    fn area(&self, r: Rect) -> Rect {
-        self.extended_area(r)
+    fn size(&self, room: Size) -> Size {
+        Size::new(Span::WIDE.of(room.width), Span::TALL.of(room.height))
     }
 }
 

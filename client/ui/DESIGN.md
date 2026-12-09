@@ -197,8 +197,21 @@ and saved playlists. Only a drag puts a video where it is dropped.
 - Panes are bordered. Focus is an `Accent` border; an entered pane also has a
   bold title. An overlay has one border, drawn like that of an entered pane;
   its sections are split by a rule.
-- A form is a row for each field, its label and then its value, as tall as
-  its rows. No field has a frame of its own.
+- An overlay is sized by one rule, and every number of it is a constant of
+  `widget/size.rs`. A side is as long as its content where that is known,
+  and a share of the screen within bounds where it is not: `NARROW` (half,
+  60 to 90 columns) for a form, the library folders and the help, `WIDE`
+  (four fifths, 76 to 160) where something is searched; `SHORT` (half, 14
+  to 24 rows) for the library folders and the help, `TALL` (four fifths,
+  20 to 48) where something is searched. No overlay is larger than the
+  screen, and none covers the footer, which says its keys. All lie in the
+  middle but the menu, which is at the lower right.
+- A form is a row for each field, its label and then its value, with a free
+  row between two fields and free cells around them all. No field has a
+  frame of its own. On a terminal too short for that, the free rows go
+  before a field does: first those between the fields, then the others.
+- The help is the same size on every tab. A name shown in full is as wide
+  as the name, and wrapped where the screen is not.
 - The row under a cursor has `>` in front, in a list and in a form. In a
   list it is `Accent` and bold, and so are the rows of a selection. The chat
   and the users show their cursor only while entered, so the newest chat

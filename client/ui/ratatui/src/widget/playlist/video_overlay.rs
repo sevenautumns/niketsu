@@ -1,12 +1,11 @@
-use std::cmp::max;
-
 use niketsu_core::ui::Action;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::widgets::{Paragraph, StatefulWidget, Widget, Wrap};
+use ratatui::layout::{Rect, Size};
+use ratatui::text::{Line, Text};
+use ratatui::widgets::{StatefulWidget, Widget};
 
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
-use crate::widget::{OverlayWidgetState, overlay};
+use crate::widget::{OverlayWidgetState, overlay, size};
 
 pub struct VideoNameWidget;
 
@@ -36,39 +35,12 @@ impl VideoNameWidgetState {
 }
 
 impl OverlayWidgetState for VideoNameWidgetState {
-    fn area(&self, r: Rect) -> Rect {
-        let mut name_len = self.name.len() as u16;
-        name_len = max(name_len.saturating_add(2), 18);
-
-        let width_percent = match r.height {
-            0..=50 => 0.9,
-            51..=100 => 0.8,
-            _ => 0.6,
-        };
-        let width = (width_percent * r.width as f32) as u16;
-        let width_sides = ((100.0 * (1.0 - width_percent)) / 2.0) as u16;
-        let length = max(name_len / width + 3, 3);
-        let length_sides = (r.height - length) / 2;
-
-        let popup_layout = Layout::vertical(
-            [
-                Constraint::Max(length_sides),
-                Constraint::Length(length),
-                Constraint::Min(length_sides),
-            ]
-            .as_ref(),
-        )
-        .split(r);
-
-        Layout::horizontal(
-            [
-                Constraint::Percentage(width_sides),
-                Constraint::Min(width),
-                Constraint::Percentage(width_sides),
-            ]
-            .as_ref(),
-        )
-        .split(popup_layout[1])[1]
+    /// As wide as the name where the screen has the room, and as tall as
+    /// the rows the name takes where it has not.
+    fn size(&self, room: Size) -> Size {
+        let width = size::text_width(room, size::width(&self.name));
+        let rows = size::wrap(&self.name, size::text_cells(width));
+        Size::new(width, size::text_height(rows.len()))
     }
 }
 
@@ -77,10 +49,14 @@ impl StatefulWidget for VideoNameWidget {
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = state.theme.inner();
-        let video = Paragraph::new(state.name.clone())
-            .block(overlay(Action::ShowFullName.label(), theme))
-            .style(theme.base())
-            .wrap(Wrap { trim: false });
-        video.render(area, buf);
+        let frame = overlay(Action::ShowFullName.label(), theme);
+        let inner = frame.inner(area);
+        // the rows the overlay was sized by: its width is that of the area
+        let rows = size::wrap(&state.name, size::text_cells(area.width));
+        let name_area = size::text_area(inner, rows.len());
+        let name = Text::from_iter(rows.into_iter().map(Line::raw)).style(theme.base());
+
+        frame.render(area, buf);
+        name.render(name_area, buf);
     }
 }

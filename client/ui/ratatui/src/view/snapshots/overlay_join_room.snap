@@ -2,14 +2,19 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Join room────────────────────────────────────────────────────────────────┐
-│> Username  alice                                                        │
-│  Room      lounge                                                       │
-│  Password  ••••••                                                       │
+│                                                                         │
+│ > Username  alice                                                       │
+│                                                                         │
+│   Room      lounge                                                      │
+│                                                                         │
+│   Password  ••••••                                                      │
+│                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
  Enter: Join room, Esc: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..10 fg:Magenta BOLD | 10..75 fg:Magenta
-    1  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 18..19 fg:Magenta REVERSED | 74..75 fg:Magenta
-  2-3  0..1 fg:Magenta | 74..75 fg:Magenta
-    4  0..75 fg:Magenta
+    1  0..1 fg:Magenta | 74..75 fg:Magenta
+    2  0..1 fg:Magenta | 2..14 fg:Magenta BOLD | 19..20 fg:Magenta REVERSED | 74..75 fg:Magenta
+  3-7  0..1 fg:Magenta | 74..75 fg:Magenta
+    8  0..75 fg:Magenta
