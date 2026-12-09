@@ -7,16 +7,12 @@
 //! what goes to the log or into an error ([`NOT_SHOWN_MACROS`],
 //! [`NOT_SHOWN_CALLS`]).
 //!
-//! [`ALLOWED`] holds the offenders of the day this test was written. It only
-//! shrinks: the test also fails on an entry a file no longer needs.
+//! No file is excused: a word of that column is changed, or the vocabulary
+//! is.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
-
-/// What each file under `client/` still says of the "Never say" column.
-const ALLOWED: &[(&str, &[&str])] = &[];
 
 /// Macros whose text goes to the log, into an error or into a panic.
 const NOT_SHOWN_MACROS: &[&str] = &[
@@ -331,13 +327,7 @@ fn no_text_says_what_the_vocabulary_never_says() {
     let mut files = Vec::new();
     sources(&client, &mut files);
 
-    let allowed: BTreeMap<&str, BTreeSet<&str>> = ALLOWED
-        .iter()
-        .map(|(file, entries)| (*file, entries.iter().copied().collect()))
-        .collect();
     let mut failures = String::new();
-    let mut seen = BTreeSet::new();
-
     for path in files {
         let file = path
             .strip_prefix(&client)
@@ -345,30 +335,12 @@ fn no_text_says_what_the_vocabulary_never_says() {
             .to_string_lossy()
             .replace('\\', "/");
         let source = fs::read_to_string(&path).expect("a source file");
-        let allowed = allowed.get(file.as_str()).cloned().unwrap_or_default();
-        seen.insert(file.clone());
-
-        let mut says = BTreeSet::new();
-        for literal in literals(&source) {
-            for entry in said(&literal.text, &never_say) {
+        for Literal { line, text } in literals(&source) {
+            for entry in said(&text, &never_say) {
                 let entry = entry.join(" ");
-                if !allowed.contains(entry.as_str()) {
-                    let Literal { line, text } = &literal;
-                    writeln!(failures, "{file}:{line} says \"{entry}\": {text:?}").unwrap();
-                }
-                says.insert(entry);
+                writeln!(failures, "{file}:{line} says \"{entry}\": {text:?}").unwrap();
             }
         }
-        for entry in allowed.iter().filter(|entry| !says.contains(**entry)) {
-            writeln!(
-                failures,
-                "{file} no longer says \"{entry}\": take it off ALLOWED"
-            )
-            .unwrap();
-        }
-    }
-    for (file, _) in ALLOWED.iter().filter(|(file, _)| !seen.contains(*file)) {
-        writeln!(failures, "{file} is not a file: take it off ALLOWED").unwrap();
     }
 
     assert!(
