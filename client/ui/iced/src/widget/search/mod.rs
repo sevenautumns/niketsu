@@ -305,8 +305,11 @@ impl SearchState {
         self.active
     }
 
+    /// Opens the search. What it shows comes from the search it asks for
+    /// now: until that answers, an empty list is not its answer.
     pub fn open(&mut self) {
         self.active = true;
+        self.answered = false;
     }
 
     pub fn close(&mut self) {
