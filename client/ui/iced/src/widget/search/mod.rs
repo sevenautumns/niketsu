@@ -9,8 +9,7 @@ use std::time::Instant;
 
 use iced::widget::text::Span;
 use iced::widget::{
-    Button, Column, Container, Id, Row, Scrollable, Text, TextInput, pick_list, rich_text, space,
-    span,
+    Button, Column, Container, Id, Row, Scrollable, TextInput, pick_list, rich_text, span,
 };
 use iced::{Alignment, Element, Length};
 use itertools::Itertools;
@@ -20,7 +19,8 @@ use niketsu_core::util::FuzzyResult;
 
 use self::message::{Click, Query, TimespanChange};
 use crate::message::Message;
-use crate::styling::{self, space as gap, text_size};
+use crate::styling::{self, space as gap};
+use crate::widget::Heading;
 use crate::widget::operation::List;
 use crate::widget::playlist::MAX_DOUBLE_CLICK_INTERVAL;
 
@@ -147,7 +147,8 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
         .spacing(gap::XS)
         .width(Length::Fill);
     // what narrows the videos down: a part of their name that is typed,
-    // or for the recently added ones, named as such, their time span
+    // or for the recently added ones, named as such and counted, their
+    // time span at the right, where the TUI has it
     let narrowed_by: Element<'_, Message> = match (search.field(), search.query()) {
         (Some(field), Some(id)) => TextInput::new(field.placeholder(), &state.query)
             .on_input(move |query| Query { search, query }.into())
@@ -159,11 +160,11 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
             let timespan = pick_list(Timespan::ALL, Some(state.timespan), |timespan| {
                 TimespanChange(timespan).into()
             });
+            let heading = Heading::new(search.opens().label()).count(state.results.len());
             Row::new()
-                .push(Text::new(search.opens().label()).size(text_size::HEADING))
+                .push(heading.view())
                 .push(timespan)
-                .push(space().width(Length::Fill))
-                .spacing(gap::M)
+                .spacing(gap::S)
                 .align_y(Alignment::Center)
                 .into()
         }

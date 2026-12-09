@@ -16,7 +16,8 @@ use crate::message::{Message, MessageHandler};
 use crate::view::ViewModel;
 use crate::widget::operation::reveal;
 
-/// How many found videos a search shows at most.
+/// How many found videos a search for a name shows at most: the best of
+/// them. How many recently added videos there are is core's to say.
 const SHOWN: usize = 100;
 
 /// Looks through what `search` looks through, for what it is narrowed
@@ -48,7 +49,8 @@ pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
             let found = model.model.playlist.get_inner_arc().fuzzy_search(query);
             Task::perform(found, move |found| finished(shown(found, |video| video)))
         }
-        // core picks them out, and nothing of their names is matched
+        // core picks them out, all are shown, and nothing of their names
+        // is matched
         Search::Recent => {
             let library = model.model.file_database.get_inner_arc();
             let timespan = model.search(search).timespan;
@@ -58,9 +60,7 @@ pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
                 hits: Vec::new(),
                 entry: video,
             });
-            model
-                .search_mut(search)
-                .show(shown(found.collect(), |video| video));
+            model.search_mut(search).show(found.collect());
             reveal(search.list())
         }
     }
