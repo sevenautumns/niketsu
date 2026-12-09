@@ -59,6 +59,8 @@ The room has one playlist, and every user can change it.
 
 - **Search library** finds a video by a part of its name and adds it to the
   playlist.
+- **Recently added videos** lists the videos that came into your library in
+  the past day, week or month, the newest first, to add them to the playlist.
 - A name or a URL in the clipboard is added by pasting it. A URL is played by
   mpv directly, so it needs no file.
 - **Play** plays a video for the room, **Remove** takes it off the playlist.
@@ -121,8 +123,8 @@ terminal in `ratatui.toml`, next to `config.toml`.
 The bottom row lists the keys of the pane you are in. `?` opens the help,
 which lists every action and its key; `Space` opens the menu.
 
-The terminal also has what the window does not yet: the recently added
-videos and the playlists saved from your rooms.
+The terminal also has what the window does not yet: the playlists saved from
+your rooms.
 
 ## When something does not work
 
