@@ -1,12 +1,14 @@
 use crossterm::event::KeyEvent;
 use niketsu_core::config::Config;
-use niketsu_core::ui::{Action, TextField, switch};
+use niketsu_core::ui::{Action, TextField, port_note, switch, typed_port};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::Line;
 use ratatui::widgets::{StatefulWidget, Widget};
 
-use super::{OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, overlay, size};
+use super::{
+    OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, note_line, overlay, size,
+};
 use crate::keymap::Step;
 use crate::theme::{ThemeSelection, ThemeWrapper, ThemedWidget};
 
@@ -180,7 +182,7 @@ impl SettingsWidgetState {
     /// The settings as entered, or `None` while the port is not a port.
     pub fn collect_input(&self) -> Option<(String, u16, bool, bool)> {
         let relay = self.relay.get_input();
-        let port = self.port.get_input().parse::<u16>().ok()?;
+        let port = typed_port(&self.port.get_input())?;
         Some((relay, port, self.auto_connect, self.auto_share))
     }
 }
@@ -196,7 +198,11 @@ impl StatefulWidget for SettingsWidget {
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = state.theme.inner();
-        let outer_block = overlay(Action::OpenSettings.label(), theme);
+        let mut outer_block = overlay(Action::OpenSettings.label(), theme);
+        // while the port is not a port, Enter takes nothing over: core says why
+        if let Some((note, tone)) = port_note(&state.port.get_input()) {
+            outer_block = outer_block.title_bottom(note_line(note, tone, theme).left_aligned());
+        }
         let rows = size::form_rows(outer_block.inner(area), FIELDS.len() as u16);
         outer_block.render(area, buf);
 

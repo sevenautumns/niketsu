@@ -1,0 +1,24 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Settings─────────────────────────────────────────────────────────────────┐
+│                                                                         │
+│   Relay                                autumnal.de                      │
+│                                                                         │
+│ > Port                                 7766x                            │
+│                                                                         │
+│   Join on start                        Off                              │
+│                                                                         │
+│   Keep sharing when the video changes  Off                              │
+│                                                                         │
+│   Theme                                Niketsu                          │
+│                                                                         │
+└The port is a number from 1 to 65535.────────────────────────────────────┘
+ Enter: Confirm, Ctrl+D: Restore defaults, Esc: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..9 fg:Magenta BOLD | 9..75 fg:Magenta
+  1-3  0..1 fg:Magenta | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 2..41 fg:Magenta BOLD | 46..47 fg:Magenta REVERSED | 74..75 fg:Magenta
+ 5-11  0..1 fg:Magenta | 74..75 fg:Magenta
+   12  0..1 fg:Magenta | 1..38 fg:Yellow | 38..75 fg:Magenta

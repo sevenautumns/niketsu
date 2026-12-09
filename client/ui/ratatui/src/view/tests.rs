@@ -38,7 +38,7 @@ use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, Join, LISTED_AT_MOST, MessageLevel, MessageSource,
     PlayerMessage, PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange, RoomStatus,
     SettingsChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow,
-    cut_off_note, sharing_note,
+    cut_off_note, port_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -1399,6 +1399,13 @@ async fn a_port_that_is_no_port_is_not_confirmed() {
         .press(KeyCode::Enter);
     assert_eq!(tui.asked(), []);
     assert_eq!(tui.context(), Context::Settings);
+
+    // core's note says why, until the port is one again
+    let (note, _) = port_note("x").expect("a note");
+    assert!(tui.overlay().contains(note), "{}", tui.overlay());
+    assert_screen("overlay_settings_not_a_port", tui.overlay());
+    tui.press(KeyCode::Backspace);
+    assert!(!tui.overlay().contains(note), "{}", tui.overlay());
 }
 
 #[tokio::test]

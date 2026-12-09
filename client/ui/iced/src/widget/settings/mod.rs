@@ -4,7 +4,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length, Theme};
 use niketsu_core::config::Config;
-use niketsu_core::ui::{Action, TextField};
+use niketsu_core::ui::{Action, TextField, port_note, typed_port};
 
 use self::message::{
     FolderInput, PasswordInput, PortInput, RelayInput, RemoveFolder, RoomInput, ThemeChange,
@@ -117,6 +117,24 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
     ]
     .spacing(gap::M);
 
+    // while the port is not a port, Enter takes nothing over: core says why,
+    // below the field
+    let mut port = column![field(
+        TextField::Port.label(),
+        typed_field(
+            TextField::Port,
+            PORT,
+            &state.reached.port,
+            |port| PortInput(port).into(),
+            Action::SetPort,
+        ),
+    )]
+    .spacing(gap::XS);
+    if let Some((note, tone)) = port_note(&state.reached.port) {
+        let note = text(note).style(styling::tone(tone));
+        port = port.push(row![space().width(width::LABEL), note].spacing(gap::M));
+    }
+
     let kept = column![
         field(
             TextField::Relay.label(),
@@ -128,16 +146,7 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
                 Action::SetRelay,
             ),
         ),
-        field(
-            TextField::Port.label(),
-            typed_field(
-                TextField::Port,
-                PORT,
-                &state.reached.port,
-                |port| PortInput(port).into(),
-                Action::SetPort,
-            ),
-        ),
+        port,
         field(
             Action::SetJoinOnStart.label(),
             toggler(state.config.auto_connect).on_toggle(|_| Action::SetJoinOnStart.into()),
@@ -338,7 +347,7 @@ impl SettingsWidgetState {
     /// Takes over the relay and the port as typed, and says whether that
     /// changed either. Nothing is taken over while the port is not a port.
     pub fn take_over_reached(&mut self) -> bool {
-        let Ok(port) = self.reached.port.parse::<u16>() else {
+        let Some(port) = typed_port(&self.reached.port) else {
             return false;
         };
         let changed = self.reached.relay != self.config.relay || port != self.config.port;
