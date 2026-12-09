@@ -415,6 +415,28 @@ impl LibraryStatus {
     }
 }
 
+/// What a front end says at a list that core cut off, and the tone to say
+/// it in: a list of `shown` entries that holds `at_most`. Nothing at a
+/// shorter list: that is the normal state. A list that is exactly as long
+/// as it may be is taken as cut off, which core does not tell apart.
+pub fn cut_off_note(shown: usize, at_most: usize) -> Option<(String, Tone)> {
+    let note = || format!("Only the first {} results are shown", grouped(at_most));
+    (shown >= at_most).then(|| (note(), Tone::Muted))
+}
+
+/// A number the way a person reads it: `1,000`, not `1000`.
+fn grouped(number: usize) -> String {
+    let digits = number.to_string();
+    let mut grouped = String::new();
+    for (place, digit) in digits.chars().enumerate() {
+        if place > 0 && (digits.len() - place).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
+}
+
 /// How many videos something holds or is about, in words: "1 video",
 /// "3 videos".
 pub fn video_count(videos: usize) -> String {
@@ -634,6 +656,33 @@ mod tests {
         ]);
         let recent = recently_added(&library, Timespan::Day, now);
         assert_eq!(names(&recent), ["a.mkv", "b.mkv", "c.mkv"]);
+    }
+
+    #[test]
+    fn a_list_that_was_cut_off_says_so_and_a_shorter_one_says_nothing() {
+        assert_eq!(cut_off_note(0, 300), None);
+        assert_eq!(cut_off_note(299, 300), None);
+        let cut_off = |at_most| cut_off_note(at_most, at_most).expect("a note");
+        assert_eq!(
+            cut_off(300),
+            (
+                "Only the first 300 results are shown".to_string(),
+                Tone::Muted
+            )
+        );
+        assert_eq!(cut_off(1_000).0, "Only the first 1,000 results are shown");
+        // the two lists core cuts off
+        for at_most in [crate::fuzzy::FOUND_AT_MOST, RECENTLY_ADDED_AT_MOST] {
+            let (note, _) = cut_off(at_most);
+            assert!(note.ends_with(char::is_alphanumeric), "{note:?}");
+        }
+    }
+
+    #[test]
+    fn a_number_is_grouped_by_thousands() {
+        let grouped = [0, 7, 999, 1_000, 12_345, 123_456, 1_234_567].map(grouped);
+        let expected = ["0", "7", "999", "1,000", "12,345", "123,456", "1,234,567"];
+        assert_eq!(grouped, expected);
     }
 
     #[test]

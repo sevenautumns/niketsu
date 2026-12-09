@@ -37,8 +37,9 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, MessageLevel, MessageSource, PlayerMessage,
-    PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange, RoomStatus, SettingsChange,
-    UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, sharing_note,
+    PlayerMessageInner, PlaylistChange, RECENTLY_ADDED_AT_MOST, RestoreDefaults, RoomChange,
+    RoomStatus, SettingsChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait,
+    UserRow, cut_off_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -639,6 +640,35 @@ async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
         search.contains(&format!("{FOUND_AT_MOST}/{more}")),
         "{search}"
     );
+
+    // the rule says that there is more, until the search finds fewer
+    let (cut_off, _) = cut_off_note(FOUND_AT_MOST, FOUND_AT_MOST).expect("a note");
+    assert!(search.contains(&cut_off), "{search}");
+    tui.type_text("007");
+    tui.searched().await;
+    let search = tui.overlay();
+    assert!(search.contains(&format!("1/{more}")), "{search}");
+    assert!(!search.contains(&cut_off), "{search}");
+}
+
+#[tokio::test]
+async fn more_recently_added_videos_than_there_may_be_are_cut_off_with_a_note() {
+    let now = SystemTime::now();
+    let file = |video: usize| {
+        let name = format!("{video:04}.mkv");
+        let path = PathBuf::from("/videos/shows").join(&name);
+        FileEntry::new(name, path, Some(now - HOUR))
+    };
+    let mut tui = Tui::in_room().await;
+    let at_most = RECENTLY_ADDED_AT_MOST;
+    tui.core
+        .file_database(FileStore::from_iter((0..=at_most).map(file)));
+    tui.published().await;
+
+    let recent = tui.pane(|panes| panes.recently);
+    let (cut_off, _) = cut_off_note(at_most, at_most).expect("a note");
+    assert!(recent.contains(&cut_off), "{recent}");
+    assert!(recent.contains(&format!("({at_most})")), "{recent}");
 }
 
 #[tokio::test]

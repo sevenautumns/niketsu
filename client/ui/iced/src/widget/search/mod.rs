@@ -9,12 +9,15 @@ use std::time::Instant;
 
 use iced::widget::text::Span;
 use iced::widget::{
-    Button, Column, Container, Id, Row, Scrollable, TextInput, pick_list, rich_text, span,
+    Button, Column, Container, Id, Row, Scrollable, Text, TextInput, pick_list, rich_text, span,
 };
 use iced::{Alignment, Element, Length};
 use itertools::Itertools;
+use niketsu_core::fuzzy::FOUND_AT_MOST;
 use niketsu_core::playlist::Video;
-use niketsu_core::ui::{Action, Selection, TextField, Timespan};
+use niketsu_core::ui::{
+    Action, RECENTLY_ADDED_AT_MOST, Selection, TextField, Timespan, cut_off_note,
+};
 use niketsu_core::util::FuzzyResult;
 
 use self::message::{Click, Query, TimespanChange};
@@ -82,6 +85,14 @@ impl Search {
             Search::Library => Some("library_search_query"),
             Search::Playlist => Some("playlist_search_query"),
             Search::Recent => None,
+        }
+    }
+
+    /// How many videos core gives the search at most.
+    const fn at_most(self) -> usize {
+        match self {
+            Search::Library | Search::Playlist => FOUND_AT_MOST,
+            Search::Recent => RECENTLY_ADDED_AT_MOST,
         }
     }
 
@@ -184,6 +195,10 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
         .spacing(gap::S)
         .align_y(Alignment::Center);
     let mut base = Column::new().push(top_row).spacing(gap::S);
+    // above the list, which takes the room that is left
+    if let Some((note, tone)) = cut_off_note(state.results.len(), search.at_most()) {
+        base = base.push(Text::new(note).style(styling::tone(tone)));
+    }
     if !state.results.is_empty() {
         base = base.push(Scrollable::new(results).id(Id::new(list.scroll)));
     }

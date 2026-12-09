@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use delegate::delegate;
-use niketsu_core::fuzzy::{FuzzyEntry, FuzzySearch, FuzzySearchable};
+use niketsu_core::fuzzy::{FOUND_AT_MOST, FuzzyEntry, FuzzySearch, FuzzySearchable};
 use niketsu_core::ui::TextField;
 use niketsu_core::util::FuzzyResult;
 use ratatui::buffer::Buffer;
@@ -11,7 +11,7 @@ use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
 use super::size::Span;
-use super::{OverlayWidgetState, TextAreaWrapper, mark_hits, overlay, rule};
+use super::{OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, rule};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 #[derive(Debug, Clone)]
@@ -187,8 +187,13 @@ where
 
         let filtered_files = search_result.len();
         let num_files = state.num_files.unwrap_or_default();
+        let rule = rule(format!("{filtered_files}/{num_files}"), theme).title_top(cut_off_line(
+            filtered_files,
+            FOUND_AT_MOST,
+            theme,
+        ));
         let search_list = List::new(search_result)
-            .block(rule(format!("{filtered_files}/{num_files}"), theme).padding(Padding::left(1)))
+            .block(rule.padding(Padding::left(1)))
             .highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 

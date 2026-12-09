@@ -1,4 +1,5 @@
 use delegate::delegate;
+use niketsu_core::fuzzy::FOUND_AT_MOST;
 use niketsu_core::playlist::Playlist;
 use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
 use niketsu_core::ui::TextField;
@@ -12,7 +13,7 @@ use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
 use super::size::Span;
-use super::{OverlayWidgetState, TextAreaWrapper, mark_hits, overlay, rule};
+use super::{OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, rule};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub struct PlaylistBrowserWidget;
@@ -133,8 +134,13 @@ impl StatefulWidget for PlaylistBrowserWidget {
 
         let filtered_files = state.fuzzy_result.len();
         let num_files = state.num_files.unwrap_or_default();
+        let rule = rule(format!("{filtered_files}/{num_files}"), theme).title_top(cut_off_line(
+            filtered_files,
+            FOUND_AT_MOST,
+            theme,
+        ));
         let playlists = List::new(playlists)
-            .block(rule(format!("{filtered_files}/{num_files}"), theme).padding(Padding::left(1)))
+            .block(rule.padding(Padding::left(1)))
             .highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 
