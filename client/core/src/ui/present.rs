@@ -374,9 +374,17 @@ impl LibraryStatus {
     pub fn phrase(&self) -> String {
         match self {
             Self::Scanning(percent) => format!("Scanning {percent}%"),
-            Self::Ready { videos: 1 } => "1 video".to_string(),
-            Self::Ready { videos } => format!("{videos} videos"),
+            Self::Ready { videos } => video_count(*videos),
         }
+    }
+}
+
+/// How many videos something holds or is about, in words: "1 video",
+/// "3 videos".
+pub fn video_count(videos: usize) -> String {
+    match videos {
+        1 => "1 video".to_string(),
+        _ => format!("{videos} videos"),
     }
 }
 
