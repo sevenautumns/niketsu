@@ -5,7 +5,8 @@ use niketsu_core::ui::{Action, Pane, sharing_note};
 use super::message::Message;
 use super::view::ViewModel;
 use super::widget::playlist::{self, PlaylistWidget};
-use super::widget::{Heading, chat, database, file_search, pane, rooms, settings};
+use super::widget::search::{self, Search};
+use super::widget::{Heading, chat, database, pane, rooms, settings};
 use crate::message::PaneResized;
 use crate::styling::{self, space as gap};
 
@@ -39,7 +40,7 @@ fn chat_pane(view_model: &ViewModel) -> Element<'_, Message> {
         .push(
             Row::new()
                 .push(settings::open_button())
-                .push(file_search::open_button())
+                .push(search::open_button(Search::Library))
                 .spacing(gap::S),
         )
         .push(chat::view(&view_model.chat_widget_state))
@@ -87,12 +88,23 @@ fn controls_pane(view_model: &ViewModel) -> Element<'_, Message> {
     let heading = Heading::new(Pane::Playlist.title())
         .count(playlist.rows().len())
         .note(sharing_note(view_model.is_sharing()));
+    // a playlist is long: what finds a video in it stands above it
+    let go_to_playing = playlist.plays().then(|| Action::GoToPlaying.into());
+    let go_to_playing = Button::new(Action::GoToPlaying.label())
+        .style(styling::plain)
+        .on_press_maybe(go_to_playing);
+    let find = Row::new()
+        .push(search::open_button(Search::Playlist))
+        .push(go_to_playing)
+        .spacing(gap::S)
+        .wrap();
+    let videos = Scrollable::new(PlaylistWidget::new(playlist))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .id(Id::new(playlist::SCROLL));
     let playlist = pane(
         heading,
-        Scrollable::new(PlaylistWidget::new(playlist))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .id(Id::new(playlist::SCROLL)),
+        Column::new().push(find).push(videos).spacing(gap::S),
     );
 
     Column::new()

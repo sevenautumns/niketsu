@@ -17,9 +17,11 @@ use niketsu_core::ui::{Action, RoomChange, SettingsChange};
 use crate::config::IcedConfig;
 use crate::message::Message;
 use crate::view::ViewModel;
-use crate::widget::file_search::message::search;
+use crate::widget::operation::reveal;
 use crate::widget::playlist::message::AddVideo;
-use crate::widget::{file_search, settings};
+use crate::widget::search::Search;
+use crate::widget::search::message::search;
+use crate::widget::{playlist, settings};
 
 /// The answer to an action the window does not offer yet. Its row of
 /// `client/ui/DESIGN.md` §3 says "no", and a feature session of
@@ -32,7 +34,8 @@ pub struct Unsupported;
 pub enum Place {
     Window,
     Settings,
-    Search,
+    /// A search, of the library or of the playlist.
+    Search(Search),
     /// The menu of a playlist video.
     VideoMenu,
 }
@@ -42,7 +45,9 @@ impl ViewModel {
         if self.settings_widget_state.is_active() {
             Place::Settings
         } else if self.file_search_widget_state.is_active() {
-            Place::Search
+            Place::Search(Search::Library)
+        } else if self.playlist_search_widget_state.is_active() {
+            Place::Search(Search::Playlist)
         } else if self.playlist_widget_state.menu_open() {
             Place::VideoMenu
         } else {
@@ -90,7 +95,7 @@ impl ViewModel {
             // says where they go, which the action alone does not
             Action::Move => {}
             Action::AddToPlaylist => {
-                if place == Place::Search {
+                if place == Place::Search(Search::Library) {
                     let found = self.file_search_widget_state.selected();
                     self.add_below_picked(found);
                 }
@@ -102,13 +107,36 @@ impl ViewModel {
                 }
             }
             Action::ExtendSelection => match place {
-                Place::Window => self.playlist_widget_state.extend(),
-                Place::Search => self.file_search_widget_state.extend(),
-                Place::Settings | Place::VideoMenu => {}
+                Place::Window => {
+                    self.playlist_widget_state.extend();
+                    return Ok(reveal(playlist::LIST));
+                }
+                // the playlist goes to one found video
+                Place::Search(of) if of.selects_several() => {
+                    self.search_mut(of).extend();
+                    return Ok(reveal(of.list()));
+                }
+                Place::Search(_) | Place::Settings | Place::VideoMenu => {}
             },
-            // search the playlist: F3
-            Action::SearchPlaylist | Action::GoToPlaying | Action::GoToVideo => {
-                return Err(Unsupported);
+            Action::SearchPlaylist => return Ok(self.open_search(Search::Playlist)),
+            // the button for it is in the window, above the playlist
+            Action::GoToPlaying => {
+                if place == Place::Window {
+                    self.playlist_widget_state.go_to_playing();
+                    return Ok(reveal(playlist::LIST));
+                }
+            }
+            // the found video under the cursor: the search has done its
+            // part and closes
+            Action::GoToVideo => {
+                let of = Search::Playlist;
+                if place == Place::Search(of)
+                    && let Some(found) = self.search(of).selected().first()
+                {
+                    self.search_mut(of).close();
+                    self.playlist_widget_state.go_to(found);
+                    return Ok(reveal(playlist::LIST));
+                }
             }
 
             // the library folders are a part of the settings
@@ -131,14 +159,7 @@ impl ViewModel {
             }
             Action::RescanLibrary => self.model.start_db_update(),
             Action::StopScan => self.model.stop_db_update(),
-            Action::SearchLibrary => {
-                self.file_search_widget_state.open();
-                let query = self.file_search_widget_state.query().to_string();
-                return Ok(Task::batch([
-                    search(query, &self.model),
-                    iced::widget::operation::focus(iced::widget::Id::new(file_search::QUERY)),
-                ]));
-            }
+            Action::SearchLibrary => return Ok(self.open_search(Search::Library)),
             // recently added videos: F4
             Action::ShowRecentlyAdded | Action::ChooseTimespan => return Err(Unsupported),
             // saved playlists: F5
@@ -194,18 +215,32 @@ impl ViewModel {
             | Action::ShowFullName
             | Action::Quit => return Err(Unsupported),
 
-            Action::MoveUp => {
-                if place == Place::Search {
-                    self.file_search_widget_state.up();
+            // the cursor of the list the user is at: of the playlist in the
+            // window, of the found videos in a search
+            Action::MoveUp => match place {
+                Place::Window => {
+                    self.playlist_widget_state.up();
+                    return Ok(reveal(playlist::LIST));
                 }
-            }
-            Action::MoveDown => {
-                if place == Place::Search {
-                    self.file_search_widget_state.down();
+                Place::Search(of) => {
+                    self.search_mut(of).up();
+                    return Ok(reveal(of.list()));
                 }
-            }
-            // the window is moved around in by the mouse, and by the keys
-            // iced gives its own widgets
+                Place::Settings | Place::VideoMenu => {}
+            },
+            Action::MoveDown => match place {
+                Place::Window => {
+                    self.playlist_widget_state.down();
+                    return Ok(reveal(playlist::LIST));
+                }
+                Place::Search(of) => {
+                    self.search_mut(of).down();
+                    return Ok(reveal(of.list()));
+                }
+                Place::Settings | Place::VideoMenu => {}
+            },
+            // for the rest the window is moved around in by the mouse, and
+            // by the keys iced gives its own widgets
             Action::MoveLeft
             | Action::MoveRight
             | Action::PageUp
@@ -219,11 +254,22 @@ impl ViewModel {
             Action::Back => match place {
                 Place::Window => {}
                 Place::Settings => self.settings_widget_state.close(),
-                Place::Search => self.file_search_widget_state.close(),
+                Place::Search(of) => self.search_mut(of).close(),
                 Place::VideoMenu => self.playlist_widget_state.close_menu(),
             },
         }
         Ok(Task::none())
+    }
+
+    /// Opens a search with the cursor in its field, on what it last
+    /// looked for.
+    fn open_search(&mut self, of: Search) -> Task<Message> {
+        self.search_mut(of).open();
+        let query = self.search(of).query().to_string();
+        Task::batch([
+            search(of, query, &self.model),
+            iced::widget::operation::focus(iced::widget::Id::new(of.query())),
+        ])
     }
 
     /// Opens the settings, with the join form as core has it: what was
@@ -280,7 +326,7 @@ impl ViewModel {
                 self.playlist_widget_state.picked_videos()
             }
             Place::Window => self.playlist_widget_state.picked_videos(),
-            Place::Settings | Place::Search => Vec::new(),
+            Place::Settings | Place::Search(_) => Vec::new(),
         }
     }
 
@@ -295,7 +341,7 @@ impl ViewModel {
                 Some(only)
             }
             Place::Window => self.playlist_widget_state.picked_video(),
-            Place::Settings | Place::Search => None,
+            Place::Settings | Place::Search(_) => None,
         }
     }
 
