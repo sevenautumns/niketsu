@@ -11,7 +11,6 @@ impl EventHandler for ConnectedMsg {
     fn handle(self, model: &mut CoreModel) {
         trace!(is_host = self.is_host, "connected to the room");
         model.connected(self.is_host);
-        model.ui.is_host(self.is_host);
         model.ui.player_message(PlayerMessage::from(self));
     }
 }

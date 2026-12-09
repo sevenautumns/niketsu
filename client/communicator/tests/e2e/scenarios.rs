@@ -30,7 +30,7 @@ async fn two_peers_meet_in_a_room() {
     let bob = Peer::join(&relay, "bob", &[]);
 
     eventually("bob joins as a client", || {
-        bob.ui.state().is_host == Some(false)
+        bob.ui.state().hosts() == Some(false)
     })
     .await;
     for (name, peer) in [("alice", &alice), ("bob", &bob)] {
@@ -63,7 +63,7 @@ async fn a_wrong_password_keeps_a_peer_out() {
     // a few reconnect intervals.
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert_eq!(denials(), 1, "mallory asked the relay again");
-    assert_eq!(mallory.ui.state().is_host, None);
+    assert_eq!(mallory.ui.state().hosts(), None);
     assert_eq!(alice.ui.state().user_names(), ["alice"]);
 }
 
