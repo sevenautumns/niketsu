@@ -1,5 +1,4 @@
 use delegate::delegate;
-use niketsu_core::fuzzy::FOUND_AT_MOST;
 use niketsu_core::playlist::Playlist;
 use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
 use niketsu_core::ui::TextField;
@@ -134,11 +133,8 @@ impl StatefulWidget for PlaylistBrowserWidget {
 
         let filtered_files = state.fuzzy_result.len();
         let num_files = state.num_files.unwrap_or_default();
-        let rule = rule(format!("{filtered_files}/{num_files}"), theme).title_top(cut_off_line(
-            filtered_files,
-            FOUND_AT_MOST,
-            theme,
-        ));
+        let rule = rule(format!("{filtered_files}/{num_files}"), theme)
+            .title_top(cut_off_line(filtered_files, theme));
         let playlists = List::new(playlists)
             .block(rule.padding(Padding::left(1)))
             .highlight_style(theme.cursor())

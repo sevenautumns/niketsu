@@ -3,7 +3,7 @@ use std::time::SystemTime;
 use delegate::delegate;
 use niketsu_core::file_database::FileStore;
 use niketsu_core::playlist::Video;
-use niketsu_core::ui::{Pane, RECENTLY_ADDED_AT_MOST, Timespan, Tone, recently_added};
+use niketsu_core::ui::{Pane, Timespan, Tone, recently_added};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
@@ -124,7 +124,7 @@ impl StatefulWidget for RecentlyWidget {
         let timespan = note_line(state.timespan.label(), Tone::Muted, theme);
         let block = pane(Pane::RecentlyAdded.title(), &state.theme)
             .title_top(timespan.right_aligned())
-            .title_bottom(cut_off_line(state.len(), RECENTLY_ADDED_AT_MOST, theme))
+            .title_bottom(cut_off_line(state.len(), theme))
             .title_bottom(count_line(state.len(), theme));
 
         let video_list = List::new(recently_added)

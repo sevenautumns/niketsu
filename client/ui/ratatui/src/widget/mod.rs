@@ -210,11 +210,11 @@ fn count_line(count: usize, theme: Theme) -> Line<'static> {
     note_line(format!("({count})"), Tone::Muted, theme).right_aligned()
 }
 
-/// What core says of a list of `shown` entries that it cut off at
-/// `at_most`, for the left end of the line that counts the list. Empty
-/// for a list that was not cut off.
-fn cut_off_line(shown: usize, at_most: usize, theme: Theme) -> Line<'static> {
-    match cut_off_note(shown, at_most) {
+/// What core says of a list of `shown` entries if it cut the list off,
+/// for the left end of the line that counts the list. Empty for a list
+/// that was not cut off.
+fn cut_off_line(shown: usize, theme: Theme) -> Line<'static> {
+    match cut_off_note(shown) {
         Some((note, tone)) => note_line(note, tone, theme).left_aligned(),
         None => Line::default(),
     }

@@ -11,12 +11,8 @@ use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use rayon::slice::ParallelSliceMut;
 use tokio::task::JoinHandle;
 
+use crate::ui::LISTED_AT_MOST;
 use crate::util::FuzzyResult;
-
-/// How many of the entries a search found it gives at most: those that
-/// match best. A front end shows what it is given, so both show the same,
-/// and one that lays out a row for each stays quick while its user types.
-pub const FOUND_AT_MOST: usize = 300;
 
 pub trait FuzzyEntry: Clone + Send + Sync + 'static {
     fn key(&self) -> &str;
@@ -83,7 +79,8 @@ where
                 .collect::<Result<Vec<_>>>()
                 .unwrap_or_default();
             scores.par_sort_by_key(|r| -r.score);
-            scores.truncate(FOUND_AT_MOST);
+            // those that match best, as many as a front end shows
+            scores.truncate(LISTED_AT_MOST);
             scores
         })
     }
@@ -169,20 +166,20 @@ mod tests {
 
     #[tokio::test]
     async fn of_more_than_a_search_gives_the_best_are_left() {
-        let more = FOUND_AT_MOST + 50;
-        let file = |number: usize| FileEntry::new(format!("video {number:03}"), "".into(), None);
+        let more = LISTED_AT_MOST + 50;
+        let file = |number: usize| FileEntry::new(format!("video {number:04}"), "".into(), None);
         let store = FileStore::from_iter((0..more).map(file));
 
         let all = FuzzySearch::new(String::from("video"), store.clone()).await;
-        assert_eq!(all.len(), FOUND_AT_MOST);
+        assert_eq!(all.len(), LISTED_AT_MOST);
         // with nothing typed every entry matches as well as the next, and
         // the first of the store are left
         let any = FuzzySearch::new(String::new(), store.clone()).await;
-        assert_eq!(any.len(), FOUND_AT_MOST);
-        assert_eq!(any[0].entry.file_name(), "video 000");
+        assert_eq!(any.len(), LISTED_AT_MOST);
+        assert_eq!(any[0].entry.file_name(), "video 0000");
 
         // the best match is left wherever it is in the store
-        let last = format!("video {:03}", more - 1);
+        let last = format!("video {:04}", more - 1);
         let best = FuzzySearch::new(last.clone(), store).await;
         assert_eq!(best[0].entry.file_name(), last);
     }

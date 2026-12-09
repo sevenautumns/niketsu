@@ -167,14 +167,17 @@ impl fmt::Display for Timespan {
     }
 }
 
-/// How many recently added videos there are at most. A front end shows
-/// and counts them all, and one that lays out a row for each of them stays
-/// quick with this many.
-pub const RECENTLY_ADDED_AT_MOST: usize = 1_000;
+/// How many entries a list holds at most that core makes for a front end
+/// to show: what a search found, of the library, the playlist or the
+/// saved playlists, and the recently added videos. One number for all of
+/// them and for both front ends, which show what they are given and cut
+/// nothing off themselves. A list that is cut off says so, see
+/// [`cut_off_note`].
+pub const LISTED_AT_MOST: usize = 1_000;
 
 /// The recently added videos: those that came into `library` within
 /// `timespan` before `now`, the newest first, and of more than
-/// [`RECENTLY_ADDED_AT_MOST`] the newest. When a video came is the time
+/// [`LISTED_AT_MOST`] the newest. When a video came is the time
 /// its file was last changed; one without such a time, or with one that
 /// lies after `now`, is none of them.
 pub fn recently_added(library: &FileStore, timespan: Timespan, now: SystemTime) -> Vec<Video> {
@@ -189,7 +192,7 @@ pub fn recently_added(library: &FileStore, timespan: Timespan, now: SystemTime) 
         .collect();
     // two that came together stay in the order of the library
     recent.sort_by_key(|(came, _)| Reverse(*came));
-    let newest = recent.into_iter().take(RECENTLY_ADDED_AT_MOST);
+    let newest = recent.into_iter().take(LISTED_AT_MOST);
     newest.map(|(_, video)| video).collect()
 }
 
@@ -415,13 +418,18 @@ impl LibraryStatus {
     }
 }
 
-/// What a front end says at a list that core cut off, and the tone to say
-/// it in: a list of `shown` entries that holds `at_most`. Nothing at a
-/// shorter list: that is the normal state. A list that is exactly as long
-/// as it may be is taken as cut off, which core does not tell apart.
-pub fn cut_off_note(shown: usize, at_most: usize) -> Option<(String, Tone)> {
-    let note = || format!("Only the first {} results are shown", grouped(at_most));
-    (shown >= at_most).then(|| (note(), Tone::Muted))
+/// What a front end says at a list of `shown` entries that core cut off
+/// at [`LISTED_AT_MOST`], and the tone to say it in. Nothing at a shorter
+/// list: that is the normal state. A list that is exactly as long as it
+/// may be is taken as cut off, which core does not tell apart.
+pub fn cut_off_note(shown: usize) -> Option<(String, Tone)> {
+    let note = || {
+        format!(
+            "Only the first {} results are shown",
+            grouped(LISTED_AT_MOST)
+        )
+    };
+    (shown >= LISTED_AT_MOST).then(|| (note(), Tone::Muted))
 }
 
 /// A number the way a person reads it: `1,000`, not `1000`.
@@ -634,12 +642,12 @@ mod tests {
     fn of_too_many_recently_added_videos_the_newest_are_left() {
         let now = noon();
         let second = Duration::from_secs(1);
-        let most = u32::try_from(RECENTLY_ADDED_AT_MOST).expect("a small number");
+        let most = u32::try_from(LISTED_AT_MOST).expect("a small number");
         // one more than there may be, each a second older than the one before
         let files = (0..=most).map(|age| file(&format!("{age:04}.mkv"), Some(now - age * second)));
         let recent = recently_added(&FileStore::from_iter(files), Timespan::Day, now);
 
-        assert_eq!(recent.len(), RECENTLY_ADDED_AT_MOST);
+        assert_eq!(recent.len(), LISTED_AT_MOST);
         assert_eq!(recent[0].as_str(), "0000.mkv");
         let oldest_left = format!("{:04}.mkv", most - 1);
         assert_eq!(recent[recent.len() - 1].as_str(), oldest_left);
@@ -660,22 +668,13 @@ mod tests {
 
     #[test]
     fn a_list_that_was_cut_off_says_so_and_a_shorter_one_says_nothing() {
-        assert_eq!(cut_off_note(0, 300), None);
-        assert_eq!(cut_off_note(299, 300), None);
-        let cut_off = |at_most| cut_off_note(at_most, at_most).expect("a note");
-        assert_eq!(
-            cut_off(300),
-            (
-                "Only the first 300 results are shown".to_string(),
-                Tone::Muted
-            )
+        assert_eq!(cut_off_note(0), None);
+        assert_eq!(cut_off_note(LISTED_AT_MOST - 1), None);
+        let cut_off = (
+            "Only the first 1,000 results are shown".to_string(),
+            Tone::Muted,
         );
-        assert_eq!(cut_off(1_000).0, "Only the first 1,000 results are shown");
-        // the two lists core cuts off
-        for at_most in [crate::fuzzy::FOUND_AT_MOST, RECENTLY_ADDED_AT_MOST] {
-            let (note, _) = cut_off(at_most);
-            assert!(note.ends_with(char::is_alphanumeric), "{note:?}");
-        }
+        assert_eq!(cut_off_note(LISTED_AT_MOST), Some(cut_off));
     }
 
     #[test]
