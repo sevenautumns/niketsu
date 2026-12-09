@@ -5,19 +5,19 @@ use tracing::Level;
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
 pub struct Args {
-    /// UI to use
+    /// Run in a window (iced) or in the terminal (ratatui)
     #[arg(value_enum, short, long, default_value_t = UI::default())]
     pub ui: UI,
-    /// Skip the initial refresh of the file database
+    /// Do not scan the library folders on start
     #[arg(short, long)]
     pub skip_database_refresh: bool,
-    /// Auto-connect from config
+    /// Join the last room on start, or do not, whatever the settings say
     #[arg(short, long)]
     pub auto_connect: Option<bool>,
-    /// Set the terminal log level (Incompatible with ratatui)
+    /// How much of the log is written to the terminal (not with ratatui)
     #[arg(short = 't', long, default_value_t = LogLevel::default())]
     pub log_level_terminal: LogLevel,
-    /// Set the chat log level
+    /// How much of the log is shown in the chat
     #[arg(short = 'c', long, default_value_t = LogLevel::default())]
     pub log_level_chat: LogLevel,
 }
