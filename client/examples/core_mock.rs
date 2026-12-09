@@ -70,11 +70,11 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
             UserInterfaceEvent::PlaylistChange(p) => {
                 self.playlist = p.playlist;
             }
-            UserInterfaceEvent::Join(join) => self.user_change.name = join.username,
-            UserInterfaceEvent::UserChange(u) => {
-                self.user_change.name = u.name;
-                self.user_change.ready = u.ready;
-            }
+            UserInterfaceEvent::Join(join) => self.change_me(UserChange {
+                name: join.username,
+                ready: self.user_change.ready,
+            }),
+            UserInterfaceEvent::UserChange(change) => self.change_me(change),
             UserInterfaceEvent::UserMessage(m) => self.ui.player_message(
                 PlayerMessageInner {
                     message: m.message,
@@ -86,6 +86,26 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
             ),
             _ => {}
         }
+    }
+
+    /// This user is renamed or set ready: their row of the room as well,
+    /// which is the one under their former name.
+    fn change_me(&mut self, change: UserChange) {
+        let former = std::mem::replace(&mut self.user_change, change);
+        let me = &self.user_change;
+        let users = self
+            .user_list
+            .iter()
+            .map(|user| match user.name == former.name {
+                true => UserStatus {
+                    name: me.name.clone(),
+                    ready: me.ready,
+                    ..user.clone()
+                },
+                false => user.clone(),
+            });
+        let room = self.user_list.get_room_name().clone();
+        self.user_list = UserList::new(room, users.collect::<Vec<_>>());
     }
 
     fn send_changes(&mut self) {
