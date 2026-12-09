@@ -463,6 +463,14 @@ pub fn can_stream_from_user(playlist: &[PlaylistRow], users: &[UserRow]) -> bool
     playlist.iter().any(missing) && users.iter().any(shared)
 }
 
+/// Whether [`Action::ShareVideo`](super::Action::ShareVideo) has anything
+/// to do: a video plays, and this user has a file of it in their library.
+/// A video that is a URL is no file. A front end that offers the action by
+/// a control offers it only then.
+pub fn can_share_video(playing: Option<&Video>, library: &FileStore) -> bool {
+    playing.is_some_and(|video| library.find_file(video.as_str()).is_some())
+}
+
 /// Whether this user is in a room, and in which.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RoomStatus {
@@ -922,6 +930,20 @@ mod tests {
     fn a_video_in_the_library_is_not_streamed() {
         let users = [user_row(false, true)];
         assert!(!can_stream_from_user(&[playlist_row(true, true)], &users));
+    }
+
+    #[test]
+    fn a_playing_video_of_the_library_can_be_shared_and_nothing_else() {
+        let file = |name: &str| FileEntry::new(name.to_string(), PathBuf::from(name), None);
+        let library = FileStore::from_iter([file("a.mkv"), file("b.mkv")]);
+        let video = |name: &str| Video::from(name);
+
+        assert!(can_share_video(Some(&video("a.mkv")), &library));
+        // nothing plays; no file of what plays; a URL, which is no file
+        assert!(!can_share_video(None, &library));
+        assert!(!can_share_video(Some(&video("c.mkv")), &library));
+        let url = video("https://example.org/watch");
+        assert!(!can_share_video(Some(&url), &library));
     }
 
     #[test]

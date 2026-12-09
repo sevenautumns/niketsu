@@ -10,7 +10,7 @@ use niketsu_core::config::Config;
 use niketsu_core::log_err;
 use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::ui::{
-    ChatLine, LibraryStatus, NAME, PlaylistRow, UiModel, UserInterface, UserRow,
+    ChatLine, LibraryStatus, NAME, PlaylistRow, UiModel, UserInterface, UserRow, can_share_video,
     can_stream_from_user,
 };
 use niketsu_core::user::UserStatus;
@@ -229,6 +229,14 @@ impl ViewModel {
             self.playlist_widget_state.rows(),
             self.users_widget_state.rows(),
         )
+    }
+
+    /// Whether a video plays that this user has a file of: core says so,
+    /// and the button to share is offered then.
+    pub fn can_share(&self) -> bool {
+        let playing = self.model.playing_video.get_inner_arc();
+        let library = self.model.file_database.get_inner_arc();
+        can_share_video(playing.as_ref().as_ref(), &library)
     }
 
     pub fn is_sharing(&self) -> bool {

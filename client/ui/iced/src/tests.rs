@@ -936,6 +936,20 @@ async fn the_controls_of_the_window_ask_core() {
     window.click(Action::StopSharing.label()).await;
     assert_eq!(window.asked(), [FileShareChange {}.into()]);
 
+    // a video the user has no file of is nothing to share, and neither
+    // is no video; what is shared already can still be stopped
+    window.core.video_share(false);
+    window.core.video_change(Some(Video::from(NOT_IN_LIBRARY)));
+    window.published();
+    assert_eq!(window.clicked(Action::ShareVideo.label()).len(), 0);
+    window.core.video_change(None);
+    window.published();
+    assert_eq!(window.clicked(Action::ShareVideo.label()).len(), 0);
+    window.core.video_share(true);
+    window.published();
+    window.click(Action::StopSharing.label()).await;
+    assert_eq!(window.asked(), [FileShareChange {}.into()]);
+
     window.click(Action::RescanLibrary.label()).await;
     assert_eq!(window.asked(), [FileDatabaseChange::StartUpdate.into()]);
     window.core.file_database_status(0.4);
