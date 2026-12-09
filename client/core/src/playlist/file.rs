@@ -13,6 +13,7 @@ use tokio::sync::Semaphore;
 
 use super::handler::PlaylistHandler;
 use crate::PROJECT_DIRS;
+use crate::fuzzy::FOUND_AT_MOST;
 use crate::room::RoomName;
 use crate::util::FuzzyResult;
 
@@ -54,6 +55,7 @@ impl PlaylistBrowser {
             })
             .collect::<Vec<_>>();
         lists.par_sort_by_key(|r| -r.score);
+        lists.truncate(FOUND_AT_MOST);
         lists
     }
 

@@ -36,6 +36,7 @@ use iced_test::selector::Candidate;
 use iced_test::simulator;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
+use niketsu_core::fuzzy::FOUND_AT_MOST;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
@@ -1618,6 +1619,25 @@ async fn nothing_found_is_nothing_to_add() {
     assert_eq!(window.asked(), []);
 }
 
+#[tokio::test]
+async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
+    let mut window = Window::in_room().await;
+    let more = FOUND_AT_MOST + 50;
+    let files = (0..more).map(|video| file(&numbered(video), HOUR));
+    window.core.file_database(FileStore::from_iter(files));
+    window.published();
+
+    // with nothing typed every video is found
+    window.click(Action::SearchLibrary.label()).await;
+    window.click_found(Search::Library, 0).await;
+    window.send(ShiftHeld(true)).await;
+    window.click_found(Search::Library, FOUND_AT_MOST - 1).await;
+    window.send(ShiftHeld(false)).await;
+    assert_eq!(window.found().len(), FOUND_AT_MOST);
+    window.press_with_shift(Named::ArrowDown).await;
+    assert_eq!(window.found().len(), FOUND_AT_MOST, "there is no row below");
+}
+
 // the search of the playlist
 
 #[tokio::test]
@@ -1850,8 +1870,8 @@ async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
 
 #[tokio::test]
 async fn every_recently_added_video_is_shown_and_counted() {
-    // more than a search for a name shows of what it found
-    const RECENT: usize = 150;
+    // more than a search gives of what it found
+    const RECENT: usize = FOUND_AT_MOST + 50;
     let recent = Search::Recent;
     let mut window = Window::in_room().await;
     let files = (0..RECENT).map(|video| file(&numbered(video), HOUR));
