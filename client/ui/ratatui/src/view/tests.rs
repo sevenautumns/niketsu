@@ -1489,6 +1489,12 @@ async fn library_folders_are_saved_by_core_as_they_change() {
     tui.press_ctrl('d');
     assert_eq!(tui.asked(), [folders(&["/videos/films", "/videos/new"])]);
     assert_eq!(tui.context(), Context::LibraryFolders);
+
+    // the list is two folders long before core has answered: the cursor
+    // goes round it, back to the first
+    tui.press(KeyCode::Down).press(KeyCode::Down);
+    tui.press_ctrl('d');
+    assert_eq!(tui.asked(), [folders(&["/videos/new"])]);
 }
 
 #[tokio::test]

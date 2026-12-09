@@ -72,6 +72,8 @@ impl MediaDirWidgetState {
             && i < self.media_paths.len()
         {
             _ = self.media_paths.remove(i);
+            // the list is shorter at once, not when core has answered
+            self.update_len();
         }
     }
 
