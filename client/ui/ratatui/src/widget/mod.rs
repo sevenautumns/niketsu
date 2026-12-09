@@ -1,4 +1,4 @@
-use niketsu_core::ui::{TextField, Tone, cut_off_note};
+use niketsu_core::ui::{Listed, TextField, Tone, cut_off_note, nothing_listed};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect, Size};
 use ratatui::style::{Modifier, Style};
@@ -218,6 +218,18 @@ fn cut_off_line(shown: usize, theme: Theme) -> Line<'static> {
         Some((note, tone)) => note_line(note, tone, theme).left_aligned(),
         None => Line::default(),
     }
+}
+
+/// Says what core says of an empty `list` in the first row of `area`,
+/// the rows of a list inside its frame. Drawn after the list, which drew
+/// its frame and no row.
+fn render_nothing_listed(list: Listed, area: Rect, buf: &mut Buffer, theme: Theme) {
+    let (note, tone) = nothing_listed(list);
+    let row = Rect {
+        height: area.height.min(1),
+        ..area
+    };
+    note_line(note, tone, theme).render(row, buf);
 }
 
 /// A row of a form: the cursor's mark if the cursor is on it, and its

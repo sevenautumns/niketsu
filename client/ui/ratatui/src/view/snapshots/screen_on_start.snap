@@ -5,7 +5,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │alice (you)  Not ready                                                   ││ 0 videos                                                                │
 │                                                                         │└─────────────────────────────────────────────────────────────────────────┘
 │                                                                         │┌Recently added videos──────────────────────────────────────────Past month┐
-│                                                                         ││                                                                         │
+│                                                                         ││Nothing was added in this time span                                      │
 │                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
@@ -48,6 +48,7 @@ styles, by row and columns
     0  61..74 fg:Yellow
     1  6..12 fg:DarkGray | 14..23 fg:Yellow
     3  139..149 fg:DarkGray
+    4  76..149 fg:DarkGray
     9  71..74 fg:DarkGray
    12  146..149 fg:DarkGray
    13  75..150 fg:Magenta

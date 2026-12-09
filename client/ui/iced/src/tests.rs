@@ -42,10 +42,10 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    Action, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST, PlaylistChange,
-    RestoreDefaults, RoomStatus, Scope, SettingsChange, TextField, Timespan, UserChange,
-    UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow, VideoChange,
-    cut_off_note, video_count,
+    Action, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST, Listed,
+    PlaylistChange, RestoreDefaults, RoomStatus, Scope, SettingsChange, TextField, Timespan,
+    UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow,
+    VideoChange, cut_off_note, nothing_listed, video_count,
 };
 use niketsu_core::user::UserStatus;
 
@@ -1737,6 +1737,20 @@ async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
     window.look_for(Search::Library, &numbered(7)).await;
     assert_eq!(window.found(), [numbered(7)]);
     assert!(!window.shows(&cut_off));
+}
+
+#[tokio::test]
+async fn a_search_that_found_nothing_says_so() {
+    let mut window = Window::in_room().await;
+    let (nothing, _) = nothing_listed(Listed::Found);
+    window.click(Action::SearchLibrary.label()).await;
+    window.look_for(Search::Library, "qqqqqq").await;
+    assert_eq!(window.found(), [""; 0]);
+    assert!(window.shows(nothing));
+
+    window.look_for(Search::Library, "").await;
+    assert!(!window.found().is_empty());
+    assert!(!window.shows(nothing));
 }
 
 // the search of the playlist

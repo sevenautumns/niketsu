@@ -3,14 +3,14 @@ use std::time::SystemTime;
 use delegate::delegate;
 use niketsu_core::file_database::FileStore;
 use niketsu_core::playlist::Video;
-use niketsu_core::ui::{Pane, Timespan, Tone, recently_added};
+use niketsu_core::ui::{Listed, Pane, Timespan, Tone, recently_added};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
 use ratatui::widgets::{List, ListItem, StatefulWidget};
 
 use super::nav::ListNavigationState;
-use super::{count_line, cut_off_line, note_line, pane};
+use super::{count_line, cut_off_line, note_line, pane, render_nothing_listed};
 use crate::keymap::Step;
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
@@ -126,6 +126,7 @@ impl StatefulWidget for RecentlyWidget {
             .title_top(timespan.right_aligned())
             .title_bottom(cut_off_line(state.len(), theme))
             .title_bottom(count_line(state.len(), theme));
+        let rows = block.inner(area);
 
         let video_list = List::new(recently_added)
             .block(block)
@@ -133,6 +134,9 @@ impl StatefulWidget for RecentlyWidget {
             .highlight_style(theme.cursor());
 
         state.nav_state.render(video_list, area, buf);
+        if state.len() == 0 {
+            render_nothing_listed(Listed::RecentlyAdded, rows, buf, theme);
+        }
     }
 }
 
