@@ -29,7 +29,8 @@ use crate::main_window::PaneKind;
 use crate::message::{KeyPress, MessageHandler, ModelChanged, ShiftHeld};
 use crate::perform::Place;
 use crate::styling::text_size;
-use crate::widget::file_search::{self, FileSearchWidgetState};
+use crate::widget::search::message::search as search_for;
+use crate::widget::search::{self, Search, SearchState};
 use crate::widget::{modal, settings};
 
 #[derive(Debug)]
@@ -43,7 +44,9 @@ pub struct ViewModel {
     pub playlist_widget_state: PlaylistWidgetState,
     pub chat_widget_state: ChatWidgetState,
     pub database_widget_state: DatabaseWidgetState,
-    pub file_search_widget_state: FileSearchWidgetState,
+    /// The search of the library, and the one of the playlist.
+    pub file_search_widget_state: SearchState,
+    pub playlist_search_widget_state: SearchState,
     pub panes: pane_grid::State<PaneKind>,
     /// Whether a click on a row of a list selects up to that row, where it
     /// picks the row alone otherwise: while Shift is held.
@@ -74,6 +77,7 @@ impl ViewModel {
             chat_widget_state: Default::default(),
             database_widget_state: Default::default(),
             file_search_widget_state: Default::default(),
+            playlist_search_widget_state: Default::default(),
             panes,
             selects_several: false,
         };
@@ -93,7 +97,7 @@ impl ViewModel {
                 &self.settings_widget_state,
                 &self.iced_config.theme,
             )),
-            Place::Search => Some(file_search::view(&self.file_search_widget_state)),
+            Place::Search(of) => Some(search::view(of, self.search(of))),
             Place::VideoMenu => Some(playlist::context_view(&self.playlist_widget_state)),
         };
         modal(base, overlay)
@@ -113,10 +117,25 @@ impl ViewModel {
         self.model.user.get_inner()
     }
 
+    pub fn search(&self, search: Search) -> &SearchState {
+        match search {
+            Search::Library => &self.file_search_widget_state,
+            Search::Playlist => &self.playlist_search_widget_state,
+        }
+    }
+
+    pub fn search_mut(&mut self, search: Search) -> &mut SearchState {
+        match search {
+            Search::Library => &mut self.file_search_widget_state,
+            Search::Playlist => &mut self.playlist_search_widget_state,
+        }
+    }
+
     /// Takes over what changed in the model. What core describes (the chat,
     /// the users, the library, the playlist) is described anew when any
-    /// value it is made of changed.
-    pub fn update_from_inner_model(&mut self) {
+    /// value it is made of changed. A search of the playlist that is open
+    /// looks through the new one.
+    pub fn update_from_inner_model(&mut self) -> Task<Message> {
         let model = &self.model;
         let library = model.file_database.changed();
         let scan = model.file_database_status.changed();
@@ -143,6 +162,11 @@ impl ViewModel {
         if config {
             let config = self.model.config.get_inner_arc();
             self.settings_widget_state.follow(&config);
+        }
+        let searched = &self.playlist_search_widget_state;
+        match playlist && searched.is_active() {
+            true => search_for(Search::Playlist, searched.query().to_string(), &self.model),
+            false => Task::none(),
         }
     }
 

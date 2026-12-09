@@ -12,6 +12,11 @@
 //! its widgets do not outlive a message, so a drag cannot be simulated:
 //! those are tested by their messages. A picture of the window is not
 //! compared; how it looks needs a person.
+//!
+//! What a message asks of the widgets, a scroll or the focus, is done to
+//! the window as it is laid out, and that layout does outlive a message:
+//! how far a list is scrolled and which field has the keyboard are kept
+//! from one to the next, as in the window.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -19,9 +24,13 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use futures::{FutureExt, StreamExt};
+use iced::advanced::renderer::Headless;
+use iced::advanced::widget::Operation;
+use iced::advanced::widget::operation::{Outcome, Scrollable};
 use iced::keyboard::key::Named;
 use iced::widget::{Id, pane_grid};
-use iced::{Task, Theme};
+use iced::{Font, Rectangle, Size, Task, Theme, Vector};
+use iced_test::runtime::user_interface::{Cache, UserInterface as Widgets};
 use iced_test::runtime::{self, clipboard, task};
 use iced_test::selector::Candidate;
 use iced_test::simulator;
@@ -39,11 +48,15 @@ use niketsu_core::user::UserStatus;
 use crate::config::IcedConfig;
 use crate::message::{KeyPress, Message, MessageHandler, ModelChanged, PaneResized, ShiftHeld};
 use crate::perform::{Place, Unsupported};
+use crate::styling::text_size;
 use crate::view::{Flags, ViewModel};
 use crate::widget::chat::message::MessageInput;
 use crate::widget::chat::{self};
-use crate::widget::file_search::message::{Click, Query};
+use crate::widget::operation::List;
+use crate::widget::playlist::LIST as PLAYLIST;
 use crate::widget::playlist::message::{AddVideo, Dragged, OpenContext, Press, Release};
+use crate::widget::search::Search;
+use crate::widget::search::message::{Click, Query};
 use crate::widget::settings::message::{PortInput, RemoveFolder, ThemeChange};
 use crate::widget::settings::{FOLDER, PORT, RELAY, ROOM, USERNAME};
 
@@ -112,12 +125,75 @@ fn playlist() -> Playlist {
     Playlist::from_iter([FIRST, PLAYING, THIRD, NOT_IN_LIBRARY])
 }
 
+/// The size of the window the tests lay out: the one niketsu opens with.
+const SIZE: Size = Size::new(1024.0, 768.0);
+
+/// How far off a row may be and still count as shown: what scrolls is
+/// placed on whole pixels.
+const PIXEL: f32 = 1.0;
+
+/// How many videos [`numbered`] names: more than a list shows at once.
+const MANY: usize = 60;
+
+/// The name of one of [`MANY`] videos.
+fn numbered(video: usize) -> String {
+    format!("Long Run - {video:03}.mkv")
+}
+
+/// Where a list is, how far it is scrolled, and where the row is that
+/// its selection reaches to.
+struct Look {
+    list: List,
+    scrolling: Option<(Rectangle, Vector)>,
+    reached: Option<Rectangle>,
+}
+
+impl Look {
+    fn at(list: List) -> Self {
+        let (scrolling, reached) = (None, None);
+        Self {
+            list,
+            scrolling,
+            reached,
+        }
+    }
+}
+
+impl Operation for Look {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        _content_bounds: Rectangle,
+        translation: Vector,
+        _state: &mut dyn Scrollable,
+    ) {
+        if id == Some(&Id::new(self.list.scroll)) {
+            self.scrolling = Some((bounds, translation));
+        }
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        if id == Some(&Id::new(self.list.reached)) {
+            self.reached = Some(bounds);
+        }
+    }
+}
+
 /// The window and the core end of its model.
 struct Window {
     view_model: ViewModel,
     core: UserInterface,
     /// What the clipboard holds when the window reads it.
     clipboard: Option<String>,
+    /// What the widgets of the window keep from one message to the next:
+    /// how far a list is scrolled, which field has the keyboard.
+    widgets: Cache,
+    renderer: iced::Renderer,
 }
 
 impl Window {
@@ -125,6 +201,8 @@ impl Window {
     fn started(config: Config) -> Self {
         SAVED.with_borrow_mut(Vec::clear);
         let core = UserInterface::new(&config);
+        let renderer = iced::Renderer::new(Font::DEFAULT, text_size::BODY.into(), None);
+        let renderer = futures::executor::block_on(renderer).expect("a renderer without a window");
         let view_model = ViewModel::new(Flags {
             iced_config: IcedConfig::default(),
             save_iced_config: save,
@@ -134,6 +212,8 @@ impl Window {
             view_model,
             core,
             clipboard: None,
+            widgets: Cache::default(),
+            renderer,
         }
     }
 
@@ -162,31 +242,107 @@ impl Window {
         window
     }
 
+    /// The window of a user whose playlist and library hold [`MANY`]
+    /// videos, more than either shows at once, of which `playing` plays.
+    async fn with_many(playing: usize) -> Self {
+        let mut window = Self::in_room().await;
+        let names: Vec<String> = (0..MANY).map(numbered).collect();
+        let file = |name: &String| {
+            let path = PathBuf::from("/videos/shows").join(name);
+            FileEntry::new(name.clone(), path, Some(SystemTime::UNIX_EPOCH))
+        };
+        let core = &mut window.core;
+        core.file_database(FileStore::from_iter(names.iter().map(file)));
+        core.playlist(Playlist::from_iter(names.iter().map(String::as_str)));
+        core.video_change(Some(Video::from(numbered(playing).as_str())));
+        window.published();
+        window
+    }
+
     /// Takes in what core published, as the window does on its notify.
     fn published(&mut self) {
         let _snap_the_chat = ModelChanged.handle(&mut self.view_model);
     }
 
     /// Handles `message` as the runtime does: what its task gives is
-    /// handled as well, and the clipboard is the one of the test.
+    /// handled as well, and the clipboard is the one of the test. What
+    /// core publishes meanwhile is taken in, as on the window's notify.
     async fn send(&mut self, message: impl Into<Message>) {
         let mut messages = VecDeque::from([message.into()]);
         while let Some(message) = messages.pop_front() {
-            let task: Task<Message> = message.handle(&mut self.view_model);
-            let mut asked =
-                task::into_stream(task).unwrap_or_else(|| futures::stream::empty().boxed());
-            while let Some(action) = asked.next().await {
-                match action {
-                    runtime::Action::Output(message) => messages.push_back(message),
-                    runtime::Action::Clipboard(clipboard::Action::Read { channel, .. }) => {
-                        let _ = channel.send(self.clipboard.clone());
-                    }
-                    // a focus, a scroll: nothing a test without a window has
-                    _ => {}
-                }
-            }
-            self.published();
+            let task = message.handle(&mut self.view_model);
+            messages.extend(self.run(task).await);
+            let task = ModelChanged.handle(&mut self.view_model);
+            messages.extend(self.run(task).await);
         }
+    }
+
+    /// Does what `task` asks of the runtime, and gives the messages that
+    /// come of it.
+    async fn run(&mut self, task: Task<Message>) -> Vec<Message> {
+        let mut messages = Vec::new();
+        let mut asked = task::into_stream(task).unwrap_or_else(|| futures::stream::empty().boxed());
+        while let Some(action) = asked.next().await {
+            match action {
+                runtime::Action::Output(message) => messages.push(message),
+                runtime::Action::Clipboard(clipboard::Action::Read { channel, .. }) => {
+                    let _ = channel.send(self.clipboard.clone());
+                }
+                runtime::Action::Widget(mut operation) => self.operate(operation.as_mut()),
+                _ => {}
+            }
+        }
+        messages
+    }
+
+    /// Lets `operation` go through the widgets of the window as they are
+    /// laid out now, and after it the one it says is to follow.
+    fn operate(&mut self, operation: &mut dyn Operation) {
+        let widgets = std::mem::take(&mut self.widgets);
+        let view = self.view_model.view();
+        let mut window = Widgets::build(view, SIZE, widgets, &mut self.renderer);
+        window.operate(&self.renderer, operation);
+        let mut then = operation.finish();
+        while let Outcome::Chain(mut next) = then {
+            window.operate(&self.renderer, next.as_mut());
+            then = next.finish();
+        }
+        self.widgets = window.into_cache();
+    }
+
+    /// Puts the cursor into the field `id`, as a click into it does.
+    async fn focus(&mut self, id: &'static str) {
+        let focus = iced::widget::operation::focus(Id::new(id));
+        assert_eq!(self.run(focus).await.len(), 0);
+    }
+
+    /// Whether `list` shows the row its selection reaches to, in full.
+    fn shows_reached(&mut self, list: List) -> bool {
+        let mut look = Look::at(list);
+        self.operate(&mut look);
+        let (shown, scrolled) = look.scrolling.expect("the list scrolls in something");
+        let row = look.reached.expect("the selection reaches to a row");
+        let top = row.y - scrolled.y;
+        top >= shown.y - PIXEL && top + row.height <= shown.y + shown.height + PIXEL
+    }
+
+    /// How far `list` is scrolled.
+    fn scrolled(&mut self, list: List) -> f32 {
+        let mut look = Look::at(list);
+        self.operate(&mut look);
+        let (_, scrolled) = look.scrolling.expect("the list scrolls in something");
+        scrolled.y
+    }
+
+    /// Types `query` into the field of `search`, in place of what it holds.
+    async fn look_for(&mut self, search: Search, query: &str) {
+        let query = query.to_string();
+        self.send(Query { search, query }).await;
+    }
+
+    /// Clicks the found video at `index` of `search`.
+    async fn click_found(&mut self, search: Search, index: usize) {
+        self.send(Click { search, index }).await;
     }
 
     /// The messages of a click on what shows `text`.
@@ -333,9 +489,14 @@ impl Window {
         picked.iter().map(|video| video.as_str().into()).collect()
     }
 
-    /// The found videos of the search that are selected.
+    /// The found videos of the search of the library that are selected.
     fn found(&self) -> Vec<String> {
-        let found = self.view_model.file_search_widget_state.selected();
+        self.found_in(Search::Library)
+    }
+
+    /// The found videos of `search` that are selected.
+    fn found_in(&self, search: Search) -> Vec<String> {
+        let found = self.view_model.search(search).selected();
         found.iter().map(|video| video.as_str().into()).collect()
     }
 }
@@ -1172,20 +1333,143 @@ async fn a_video_from_outside_lands_below_the_picked_one_or_at_the_end() {
     assert_eq!(window.asked(), []);
 }
 
+// the cursor of the playlist
+
+#[tokio::test]
+async fn up_and_down_move_the_cursor_of_the_playlist() {
+    let mut window = Window::in_room().await;
+    window.press(Named::ArrowDown).await;
+    assert_eq!(window.picked(), [FIRST], "without a cursor, the first");
+    window.press(Named::ArrowDown).await;
+    assert_eq!(window.picked(), [PLAYING]);
+    window.press(Named::ArrowUp).await;
+    window.press(Named::ArrowUp).await;
+    assert_eq!(
+        window.picked(),
+        [NOT_IN_LIBRARY],
+        "from the first to the last"
+    );
+    window.press(Named::ArrowDown).await;
+    assert_eq!(window.picked(), [FIRST], "and from the last to the first");
+
+    // a cursor that moves leaves the videos picked with it
+    window.pick_up_to(THIRD).await;
+    assert_eq!(window.picked(), [FIRST, PLAYING, THIRD]);
+    window.press(Named::ArrowDown).await;
+    assert_eq!(window.picked(), [PLAYING]);
+    assert_eq!(window.asked(), [], "moving asks for nothing");
+
+    // the video under the cursor is the one acted on
+    window.send(Action::Remove).await;
+    assert_eq!(window.asked_playlist(), [FIRST, THIRD, NOT_IN_LIBRARY]);
+}
+
+#[tokio::test]
+async fn a_click_on_the_video_a_key_moved_to_is_the_first_on_it() {
+    let mut window = Window::in_room().await;
+    window.pick(FIRST).await;
+    window.press(Named::ArrowDown).await;
+    window.pick(PLAYING).await;
+    assert_eq!(window.asked(), [], "one click plays nothing");
+    window.pick(PLAYING).await;
+    let played = VideoChange {
+        video: Video::from(PLAYING),
+    };
+    assert_eq!(window.asked(), [played.into()]);
+}
+
+#[tokio::test]
+async fn up_and_down_are_not_the_playlists_while_a_field_has_the_keyboard() {
+    let mut window = Window::in_room().await;
+    window.pick(FIRST).await;
+
+    // the field of the chat takes what is typed, and no arrow up or down
+    window.focus(chat::MESSAGE).await;
+    window.press(Named::ArrowDown).await;
+    window.press_with_shift(Named::ArrowDown).await;
+    assert_eq!(window.picked(), [FIRST]);
+    window.press(Named::ArrowUp).await;
+    assert_eq!(window.picked(), [FIRST]);
+
+    // nor below a modal
+    let mut window = Window::in_room().await;
+    window.pick(FIRST).await;
+    window.click(Action::OpenSettings.label()).await;
+    window.press(Named::ArrowDown).await;
+    window.press(Named::ArrowUp).await;
+    window.press(Named::ArrowUp).await;
+    assert_eq!(window.picked(), [FIRST]);
+}
+
+#[tokio::test]
+async fn the_playlist_scrolls_to_the_video_a_key_moved_to() {
+    let mut window = Window::with_many(0).await;
+    assert_eq!(window.scrolled(PLAYLIST), 0.0);
+
+    // down video by video: each shows while the cursor is on it
+    for video in 0..MANY {
+        window.press(Named::ArrowDown).await;
+        assert_eq!(window.picked(), [numbered(video)]);
+        assert!(window.shows_reached(PLAYLIST), "video {video}");
+    }
+    let end = window.scrolled(PLAYLIST);
+    assert!(end > 0.0, "the playlist is longer than its pane");
+
+    // the playlist moves only when the cursor leaves what it shows
+    window.press(Named::ArrowUp).await;
+    assert_eq!(window.scrolled(PLAYLIST), end);
+
+    // from the last video round to the first, and back
+    window.press(Named::ArrowDown).await;
+    window.press(Named::ArrowDown).await;
+    assert_eq!(window.picked(), [numbered(0)]);
+    assert_eq!(window.scrolled(PLAYLIST), 0.0);
+    window.press(Named::ArrowUp).await;
+    assert_eq!(window.scrolled(PLAYLIST), end);
+}
+
+#[tokio::test]
+async fn the_playlist_scrolls_to_a_video_taken_into_the_selection() {
+    let mut window = Window::with_many(0).await;
+    window.pick(&numbered(0)).await;
+    for taken_in in 1..MANY {
+        window.press_with_shift(Named::ArrowDown).await;
+        assert!(window.shows_reached(PLAYLIST), "video {taken_in}");
+    }
+    assert_eq!(window.picked().len(), MANY);
+    assert!(window.scrolled(PLAYLIST) > 0.0);
+}
+
+#[tokio::test]
+async fn the_playlist_goes_to_the_playing_video() {
+    let playing = MANY - 10;
+    let mut window = Window::with_many(playing).await;
+    window.click(Action::GoToPlaying.label()).await;
+    assert_eq!(window.picked(), [numbered(playing)]);
+    assert!(window.shows_reached(PLAYLIST));
+    assert!(window.scrolled(PLAYLIST) > 0.0);
+    assert_eq!(window.asked(), [], "going to a video asks for nothing");
+
+    // nothing of the playlist plays: there is nowhere to go
+    for elsewhere in [None, Some(Video::from(NOT_IN_PLAYLIST))] {
+        window.core.video_change(elsewhere);
+        window.published();
+        assert_eq!(window.clicked(Action::GoToPlaying.label()).len(), 0);
+        window.send(Action::GoToPlaying).await;
+        assert_eq!(window.picked(), [numbered(playing)]);
+    }
+}
+
 // the search of the library
 
 #[tokio::test]
 async fn a_found_video_lands_below_the_picked_one_or_at_the_end() {
     let mut window = Window::in_room().await;
     window.click(Action::SearchLibrary.label()).await;
-    assert_eq!(window.place(), Place::Search);
+    assert_eq!(window.place(), Place::Search(Search::Library));
     assert_eq!(window.found().len(), 1, "all videos are found");
 
-    window
-        .send(Query {
-            query: "winter".into(),
-        })
-        .await;
+    window.look_for(Search::Library, "winter").await;
     assert_eq!(window.found(), [NOT_IN_PLAYLIST]);
 
     // Enter outside the field, as in it
@@ -1194,7 +1478,8 @@ async fn a_found_video_lands_below_the_picked_one_or_at_the_end() {
         window.asked_playlist(),
         [FIRST, PLAYING, THIRD, NOT_IN_LIBRARY, NOT_IN_PLAYLIST]
     );
-    assert_eq!(window.place(), Place::Search, "the search stays for more");
+    let library = Place::Search(Search::Library);
+    assert_eq!(window.place(), library, "the search stays for more");
 
     // below the picked video, once it is off the playlist again
     window.press(Named::Escape).await;
@@ -1202,9 +1487,7 @@ async fn a_found_video_lands_below_the_picked_one_or_at_the_end() {
     window.published();
     window.pick(FIRST).await;
     window.click(Action::SearchLibrary.label()).await;
-    window
-        .press_in(crate::widget::file_search::QUERY, Named::Enter)
-        .await;
+    window.press_in(Search::Library.query(), Named::Enter).await;
     assert_eq!(
         window.asked_playlist(),
         [FIRST, NOT_IN_PLAYLIST, PLAYING, THIRD, NOT_IN_LIBRARY]
@@ -1231,11 +1514,11 @@ async fn the_cursor_of_the_search_goes_round_and_a_second_click_adds() {
     // one click moves the cursor, the next one on the same video adds it
     window.core.playlist(Playlist::default());
     window.published();
-    window.send(Click { index: 1 }).await;
+    window.click_found(Search::Library, 1).await;
     let second = under_cursor(&window);
     assert_ne!(second, first);
     assert_eq!(window.asked(), []);
-    window.send(Click { index: 1 }).await;
+    window.click_found(Search::Library, 1).await;
     assert_eq!(window.asked_playlist(), [second.as_str()]);
 }
 
@@ -1248,17 +1531,13 @@ async fn several_found_videos_are_added_together() {
     window.published();
     window.pick(FIRST).await;
     window.click(Action::SearchLibrary.label()).await;
-    window
-        .send(Query {
-            query: "harbour".into(),
-        })
-        .await;
+    window.look_for(Search::Library, "harbour").await;
     assert_eq!(window.found().len(), 1);
 
     // Shift and a click select up to the clicked video
-    window.send(Click { index: 0 }).await;
+    window.click_found(Search::Library, 0).await;
     window.send(ShiftHeld(true)).await;
-    window.send(Click { index: 2 }).await;
+    window.click_found(Search::Library, 2).await;
     window.send(ShiftHeld(false)).await;
     let found = window.found();
     assert_eq!(found.len(), 3);
@@ -1297,11 +1576,7 @@ async fn shift_and_down_take_the_next_found_video_in() {
     // what a new search finds is not selected with what the last one found
     window.press_with_shift(Named::ArrowDown).await;
     assert_eq!(window.found().len(), 2);
-    window
-        .send(Query {
-            query: "harbour".into(),
-        })
-        .await;
+    window.look_for(Search::Library, "harbour").await;
     assert_eq!(window.found().len(), 1);
 }
 
@@ -1310,9 +1585,7 @@ async fn nothing_found_is_nothing_to_add() {
     let mut window = Window::in_room().await;
     window.click(Action::SearchLibrary.label()).await;
     window
-        .send(Query {
-            query: "no video is called this".into(),
-        })
+        .look_for(Search::Library, "no video is called this")
         .await;
     assert!(window.found().is_empty());
     assert_eq!(window.clicked(Action::AddToPlaylist.label()).len(), 0);
@@ -1321,20 +1594,164 @@ async fn nothing_found_is_nothing_to_add() {
     assert_eq!(window.asked(), []);
 }
 
+// the search of the playlist
+
+#[tokio::test]
+async fn a_video_found_in_the_playlist_is_gone_to() {
+    let search = Search::Playlist;
+    let mut window = Window::in_room().await;
+    window.click(Action::SearchPlaylist.label()).await;
+    assert_eq!(window.place(), Place::Search(search));
+    assert_eq!(window.found_in(search), [FIRST], "all are found, in order");
+
+    window.look_for(search, "lost").await;
+    assert_eq!(window.found_in(search), [NOT_IN_LIBRARY]);
+    window.click(Action::GoToVideo.label()).await;
+    assert_eq!(
+        window.place(),
+        Place::Window,
+        "the search has done its part"
+    );
+    assert_eq!(window.picked(), [NOT_IN_LIBRARY]);
+
+    // by Enter in the field
+    window.click(Action::SearchPlaylist.label()).await;
+    assert_eq!(window.found_in(search), [NOT_IN_LIBRARY], "as it was left");
+    window.look_for(search, "03").await;
+    window.press_in(search.query(), Named::Enter).await;
+    assert_eq!(
+        (window.place(), window.picked()),
+        (Place::Window, vec![THIRD.to_string()])
+    );
+
+    // by Enter outside of it
+    window.click(Action::SearchPlaylist.label()).await;
+    window.look_for(search, "01").await;
+    window.press(Named::Enter).await;
+    assert_eq!(window.picked(), [FIRST]);
+
+    // and by a second click on a found video, where the first moves the cursor
+    window.click(Action::SearchPlaylist.label()).await;
+    window.look_for(search, "").await;
+    window.click_found(search, 1).await;
+    assert_eq!(window.place(), Place::Search(search));
+    window.click_found(search, 1).await;
+    assert_eq!(
+        (window.place(), window.picked()),
+        (Place::Window, vec![PLAYING.to_string()])
+    );
+
+    assert_eq!(window.asked(), [], "going to a video asks for nothing");
+}
+
+#[tokio::test]
+async fn the_search_of_the_playlist_has_one_video_to_go_to() {
+    let search = Search::Playlist;
+    let mut window = Window::in_room().await;
+    window.click(Action::SearchPlaylist.label()).await;
+
+    // the cursor moves as in the search of the library
+    window.press(Named::ArrowDown).await;
+    assert_eq!(window.found_in(search), [PLAYING]);
+    window.press(Named::ArrowUp).await;
+    window.press(Named::ArrowUp).await;
+    assert_eq!(window.found_in(search), [NOT_IN_LIBRARY]);
+
+    // and takes no second video with it, by a key or by a click
+    window.press(Named::ArrowDown).await;
+    window.press_with_shift(Named::ArrowDown).await;
+    assert_eq!(window.found_in(search), [FIRST]);
+    window.send(ShiftHeld(true)).await;
+    window.click_found(search, 2).await;
+    window.send(ShiftHeld(false)).await;
+    assert_eq!(window.found_in(search), [THIRD]);
+
+    // nothing found is nowhere to go
+    window.look_for(search, "no video is called this").await;
+    assert!(window.found_in(search).is_empty());
+    assert_eq!(window.clicked(Action::GoToVideo.label()).len(), 0);
+    window.press(Named::Enter).await;
+    assert_eq!(window.place(), Place::Search(search));
+    assert!(window.picked().is_empty());
+}
+
+#[tokio::test]
+async fn an_open_search_of_the_playlist_looks_through_the_playlist_as_it_changes() {
+    let search = Search::Playlist;
+    let mut window = Window::in_room().await;
+    window.click(Action::SearchPlaylist.label()).await;
+    window.look_for(search, "lost").await;
+    assert_eq!(window.found_in(search), [NOT_IN_LIBRARY]);
+
+    window.core.playlist(Playlist::from_iter([FIRST, PLAYING]));
+    window.send(ModelChanged).await;
+    assert!(window.found_in(search).is_empty(), "the video is gone");
+
+    window
+        .core
+        .playlist(Playlist::from_iter([NOT_IN_LIBRARY, FIRST]));
+    window.send(ModelChanged).await;
+    assert_eq!(window.found_in(search), [NOT_IN_LIBRARY]);
+}
+
+#[tokio::test]
+async fn a_search_scrolls_to_the_found_video_a_key_moved_to() {
+    for search in [Search::Library, Search::Playlist] {
+        let mut window = Window::with_many(0).await;
+        window.send(search.opens()).await;
+        assert_eq!(window.scrolled(search.list()), 0.0);
+        for found in 1..MANY {
+            window.press(Named::ArrowDown).await;
+            assert!(
+                window.shows_reached(search.list()),
+                "{search:?}, video {found}"
+            );
+        }
+        let end = window.scrolled(search.list());
+        assert!(end > 0.0, "{search:?} finds more than it shows");
+
+        // from the last found video round to the first, and back
+        window.press(Named::ArrowDown).await;
+        assert_eq!(window.scrolled(search.list()), 0.0, "{search:?}");
+        window.press(Named::ArrowUp).await;
+        assert_eq!(window.scrolled(search.list()), end, "{search:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_search_of_the_library_scrolls_to_a_found_video_taken_in() {
+    let search = Search::Library;
+    let mut window = Window::with_many(0).await;
+    window.send(search.opens()).await;
+    for taken_in in 1..MANY {
+        window.press_with_shift(Named::ArrowDown).await;
+        assert!(window.shows_reached(search.list()), "video {taken_in}");
+    }
+    assert_eq!(window.found().len(), MANY);
+    assert!(window.scrolled(search.list()) > 0.0);
+}
+
+#[tokio::test]
+async fn the_playlist_scrolls_to_the_found_video_it_goes_to() {
+    let search = Search::Playlist;
+    let far = numbered(MANY - 5);
+    let mut window = Window::with_many(0).await;
+    window.click(Action::SearchPlaylist.label()).await;
+    window.look_for(search, &far).await;
+    assert_eq!(window.found_in(search), [far.as_str()]);
+
+    window.press(Named::Enter).await;
+    assert_eq!(window.picked(), [far.as_str()]);
+    assert!(window.shows_reached(PLAYLIST));
+    assert!(window.scrolled(PLAYLIST) > 0.0);
+}
+
 // every action
 
 /// The actions of the core set the window does not offer yet, by the
 /// feature session of `client/ui/PLAN.md` that owns them. Each is a "no",
 /// or a "missing", in the table of `client/ui/DESIGN.md` §3.
 const NOT_YET: &[(&str, &[Action])] = &[
-    (
-        "F3",
-        &[
-            Action::SearchPlaylist,
-            Action::GoToPlaying,
-            Action::GoToVideo,
-        ],
-    ),
     ("F4", &[Action::ShowRecentlyAdded, Action::ChooseTimespan]),
     ("F5", &[Action::OpenSavedPlaylists, Action::OpenHelp]),
 ];
@@ -1368,7 +1785,7 @@ async fn what_the_window_does_not_offer_has_a_session_that_owns_it() {
         .filter(|action| action.scope() == Scope::Ratatui);
     assert_eq!(of(Scope::Ratatui), extras.copied().collect::<Vec<_>>());
 
-    // of the ways to move around the window has those of its search, and
+    // of the ways to move around the window has those of its lists, and
     // the way back
     let moved_by = [Action::MoveUp, Action::MoveDown, Action::Back];
     for action in Action::ALL

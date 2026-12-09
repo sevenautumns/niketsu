@@ -7,7 +7,7 @@ use iced::keyboard::Key;
 use iced::keyboard::key::Named;
 use iced::mouse::Cursor;
 use iced::widget::text::Wrapping;
-use iced::widget::{Column, Container, button, row, text};
+use iced::widget::{Column, Container, Id, button, row, text};
 use iced::{Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::ui::{Action, PlaylistRow, Selection, Tone, video_count};
@@ -16,6 +16,7 @@ use tracing::trace;
 use self::message::*;
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size, width};
+use crate::widget::operation::List;
 
 pub mod message;
 
@@ -37,6 +38,11 @@ const AUTOSCROLL_SPEED: f32 = 8.0;
 
 /// The id of what the playlist scrolls in.
 pub const SCROLL: &str = "playlist";
+/// The playlist as a list the keys move in.
+pub const LIST: List = List {
+    scroll: SCROLL,
+    reached: "playlist_reached",
+};
 
 /// The menu of the picked videos, opened by a right click on one of them.
 /// It says what it is about: one video by its name, several by how many
@@ -76,7 +82,10 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
 /// A video of the playlist as core describes it: the mark of the playing
 /// one, the name, and at the end of the row what core notes about it. A
 /// name too long for the row is cut, so that the note is read.
-fn video<'a>(row: &'a PlaylistRow, picked: bool) -> Element<'a, Message> {
+///
+/// Every row has a container, so that no row is another widget when a key
+/// reaches it: the `reached` one is found by its id, to be scrolled to.
+fn video<'a>(row: &'a PlaylistRow, picked: bool, reached: bool) -> Element<'a, Message> {
     let playing = match row.playing {
         true => PlaylistRow::PLAYING,
         false => "",
@@ -99,12 +108,16 @@ fn video<'a>(row: &'a PlaylistRow, picked: bool) -> Element<'a, Message> {
                 .style(styling::tone(tone)),
         );
     }
-    button(line)
+    let video = button(line)
         .clip(true)
         .padding(gap::XS)
         .width(Length::Fill)
-        .style(styling::list_row(picked))
-        .into()
+        .style(styling::list_row(picked));
+    let video = Container::new(video);
+    match reached {
+        true => video.id(Id::new(LIST.reached)).into(),
+        false => video.into(),
+    }
 }
 
 pub struct PlaylistWidget<'a> {
@@ -115,7 +128,10 @@ pub struct PlaylistWidget<'a> {
 impl<'a> PlaylistWidget<'a> {
     pub fn new(state: &'a PlaylistWidgetState) -> Self {
         let rows = state.rows.iter().enumerate();
-        let rows = rows.map(|(index, row)| video(row, state.selection.contains(index)));
+        let reached = state.selection.reach();
+        let rows = rows.map(|(index, row)| {
+            video(row, state.selection.contains(index), reached == Some(index))
+        });
 
         Self {
             state,
@@ -368,7 +384,6 @@ impl iced::advanced::Widget<Message, Theme, Renderer> for PlaylistWidget<'_> {
             iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. })
                 if !shell.is_event_captured() =>
             {
-                // TODO arrow keys
                 if modifiers.is_empty() && *key == Key::Named(Named::Delete) {
                     shell.publish(Action::Remove.into());
                 }
@@ -629,6 +644,52 @@ impl PlaylistWidgetState {
     /// Takes the video below the picked ones in as well.
     pub fn extend(&mut self) {
         self.selection.extend(self.playlist.len());
+        self.moved_by_key();
+    }
+
+    /// Moves the cursor up by one, and from the first video to the last.
+    pub fn up(&mut self) {
+        self.selection.up(self.playlist.len());
+        self.moved_by_key();
+    }
+
+    /// Moves the cursor down by one, and from the last video to the first.
+    pub fn down(&mut self) {
+        self.selection.down(self.playlist.len());
+        self.moved_by_key();
+    }
+
+    /// Whether a video of the playlist plays: there is one to go to.
+    pub fn plays(&self) -> bool {
+        self.rows.iter().any(|row| row.playing)
+    }
+
+    /// Puts the cursor on the playing video, if one of the playlist plays.
+    pub fn go_to_playing(&mut self) {
+        if let Some(row) = self.rows.iter().position(|row| row.playing) {
+            self.go_to_row(row);
+        }
+    }
+
+    /// Puts the cursor on `video`, if the playlist has it.
+    pub fn go_to(&mut self, video: &Video) {
+        if let Some(row) = self.playlist.find(video) {
+            self.go_to_row(row);
+        }
+    }
+
+    fn go_to_row(&mut self, row: usize) {
+        self.selection = Selection::at(row);
+        self.moved_by_key();
+    }
+
+    /// The cursor was moved without the pointer. A click that follows is
+    /// the first on its video, wherever the click before it was.
+    fn moved_by_key(&mut self) {
+        self.held = None;
+        if let FileInteraction::Released(_) = self.interaction {
+            self.interaction = FileInteraction::None;
+        }
     }
 
     /// Where the video under the cursor is in the playlist: the one an

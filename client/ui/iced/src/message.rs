@@ -17,10 +17,11 @@ use tracing::debug;
 use crate::perform::Place;
 use crate::view::ViewModel;
 use crate::widget::chat::message::{MessageInput, ScrollMessages};
-use crate::widget::file_search::message::{Click, Query, SearchFinished};
+use crate::widget::operation::typing;
 use crate::widget::playlist::message::{
     AddVideo, AutoScroll, Dragged, Interaction, OpenContext, Press, Release,
 };
+use crate::widget::search::message::{Click, Query, SearchFinished};
 use crate::widget::settings::message::{
     FolderInput, PasswordInput, PortInput, RelayInput, RemoveFolder, RoomInput, ThemeChange,
     UsernameInput,
@@ -66,7 +67,7 @@ pub enum Message {
     // the chat
     ScrollMessages,
     MessageInput,
-    // the search of the library
+    // the searches of the library and of the playlist
     Query,
     Click,
     SearchFinished,
@@ -87,12 +88,12 @@ pub struct ModelChanged;
 
 impl MessageHandler for ModelChanged {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        model.update_from_inner_model();
+        let follow = model.update_from_inner_model();
         if !model.model.running.get_inner() {
             return iced::exit();
         }
         // Keep the chat pinned to the bottom when new messages arrive.
-        model.chat_widget_state.snap()
+        Task::batch([follow, model.chat_widget_state.snap()])
     }
 }
 
@@ -144,23 +145,43 @@ impl KeyPress {
     fn action(self, place: Place) -> Option<Action> {
         match (place, self.key) {
             (_, Named::Escape) => Some(Action::Back),
-            (Place::Search, Named::ArrowUp) => Some(Action::MoveUp),
-            (Place::Search, Named::ArrowDown) if self.shift => Some(Action::ExtendSelection),
-            (Place::Search, Named::ArrowDown) => Some(Action::MoveDown),
+            // the cursor of a list: of the found videos in a search, of
+            // the playlist in the window
+            (Place::Search(_), Named::ArrowDown) if self.shift => Some(Action::ExtendSelection),
+            (Place::Search(_), Named::ArrowUp) => Some(Action::MoveUp),
+            (Place::Search(_), Named::ArrowDown) => Some(Action::MoveDown),
             (Place::Window, Named::ArrowDown) if self.shift && !self.captured => {
                 Some(Action::ExtendSelection)
             }
-            // in the field of the search Enter is its own submit already
-            (Place::Search, Named::Enter) if !self.captured => Some(Action::AddToPlaylist),
+            (Place::Window, Named::ArrowUp) if !self.captured => Some(Action::MoveUp),
+            (Place::Window, Named::ArrowDown) if !self.captured => Some(Action::MoveDown),
+            // in the field of a search Enter is its own submit already
+            (Place::Search(of), Named::Enter) if !self.captured => Some(of.action()),
             (Place::Window, Named::Space) if !self.captured => Some(Action::SetReady),
             _ => None,
         }
+    }
+
+    /// Whether the key moves in the playlist, which it does only while no
+    /// field has the keyboard. A field leaves Up and Down alone, so they do
+    /// not arrive as `captured`, and the window has to ask. In a search the
+    /// field has the keyboard on purpose: there the keys move in what it
+    /// found.
+    fn moves_in_playlist(self, place: Place) -> bool {
+        place == Place::Window && matches!(self.key, Named::ArrowUp | Named::ArrowDown)
     }
 }
 
 impl MessageHandler for KeyPress {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        match self.action(model.place()) {
+        let place = model.place();
+        match self.action(place) {
+            Some(action) if self.moves_in_playlist(place) => {
+                typing().then(move |typing| match typing {
+                    true => Task::none(),
+                    false => Task::done(action.into()),
+                })
+            }
             Some(action) => action.handle(model),
             None => Task::none(),
         }

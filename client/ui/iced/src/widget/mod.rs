@@ -7,9 +7,10 @@ use crate::styling::{self, space as gap, text_size};
 
 pub mod chat;
 pub mod database;
-pub mod file_search;
+pub mod operation;
 pub mod playlist;
 pub mod rooms;
+pub mod search;
 pub mod settings;
 
 /// Lays an optional modal centered on top of `base`, blocking

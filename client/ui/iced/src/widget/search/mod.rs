@@ -1,10 +1,14 @@
+//! A search of the window: a field its query is typed into, and below it
+//! the videos it found, with the cursor on one of them. The library and the
+//! playlist are searched in the same modal; a [`Search`] says where the
+//! videos come from and what is done with a found one.
+
 use std::time::Instant;
 
 use iced::widget::text::Span;
 use iced::widget::{Button, Column, Container, Id, Row, Scrollable, TextInput, rich_text, span};
 use iced::{Element, Length};
 use itertools::Itertools;
-use niketsu_core::file_database::FileEntry;
 use niketsu_core::playlist::Video;
 use niketsu_core::ui::{Action, Selection, TextField};
 use niketsu_core::util::FuzzyResult;
@@ -12,22 +16,89 @@ use niketsu_core::util::FuzzyResult;
 use self::message::{Click, Query};
 use crate::message::Message;
 use crate::styling::{self, space as gap};
+use crate::widget::operation::List;
 use crate::widget::playlist::MAX_DOUBLE_CLICK_INTERVAL;
 
 pub mod message;
 
-pub fn open_button() -> Element<'static, Message> {
-    Button::new(Action::SearchLibrary.label())
-        .on_press(Action::SearchLibrary.into())
+/// What is searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Search {
+    /// The library, for videos to add to the playlist.
+    Library,
+    /// The playlist, for a video to go to.
+    Playlist,
+}
+
+impl Search {
+    /// The action that opens the search.
+    pub const fn opens(self) -> Action {
+        match self {
+            Search::Library => Action::SearchLibrary,
+            Search::Playlist => Action::SearchPlaylist,
+        }
+    }
+
+    /// What is done with what was found, by the primary button of the
+    /// search, by Enter and by a second click on a found video.
+    pub const fn action(self) -> Action {
+        match self {
+            Search::Library => Action::AddToPlaylist,
+            Search::Playlist => Action::GoToVideo,
+        }
+    }
+
+    /// Whether several found videos can be selected. Several are added
+    /// together; the playlist goes to one.
+    pub const fn selects_several(self) -> bool {
+        match self {
+            Search::Library => true,
+            Search::Playlist => false,
+        }
+    }
+
+    const fn field(self) -> TextField {
+        match self {
+            Search::Library => TextField::LibrarySearch,
+            Search::Playlist => TextField::PlaylistSearch,
+        }
+    }
+
+    /// The id of the field the search is typed into.
+    pub const fn query(self) -> &'static str {
+        match self {
+            Search::Library => "library_search_query",
+            Search::Playlist => "playlist_search_query",
+        }
+    }
+
+    /// The found videos as a list the keys move in.
+    pub const fn list(self) -> List {
+        match self {
+            Search::Library => List {
+                scroll: "library_search",
+                reached: "library_search_reached",
+            },
+            Search::Playlist => List {
+                scroll: "playlist_search",
+                reached: "playlist_search_reached",
+            },
+        }
+    }
+}
+
+pub fn open_button(search: Search) -> Element<'static, Message> {
+    Button::new(search.opens().label())
+        .on_press(search.opens().into())
         .style(styling::plain)
         .into()
 }
 
 /// The name of a found video, with what the search matched underlined.
-fn name(found: &FuzzyResult<FileEntry>) -> Vec<Span<'_, String>> {
+fn name(found: &FuzzyResult<Video>) -> Vec<Span<'_, String>> {
     found
         .entry
-        .file_name()
+        .as_str()
         .chars()
         .enumerate()
         .chunk_by(|(i, _)| found.hits.contains(i))
@@ -36,45 +107,49 @@ fn name(found: &FuzzyResult<FileEntry>) -> Vec<Span<'_, String>> {
         .collect()
 }
 
-pub fn view(state: &FileSearchWidgetState) -> Element<'_, Message> {
+pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
+    let list = search.list();
     let mut results = vec![];
     for (index, found) in state.results.iter().enumerate() {
         let picked = state.selection.contains(index);
         // TODO add modified date
-        results.push(
-            Button::new(rich_text(name(found)).width(Length::Fill))
-                .padding(gap::XS)
-                .width(Length::Fill)
-                .on_press(Click { index }.into())
-                .style(styling::list_row(picked))
-                .into(),
-        );
+        let row = Button::new(rich_text(name(found)).width(Length::Fill))
+            .padding(gap::XS)
+            .width(Length::Fill)
+            .on_press(Click { search, index }.into())
+            .style(styling::list_row(picked));
+        // every row has a container, so that no row is another widget
+        // when a key reaches it: the reached one is found by its id
+        let row = Container::new(row);
+        results.push(match state.selection.reach() == Some(index) {
+            true => row.id(Id::new(list.reached)).into(),
+            false => row.into(),
+        });
     }
     let results = Column::with_children(results)
         .spacing(gap::XS)
         .width(Length::Fill);
-    let input = TextInput::new(TextField::LibrarySearch.placeholder(), &state.query)
-        .on_input(|query| Query { query }.into())
-        .on_submit(Action::AddToPlaylist.into())
-        .id(Id::new(QUERY))
+    let input = TextInput::new(search.field().placeholder(), &state.query)
+        .on_input(move |query| Query { search, query }.into())
+        .on_submit(search.action().into())
+        .id(Id::new(search.query()))
         .width(Length::Fill);
-    // the found videos under the cursor and selected with it are added
-    let add = state.has_selected().then(|| Action::AddToPlaylist.into());
-    let add_button = Button::new(Action::AddToPlaylist.label())
-        .on_press_maybe(add)
+    // done with the found videos under the cursor and selected with it
+    let act = state.has_selected().then(|| search.action().into());
+    let act_button = Button::new(search.action().label())
+        .on_press_maybe(act)
         .style(styling::primary);
     let close_button = Button::new(Action::Back.label())
         .on_press(Action::Back.into())
         .style(styling::plain);
     let top_row = Row::new()
         .push(input)
-        .push(add_button)
+        .push(act_button)
         .push(close_button)
         .spacing(gap::S);
     let mut base = Column::new().push(top_row).spacing(gap::S);
     if !state.results.is_empty() {
-        // TODO scroll with selection
-        base = base.push(Scrollable::new(results).id(Id::new(FOUND)));
+        base = base.push(Scrollable::new(results).id(Id::new(list.scroll)));
     }
 
     Container::new(base)
@@ -83,23 +158,18 @@ pub fn view(state: &FileSearchWidgetState) -> Element<'_, Message> {
         .into()
 }
 
-/// The id of the field the search is typed into.
-pub const QUERY: &str = "library_search_query";
-/// The id of what the found videos scroll in.
-const FOUND: &str = "search";
-
 #[derive(Debug, Default)]
-pub struct FileSearchWidgetState {
+pub struct SearchState {
     query: String,
-    results: Vec<FuzzyResult<FileEntry>>,
-    /// The found videos that are added: the one under the cursor, and
-    /// those taken in with it.
+    results: Vec<FuzzyResult<Video>>,
+    /// The found videos something is done with: the one under the cursor,
+    /// and those taken in with it.
     selection: Selection,
     last_click: Option<Instant>,
     active: bool,
 }
 
-impl FileSearchWidgetState {
+impl SearchState {
     pub fn is_active(&self) -> bool {
         self.active
     }
@@ -118,7 +188,7 @@ impl FileSearchWidgetState {
 
     /// What the search found. The cursor stays where it was, on a row the
     /// new list has, and what was selected with it is selected no more.
-    pub fn show(&mut self, results: Vec<FuzzyResult<FileEntry>>) {
+    pub fn show(&mut self, results: Vec<FuzzyResult<Video>>) {
         let cursor = self.selection.cursor().unwrap_or_default();
         self.selection.move_to(cursor.checked_rem(results.len()));
         self.results = results;
@@ -129,9 +199,7 @@ impl FileSearchWidgetState {
         let rows = self.selection.rows(self.results.len());
         let found = rows.and_then(|rows| self.results.get(rows));
         let videos = found.into_iter().flatten();
-        videos
-            .map(|found| Video::from(&found.entry.file_name_arc()))
-            .collect()
+        videos.map(|found| found.entry.clone()).collect()
     }
 
     fn has_selected(&self) -> bool {
@@ -160,7 +228,7 @@ impl FileSearchWidgetState {
     /// `extend` it selects the videos from the one under the cursor to it.
     ///
     /// Says whether this is the second click on the one selected video
-    /// soon after the first: that adds it.
+    /// soon after the first: that does with it what the search is for.
     pub fn click(&mut self, index: usize, extend: bool) -> bool {
         let soon = self
             .last_click
