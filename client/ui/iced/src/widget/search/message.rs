@@ -8,10 +8,11 @@ use iced::Task;
 use niketsu_core::file_database::FileEntry;
 use niketsu_core::fuzzy::FuzzySearchable;
 use niketsu_core::playlist::Video;
+use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::ui::{Timespan, recently_added};
 use niketsu_core::util::FuzzyResult;
 
-use super::Search;
+use super::{Found, Search};
 use crate::message::{Message, MessageHandler};
 use crate::view::ViewModel;
 use crate::widget::operation::reveal;
@@ -19,7 +20,8 @@ use crate::widget::operation::reveal;
 /// Looks through what `search` looks through, for what it is narrowed
 /// down to: its query, or the time span of the recently added videos. A
 /// search for a name reports back with a [`SearchFinished`] once it is
-/// through; the recently added videos are shown at once, as of now.
+/// through; the recently added videos are shown at once, as of now, and
+/// so are the saved playlists, which the window has read.
 pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
     let query = model.search(search).query.clone();
     let asked = query.clone();
@@ -50,10 +52,19 @@ pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
             let library = model.model.file_database.get_inner_arc();
             let timespan = model.search(search).timespan;
             let recent = recently_added(&library, timespan, SystemTime::now());
-            let found = recent.into_iter().map(|video| FuzzyResult {
-                score: 0,
-                hits: Vec::new(),
-                entry: video,
+            let found = recent
+                .into_iter()
+                .map(|video| Found::video(video, Vec::new()));
+            model.search_mut(search).show(found.collect());
+            reveal(search.list())
+        }
+        // a row is a playlist, by the name core lists it under
+        Search::Saved => {
+            let found = model.saved_playlists.fuzzy_search(&query);
+            let found = found.into_iter().map(|found| Found {
+                name: found.entry.title(),
+                hits: found.hits,
+                videos: found.entry.videos(),
             });
             model.search_mut(search).show(found.collect());
             reveal(search.list())
@@ -63,17 +74,10 @@ pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
 
 /// What was found, as the videos a search shows: all that core gives,
 /// which says how many that are at most.
-fn videos<T: Clone>(
-    found: Vec<FuzzyResult<T>>,
-    video: impl Fn(T) -> Video,
-) -> Vec<FuzzyResult<Video>> {
+fn videos<T: Clone>(found: Vec<FuzzyResult<T>>, video: impl Fn(T) -> Video) -> Vec<Found> {
     let found = found.into_iter();
     found
-        .map(|found| FuzzyResult {
-            score: found.score,
-            hits: found.hits,
-            entry: video(found.entry),
-        })
+        .map(|found| Found::video(video(found.entry), found.hits))
         .collect()
 }
 
@@ -127,7 +131,7 @@ impl MessageHandler for Click {
 pub struct SearchFinished {
     pub search: Search,
     pub query: String,
-    pub results: Vec<FuzzyResult<Video>>,
+    pub results: Vec<Found>,
 }
 
 impl MessageHandler for SearchFinished {
@@ -140,5 +144,20 @@ impl MessageHandler for SearchFinished {
         state.show(self.results);
         // the cursor stays on its row, which the new list may show elsewhere
         reveal(self.search.list())
+    }
+}
+
+/// The saved playlists were read: niketsu looks for them once, when it
+/// starts. A search of them that is open looks through them.
+#[derive(Debug, Clone)]
+pub struct SavedPlaylistsRead(pub PlaylistBrowser);
+
+impl MessageHandler for SavedPlaylistsRead {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.saved_playlists = self.0;
+        match model.search(Search::Saved).is_active() {
+            true => search(Search::Saved, model),
+            false => Task::none(),
+        }
     }
 }

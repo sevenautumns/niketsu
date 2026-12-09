@@ -23,9 +23,10 @@ use crate::widget::search::Search;
 use crate::widget::search::message::search;
 use crate::widget::{playlist, settings};
 
-/// The answer to an action the window does not offer yet. Its row of
-/// `client/ui/DESIGN.md` §3 says "no", and a feature session of
-/// `client/ui/PLAN.md` owns it.
+/// The answer to an action the window does not offer: an extra of the TUI,
+/// or a way to move around that the window leaves to the mouse. For an
+/// action of the core set it is a gap, and its row of `client/ui/DESIGN.md`
+/// §3 says "no".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unsupported;
 
@@ -34,16 +35,19 @@ pub struct Unsupported;
 pub enum Place {
     Window,
     Settings,
-    /// A search, of the library or of the playlist, or the recently
-    /// added videos.
+    /// A search, of the library, of the playlist or of the saved
+    /// playlists, or the recently added videos.
     Search(Search),
     /// The menu of a playlist video.
     VideoMenu,
+    Help,
 }
 
 impl ViewModel {
     pub fn place(&self) -> Place {
-        if self.settings_widget_state.is_active() {
+        if self.help_open {
+            Place::Help
+        } else if self.settings_widget_state.is_active() {
             Place::Settings
         } else if self.file_search_widget_state.is_active() {
             Place::Search(Search::Library)
@@ -51,6 +55,8 @@ impl ViewModel {
             Place::Search(Search::Playlist)
         } else if self.recently_added_widget_state.is_active() {
             Place::Search(Search::Recent)
+        } else if self.saved_playlists_widget_state.is_active() {
+            Place::Search(Search::Saved)
         } else if self.playlist_widget_state.menu_open() {
             Place::VideoMenu
         } else {
@@ -98,13 +104,27 @@ impl ViewModel {
             // says where they go, which the action alone does not
             Action::Move => {}
             // what a search of the library found, by name or by when it
-            // came
-            Action::AddToPlaylist => {
-                if let Place::Search(of @ (Search::Library | Search::Recent)) = place {
+            // came, or the videos of the saved playlist under the cursor
+            Action::AddToPlaylist => match place {
+                Place::Search(of @ (Search::Library | Search::Recent)) => {
                     let found = self.search(of).selected();
                     self.add_below_picked(found);
                 }
-            }
+                // a saved playlist is added whole: the search has done its
+                // part and closes, as in the TUI
+                Place::Search(of @ Search::Saved) => {
+                    if self.search(of).has_selected() {
+                        let saved = self.search(of).selected();
+                        self.search_mut(of).close();
+                        self.add_below_picked(saved);
+                    }
+                }
+                Place::Search(Search::Playlist)
+                | Place::Window
+                | Place::Settings
+                | Place::VideoMenu
+                | Place::Help => {}
+            },
             Action::AddFromClipboard => {
                 if place == Place::Window {
                     let add = |name: String| Task::done(AddVideo::named(&name).into());
@@ -121,7 +141,7 @@ impl ViewModel {
                     self.search_mut(of).extend();
                     return Ok(reveal(of.list()));
                 }
-                Place::Search(_) | Place::Settings | Place::VideoMenu => {}
+                Place::Search(_) | Place::Settings | Place::VideoMenu | Place::Help => {}
             },
             Action::SearchPlaylist => return Ok(self.open_search(Search::Playlist)),
             // the button for it is in the window, above the playlist
@@ -172,8 +192,7 @@ impl ViewModel {
                     return Ok(self.open_search(Search::Recent));
                 }
             }
-            // saved playlists: F5
-            Action::OpenSavedPlaylists => return Err(Unsupported),
+            Action::OpenSavedPlaylists => return Ok(self.open_search(Search::Saved)),
 
             Action::OpenSettings => self.open_settings(),
             // the relay and the port are typed, and Enter in either field
@@ -212,8 +231,7 @@ impl ViewModel {
                 self.save_own();
             }
 
-            // help: F5
-            Action::OpenHelp => return Err(Unsupported),
+            Action::OpenHelp => self.help_open = true,
 
             // what only the TUI offers
             Action::OpenMenu
@@ -236,7 +254,7 @@ impl ViewModel {
                     self.search_mut(of).up();
                     return Ok(reveal(of.list()));
                 }
-                Place::Settings | Place::VideoMenu => {}
+                Place::Settings | Place::VideoMenu | Place::Help => {}
             },
             Action::MoveDown => match place {
                 Place::Window => {
@@ -247,7 +265,7 @@ impl ViewModel {
                     self.search_mut(of).down();
                     return Ok(reveal(of.list()));
                 }
-                Place::Settings | Place::VideoMenu => {}
+                Place::Settings | Place::VideoMenu | Place::Help => {}
             },
             // for the rest the window is moved around in by the mouse, and
             // by the keys iced gives its own widgets
@@ -266,6 +284,7 @@ impl ViewModel {
                 Place::Settings => self.settings_widget_state.close(),
                 Place::Search(of) => self.search_mut(of).close(),
                 Place::VideoMenu => self.playlist_widget_state.close_menu(),
+                Place::Help => self.help_open = false,
             },
         }
         Ok(Task::none())
@@ -335,7 +354,7 @@ impl ViewModel {
                 self.playlist_widget_state.picked_videos()
             }
             Place::Window => self.playlist_widget_state.picked_videos(),
-            Place::Settings | Place::Search(_) => Vec::new(),
+            Place::Settings | Place::Search(_) | Place::Help => Vec::new(),
         }
     }
 
@@ -350,7 +369,7 @@ impl ViewModel {
                 Some(only)
             }
             Place::Window => self.playlist_widget_state.picked_video(),
-            Place::Settings | Place::Search(_) => None,
+            Place::Settings | Place::Search(_) | Place::Help => None,
         }
     }
 

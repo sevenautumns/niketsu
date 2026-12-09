@@ -8,6 +8,7 @@ mod config;
 mod main_window;
 mod message;
 mod perform;
+mod shortcuts;
 #[allow(clippy::disallowed_types, clippy::disallowed_methods)]
 mod styling;
 #[cfg(test)]
