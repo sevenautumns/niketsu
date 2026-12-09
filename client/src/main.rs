@@ -21,9 +21,8 @@ async fn run_app(args: Args) -> Result<()> {
     let chat_logger = setup_logger(args.log_level_terminal.into(), args.log_level_chat.into())?;
     let mut config: Config = Config::load_or_default();
 
-    if let Some(auto_connect) = args.auto_connect {
-        config.auto_connect = auto_connect
-    }
+    // for this run only: the setting in the file stays what it is
+    config.join_this_run = args.auto_connect;
 
     let view: Box<dyn UserInterfaceTrait>;
     let ui_fn;

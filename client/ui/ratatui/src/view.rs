@@ -166,7 +166,7 @@ impl App {
         clipboard: Option<Clipboard>,
     ) -> App {
         let theme = theme_config.theme_selection.theme();
-        let joins_on_start = config.auto_connect;
+        let joins_on_start = config.joins_on_start();
 
         let mut app = App {
             chat_widget_state: ChatWidgetState::new(theme),
