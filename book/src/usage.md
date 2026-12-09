@@ -110,7 +110,7 @@ configuration in elsewhere.
 |---|---|---|
 | Username | `username` | The name the room knows you by. If it is taken, the room gives you another for as long as you stay. |
 | Room | `room` | The room you join. |
-| Password | `password` | The password of that room. It is saved as plain text. |
+| Password | `password` | The password of that room. It is kept in your system's keyring (the Secret Service on Linux, the Keychain on macOS, the Credential Manager on Windows) and in `config.toml` only where there is none, as plain text. A password already in the file moves to the keyring the next time niketsu starts. |
 | Relay | `relay` | The address of the relay that rooms are found through. `autumnal.de` unless you change it. |
 | Port | `port` | The port of the relay. `7766` unless you change it. |
 | Join on start | `auto_connect` | Join the last room when niketsu starts. |

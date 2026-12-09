@@ -156,7 +156,9 @@ The TUI's `space` menu is called **Menu**.
   discards the edit.
 - Joining a room commits username, room and password.
 - Core applies the change, writes `config.toml`, and reports a failure as an
-  `Error` chat line. Changing relay or port rejoins.
+  `Error` chat line. Changing relay or port rejoins. The room password goes
+  to the system's keyring, and into `config.toml` only where there is none:
+  that is not a failure, and the chat says nothing of it.
 - Each UI keeps only what is its own (theme, pane split) in its own file, and
   writes it when it changes.
 - There is no "Apply", no "Save", no "& Save". "Restore defaults" is an action
