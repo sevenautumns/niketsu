@@ -176,11 +176,14 @@ every video of a selection: they are removed, moved or added together, in
 their order. One video plays: of several, the one under the cursor. An added
 video lands below the cursor.
 
-**The recently added videos are the videos that came into the library
-within the picked time span, the newest first, and of more than 1,000 the
-newest.** Core picks them out (`recently_added`), so both front ends show
-the same videos, all of them, and count them. A time span is a month until
-another is picked.
+**How long a list is, is core's to say.** A search gives the 300 entries
+that match best (`fuzzy::FOUND_AT_MOST`), of the library, of the playlist
+and of the saved playlists; with nothing typed those are the first 300. The
+recently added videos are the videos that came into the library within the
+picked time span, the newest first, and of more than 1,000 the newest
+(`recently_added`); a time span is a month until another is picked. A
+front end shows all it is given and cuts nothing off itself, so both show
+the same; where it counts, it counts what it shows.
 
 ### iced
 
@@ -234,8 +237,7 @@ another is picked.
   to "Search library". In place of the field it says what it shows and how
   many, like the heading of a pane, and at the right has the time spans to
   pick from; its button is "Add to playlist". They are those of the
-  library as it is while they are shown. A search for a name shows the
-  best 100 of what it found; the recently added videos are all shown.
+  library as it is while they are shown.
 - A list scrolls to the row a key moved its cursor to, took into the
   selection or went to: just far enough to show the row in full, and not
   at all when it shows already.
