@@ -1,9 +1,9 @@
-use std::cmp::Reverse;
 use std::time::SystemTime;
 
 use delegate::delegate;
-use niketsu_core::file_database::{FileEntry, FileStore};
-use niketsu_core::ui::{Pane, Timespan, Tone};
+use niketsu_core::file_database::FileStore;
+use niketsu_core::playlist::Video;
+use niketsu_core::ui::{Pane, Timespan, Tone, recently_added};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
@@ -33,7 +33,7 @@ pub struct RecentlyWidget;
 pub struct RecentlyWidgetState {
     timespan: Timespan,
     file_database: FileStore,
-    recent_videos: Vec<FileEntry>,
+    recent_videos: Vec<Video>,
     nav_state: ListNavigationState,
     theme: ThemeWrapper,
 }
@@ -72,29 +72,16 @@ impl RecentlyWidgetState {
         }
     }
 
-    fn filter_file_database(&mut self) -> Vec<FileEntry> {
-        let now = SystemTime::now();
-        let mut file_entries: Vec<FileEntry> = self
-            .file_database
-            .into_iter()
-            .filter(|f| match f.modified() {
-                Some(ts) => match now.duration_since(*ts) {
-                    Ok(diff) => diff <= self.timespan.duration(),
-                    Err(_) => false,
-                },
-                None => false,
-            })
-            .cloned()
-            .collect();
-        file_entries.sort_by_key(|f| Reverse(*f.modified().unwrap()));
-        file_entries
+    /// The recently added videos as of now, which core picks out.
+    fn filter_file_database(&self) -> Vec<Video> {
+        recently_added(&self.file_database, self.timespan, SystemTime::now())
     }
 
     fn len(&self) -> usize {
         self.recent_videos.len()
     }
 
-    pub fn get_selected(&mut self) -> Option<Vec<FileEntry>> {
+    pub fn get_selected(&mut self) -> Option<Vec<Video>> {
         let rows = self.nav_state.selection_range()?;
         Some(self.recent_videos.get(rows)?.to_vec())
     }
@@ -130,7 +117,7 @@ impl StatefulWidget for RecentlyWidget {
             .iter()
             .enumerate()
             .map(|(index, video)| {
-                ListItem::new(Line::styled(video.file_name().to_string(), style(index)))
+                ListItem::new(Line::styled(video.as_str().to_string(), style(index)))
             })
             .collect();
 

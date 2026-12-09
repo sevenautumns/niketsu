@@ -162,9 +162,8 @@ impl RatatuiView {
             }
             Action::AddToPlaylist => match context {
                 C::Recently => {
-                    let found = self.app.recently_widget_state.get_selected();
-                    let videos = found.iter().flatten().map(|v| v.file_name().into());
-                    self.add_below_cursor(videos.collect());
+                    let recent = self.app.recently_widget_state.get_selected();
+                    self.add_below_cursor(recent.unwrap_or_default());
                 }
                 C::SearchLibrary => {
                     let found = self.app.browser_search_widget_state.get_selected();
