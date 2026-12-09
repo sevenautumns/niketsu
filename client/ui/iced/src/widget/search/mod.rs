@@ -280,6 +280,9 @@ pub struct SearchState {
     /// does not ask.
     timespan: Timespan,
     results: Vec<Found>,
+    /// How often the search was asked to look, so that an answer is known
+    /// as the one to the last asking.
+    asked: u64,
     /// The found rows something is done with: the one under the cursor,
     /// and those taken in with it.
     selection: Selection,
@@ -298,6 +301,13 @@ impl SearchState {
 
     pub fn close(&mut self) {
         self.active = false;
+    }
+
+    /// The search is asked to look once more. What it is told comes back
+    /// with the answer, which is taken only if no asking came after.
+    pub fn ask(&mut self) -> u64 {
+        self.asked += 1;
+        self.asked
     }
 
     /// What the search found. The cursor stays where it was, on a row the
