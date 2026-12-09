@@ -1,7 +1,9 @@
-use iced::Element;
-use iced::widget::{center, mouse_area, opaque, stack};
+use iced::widget::{Column, Container, Row, Text, center, mouse_area, opaque, space, stack};
+use iced::{Alignment, Element, Length};
+use niketsu_core::ui::Tone;
 
 use crate::message::Message;
+use crate::styling::{self, space as gap, text_size};
 
 pub mod chat;
 pub mod database;
@@ -9,8 +11,6 @@ pub mod file_search;
 pub mod playlist;
 pub mod rooms;
 pub mod settings;
-
-const MODAL_PADDING: f32 = 20.0;
 
 /// Lays an optional modal centered on top of `base`, blocking
 /// interaction with `base` and turning clicks next to the content into
@@ -25,9 +25,74 @@ pub fn modal<'a>(
     match overlay {
         Some((content, on_blur)) => layers
             .push(opaque(
-                mouse_area(center(opaque(content)).padding(MODAL_PADDING)).on_press(on_blur),
+                mouse_area(center(opaque(content)).padding(gap::L)).on_press(on_blur),
             ))
             .into(),
         None => layers.into(),
     }
+}
+
+/// What a pane says above its content: its title, how many rows it
+/// holds if it counts them, and on the right a note for what is not the
+/// normal state.
+pub struct Heading<'a> {
+    pub title: &'a str,
+    pub count: Option<usize>,
+    pub note: Option<(String, Tone)>,
+}
+
+impl<'a> Heading<'a> {
+    pub fn new(title: &'a str) -> Self {
+        Self {
+            title,
+            count: None,
+            note: None,
+        }
+    }
+
+    pub fn count(mut self, count: usize) -> Self {
+        self.count = Some(count);
+        self
+    }
+
+    pub fn note(mut self, note: Option<(impl Into<String>, Tone)>) -> Self {
+        self.note = note.map(|(note, tone)| (note.into(), tone));
+        self
+    }
+
+    fn view<Message: 'a>(self) -> Row<'a, Message> {
+        let mut heading = Row::new()
+            .push(Text::new(self.title).size(text_size::HEADING))
+            .spacing(gap::S)
+            .align_y(Alignment::Center);
+        if let Some(count) = self.count {
+            let count = Text::new(format!("({count})")).style(styling::tone(Tone::Muted));
+            heading = heading.push(count);
+        }
+        heading = heading.push(space().width(Length::Fill));
+        if let Some((note, tone)) = self.note {
+            heading = heading.push(Text::new(note).style(styling::tone(tone)));
+        }
+        heading
+    }
+}
+
+/// A pane of the main window: a frame, the heading, and below it the
+/// content, which takes the room that is left.
+pub fn pane<'a, Message: 'a>(
+    heading: Heading<'a>,
+    content: impl Into<Element<'a, Message>>,
+) -> Container<'a, Message> {
+    Container::new(
+        Column::new()
+            .push(heading.view())
+            .push(content)
+            .spacing(gap::S)
+            .width(Length::Fill)
+            .height(Length::Fill),
+    )
+    .style(styling::pane)
+    .padding(gap::S)
+    .width(Length::Fill)
+    .height(Length::Fill)
 }

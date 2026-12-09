@@ -1,166 +1,151 @@
 use iced::widget::{
-    Button, Column, Container, Scrollable, Space, Text, button, checkbox, column, pick_list, row,
-    text, text_input,
+    Button, Column, Container, Row, Scrollable, button, checkbox, column, pick_list, row, text,
+    text_input,
 };
-use iced::{Element, Length, Theme};
+use iced::{Alignment, Element, Length, Theme};
 use message::ThemeChange;
 use niketsu_core::config::Config;
+use niketsu_core::ui::{Action, TextField};
 
 use self::message::{
     Abort, Activate, AddPath, ApplyClose, ApplyCloseSave, AutoConnectCheckbox, ConnectApplyClose,
     ConnectApplyCloseSave, DeletePath, PasswordInput, PathInput, Reset, RoomInput,
     SettingsWidgetMessage, UsernameInput,
 };
-use crate::TEXT_SIZE;
 use crate::config::IcedConfig;
 use crate::message::Message;
-use crate::styling::{FileButton, ModalContainer};
+use crate::styling::{self, space as gap, text_size, width};
 
 pub mod message;
 
-const SPACING: f32 = 10.0;
-const MAX_WIDTH: f32 = 600.0;
-
 pub fn open_button() -> Element<'static, Message> {
-    Element::from(
-        Button::new(
-            Text::new("Settings")
-                .width(Length::Fill)
-                .align_x(iced::alignment::Horizontal::Center),
-        )
+    Button::new(Action::OpenSettings.label())
         .on_press(SettingsWidgetMessage::from(Activate).into())
-        .width(Length::Fill)
-        .style(iced::widget::button::success),
-    )
+        .style(styling::plain)
+        .into()
 }
 
-pub fn view(state: &SettingsWidgetState) -> Element<'_, Message> {
-    let text_size = TEXT_SIZE;
+/// A row of a form: what the control is, as text, and the control.
+fn field<'a>(
+    label: &'a str,
+    control: impl Into<Element<'a, SettingsWidgetMessage>>,
+) -> Row<'a, SettingsWidgetMessage> {
+    row![text(label).width(width::LABEL), control.into()]
+        .spacing(gap::M)
+        .align_y(Alignment::Center)
+}
 
-    let file_paths: Vec<_> = state
+/// A button as wide as its share of the row, its words in the middle.
+fn wide<'a>(label: &'a str) -> Button<'a, SettingsWidgetMessage> {
+    button(text(label).width(Length::Fill).center()).width(Length::Fill)
+}
+
+// The buttons that apply, connect and save, and the words on them, go with
+// session 8 of `client/ui/PLAN.md`, which puts this form on implicit saving.
+pub fn view(state: &SettingsWidgetState) -> Element<'_, Message> {
+    let folders: Vec<_> = state
         .config
         .media_dirs
         .iter()
         .enumerate()
         .map(|(i, d)| {
-            row!(
-                text_input("Filepath", d).on_input(move |p| PathInput(i, p).into()),
-                button(Container::new("-").center_x(Length::Fill))
-                    .style(iced::widget::button::danger)
-                    .on_press(DeletePath(i).into())
-                    .width(text_size * 2.0),
-            )
-            .spacing(SPACING)
+            row![
+                text_input(TextField::LibraryFolder.placeholder(), d)
+                    .on_input(move |p| PathInput(i, p).into()),
+                button(Action::RemoveLibraryFolder.label())
+                    .style(styling::destructive)
+                    .on_press(DeletePath(i).into()),
+            ]
+            .spacing(gap::S)
             .into()
         })
         .collect();
 
-    let column = column![
-        row![
-            text("Settings").size(text_size + 25.0).width(Length::Fill),
-            button("Reset").on_press(Reset.into()),
-            button("Close")
-                .on_press(Abort.into())
-                .style(iced::widget::button::danger),
-        ]
-        .spacing(SPACING),
-        Space::new().height(text_size),
-        text("General").size(text_size + 15.0).width(Length::Fill),
-        row![
-            column![
-                button("Room").style(FileButton::theme(false, true)),
-                button("Password").style(FileButton::theme(false, true)),
-                button("Username").style(FileButton::theme(false, true)),
-                button("Auto Connect").style(FileButton::theme(false, true)),
-            ]
-            .spacing(SPACING)
-            .width(Length::Shrink),
-            column![
-                text_input("Room", &state.config.room).on_input(|u| RoomInput(u.into()).into()),
-                text_input("Password", &state.config.password)
-                    .on_input(|u| PasswordInput(u).into())
-                    .secure(true),
-                text_input("Username", &state.config.username)
-                    .on_input(|u| UsernameInput(u.into()).into(),),
-                Container::new(
-                    checkbox(state.config.auto_connect)
-                        .on_toggle(|b| AutoConnectCheckbox(b).into())
-                        .spacing(SPACING),
-                )
-                .center_y(text_size + 15.0),
-            ]
-            .spacing(SPACING)
+    let title = row![
+        text(Action::OpenSettings.label())
+            .size(text_size::TITLE)
             .width(Length::Fill),
-        ]
-        .spacing(SPACING),
-        Space::new().height(text_size),
-        row![
-            text("Theme").size(text_size + 15.0).width(Length::Fill),
+        button("Reset").style(styling::plain).on_press(Reset.into()),
+        button(Action::Back.label())
+            .style(styling::plain)
+            .on_press(Abort.into()),
+    ]
+    .spacing(gap::S)
+    .align_y(Alignment::Center);
+
+    let general = column![
+        text("General").size(text_size::HEADING),
+        field(
+            TextField::Room.label(),
+            text_input(TextField::Room.placeholder(), &state.config.room)
+                .on_input(|u| RoomInput(u.into()).into()),
+        ),
+        field(
+            TextField::Password.label(),
+            text_input(TextField::Password.placeholder(), &state.config.password)
+                .on_input(|u| PasswordInput(u).into())
+                .secure(true),
+        ),
+        field(
+            TextField::Username.label(),
+            text_input(TextField::Username.placeholder(), &state.config.username)
+                .on_input(|u| UsernameInput(u.into()).into()),
+        ),
+        field(
+            Action::SetJoinOnStart.label(),
+            checkbox(state.config.auto_connect).on_toggle(|b| AutoConnectCheckbox(b).into()),
+        ),
+        field(
+            Action::ChooseTheme.label(),
             pick_list(Theme::ALL, Some(state.iced_config.theme.clone()), |theme| {
                 ThemeChange(theme).into()
-            },)
-        ],
-        Space::new().height(text_size),
-        text("Directories")
-            .size(text_size + 15.0)
-            .width(Length::Fill),
-        column![
-            Column::with_children(file_paths).spacing(SPACING),
-            button(Container::new("+").center_x(Length::Fill))
-                .on_press(AddPath.into())
-                .width(Length::Fill),
-        ]
-        .spacing(SPACING),
-        Space::new().height(text_size),
-        row![
-            button(
-                text("Apply")
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Center),
-            )
-            .width(Length::Fill)
-            .on_press(ApplyClose.into()),
-            button(
-                text("Connect")
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Center),
-            )
-            .width(Length::Fill)
-            .on_press(ConnectApplyClose.into()),
-        ]
-        .spacing(SPACING),
-        row![
-            button(
-                text("Apply & Save")
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Center),
-            )
-            .width(Length::Fill)
-            .on_press(ApplyCloseSave.into()),
-            button(
-                text("Connect & Save")
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Center),
-            )
-            .width(Length::Fill)
-            .on_press(ConnectApplyCloseSave.into()),
-        ]
-        .spacing(SPACING),
+            }),
+        ),
     ]
-    .align_x(iced::alignment::Horizontal::Center)
-    .width(Length::Fill)
-    .max_width(MAX_WIDTH)
-    .spacing(SPACING)
-    .padding(SPACING);
+    .spacing(gap::M);
 
-    let base: Element<'_, SettingsWidgetMessage> = Container::new(Scrollable::new(
-        Container::new(column).padding(10).center_x(Length::Fill),
-    ))
-    .style(ModalContainer::theme)
-    .padding(SPACING)
-    .max_width(MAX_WIDTH)
-    .center_y(Length::Shrink)
-    .into();
+    let library = column![
+        text(Action::OpenLibraryFolders.label()).size(text_size::HEADING),
+        Column::with_children(folders).spacing(gap::S),
+        button(Action::AddLibraryFolder.label())
+            .style(styling::plain)
+            .on_press(AddPath.into()),
+    ]
+    .spacing(gap::M);
+
+    let confirm = column![
+        row![
+            wide("Apply")
+                .style(styling::plain)
+                .on_press(ApplyClose.into()),
+            wide("Connect")
+                .style(styling::primary)
+                .on_press(ConnectApplyClose.into()),
+        ]
+        .spacing(gap::S),
+        row![
+            wide("Apply & Save")
+                .style(styling::plain)
+                .on_press(ApplyCloseSave.into()),
+            wide("Connect & Save")
+                .style(styling::plain)
+                .on_press(ConnectApplyCloseSave.into()),
+        ]
+        .spacing(gap::S),
+    ]
+    .spacing(gap::S);
+
+    let form = column![title, general, library, confirm]
+        .width(Length::Fill)
+        .spacing(gap::L)
+        .padding(gap::M);
+
+    let base: Element<'_, SettingsWidgetMessage> = Container::new(Scrollable::new(form))
+        .style(styling::modal)
+        .padding(gap::M)
+        .max_width(width::FORM)
+        .center_y(Length::Shrink)
+        .into();
     base.map(Message::from)
 }
 

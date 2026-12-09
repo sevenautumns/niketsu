@@ -2,7 +2,7 @@
 # (client/ui/DESIGN.md §5, §7): a view takes its colours and its three button
 # roles from styling.rs.
 #
-# Off until session 7 of client/ui/PLAN.md: lib.rs allows both lints.
+# lib.rs denies both lints and allows them in styling.rs alone.
 
 disallowed-types = [
     { path = "iced::Color", reason = "take the colour of a tone from styling.rs" },

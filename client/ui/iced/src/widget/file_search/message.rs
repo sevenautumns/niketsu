@@ -75,7 +75,7 @@ impl FileSearchWidgetMessageTrait for Activate {
         state.active = true;
         Task::batch([
             search_task(state.query.clone(), model),
-            iced::widget::operation::focus(iced::widget::Id::new("file_search_query")),
+            iced::widget::operation::focus(iced::widget::Id::new(super::QUERY)),
         ])
     }
 }

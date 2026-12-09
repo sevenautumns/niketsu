@@ -1,65 +1,57 @@
 use std::time::Instant;
 
-use iced::widget::{
-    Button, Column, Container, Id, Row, Scrollable, Text, TextInput, rich_text, span,
-};
+use iced::widget::text::Span;
+use iced::widget::{Button, Column, Container, Id, Row, Scrollable, TextInput, rich_text, span};
 use iced::{Element, Length};
 use itertools::Itertools;
 use niketsu_core::file_database::FileEntry;
+use niketsu_core::ui::{Action, TextField};
 use niketsu_core::util::FuzzyResult;
 
 use self::message::{Activate, Click, Close, FileSearchWidgetMessage, Input, Insert};
 use crate::message::Message;
-use crate::styling::{FileButton, ModalContainer};
+use crate::styling::{self, space as gap};
 
 pub mod message;
 
 pub fn open_button() -> Element<'static, Message> {
-    Element::from(
-        Button::new(
-            Text::new("Files")
-                .width(Length::Fill)
-                .align_x(iced::alignment::Horizontal::Center),
-        )
+    Button::new(Action::SearchLibrary.label())
         .on_press(FileSearchWidgetMessage::from(Activate).into())
-        .width(Length::Fill)
-        .style(iced::widget::button::success),
-    )
+        .style(styling::plain)
+        .into()
+}
+
+/// The name of a found video, with what the search matched underlined.
+fn name(found: &FuzzyResult<FileEntry>) -> Vec<Span<'_, String>> {
+    found
+        .entry
+        .file_name()
+        .chars()
+        .enumerate()
+        .chunk_by(|(i, _)| found.hits.contains(i))
+        .into_iter()
+        .map(|(matched, chars)| span(String::from_iter(chars.map(|(_, c)| c))).underline(matched))
+        .collect()
 }
 
 pub fn view(state: &FileSearchWidgetState) -> Element<'_, Message> {
     let mut results = vec![];
-    for (index, file) in state.results.iter().enumerate() {
-        let pressed = index == state.cursor_index;
+    for (index, found) in state.results.iter().enumerate() {
+        let picked = index == state.cursor_index;
         // TODO add modified date
-        let text = file
-            .entry
-            .file_name()
-            .chars()
-            .enumerate()
-            .chunk_by(|(i, _)| file.hits.contains(i))
-            .into_iter()
-            .map(|(bold, chars)| {
-                let mut span: iced::widget::text::Span<'_, String> =
-                    span(String::from_iter(chars.map(|(_, c)| c)));
-                if bold {
-                    span = span.underline(true);
-                }
-                span
-            })
-            .collect::<Vec<_>>();
-        let row = Row::new().push(rich_text(text).width(Length::Fill));
         results.push(
-            Button::new(Container::new(row).padding(2))
-                .padding(0)
+            Button::new(rich_text(name(found)).width(Length::Fill))
+                .padding(gap::XS)
                 .width(Length::Fill)
                 .on_press(Click { index }.into())
-                .style(FileButton::theme(pressed, true))
+                .style(styling::list_row(picked))
                 .into(),
         );
     }
-    let results = Column::with_children(results).width(Length::Fill);
-    let input = TextInput::new("Search Query", &state.query)
+    let results = Column::with_children(results)
+        .spacing(gap::XS)
+        .width(Length::Fill);
+    let input = TextInput::new(TextField::LibrarySearch.placeholder(), &state.query)
         .on_input(|query| Input { query }.into())
         .on_submit(
             Insert {
@@ -67,24 +59,27 @@ pub fn view(state: &FileSearchWidgetState) -> Element<'_, Message> {
             }
             .into(),
         )
-        .id(iced::widget::Id::new("file_search_query"))
+        .id(Id::new(QUERY))
         .width(Length::Fill);
-    let close_button = Button::new("Close")
+    let close_button = Button::new(Action::Back.label())
         .on_press(Close.into())
-        .style(iced::widget::button::danger);
-    let top_row = Row::new().push(input).push(close_button).spacing(5);
-    let mut base = Column::new().push(top_row).padding(5);
+        .style(styling::plain);
+    let top_row = Row::new().push(input).push(close_button).spacing(gap::S);
+    let mut base = Column::new().push(top_row).spacing(gap::S);
     if !state.results.is_empty() {
-        base = base
-            // TODO scroll with selection
-            .push(Scrollable::new(results).id(Id::new("search")))
-            .spacing(5);
+        // TODO scroll with selection
+        base = base.push(Scrollable::new(results).id(Id::new("search")));
     }
 
-    let base: Element<'_, FileSearchWidgetMessage> =
-        Container::new(base).style(ModalContainer::theme).into();
+    let base: Element<'_, FileSearchWidgetMessage> = Container::new(base)
+        .style(styling::modal)
+        .padding(gap::M)
+        .into();
     base.map(Message::from)
 }
+
+/// The id of the field the search is typed into.
+pub const QUERY: &str = "library_search_query";
 
 #[derive(Debug, Default)]
 pub struct FileSearchWidgetState {

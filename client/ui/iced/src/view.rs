@@ -7,10 +7,11 @@ use iced::advanced::subscription::Recipe;
 use iced::keyboard::Key;
 use iced::keyboard::key::Named;
 use iced::widget::pane_grid;
-use iced::{Element, Event, Subscription, Task, Theme, event, window};
+use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
 use niketsu_core::config::Config;
-use niketsu_core::playlist::Video;
-use niketsu_core::ui::{UiModel, UserInterface};
+use niketsu_core::ui::{
+    ChatLine, LibraryStatus, RoomStatus, UiModel, UserInterface, UserRow, can_stream_from_user,
+};
 use niketsu_core::user::UserStatus;
 use tokio::sync::Notify;
 
@@ -24,6 +25,7 @@ use super::{PreExistingTokioRuntime, main_window};
 use crate::config::IcedConfig;
 use crate::main_window::PaneKind;
 use crate::message::{KeyPress, MessageHandler, ModelChanged};
+use crate::styling::text_size;
 use crate::widget::file_search::message::{Close as CloseFileSearch, FileSearchWidgetMessage};
 use crate::widget::file_search::{self, FileSearchWidgetState};
 use crate::widget::playlist::message::{CloseContext, PlaylistWidgetMessage};
@@ -54,7 +56,7 @@ impl ViewModel {
         if !flags.config.auto_connect {
             settings.activate();
         }
-        Self {
+        let mut view_model = Self {
             model: flags.ui_model,
             settings_widget_state: settings,
             users_widget_state: Default::default(),
@@ -63,7 +65,12 @@ impl ViewModel {
             database_widget_state: Default::default(),
             file_search_widget_state: Default::default(),
             panes,
-        }
+        };
+        // what the model holds from the start is shown from the start
+        view_model.show_library();
+        view_model.show_chat();
+        view_model.show_users();
+        view_model
     }
 
     pub fn view(&self) -> Element<'_, Message> {
@@ -98,35 +105,75 @@ impl ViewModel {
         self.model.user.get_inner()
     }
 
-    pub fn playing_video(&self) -> Option<Video> {
-        self.model.playing_video.get_inner()
-    }
-
+    /// Takes over what changed in the model. What core describes (the chat,
+    /// the users, the library) is described anew when any value it is made
+    /// of changed.
     pub fn update_from_inner_model(&mut self) {
-        self.model
-            .user_list
-            .on_change(|rooms| self.users_widget_state.replace_users(rooms));
+        let model = &self.model;
+        let library = model.file_database.changed();
+        let scan = model.file_database_status.changed();
+        let messages = model.messages.changed();
+        let users = model.user_list.changed();
+        let user = model.user.changed();
+        let room = model.room_status.changed();
+
         self.model
             .playlist
             .on_change(|playlist| self.playlist_widget_state.replace_playlist(playlist));
-        self.model.file_database.on_change(|store| {
-            self.playlist_widget_state.update_file_store(store.clone());
-            self.database_widget_state.update_file_store(store)
-        });
         self.model
-            .file_database_status
-            .on_change(|ratio| self.database_widget_state.update_progress(ratio));
-        self.model
-            .messages
-            .on_change_arc(|msgs| self.chat_widget_state.replace_messages(msgs))
+            .playing_video
+            .on_change(|playing| self.playlist_widget_state.set_playing(playing));
+        if library {
+            let library = self.model.file_database.get_inner();
+            self.playlist_widget_state.update_file_store(library);
+        }
+        if library || scan {
+            self.show_library();
+        }
+        if messages || user {
+            self.show_chat();
+        }
+        if users || user || room {
+            self.show_users();
+        }
+    }
+
+    fn show_library(&mut self) {
+        let progress = self.model.file_database_status.get_inner();
+        let videos = self.model.file_database.get_inner_arc().len();
+        let status = LibraryStatus::new(progress, videos);
+        self.database_widget_state.set_status(status);
+    }
+
+    fn show_chat(&mut self) {
+        let me = self.model.user.get_inner_arc();
+        let messages = self.model.messages.get_inner_arc();
+        let lines = messages
+            .iter()
+            .map(|message| ChatLine::new(message, &me.name));
+        self.chat_widget_state.set_lines(lines.collect());
+    }
+
+    fn show_users(&mut self) {
+        let me = self.model.user.get_inner_arc();
+        let users = self.model.user_list.get_inner_arc();
+        let room = self.model.room_status.get_inner();
+        let hosting = matches!(room, RoomStatus::InRoom { hosting: true, .. });
+        let rows = UserRow::all(&users, &me, hosting);
+        self.users_widget_state.set_users(rows, room);
+    }
+
+    /// Whether another user shares the playing video and this one has no
+    /// file for it: core says so, and the button to stream is offered then.
+    pub fn can_stream(&self) -> bool {
+        can_stream_from_user(
+            self.playlist_widget_state.rows(),
+            self.users_widget_state.rows(),
+        )
     }
 
     pub fn is_sharing(&self) -> bool {
         self.model.video_share.get_inner()
-    }
-
-    pub fn is_host(&self) -> bool {
-        self.model.is_host.get_inner()
     }
 }
 
@@ -162,6 +209,10 @@ impl View {
                 Self::update,
                 Self::view,
             )
+            .settings(Settings {
+                default_text_size: text_size::BODY.into(),
+                ..Settings::default()
+            })
             .title("Niketsu")
             .theme(Self::theme)
             .subscription(Self::subscription)
