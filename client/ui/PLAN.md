@@ -876,11 +876,17 @@ Proposals made while planning, not decisions. Settle before the session named.
 1. **Passwords on disk** (before 4). Implicit saving writes the room password
    to `config.toml` in plain text on every join. The TUI does this today; iced
    only with "& Save". Kept as is unless decided otherwise. Session 4 went
-   by that: core writes it on every join, from either UI. Still open.
+   by that: core writes it on every join, from either UI. Still open: on
+   2026-12-09 the maintainer asked whether the keyring of the system can
+   hold it instead. It can, and it is work on core, not on a front end.
 2. **Token values** (before 7). iced headings drop from 29/39 px to 18/24 px,
    borders from 2 px to 1 px. Session 7 went by that, and the body text
    dropped from 16 px to 14 px with it. The maintainer saw the window on
    2026-12-09: okay for now.
+
+After session 9 the maintainer also took the screenshot of iced that no
+person made, and the rules of `DESIGN.md` §2 that session 9 changed to say
+what the code does (1, 6 and 9), as "ok for now" (2026-12-09).
 
 ## Found along the way
 
@@ -1064,17 +1070,21 @@ _Things a session noticed and did not do._
   unused (see sessions 1 and 7).
 - **Session 9.** The other pages of the book (`index.md`, `about.md`,
   `building.md`, `downloads.md`, `support.md`, `news.md`) keep their
-  greetings, taglines and emoji, and say "client", "peer" and "server";
-  `DESIGN.md` §8 names only the two pages that were rewritten.
+  greetings, taglines and emoji. That is on purpose, the maintainer said
+  on 2026-12-09: the book is a joke on machine-written prose and is not
+  held to `DESIGN.md` §8. Not a defect, and nothing to rewrite.
   `images/witch-learning.svg` has no page left that shows it.
-- **Session 9.** `niketsu --help` says "file database" and "Auto-connect",
-  and its options are `--skip-database-refresh` and `--auto-connect`
-  (`client/src/cli.rs`). The vocabulary test reads no doc comment, and a
-  renamed option breaks what starts niketsu with it.
+- **Session 9.** `niketsu --help` said "file database" and "Auto-connect"
+  (`client/src/cli.rs`). Reworded on the maintainer's word (branch
+  `ui/help-wording`): the help says "library folders" and "Join the last
+  room on start". The options keep their names, `--skip-database-refresh`
+  and `--auto-connect`, because a renamed option breaks what starts
+  niketsu with it. The vocabulary test still reads no doc comment.
 - **Session 9.** Why a room was left is the text of an error of the
   communicator, shown in the tone of a normal line: "Wrong password for
   the room", and whatever libp2p says of a relay it cannot reach. It
   follows neither §5 (it did not work, and is not an `Error`) nor §8.
+  Postponed by the maintainer on 2026-12-09: not a matter of the UI.
 - **Session 9.** The flake calls the package `niketsu-client` and the
   workflows build it by that name; the binary in it is `niketsu`. Left,
   because the name of an attribute is not one a user of niketsu reads.
