@@ -71,38 +71,10 @@ impl ListStateWrapper {
         self.inner.select(Some(i));
     }
 
-    fn wrapping_up(&mut self, len: usize) {
-        let index = match self.inner.selected() {
-            Some(i) => {
-                if i == 0 {
-                    len.saturating_sub(1)
-                } else {
-                    i - 1
-                }
-            }
-            None => 0,
-        };
-        self.inner.select(Some(index));
-    }
-
     fn jump_up(&mut self, offset: usize) {
         if let Some(i) = self.selected() {
             self.inner.select(Some(i.saturating_sub(offset)));
         }
-    }
-
-    fn wrapping_down(&mut self, len: usize) {
-        let index = match self.inner.selected() {
-            Some(i) => {
-                if i >= len.saturating_sub(1) {
-                    0
-                } else {
-                    i.saturating_add(1)
-                }
-            }
-            None => 0,
-        };
-        self.inner.select(Some(index));
     }
 
     fn down(&mut self, len: usize) {

@@ -156,7 +156,7 @@ impl StatefulWidget for PlaylistBrowserWidget {
 
         outer_block.render(area, buf);
         state.input_field.render(input, buf, theme, field, true);
-        StatefulWidget::render(playlists, found, buf, state.nav_state.inner());
+        state.nav_state.render(playlists, found, buf);
         Widget::render(videos, right, buf);
     }
 }

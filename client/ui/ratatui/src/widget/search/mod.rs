@@ -85,17 +85,9 @@ where
     }
 
     pub fn get_selected(&self) -> Option<Vec<E>> {
-        match self.nav_state.selection_range() {
-            Some(range) => self.current_result.as_ref().map(|result| {
-                result
-                    .iter()
-                    .skip(range.lower)
-                    .take(range.len().saturating_add(1))
-                    .map(|r| r.entry.clone())
-                    .collect()
-            }),
-            None => None,
-        }
+        let rows = self.nav_state.selection_range()?;
+        let found = self.current_result.as_ref()?.get(rows)?;
+        Some(found.iter().map(|found| found.entry.clone()).collect())
     }
 
     pub fn set_store(&mut self, store: S) {
@@ -178,20 +170,15 @@ where
         let [input, found] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
             .areas(outer_block.inner(area));
 
-        let selection = state.nav_state.selection_range();
-        let style = |index: usize| {
-            let selected = selection
-                .as_ref()
-                .is_some_and(|range| (range.lower..=range.upper).contains(&index));
-            match selected {
-                true => theme.cursor(),
-                false => theme.base(),
-            }
+        let nav = &state.nav_state;
+        let style = |index: usize| match nav.selects(index) {
+            true => theme.cursor(),
+            false => theme.base(),
         };
         // without a cursor there is nothing the search found
         let results = state.current_result.iter().flatten();
         let search_result: Vec<ListItem> = results
-            .filter(|_| selection.is_some())
+            .filter(|_| nav.selected().is_some())
             .enumerate()
             .map(|(index, result)| {
                 ListItem::new(mark_hits(result.entry.key(), &result.hits, style(index)))
@@ -209,6 +196,6 @@ where
         state
             .input_field
             .render(input, buf, theme, state.field, true);
-        StatefulWidget::render(search_list, found, buf, state.nav_state.inner());
+        state.nav_state.render(search_list, found, buf);
     }
 }

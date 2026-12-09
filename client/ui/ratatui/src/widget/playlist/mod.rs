@@ -68,10 +68,7 @@ impl PlaylistWidgetState {
     /// Puts the cursor on `first` and the `count` videos from it on into
     /// the selection.
     pub fn select_from(&mut self, first: usize, count: usize) {
-        self.select(Some(first));
-        self.reset_offset();
-        self.nav_state
-            .increase_selection_offset_by(count.saturating_sub(1));
+        self.nav_state.select_from(first, count);
     }
 
     pub fn get_current_video(&self) -> Option<&Video> {
@@ -82,18 +79,9 @@ impl PlaylistWidgetState {
     }
 
     pub fn yank_clipboard(&mut self) -> Option<(usize, usize)> {
-        match self.nav_state.selection_range() {
-            Some(range) => {
-                self.clipboard = Some(
-                    self.playlist
-                        .get_range(range.lower, range.upper)
-                        .cloned()
-                        .collect(),
-                );
-                Some((range.lower, range.upper))
-            }
-            None => None,
-        }
+        let (first, last) = self.nav_state.selection_range()?.into_inner();
+        self.clipboard = Some(self.playlist.get_range(first, last).cloned().collect());
+        Some((first, last))
     }
 
     pub fn get_clipboard(&self) -> Option<Vec<Video>> {
@@ -172,17 +160,12 @@ impl StatefulWidget for PlaylistWidget {
 
         // between the borders, behind the column of the cursor
         let width = usize::from(area.width.saturating_sub(BORDERS)).saturating_sub(CURSOR.len());
-        let selection = state.nav_state.selection_range();
-        let selected = |index: usize| {
-            selection
-                .as_ref()
-                .is_some_and(|range| (range.lower..=range.upper).contains(&index))
-        };
+        let nav = &state.nav_state;
         let playlist: Vec<ListItem> = state
             .rows
             .iter()
             .enumerate()
-            .map(|(index, video)| ListItem::new(row(video, selected(index), width, theme)))
+            .map(|(index, video)| ListItem::new(row(video, nav.selects(index), width, theme)))
             .collect();
 
         let playlist_len = playlist.len();
@@ -191,7 +174,7 @@ impl StatefulWidget for PlaylistWidget {
             .highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 
-        StatefulWidget::render(list, area, buf, state.nav_state.inner());
+        state.nav_state.render(list, area, buf);
 
         let scroll_state = state
             .nav_state
