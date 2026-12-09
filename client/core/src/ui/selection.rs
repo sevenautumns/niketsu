@@ -34,6 +34,16 @@ impl Selection {
         }
     }
 
+    /// The row the selection reaches to from the cursor: the row that was
+    /// last taken in, and the cursor's own row in a selection of one. It
+    /// is the row a key has just moved to, so a list that scrolls shows it.
+    pub const fn reach(&self) -> Option<usize> {
+        match self.ends {
+            Some((_, reach)) => Some(reach),
+            None => None,
+        }
+    }
+
     /// Puts the cursor on `row`, or takes it off the list. A cursor that
     /// moves leaves the selection: what is selected then is its row alone.
     pub fn move_to(&mut self, row: Option<usize>) {
@@ -178,6 +188,26 @@ mod tests {
         selection.extend(6);
         assert_eq!(selection.rows(6), Some(1..=4));
         assert_eq!(selection.cursor(), Some(1), "the cursor is on the first");
+    }
+
+    #[test]
+    fn a_selection_reaches_to_the_row_a_key_moved_to() {
+        assert_eq!(Selection::default().reach(), None);
+
+        let mut selection = Selection::at(2);
+        assert_eq!(selection.reach(), Some(2), "the row under the cursor");
+        selection.down(5);
+        assert_eq!(selection.reach(), Some(3));
+        selection.up(5);
+        assert_eq!(selection.reach(), Some(2));
+
+        // the row taken in, while the cursor stays on the first
+        selection.extend(5);
+        assert_eq!(selection.reach(), Some(3));
+        selection.extend(5);
+        assert_eq!((selection.cursor(), selection.reach()), (Some(2), Some(4)));
+
+        assert_eq!(between(3, 1).reach(), Some(1), "above the cursor too");
     }
 
     #[test]
