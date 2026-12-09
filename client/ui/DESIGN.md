@@ -171,6 +171,10 @@ The TUI's `space` menu is called **Menu**.
 with nothing selected, at the end.** This holds for search, paste, file drop
 and saved playlists. Only a drag puts a video where it is dropped.
 
+**A search that has added what it found has done its part and closes**:
+the search of the library and the saved playlists, in both front ends.
+The recently added videos stay, to add more of them.
+
 **A selection is a cursor and the rows next to it that were taken in as
 well**: in both front ends the one value `niketsu_core::ui::Selection`. Its
 rows lie together. A cursor that moves leaves the selection, and what is
@@ -218,8 +222,9 @@ of the line that counts it. A list that was not cut off says nothing.
   for the rest; `destructive` for removal only. A button's colour never shows
   state.
 - A label is text, not a disabled button. Ready is a switch. Sharing and
-  streaming are buttons named by what they do; the one to stream is
-  disabled unless core says there is something to stream.
+  streaming are buttons named by what they do, each disabled unless core
+  says there is something to share (`can_share_video`) or to stream
+  (`can_stream_from_user`); sharing can always be stopped.
 - The picked rows of a list stand on a ground of their own and keep their
   tones. A click picks a row; with Shift held it picks the rows from the
   picked one to it. A press on one of several picked videos leaves them
@@ -243,14 +248,14 @@ of the line that counts it. A list that was not cut off says nothing.
   one primary button, and the found videos with what the search matched
   underlined. The button says what the search is for: "Add to playlist"
   for the found videos that are selected, "Go to video" for the one under
-  the cursor, which closes the search. Enter and a second click on a found
-  video do the same. The search of the playlist selects one video, and
+  the cursor; either closes the search. Enter and a second click on a
+  found video do the same. The search of the playlist selects one video, and
   looks through the playlist anew when it changes.
 - The recently added videos are that modal too, opened by the button next
   to "Search library". In place of the field it says what it shows and how
   many, like the heading of a pane, and at the right has the time spans to
-  pick from; its button is "Add to playlist". They are those of the
-  library as it is while they are shown.
+  pick from; its button is "Add to playlist", which leaves it open. They
+  are those of the library as it is while they are shown.
 - The saved playlists are that modal as well, opened by the button next to
   "Recently added videos". A found row is a playlist, by its room and its
   name, and beside the list stand the videos of the one under the cursor
@@ -311,7 +316,14 @@ of the line that counts it. A list that was not cut off says nothing.
 - The row under a cursor has `>` in front, in a list and in a form. In a
   list it is `Accent` and bold, and so are the rows of a selection. The chat
   and the users show their cursor only while entered, so the newest chat
-  line keeps its tone.
+  line keeps its tone. A list that has rows has a cursor: a pane that is
+  entered is entered on a row, and the first key moves from it.
+- Tab goes round the screen through every pane, the field a message is
+  written in after the chat, and Shift+Tab the other way. Between the
+  panes it moves the focus; inside one it goes into the next.
+- An overlay is left by Esc. The menu, the help and a name shown in full
+  are also left by the key that opened them, and a key they do not bind
+  does nothing there.
 - What a frame says besides its title is on its right: the room on the
   users, the time span on the recently added videos, "Sharing" on the
   playlist; a count is at its lower right.
@@ -325,7 +337,9 @@ of the line that counts it. A list that was not cut off says nothing.
 - An action that steps through choices (theme, time span) has a key to step
   on and one to step back, bound as one action.
 - On the command line an action is typed as its label reads
-  (`rescan library`); nothing else is a command.
+  (`rescan library`); nothing else is a command. What it is done to
+  follows the label, and a room or a password with a space in it is
+  written in double quotes (`join room "movie night"`).
 
 ## 8. Copy
 
