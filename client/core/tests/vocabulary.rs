@@ -1,6 +1,8 @@
 //! The words a user reads come from one vocabulary, `client/ui/DESIGN.md` §4.
-//! This test takes the "Never say" column of that table and fails on a
-//! string literal under `client/` that says one of its words.
+//! This test takes the "Never say" column of that table, and the words §8
+//! names besides it, and fails on a string literal under `client/` that
+//! says one of them, or on a doc comment that `niketsu --help` is written
+//! from ([`DOC_SHOWN`]).
 //!
 //! Not every literal is read by a user. Tests, examples, build scripts and
 //! the player are left out ([`NOT_SHOWN_PATHS`]), and so are attributes and
@@ -54,6 +56,10 @@ const NOT_SHOWN_CALLS: &[&str] = &[
 const NOT_SHOWN_PATHS: &[&str] = &[
     "target", "mpv", "tests", "tests.rs", "examples", "benches", "build.rs",
 ];
+
+/// Files whose doc comments a user reads: `niketsu --help` is written from
+/// them. Under `client/`.
+const DOC_SHOWN: &[&str] = &["src/cli.rs"];
 
 /// A string literal and the line it starts on.
 struct Literal {
@@ -222,6 +228,20 @@ fn literals(source: &str) -> Vec<Literal> {
     found
 }
 
+/// The doc comments of `source`, each a literal of its line.
+fn doc_comments(source: &str) -> Vec<Literal> {
+    let lines = source.lines().enumerate();
+    lines
+        .filter_map(|(index, line)| {
+            let text = line.trim_start().strip_prefix("///")?;
+            Some(Literal {
+                line: index + 1,
+                text: text.to_string(),
+            })
+        })
+        .collect()
+}
+
 /// The words of `text`, in lower case.
 fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphabetic())
@@ -257,6 +277,22 @@ fn never_say(design: &str) -> Vec<Vec<String>> {
         .filter(|entry| !entry.is_empty())
         .collect();
     assert!(!entries.is_empty(), "the vocabulary has a Never say column");
+    entries
+}
+
+/// The words §8 never says besides the "Never say" column: those of its
+/// line "…, and none of: client, peer, ….".
+fn never_say_besides(design: &str) -> Vec<Vec<String>> {
+    let copy = design
+        .split("\n## ")
+        .find(|section| section.starts_with("8. Copy"))
+        .expect("DESIGN.md has a section 8, Copy");
+    let (_, besides) = copy
+        .split_once("none of:")
+        .expect("§8 names the words it never says besides the column");
+    let (besides, _) = besides.split_once('.').expect("a sentence");
+    let entries: Vec<Vec<String>> = besides.split(',').map(words).collect();
+    assert!(entries.iter().all(|entry| entry.len() == 1), "{entries:?}");
     entries
 }
 
@@ -322,7 +358,8 @@ fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
 fn no_text_says_what_the_vocabulary_never_says() {
     let client = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let design = fs::read_to_string(client.join("ui/DESIGN.md")).expect("client/ui/DESIGN.md");
-    let never_say = never_say(&design);
+    let mut never_say = never_say(&design);
+    never_say.extend(never_say_besides(&design));
 
     let mut files = Vec::new();
     sources(&client, &mut files);
@@ -335,7 +372,11 @@ fn no_text_says_what_the_vocabulary_never_says() {
             .to_string_lossy()
             .replace('\\', "/");
         let source = fs::read_to_string(&path).expect("a source file");
-        for Literal { line, text } in literals(&source) {
+        let mut shown = literals(&source);
+        if DOC_SHOWN.contains(&file.as_str()) {
+            shown.extend(doc_comments(&source));
+        }
+        for Literal { line, text } in shown {
             for entry in said(&text, &never_say) {
                 let entry = entry.join(" ");
                 writeln!(failures, "{file}:{line} says \"{entry}\": {text:?}").unwrap();
@@ -385,6 +426,24 @@ fn literals_are_found_where_a_user_reads_them() {
             "shown {name}\" still shown"
         ]
     );
+}
+
+#[test]
+fn the_words_never_said_are_read_from_both_places_of_the_design() {
+    let design = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/DESIGN.md"))
+        .expect("client/ui/DESIGN.md");
+    let besides = never_say_besides(&design);
+    for word in ["client", "peer", "widget", "core"] {
+        assert!(besides.contains(&words(word)), "{word}: {besides:?}");
+    }
+    assert!(never_say(&design).contains(&words("file database")));
+
+    let source = "    /// Join the room\n    pub join: bool, // not this\n";
+    let docs: Vec<String> = doc_comments(source)
+        .into_iter()
+        .map(|doc| doc.text)
+        .collect();
+    assert_eq!(docs, [" Join the room"]);
 }
 
 #[test]
