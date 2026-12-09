@@ -18,7 +18,7 @@ use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::ui::{
-    ChatLine, LibraryStatus, PlaylistRow, RoomStatus, TextField, UiModel, UserInterface, UserRow,
+    ChatLine, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface, UserRow,
 };
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::CrosstermBackend;
@@ -540,8 +540,7 @@ impl RatatuiView {
         let me = self.model.user.get_inner_arc();
         let users = self.model.user_list.get_inner_arc();
         let room = self.model.room_status.get_inner();
-        let hosting = matches!(room, RoomStatus::InRoom { hosting: true, .. });
-        let rows = UserRow::all(&users, &me, hosting);
+        let rows = UserRow::all(&users, &me);
         self.app.users_widget_state.set_users(rows, room);
     }
 

@@ -287,6 +287,12 @@ impl UiState {
         }
     }
 
+    /// The names of the users shown as the room's host.
+    pub fn host_names(&self) -> Vec<String> {
+        let hosts = self.users.iter().filter(|u| u.hosts);
+        hosts.map(|u| u.name.to_string()).collect()
+    }
+
     /// The names in the user list, sorted.
     pub fn user_names(&self) -> Vec<String> {
         let mut names: Vec<_> = self.users.iter().map(|u| u.name.to_string()).collect();

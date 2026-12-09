@@ -22,7 +22,7 @@ fn select(peer: &Peer, playlist: &[&str], video: &str) {
 }
 
 /// The first peer at the relay hosts the room, the second one joins it, and
-/// both end up with the same user list.
+/// both end up with the same user list, in which the first is the host.
 #[tokio::test(flavor = "multi_thread")]
 async fn two_peers_meet_in_a_room() {
     let relay = Relay::start();
@@ -36,6 +36,10 @@ async fn two_peers_meet_in_a_room() {
     for (name, peer) in [("alice", &alice), ("bob", &bob)] {
         eventually(&format!("{name} sees both users"), || {
             peer.ui.state().user_names() == ["alice", "bob"]
+        })
+        .await;
+        eventually(&format!("{name} sees that alice hosts"), || {
+            peer.ui.state().host_names() == ["alice"]
         })
         .await;
     }

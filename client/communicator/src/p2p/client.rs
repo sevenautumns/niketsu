@@ -227,7 +227,7 @@ impl Role for ClientRole {
     /// then; the core connects anew and takes the room's state.
     fn on_stream_event(&mut self, event: StreamEvent) {
         match event {
-            StreamEvent::Opened(_) => self.session.forward(ConnectedMsg { is_host: false }),
+            StreamEvent::Opened(host) => self.session.forward(ConnectedMsg { host }),
             StreamEvent::Refused(_) => {
                 warn!("Failed to open the stream to the host");
                 self.session.net.stop(Stop::HostUnreachable);
@@ -311,6 +311,8 @@ mod tests {
         /// Where the client's stream arrives, if the host side takes the
         /// room's streams.
         arriving: Option<IncomingStreams>,
+        /// The peer id of the host side.
+        host: PeerId,
         host_membership: Membership,
         /// The client's peer id.
         peer: PeerId,
@@ -399,6 +401,7 @@ mod tests {
         let run = tokio::spawn(async move { role.run().await });
         Setup {
             arriving,
+            host,
             host_membership,
             peer,
             core,
@@ -422,7 +425,7 @@ mod tests {
         assert!(
             matches!(
                 connected,
-                IncomingMessage::Connected(ConnectedMsg { is_host: false })
+                IncomingMessage::Connected(ConnectedMsg { host }) if host == setup.host
             ),
             "{connected:?}"
         );

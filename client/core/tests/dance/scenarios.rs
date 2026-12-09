@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use niketsu_core::chunk::SharedFile;
-use niketsu_core::communicator::{DisconnectedMsg, Intent, PeerIntentMsg, RoomStateMsg};
+use niketsu_core::communicator::{
+    ConnectedMsg, DisconnectedMsg, Intent, PeerIntentMsg, RoomStateMsg,
+};
 use niketsu_core::player::{
     PlayerPause, PlayerPositionChange, PlayerSpeedChange, PlayerStart, Source,
 };
@@ -2205,4 +2207,74 @@ async fn a_user_is_shown_the_room_they_are_in() {
     room.pump();
     assert_eq!(room.peer(bob).ui.state().room, in_room(true));
     assert_eq!(room.peer(alice).ui.state().room, in_room(false));
+}
+
+/// Everyone is shown who hosts the room, on the host's row and on no
+/// other: the host on their own screen, a client on theirs.
+#[tokio::test(start_paused = true)]
+async fn everyone_is_shown_who_hosts_the_room() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &[]);
+    let bob = room.join("bob", &[]);
+    let carol = room.join("carol", &[]);
+    room.pump();
+
+    for who in [alice, bob, carol] {
+        let shown = room.peer(who).ui.state();
+        assert_eq!(shown.user_names().len(), 3, "peer {who}");
+        assert_eq!(shown.host_names(), ["alice"], "peer {who}");
+    }
+}
+
+/// When the room moves to another host, everyone is shown the new host and
+/// no longer the old one, the old host included.
+#[tokio::test(start_paused = true)]
+async fn everyone_is_shown_the_new_host_of_the_room() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &[]);
+    let bob = room.join("bob", &[]);
+    let carol = room.join("carol", &[]);
+    room.pump();
+
+    room.rehost(bob);
+    room.pump();
+
+    for who in [alice, bob, carol] {
+        let shown = room.peer(who).ui.state();
+        assert_eq!(shown.user_names().len(), 3, "peer {who}");
+        assert_eq!(shown.host_names(), ["bob"], "peer {who}");
+    }
+}
+
+/// A user in no room is shown no host: a room of one is hosted by nobody.
+/// The host shows when a session begins and goes when it ends, also while
+/// the user list holds the same one user throughout.
+#[tokio::test(start_paused = true)]
+async fn a_user_in_no_room_is_shown_no_host() {
+    let only_alice = [("alice".to_string(), false)];
+    let mut alice = Peer::in_no_room("alice", &[]);
+    alice.heartbeat();
+    assert_eq!(alice.ui.state().user_names(), only_alice);
+    assert!(alice.ui.state().host_names().is_empty());
+
+    // alice is the first in her room, and hosts it
+    alice.act(ConnectedMsg { host: alice.id });
+    assert_eq!(alice.ui.state().user_names(), only_alice);
+    assert_eq!(alice.ui.state().host_names(), ["alice"]);
+
+    let reason = "the session ended".to_string();
+    alice.act(DisconnectedMsg { reason });
+    assert_eq!(alice.ui.state().user_names(), only_alice);
+    assert!(alice.ui.state().host_names().is_empty());
+
+    // a client that lost its room is shown nobody but itself
+    let mut room = Room::new();
+    let alice = room.join("alice", &[]);
+    let bob = room.join("bob", &[]);
+    room.pump();
+    room.lose_connection(bob);
+    room.pump();
+    assert_eq!(room.peer(bob).ui.state().user_names().len(), 1);
+    assert!(room.peer(bob).ui.state().host_names().is_empty());
+    assert_eq!(room.peer(alice).ui.state().host_names(), ["alice"]);
 }

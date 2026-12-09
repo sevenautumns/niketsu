@@ -11,9 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::playlist::{Playlist, Video};
 use crate::user::User;
 
+/// A session with the room began, which `host` hosts: this core's own
+/// peer, or the peer whose room stream this core opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConnectedMsg {
-    pub is_host: bool,
+    pub host: PeerId,
 }
 
 /// A member's room stream to the host ended.
