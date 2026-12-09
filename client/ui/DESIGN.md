@@ -189,6 +189,14 @@ and saved playlists. Only a drag puts a video where it is dropped.
   so that the note is read.
 - A chat line is its time, who wrote it, and what was said; a line too long
   for the pane goes on below what was said, not below the time.
+- The settings are one modal: the join form, whose button "Join room" is
+  the one primary button, then what niketsu keeps, each control taking
+  effect as it changes, then the library folders, each with its button to
+  remove it and below them a field to add one. Restore defaults and Back
+  are at its top. Nothing in it asks to be saved.
+- A control sends its `Action`. Keys are extra: Esc leaves a modal, Space
+  sets ready, Up, Down and Enter work the search, Delete removes the picked
+  video and Ctrl+V adds from the clipboard.
 
 ### ratatui
 
