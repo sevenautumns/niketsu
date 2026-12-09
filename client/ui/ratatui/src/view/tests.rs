@@ -45,7 +45,7 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 
 use super::{App, Panes, RatatuiView};
 use crate::config::RatatuiConfig;
@@ -501,13 +501,31 @@ async fn screen_in_room() {
 #[tokio::test]
 async fn pane_users() {
     let mut tui = Tui::in_room().await;
-    // from the playlist to the chat, up to the users, in, down one
+    // from the playlist to the chat, up to the users, in: the cursor is
+    // on the first of them
     tui.press(KeyCode::Left)
         .press(KeyCode::Up)
-        .press(KeyCode::Enter)
-        .press(KeyCode::Down);
-    // the host is another user, and is marked on their row
-    assert_screen("pane_users_entered", tui.pane(|panes| panes.users));
+        .press(KeyCode::Enter);
+    let on_first = tui.pane(|panes| panes.users);
+    // down one, which moves it: the host is another user, and is marked
+    // on their row
+    tui.press(KeyCode::Down);
+    let on_second = tui.pane(|panes| panes.users);
+    assert_ne!(on_first, on_second, "the first Down moves the cursor");
+    assert_screen("pane_users_entered", on_second);
+
+    // it shows while the user is in the pane, however they leave it
+    let shows = |tui: &mut Tui| {
+        let users = Panes::of(SCREEN).users;
+        let under_cursor = (users.x + 1, users.y + 2);
+        let cell = tui.draw().cell(under_cursor).cloned().expect("a cell");
+        cell.modifier.contains(Modifier::BOLD)
+    };
+    assert!(shows(&mut tui));
+    tui.press(KeyCode::Tab);
+    assert!(!shows(&mut tui), "Tab has left the pane");
+    tui.press(KeyCode::BackTab);
+    assert!(shows(&mut tui));
 
     // the room got another host: this user
     tui.core.room_status(in_room(true));

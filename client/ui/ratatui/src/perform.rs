@@ -407,11 +407,9 @@ impl RatatuiView {
             },
             Action::Back => match context {
                 C::Panes => {}
-                C::Users => {
-                    self.leave_widget();
-                    self.app.users_widget_state.set_active(false);
+                C::Users | C::Chat | C::ChatInput | C::Recently | C::Playlist => {
+                    self.leave_widget()
                 }
-                C::Chat | C::ChatInput | C::Recently | C::Playlist => self.leave_widget(),
                 C::CommandLine => {
                     self.app.reset_overlay();
                     self.app.command_input_widget_state.reset();

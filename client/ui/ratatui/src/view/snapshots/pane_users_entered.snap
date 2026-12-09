@@ -15,8 +15,8 @@ source: client/ui/ratatui/src/view/tests.rs
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..6 fg:Magenta BOLD | 6..63 fg:Magenta | 74..75 fg:Magenta
-    1  0..1 fg:Magenta | 1..74 fg:Magenta BOLD | 74..75 fg:Magenta
-    2  0..1 fg:Magenta | 4..11 fg:DarkGray | 14..19 fg:Green | 74..75 fg:Magenta
+    1  0..1 fg:Magenta | 6..12 fg:DarkGray | 14..23 fg:Yellow | 74..75 fg:Magenta
+    2  0..1 fg:Magenta | 1..74 fg:Magenta BOLD | 74..75 fg:Magenta
     3  0..1 fg:Magenta | 14..23 fg:Yellow | 74..75 fg:Magenta
   4-8  0..1 fg:Magenta | 74..75 fg:Magenta
     9  0..71 fg:Magenta | 71..74 fg:DarkGray | 74..75 fg:Magenta
