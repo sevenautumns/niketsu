@@ -203,6 +203,10 @@ list that core cut off says so in core's words (`cut_off_note`, "Only the
 first 1,000 results are shown"), `Muted`, between the field or the heading
 and the list: in iced as a line above the list, in the TUI at the left end
 of the line that counts it. A list that was not cut off says nothing.
+A list that is empty says so in core's words (`nothing_listed`, "Nothing
+found", "Nothing was added in this time span"), `Muted`, where its rows
+would be: in the TUI in its first row, in iced below the field. A search
+says it once it has answered, not while it looks.
 
 ### iced
 

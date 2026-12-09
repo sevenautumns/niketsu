@@ -35,10 +35,10 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    Action, FileDatabaseChange, FileShareChange, Join, LISTED_AT_MOST, MessageLevel, MessageSource,
-    PlayerMessage, PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange, RoomStatus,
-    SettingsChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow,
-    cut_off_note, port_note, sharing_note,
+    Action, FileDatabaseChange, FileShareChange, Join, LISTED_AT_MOST, Listed, MessageLevel,
+    MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange,
+    RoomStatus, SettingsChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait,
+    UserRow, cut_off_note, nothing_listed, port_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -634,6 +634,21 @@ async fn overlay_search_library() {
     tui.type_text("01").press_ctrl('x');
     tui.searched().await;
     assert_screen("overlay_search_library_query", tui.overlay());
+}
+
+#[tokio::test]
+async fn a_search_that_found_nothing_says_so() {
+    let mut tui = Tui::in_room().await;
+    let (nothing, _) = nothing_listed(Listed::Found);
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('/'));
+    tui.searched().await;
+    assert!(!tui.overlay().contains(nothing), "{}", tui.overlay());
+
+    tui.type_text("qqqqqq");
+    tui.searched().await;
+    let search = tui.overlay();
+    assert!(search.contains(nothing), "{search}");
+    assert!(search.contains("0/"), "{search}");
 }
 
 #[tokio::test]

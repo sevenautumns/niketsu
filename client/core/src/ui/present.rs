@@ -196,6 +196,26 @@ pub fn recently_added(library: &FileStore, timespan: Timespan, now: SystemTime) 
     newest.map(|(_, video)| video).collect()
 }
 
+/// A list core makes for a front end that can be empty: what a search
+/// found, of the library, the playlist or the saved playlists, or the
+/// videos recently added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listed {
+    Found,
+    RecentlyAdded,
+}
+
+/// What a front end says in place of the rows of an empty list, and the
+/// tone to say it in, so that an empty list is not taken for one still
+/// coming.
+pub const fn nothing_listed(list: Listed) -> (&'static str, Tone) {
+    let note = match list {
+        Listed::Found => "Nothing found",
+        Listed::RecentlyAdded => "Nothing was added in this time span",
+    };
+    (note, Tone::Muted)
+}
+
 /// Whether a switch of the settings is on, in words.
 pub const fn switch(on: bool) -> &'static str {
     match on {

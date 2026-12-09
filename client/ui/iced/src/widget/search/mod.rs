@@ -16,7 +16,9 @@ use iced::widget::{
 use iced::{Alignment, Element, Length};
 use itertools::Itertools;
 use niketsu_core::playlist::Video;
-use niketsu_core::ui::{Action, Selection, TextField, Timespan, Tone, cut_off_note, video_count};
+use niketsu_core::ui::{
+    Action, Listed, Selection, TextField, Timespan, Tone, cut_off_note, nothing_listed, video_count,
+};
 
 use self::message::{Click, Query, TimespanChange};
 use crate::message::Message;
@@ -242,6 +244,14 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
     }
     if !state.results.is_empty() {
         base = base.push(results);
+    } else if state.answered {
+        // a search that has answered and found nothing says so
+        let list = match search {
+            Search::Recent => Listed::RecentlyAdded,
+            Search::Library | Search::Playlist | Search::Saved => Listed::Found,
+        };
+        let (note, tone) = nothing_listed(list);
+        base = base.push(Text::new(note).style(styling::tone(tone)));
     }
 
     Container::new(base)
@@ -280,6 +290,9 @@ pub struct SearchState {
     /// does not ask.
     timespan: Timespan,
     results: Vec<Found>,
+    /// Whether a search has answered, so that no results are its answer
+    /// and not one still coming.
+    answered: bool,
     /// The found rows something is done with: the one under the cursor,
     /// and those taken in with it.
     selection: Selection,
@@ -292,8 +305,11 @@ impl SearchState {
         self.active
     }
 
+    /// Opens the search. What it shows comes from the search it asks for
+    /// now: until that answers, an empty list is not its answer.
     pub fn open(&mut self) {
         self.active = true;
+        self.answered = false;
     }
 
     pub fn close(&mut self) {
@@ -306,6 +322,7 @@ impl SearchState {
         let cursor = self.selection.cursor().unwrap_or_default();
         self.selection.move_to(cursor.checked_rem(results.len()));
         self.results = results;
+        self.answered = true;
     }
 
     /// The videos of the found rows that are selected, in the order they

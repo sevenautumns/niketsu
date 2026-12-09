@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 
 use delegate::delegate;
 use niketsu_core::fuzzy::{FuzzyEntry, FuzzySearch, FuzzySearchable};
-use niketsu_core::ui::TextField;
+use niketsu_core::ui::{Listed, TextField};
 use niketsu_core::util::FuzzyResult;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
@@ -11,7 +11,10 @@ use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
 use super::size::Span;
-use super::{OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, rule};
+use super::{
+    OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, render_nothing_listed,
+    rule,
+};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 #[derive(Debug, Clone)]
@@ -188,9 +191,11 @@ where
         let filtered_files = search_result.len();
         let num_files = state.num_files.unwrap_or_default();
         let rule = rule(format!("{filtered_files}/{num_files}"), theme)
-            .title_top(cut_off_line(filtered_files, theme));
+            .title_top(cut_off_line(filtered_files, theme))
+            .padding(Padding::left(1));
+        let rows = rule.inner(found);
         let search_list = List::new(search_result)
-            .block(rule.padding(Padding::left(1)))
+            .block(rule)
             .highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 
@@ -199,5 +204,9 @@ where
             .input_field
             .render(input, buf, theme, state.field, true);
         state.nav_state.render(search_list, found, buf);
+        // a search that has answered and found nothing says so
+        if filtered_files == 0 && state.current_result.is_some() {
+            render_nothing_listed(Listed::Found, rows, buf, theme);
+        }
     }
 }

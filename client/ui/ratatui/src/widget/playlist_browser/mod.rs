@@ -1,7 +1,7 @@
 use delegate::delegate;
 use niketsu_core::playlist::Playlist;
 use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
-use niketsu_core::ui::TextField;
+use niketsu_core::ui::{Listed, TextField};
 use niketsu_core::util::FuzzyResult;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
@@ -12,7 +12,10 @@ use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
 use super::size::Span;
-use super::{OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, rule};
+use super::{
+    OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, render_nothing_listed,
+    rule,
+};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub struct PlaylistBrowserWidget;
@@ -134,9 +137,11 @@ impl StatefulWidget for PlaylistBrowserWidget {
         let filtered_files = state.fuzzy_result.len();
         let num_files = state.num_files.unwrap_or_default();
         let rule = rule(format!("{filtered_files}/{num_files}"), theme)
-            .title_top(cut_off_line(filtered_files, theme));
+            .title_top(cut_off_line(filtered_files, theme))
+            .padding(Padding::left(1));
+        let rows = rule.inner(found);
         let playlists = List::new(playlists)
-            .block(rule.padding(Padding::left(1)))
+            .block(rule)
             .highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 
@@ -159,6 +164,9 @@ impl StatefulWidget for PlaylistBrowserWidget {
         outer_block.render(area, buf);
         state.input_field.render(input, buf, theme, field, true);
         state.nav_state.render(playlists, found, buf);
+        if filtered_files == 0 {
+            render_nothing_listed(Listed::Found, rows, buf, theme);
+        }
         Widget::render(videos, right, buf);
     }
 }
