@@ -9,8 +9,8 @@ use crate::{CoreModel, EventHandler};
 
 impl EventHandler for ConnectedMsg {
     fn handle(self, model: &mut CoreModel) {
-        trace!(is_host = self.is_host, "connected to the room");
-        model.connected(self.is_host);
+        trace!(host = %self.host, "connected to the room");
+        model.connected(self.host);
         model.ui.player_message(PlayerMessage::from(self));
     }
 }
@@ -40,7 +40,7 @@ impl EventHandler for PeerIntentMsg {
 impl EventHandler for HostRoundTripMsg {
     fn handle(self, model: &mut CoreModel) {
         trace!(rtt = ?self.rtt, "host round trip");
-        if let Role::Follower(sync) = &mut model.role {
+        if let Role::Follower { sync, .. } = &mut model.role {
             sync.delay.push(self.rtt);
         }
     }

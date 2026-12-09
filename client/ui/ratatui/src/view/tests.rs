@@ -104,14 +104,15 @@ impl Tui {
         tui
     }
 
-    /// The TUI of a user in a room with two others, a library, a playlist
-    /// with a playing video, and a chat line of every kind.
+    /// The TUI of a user in a room with two others, of whom bob hosts it,
+    /// a library, a playlist with a playing video, and a chat line of
+    /// every kind.
     async fn in_room() -> Self {
         let mut tui = Self::not_in_a_room();
         let core = &mut tui.core;
         core.user_list(UserList::new(
             ROOM.into(),
-            [user(ME, false), user("bob", true), user("carol", false)],
+            [user(ME, false), host("bob", true), user("carol", false)],
         ));
         core.room_status(in_room(false));
         core.file_database(library());
@@ -297,6 +298,14 @@ fn user(name: &str, ready: bool) -> UserStatus {
         ready,
     }
     .into()
+}
+
+/// A user who hosts the room.
+fn host(name: &str, ready: bool) -> UserStatus {
+    UserStatus {
+        hosts: true,
+        ..user(name, ready)
+    }
 }
 
 /// A chat line written at `second` of a fixed minute.
@@ -496,9 +505,15 @@ async fn pane_users() {
         .press(KeyCode::Up)
         .press(KeyCode::Enter)
         .press(KeyCode::Down);
+    // the host is another user, and is marked on their row
     assert_screen("pane_users_entered", tui.pane(|panes| panes.users));
 
+    // the room got another host: this user
     tui.core.room_status(in_room(true));
+    tui.core.user_list(UserList::new(
+        ROOM.into(),
+        [host(ME, false), user("bob", true), user("carol", false)],
+    ));
     tui.published().await;
     assert_screen("pane_users_hosting", tui.pane(|panes| panes.users));
 }
@@ -1099,16 +1114,16 @@ async fn a_user_who_shares_the_playing_video_is_marked() {
             name: PLAYING.into(),
             size: 1,
         }),
-        ..user("bob", true)
+        ..user("carol", false)
     };
     tui.core.user_list(UserList::new(
         ROOM.into(),
-        [user(ME, false), sharing, user("carol", false)],
+        [user(ME, false), host("bob", true), sharing],
     ));
     tui.published().await;
     let users = tui.pane(|panes| panes.users);
     assert!(
-        users.contains(&format!("bob ({})", UserRow::SHARES)),
+        users.contains(&format!("carol ({})", UserRow::SHARES)),
         "{users}"
     );
 }

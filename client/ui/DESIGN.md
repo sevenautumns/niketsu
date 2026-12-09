@@ -78,7 +78,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Search the library, matches marked | yes | yes |
 | Add from search: several at once | single only | yes |
 | Chat: read, scroll, send | yes | yes |
-| Users: name, ready or not, which one is you, who hosts, how many | the host only on their own screen | the host only on their own screen |
+| Users: name, ready or not, which one is you, who hosts, how many | yes | yes |
 | Set yourself ready / not ready | yes | yes |
 | Playlist: play, remove, reorder | yes | yes |
 | Playlist: which video plays, which are not in your library | yes | yes |

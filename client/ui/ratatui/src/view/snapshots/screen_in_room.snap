@@ -3,7 +3,7 @@ source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Users─────────────────────────────────────────────────────────Room lounge┐┌Library──────────────────────────────────────────────────────────────────┐
 │alice (you)  Not ready                                                   ││ 6 videos                                                                │
-│bob          Ready                                                       │└─────────────────────────────────────────────────────────────────────────┘
+│bob (host)   Ready                                                       │└─────────────────────────────────────────────────────────────────────────┘
 │carol        Not ready                                                   │┌Recently added videos──────────────────────────────────────────Past month┐
 │                                                                         ││> Harbour Lights - 01.mkv                                                │
 │                                                                         ││  Harbour Lights - 02.mkv                                                │
@@ -46,7 +46,7 @@ source: client/ui/ratatui/src/view/tests.rs
 
 styles, by row and columns
     1  6..12 fg:DarkGray | 14..23 fg:Yellow
-    2  14..19 fg:Green
+    2  4..11 fg:DarkGray | 14..19 fg:Green
     3  14..23 fg:Yellow | 139..149 fg:DarkGray
     4  76..149 fg:Magenta BOLD
     9  71..74 fg:DarkGray

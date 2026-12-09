@@ -726,7 +726,6 @@ mod tests {
     use crate::file_database::MockFileDatabaseTrait;
     use crate::player::MockMediaPlayerTrait;
     use crate::room::Role;
-    use crate::sync::ClientSync;
     use crate::user::User;
     use crate::{ConfigSaver, Core, MockVideoProviderTrait};
 
@@ -901,7 +900,7 @@ mod tests {
             .return_const(());
         let mut core = mocks.core(config);
         // a follower asks its host and touches nothing else
-        core.model.role = Role::Follower(ClientSync::default());
+        core.model.role = Role::follower();
         assert!(!core.model.ready);
 
         let change = UserChange {
@@ -925,7 +924,7 @@ mod tests {
         mocks.video_provider.expect_offered().return_const(None);
         mocks.communicator.expect_send().once().return_const(());
         let mut core = mocks.core(config.clone());
-        core.model.role = Role::Follower(ClientSync::default());
+        core.model.role = Role::follower();
 
         let change = UserChange {
             name: config.username.clone(),
@@ -960,7 +959,7 @@ mod tests {
             .with(eq(status(true)))
             .return_const(());
         let mut core = mocks.core(config.clone());
-        core.model.role = Role::Follower(ClientSync::default());
+        core.model.role = Role::follower();
         core.model.given_name = Some(given.clone());
 
         // the UI names its user as the room does when it says they are ready
@@ -999,7 +998,7 @@ mod tests {
             .with(eq(message))
             .return_const(());
         let mut core = mocks.core(config);
-        core.model.role = Role::Follower(ClientSync::default());
+        core.model.role = Role::follower();
         core.model.given_name = Some(arcstr::literal!("max_synergy"));
 
         let change = UserChange {
@@ -1030,7 +1029,7 @@ mod tests {
             .return_const(());
         let mut core = mocks.core(config);
         // a follower's line goes to its host, which stamps it
-        core.model.role = Role::Follower(ClientSync::default());
+        core.model.role = Role::follower();
 
         let change = UserMessage { message: user_msg };
         change.handle(&mut core.model);

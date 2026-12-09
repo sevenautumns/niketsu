@@ -260,23 +260,16 @@ impl UserRow {
     /// Marks the row of a user who shares the playing video.
     pub const SHARES: &'static str = "shares this video";
 
-    /// The rows of `users`, for the user `me`, who is `hosting` the room
-    /// or not.
-    ///
-    /// The user list does not say who hosts, so the host's row is marked
-    /// only for the host themselves.
-    pub fn all(users: &UserList, me: &UserStatus, hosting: bool) -> Vec<Self> {
+    /// The rows of `users`, for the user `me`.
+    pub fn all(users: &UserList, me: &UserStatus) -> Vec<Self> {
         users
             .iter()
-            .map(|user| {
-                let is_me = user == me;
-                Self {
-                    name: user.name.clone(),
-                    is_me,
-                    is_host: is_me && hosting,
-                    ready: user.ready,
-                    shares_playing: user.offers.is_some(),
-                }
+            .map(|user| Self {
+                name: user.name.clone(),
+                is_me: user == me,
+                is_host: user.hosts,
+                ready: user.ready,
+                shares_playing: user.offers.is_some(),
             })
             .collect()
     }
@@ -403,8 +396,8 @@ pub enum RoomStatus {
     NotInRoom,
     InRoom {
         name: RoomName,
-        /// Whether this user hosts the room. It shows on their row of the
-        /// user list, not in the phrase.
+        /// Whether this user hosts the room. Who hosts shows on the host's
+        /// row of the user list, not in the phrase.
         hosting: bool,
     },
 }
@@ -514,7 +507,7 @@ mod tests {
         UserStatus {
             name: name.into(),
             ready,
-            offers: None,
+            ..Default::default()
         }
     }
 
@@ -601,24 +594,35 @@ mod tests {
     }
 
     #[test]
-    fn user_rows_mark_the_user_and_what_they_host() {
-        let users = UserList::new("lounge".into(), [user("alice", false), user("bob", true)]);
+    fn user_rows_mark_the_user_and_the_host() {
+        let host = UserStatus {
+            hosts: true,
+            ..user("bob", true)
+        };
+        let marks = |users: &UserList, me: &str| -> Vec<(String, bool, bool)> {
+            UserRow::all(users, &user(me, false))
+                .into_iter()
+                .map(|row| (row.name.to_string(), row.is_me, row.is_host))
+                .collect()
+        };
+        let row = |name: &str, is_me, is_host| (name.to_string(), is_me, is_host);
 
-        let rows = UserRow::all(&users, &user("alice", false), true);
-        let marks: Vec<(&str, bool, bool)> = rows
-            .iter()
-            .map(|row| (row.name.as_str(), row.is_me, row.is_host))
-            .collect();
-        assert_eq!(marks, [("alice", true, true), ("bob", false, false)]);
+        // the host is marked on whoever's screen, their own included
+        let users = UserList::new("lounge".into(), [user("alice", false), host]);
+        let on_alices = [row("alice", true, false), row("bob", false, true)];
+        assert_eq!(marks(&users, "alice"), on_alices);
+        let on_bobs = [row("alice", false, false), row("bob", true, true)];
+        assert_eq!(marks(&users, "bob"), on_bobs);
 
-        let rows = UserRow::all(&users, &user("alice", false), false);
-        assert!(rows.iter().all(|row| !row.is_host));
+        // nobody hosts for a user in no room
+        let alone = UserList::new(Default::default(), [user("alice", false)]);
+        assert_eq!(marks(&alone, "alice"), [row("alice", true, false)]);
     }
 
     #[test]
     fn user_row_says_ready_or_not_in_words_and_tone() {
         let users = UserList::new("lounge".into(), [user("alice", false), user("bob", true)]);
-        let rows = UserRow::all(&users, &user("alice", false), false);
+        let rows = UserRow::all(&users, &user("alice", false));
         let said: Vec<(&str, Tone)> = rows.iter().map(|row| (row.status(), row.tone())).collect();
         assert_eq!(said, [("Not ready", Tone::Warning), ("Ready", Tone::Good)]);
     }

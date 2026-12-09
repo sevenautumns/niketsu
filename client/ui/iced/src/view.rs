@@ -11,7 +11,7 @@ use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
 use niketsu_core::config::Config;
 use niketsu_core::log_err;
 use niketsu_core::ui::{
-    ChatLine, LibraryStatus, NAME, PlaylistRow, RoomStatus, UiModel, UserInterface, UserRow,
+    ChatLine, LibraryStatus, NAME, PlaylistRow, UiModel, UserInterface, UserRow,
     can_stream_from_user,
 };
 use niketsu_core::user::UserStatus;
@@ -170,8 +170,7 @@ impl ViewModel {
         let me = self.model.user.get_inner_arc();
         let users = self.model.user_list.get_inner_arc();
         let room = self.model.room_status.get_inner();
-        let hosting = matches!(room, RoomStatus::InRoom { hosting: true, .. });
-        let rows = UserRow::all(&users, &me, hosting);
+        let rows = UserRow::all(&users, &me);
         self.users_widget_state.set_users(rows, room);
     }
 

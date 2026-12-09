@@ -252,6 +252,12 @@ impl UiState {
         matches!(self.room, RoomStatus::InRoom { hosting: true, .. })
     }
 
+    /// The names of the users shown as the room's host.
+    pub fn host_names(&self) -> Vec<String> {
+        let hosts = self.users.iter().filter(|u| u.hosts);
+        hosts.map(|u| u.name.to_string()).collect()
+    }
+
     /// The user list as shown, name and ready flag per user.
     pub fn user_names(&self) -> Vec<(String, bool)> {
         self.users
@@ -705,7 +711,7 @@ impl Room {
         self.peers.push(peer);
         if index == 0 {
             self.host = index;
-            self.deliver(index, ConnectedMsg { is_host: true });
+            self.connect_host();
         } else {
             self.connect_client(index);
         }
@@ -717,7 +723,15 @@ impl Room {
     /// core learns of the member from its status.
     fn connect_client(&mut self, index: usize) {
         self.links.insert(index, Link::default());
-        self.deliver(index, ConnectedMsg { is_host: false });
+        let host = self.peers[self.host].id;
+        self.deliver(index, ConnectedMsg { host });
+    }
+
+    /// The host's communicator reports the session of the room it hosts,
+    /// under its own peer.
+    fn connect_host(&mut self) {
+        let host = self.peers[self.host].id;
+        self.deliver(self.host, ConnectedMsg { host });
     }
 
     fn index_of(&self, id: &PeerId) -> Option<usize> {
@@ -740,7 +754,7 @@ impl Room {
                 self.end_session(index);
             }
         }
-        self.deliver(target, ConnectedMsg { is_host: true });
+        self.connect_host();
         for index in 0..self.peers.len() {
             if index != target && self.peers[index].online {
                 self.connect_client(index);

@@ -45,9 +45,7 @@ impl HostRole {
         message_sender: tokio::sync::mpsc::UnboundedSender<IncomingMessage>,
         chunk_routes: ChunkRoutes,
     ) -> Self {
-        message_sender
-            .send(ConnectedMsg { is_host: true }.into())
-            .ok();
+        message_sender.send(ConnectedMsg { host }.into()).ok();
         let mut session = Session::new(
             swarm,
             membership,
@@ -612,6 +610,15 @@ mod tests {
         }
         heard(&to_core, &one, &ones, Intent::Chat("from one".into())).await;
         heard(&to_core, &two, &twos, Intent::Chat("from two".into())).await;
+        // before anything else the host's core heard that its own peer hosts
+        let first = to_core.lock().unwrap().first().cloned();
+        assert!(
+            matches!(
+                first,
+                Some(IncomingMessage::Connected(ConnectedMsg { host: named })) if named == host
+            ),
+            "{first:?}"
+        );
         let from = |peer: PeerId| {
             let intent = |msg: &IncomingMessage| match msg {
                 IncomingMessage::PeerIntent(m) if m.peer == peer => Some(m.intent.clone()),

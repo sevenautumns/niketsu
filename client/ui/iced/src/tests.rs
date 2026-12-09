@@ -32,7 +32,7 @@ use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileRequest, FileShareChange, PlaylistChange, RestoreDefaults,
     RoomChange, RoomStatus, Scope, SettingsChange, TextField, UserChange, UserInterface,
-    UserInterfaceEvent, UserInterfaceTrait, UserMessage, VideoChange,
+    UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow, VideoChange,
 };
 use niketsu_core::user::UserStatus;
 
@@ -93,6 +93,14 @@ fn user(name: &str, ready: bool) -> UserStatus {
     .into()
 }
 
+/// A user who hosts the room.
+fn host(name: &str, ready: bool) -> UserStatus {
+    UserStatus {
+        hosts: true,
+        ..user(name, ready)
+    }
+}
+
 fn library() -> FileStore {
     let video = |name: &str| {
         let path = PathBuf::from("/videos/shows").join(name);
@@ -130,9 +138,9 @@ impl Window {
         }
     }
 
-    /// The window of a user in a room with two others, a library and a
-    /// playlist with a playing video, who has left the settings it starts
-    /// with.
+    /// The window of a user in a room with two others, of whom bob hosts
+    /// it, a library and a playlist with a playing video, who has left the
+    /// settings it starts with.
     async fn in_room() -> Self {
         let mut window = Self::started(config());
         assert_eq!(window.place(), Place::Settings);
@@ -141,7 +149,7 @@ impl Window {
         let core = &mut window.core;
         core.user_list(UserList::new(
             LOUNGE.into(),
-            [user(ME, false), user("bob", true), user("carol", false)],
+            [user(ME, false), host("bob", true), user("carol", false)],
         ));
         core.room_status(RoomStatus::InRoom {
             name: LOUNGE.into(),
@@ -542,6 +550,40 @@ async fn the_controls_of_the_window_ask_core() {
 }
 
 #[tokio::test]
+async fn the_host_is_marked_on_their_row_and_the_mark_moves_with_the_room() {
+    // what the users pane writes behind a name: " (you, host)"
+    let marks = |window: &Window, name: &str| -> Vec<String> {
+        let texts = window.texts();
+        let row = texts.iter().position(|text| text == name);
+        let behind = row.and_then(|row| texts.get(row + 1));
+        let marks = behind.and_then(|text| text.strip_prefix(" (")?.strip_suffix(')'));
+        let marks = marks.map(|marks| marks.split(", ").map(String::from).collect());
+        marks.unwrap_or_default()
+    };
+
+    // bob hosts, and this user sees it on bob's row
+    let mut window = Window::in_room().await;
+    assert_eq!(marks(&window, ME), [UserRow::YOU]);
+    assert_eq!(marks(&window, "bob"), [UserRow::HOST]);
+    assert!(marks(&window, "carol").is_empty());
+
+    // the room gets another host
+    let users = [user(ME, false), user("bob", true), host("carol", false)];
+    window.core.user_list(UserList::new(LOUNGE.into(), users));
+    window.published();
+    assert_eq!(marks(&window, ME), [UserRow::YOU]);
+    assert!(marks(&window, "bob").is_empty());
+    assert_eq!(marks(&window, "carol"), [UserRow::HOST]);
+
+    // and then this user
+    let users = [host(ME, false), user("bob", true), user("carol", false)];
+    window.core.user_list(UserList::new(LOUNGE.into(), users));
+    window.published();
+    assert_eq!(marks(&window, ME), [UserRow::YOU, UserRow::HOST]);
+    assert!(marks(&window, "bob").is_empty());
+}
+
+#[tokio::test]
 async fn streaming_is_offered_when_someone_shares_what_the_user_has_not() {
     let mut window = Window::in_room().await;
     let stream = Action::StreamFromUser.label();
@@ -553,7 +595,7 @@ async fn streaming_is_offered_when_someone_shares_what_the_user_has_not() {
         name: NOT_IN_LIBRARY.into(),
         size: 1,
     });
-    let users = [user(ME, false), user("bob", true), carol];
+    let users = [user(ME, false), host("bob", true), carol];
     window.core.user_list(UserList::new(LOUNGE.into(), users));
     window.core.video_change(Some(Video::from(NOT_IN_LIBRARY)));
     window.published();
