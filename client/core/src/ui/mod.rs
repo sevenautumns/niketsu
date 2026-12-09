@@ -297,11 +297,7 @@ impl EventHandler for FileDatabaseChange {
                     let folder = |path: &PathBuf| path.to_string_lossy().into_owned();
                     config.media_dirs = paths.iter().map(folder).collect();
                 });
-                model.database.clear_paths();
-                for path in paths {
-                    model.database.add_path(path);
-                }
-                model.database.start_update();
+                model.database.change_paths(paths);
             }
             FileDatabaseChange::StartUpdate => {
                 trace!("filedatabase start update message");
@@ -1177,13 +1173,12 @@ mod tests {
 
         let mut mocks = Mocks::shown(&changed);
         let file_database = &mut mocks.file_database;
-        file_database.expect_clear_paths().once().return_const(());
+        // which of them are new, and so to scan, is the library's to say
         file_database
-            .expect_add_path()
-            .times(2)
-            .withf(move |f| paths_clone.contains(f))
+            .expect_change_paths()
+            .once()
+            .with(eq(paths_clone))
             .return_const(());
-        file_database.expect_start_update().once().return_const(());
         let mut core = mocks.core(Config::default());
 
         FileDatabaseChange::ChangePaths(paths).handle(&mut core.model);

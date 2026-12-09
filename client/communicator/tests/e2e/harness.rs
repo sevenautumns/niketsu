@@ -440,6 +440,7 @@ impl FileDatabaseTrait for FakeDatabase {
         vec![]
     }
 
+    fn change_paths(&mut self, _paths: Vec<PathBuf>) {}
     fn start_update(&mut self) {}
     fn stop_update(&mut self) {}
 
