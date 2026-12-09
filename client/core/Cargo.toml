@@ -34,6 +34,17 @@ serde_yaml = "0.9"
 typed-builder = "0.23"
 fake = "5.1"
 uuid = { version = "1.19.0", features = [ "v4", "serde", "fast-rng" ] } 
+keyring-core = "1"
+
+# the keyring of each system, where the room password is kept
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = "1"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
