@@ -84,7 +84,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Playlist: which video plays, which are not in your library | yes | yes |
 | Playlist: add by pasting a name or URL | yes | yes |
 | Playlist: select several, act on all | yes | yes |
-| Playlist: search and go to a found video, jump to the playing video | no | yes |
+| Playlist: search and go to a found video, jump to the playing video | yes | yes |
 | Share the playing video, stop sharing | yes | yes |
 | See who shares the playing video; stream it from them | yes | yes |
 | Recently added videos | no | yes |
@@ -214,8 +214,19 @@ video lands below the cursor.
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to
   play only one.
-- The search of the library has one primary button, "Add to playlist", for
-  the found videos that are selected.
+- Above the videos of the playlist are the two buttons that find one in
+  it, "Search playlist" and "Go to playing video"; the second is disabled
+  unless a video of the playlist plays.
+- A search is one modal, for the library and for the playlist: the field,
+  one primary button, and the found videos with what the search matched
+  underlined. The button says what the search is for: "Add to playlist"
+  for the found videos that are selected, "Go to video" for the one under
+  the cursor, which closes the search. Enter and a second click on a found
+  video do the same. The search of the playlist selects one video, and
+  looks through the playlist anew when it changes.
+- A list scrolls to the row a key moved its cursor to, took into the
+  selection or went to: just far enough to show the row in full, and not
+  at all when it shows already.
 - A chat line is its time, who wrote it, and what was said; a line too long
   for the pane goes on below what was said, not below the time.
 - The settings are one modal: the join form, whose button "Join room" is
@@ -228,9 +239,12 @@ video lands below the cursor.
   port is not a port; the modal stays open. Back drops what was typed and
   not taken over.
 - A control sends its `Action`. Keys are extra: Esc leaves a modal, Space
-  sets ready, Up, Down and Enter work the search, Shift with Down takes the
-  next row into the selection, of the search and of the playlist, Delete
-  removes the picked videos and Ctrl+V adds from the clipboard.
+  sets ready, Up and Down move the cursor of the playlist and of a search,
+  Enter does what the button of a search does, Shift with Down takes the
+  next row into the selection, of the playlist and of the library's
+  search, Delete removes the picked videos and Ctrl+V adds from the
+  clipboard. Up and Down are the playlist's only while no field has the
+  keyboard.
 
 ### ratatui
 
