@@ -62,6 +62,9 @@ The room has one playlist, and every user can change it.
 - A name or a URL in the clipboard is added by pasting it. A URL is played by
   mpv directly, so it needs no file.
 - **Play** plays a video for the room, **Remove** takes it off the playlist.
+- Several videos are selected to remove, move or add them together: in the
+  window by a click with `Shift` held, in the terminal by **Extend
+  selection**.
 
 An added video lands below the selected one, or at the end when none is
 selected.
@@ -115,9 +118,8 @@ terminal in `ratatui.toml`, next to `config.toml`.
 The bottom row lists the keys of the pane you are in. `?` opens the help,
 which lists every action and its key; `Space` opens the menu.
 
-The terminal also has what the window does not yet: selecting several videos
-at once, searching the playlist, the recently added videos and the playlists
-saved from your rooms.
+The terminal also has what the window does not yet: searching the playlist,
+the recently added videos and the playlists saved from your rooms.
 
 ## When something does not work
 

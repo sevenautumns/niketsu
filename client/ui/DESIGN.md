@@ -76,21 +76,21 @@ core set, with the same words and the same result. *How* it is triggered
 | Library folders: add, remove | yes | yes |
 | Library: file count, scan progress, rescan, stop | yes | yes |
 | Search the library, matches marked | yes | yes |
-| Add from search: several at once | single only | yes |
+| Add from search: several at once | yes | yes |
 | Chat: read, scroll, send | yes | yes |
 | Users: name, ready or not, which one is you, who hosts, how many | yes | yes |
 | Set yourself ready / not ready | yes | yes |
 | Playlist: play, remove, reorder | yes | yes |
 | Playlist: which video plays, which are not in your library | yes | yes |
 | Playlist: add by pasting a name or URL | yes | yes |
-| Playlist: select several, act on all | no | yes |
+| Playlist: select several, act on all | yes | yes |
 | Playlist: search and go to a found video, jump to the playing video | no | yes |
 | Share the playing video, stop sharing | yes | yes |
 | See who shares the playing video; stream it from them | yes | yes |
 | Recently added videos | no | yes |
 | Saved playlists: browse, load | no | yes |
 | Choose a theme | yes | yes |
-| Help: every action and how to trigger it | no; nothing on screen says that a second click plays a video or adds a found one, that Delete removes, Ctrl+V adds from the clipboard and a drag moves, or that Enter takes over a relay and a port that were typed | yes |
+| Help: every action and how to trigger it | no; nothing on screen says that a second click plays a video, that Shift with a click or with Down selects several, that Delete removes, Ctrl+V adds from the clipboard and a drag moves, or that Enter takes over a relay and a port that were typed | yes |
 
 Not in the core set, and free to exist in one UI only: drag and drop, dropping
 files from the desktop, resizing panes, the context menu (iced); the command
@@ -168,6 +168,14 @@ The TUI's `space` menu is called **Menu**.
 with nothing selected, at the end.** This holds for search, paste, file drop
 and saved playlists. Only a drag puts a video where it is dropped.
 
+**A selection is a cursor and the rows next to it that were taken in as
+well**: in both front ends the one value `niketsu_core::ui::Selection`. Its
+rows lie together. A cursor that moves leaves the selection, and what is
+selected then is the row under it alone. What is done to a video is done to
+every video of a selection: they are removed, moved or added together, in
+their order. One video plays: of several, the one under the cursor. An added
+video lands below the cursor.
+
 ### iced
 
 - Spacing: `XS 2`, `S 5`, `M 10`, `L 20`. Text: `BODY 14`, `HEADING 18`,
@@ -190,10 +198,24 @@ and saved playlists. Only a drag puts a video where it is dropped.
 - A label is text, not a disabled button. Ready is a switch. Sharing and
   streaming are buttons named by what they do; the one to stream is
   disabled unless core says there is something to stream.
-- The picked row of a list stands on a ground of its own and keeps its
-  tones. A playlist row is `▶` if it plays, the name, and at the end of the
+- The picked rows of a list stand on a ground of their own and keep their
+  tones. A click picks a row; with Shift held it picks the rows from the
+  picked one to it. A press on one of several picked videos leaves them
+  picked while it lasts, so that a drag moves them all; let go of without a
+  drag, it picks that video alone.
+- Picked videos stay picked wherever the playlist moves them, as long as
+  they lie together. Where they no longer do, or one of them is gone, only
+  the video under the cursor stays picked: nothing is done to a video the
+  user did not pick.
+- A playlist row is `▶` if it plays, the name, and at the end of the
   row what core notes about the video; a name too long for the row is cut
   so that the note is read.
+- The menu of a playlist video is the menu of the picked videos: a right
+  click on a video that is none of them picks it first. It says what it is
+  about, one video by its name and several by their number, and offers to
+  play only one.
+- The search of the library has one primary button, "Add to playlist", for
+  the found videos that are selected.
 - A chat line is its time, who wrote it, and what was said; a line too long
   for the pane goes on below what was said, not below the time.
 - The settings are one modal: the join form, whose button "Join room" is
@@ -206,8 +228,9 @@ and saved playlists. Only a drag puts a video where it is dropped.
   port is not a port; the modal stays open. Back drops what was typed and
   not taken over.
 - A control sends its `Action`. Keys are extra: Esc leaves a modal, Space
-  sets ready, Up, Down and Enter work the search, Delete removes the picked
-  video and Ctrl+V adds from the clipboard.
+  sets ready, Up, Down and Enter work the search, Shift with Down takes the
+  next row into the selection, of the search and of the playlist, Delete
+  removes the picked videos and Ctrl+V adds from the clipboard.
 
 ### ratatui
 
