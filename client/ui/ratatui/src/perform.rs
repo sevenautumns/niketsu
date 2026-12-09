@@ -443,18 +443,24 @@ impl RatatuiView {
     ///
     /// `send message <text>`, `join room <room> [<password>]`,
     /// `remove <video>`, `move <video> <position>` and
-    /// `add to playlist <video>` take what follows the label. Every other
-    /// line, and these without anything after the label, does what the key
-    /// of the action does.
+    /// `add to playlist <video>` take what follows the label. A room or a
+    /// password with a space in it is written in double quotes: `join room
+    /// "movie night"`. Every other line, and these without anything after
+    /// the label, does what the key of the action does.
     pub(crate) fn run_command(&mut self, line: &str) {
         let Some((action, rest)) = keymap::typed(line) else {
             return;
         };
         let words: Vec<&str> = rest.split_whitespace().collect();
+        // a room and its password are words of their own, in quotes or not
+        let named = keymap::words(rest).unwrap_or_default();
         match (action, words.as_slice()) {
             (Action::SendMessage, [_, ..]) => self.model.send_message(rest.to_string()),
-            (Action::JoinRoom, [room]) => self.change_room(room, ""),
-            (Action::JoinRoom, [room, password]) => self.change_room(room, password),
+            (Action::JoinRoom, [_, ..]) => match named.as_slice() {
+                [room] => self.change_room(room, ""),
+                [room, password] => self.change_room(room, password),
+                _ => self.perform(action, Step::Forward),
+            },
             (Action::Remove, [_, ..]) => self.model.remove_each(&[Video::from(rest)]),
             (Action::Move, [_, .., position]) => {
                 // the name is all but the last word, with its spaces

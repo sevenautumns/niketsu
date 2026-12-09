@@ -450,6 +450,24 @@ pub fn typed(line: &str) -> Option<(Action, &str)> {
         .max_by_key(|(action, _)| action.label().len())
 }
 
+/// The words that follow a typed action, where each is something of its
+/// own: a room, a password. Words are parted by spaces, and one that is
+/// written in double quotes may hold spaces itself: `"movie night" secret`
+/// is two. Nothing, if a quote is opened and not closed.
+pub fn words(rest: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut rest = rest.trim_start();
+    while !rest.is_empty() {
+        let (word, after) = match rest.strip_prefix('"') {
+            Some(quoted) => quoted.split_once('"')?,
+            None => rest.split_once(char::is_whitespace).unwrap_or((rest, "")),
+        };
+        words.push(word.to_string());
+        rest = after.trim_start();
+    }
+    Some(words)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -588,6 +606,27 @@ mod tests {
         assert_eq!(typed("  Stop Scan  "), Some((Action::StopScan, "")));
         assert_eq!(typed("rescan"), None);
         assert_eq!(typed(""), None);
+    }
+
+    #[test]
+    fn a_word_in_quotes_may_hold_spaces() {
+        let words = |rest| words(rest).map(|words| words.join("|"));
+        assert_eq!(words("matinee"), Some("matinee".into()));
+        assert_eq!(words("  matinee   secret "), Some("matinee|secret".into()));
+        assert_eq!(words(r#""movie night""#), Some("movie night".into()));
+        assert_eq!(
+            words(r#""movie night" "open sesame""#),
+            Some("movie night|open sesame".into())
+        );
+        assert_eq!(
+            words(r#"matinee "open sesame""#),
+            Some("matinee|open sesame".into())
+        );
+        // a room may be called nothing, and so may its password
+        assert_eq!(words(r#""" """#), Some("|".into()));
+        assert_eq!(words(""), Some(String::new()));
+        // a quote that is not closed is no word
+        assert_eq!(words(r#""movie night"#), None);
     }
 
     #[test]

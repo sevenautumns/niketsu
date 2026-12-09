@@ -970,6 +970,15 @@ async fn a_typed_action_takes_what_it_is_done_to() {
     };
     assert_eq!(tui.asked(), [room("").into(), room("secret").into()]);
 
+    // a room with a space in its name, and a password with one
+    tui.command(r#"join room "movie night""#);
+    tui.command(r#"join room "movie night" "open sesame""#);
+    let named = |password: &str| RoomChange {
+        room: "movie night".into(),
+        password: password.to_string(),
+    };
+    assert_eq!(tui.asked(), [named("").into(), named("open sesame").into()]);
+
     // a name with spaces in it
     tui.command(&format!("remove {FIRST}"));
     assert_eq!(
