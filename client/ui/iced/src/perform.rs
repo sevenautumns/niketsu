@@ -34,7 +34,8 @@ pub struct Unsupported;
 pub enum Place {
     Window,
     Settings,
-    /// A search, of the library or of the playlist.
+    /// A search, of the library or of the playlist, or the recently
+    /// added videos.
     Search(Search),
     /// The menu of a playlist video.
     VideoMenu,
@@ -48,6 +49,8 @@ impl ViewModel {
             Place::Search(Search::Library)
         } else if self.playlist_search_widget_state.is_active() {
             Place::Search(Search::Playlist)
+        } else if self.recently_added_widget_state.is_active() {
+            Place::Search(Search::Recent)
         } else if self.playlist_widget_state.menu_open() {
             Place::VideoMenu
         } else {
@@ -94,9 +97,11 @@ impl ViewModel {
             // videos are moved by dragging them: where they are dropped
             // says where they go, which the action alone does not
             Action::Move => {}
+            // what a search of the library found, by name or by when it
+            // came
             Action::AddToPlaylist => {
-                if place == Place::Search(Search::Library) {
-                    let found = self.file_search_widget_state.selected();
+                if let Place::Search(of @ (Search::Library | Search::Recent)) = place {
+                    let found = self.search(of).selected();
                     self.add_below_picked(found);
                 }
             }
@@ -160,8 +165,13 @@ impl ViewModel {
             Action::RescanLibrary => self.model.start_db_update(),
             Action::StopScan => self.model.stop_db_update(),
             Action::SearchLibrary => return Ok(self.open_search(Search::Library)),
-            // recently added videos: F4
-            Action::ShowRecentlyAdded | Action::ChooseTimespan => return Err(Unsupported),
+            Action::ShowRecentlyAdded => return Ok(self.open_search(Search::Recent)),
+            // which time span is said by the list of them, `TimespanChange`
+            Action::ChooseTimespan => {
+                if place != Place::Search(Search::Recent) {
+                    return Ok(self.open_search(Search::Recent));
+                }
+            }
             // saved playlists: F5
             Action::OpenSavedPlaylists => return Err(Unsupported),
 
@@ -261,15 +271,14 @@ impl ViewModel {
         Ok(Task::none())
     }
 
-    /// Opens a search with the cursor in its field, on what it last
-    /// looked for.
+    /// Opens a search on what it last looked for, with the cursor in its
+    /// field if it has one.
     fn open_search(&mut self, of: Search) -> Task<Message> {
         self.search_mut(of).open();
-        let query = self.search(of).query().to_string();
-        Task::batch([
-            search(of, query, &self.model),
-            iced::widget::operation::focus(iced::widget::Id::new(of.query())),
-        ])
+        let found = search(of, self);
+        let field = of.query().map(iced::widget::Id::new);
+        let focus = field.map(iced::widget::operation::focus);
+        Task::batch([found].into_iter().chain(focus))
     }
 
     /// Opens the settings, with the join form as core has it: what was

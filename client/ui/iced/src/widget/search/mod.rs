@@ -1,21 +1,26 @@
 //! A search of the window: a field its query is typed into, and below it
 //! the videos it found, with the cursor on one of them. The library and the
 //! playlist are searched in the same modal; a [`Search`] says where the
-//! videos come from and what is done with a found one.
+//! videos come from and what is done with a found one. The recently added
+//! videos are a search of the library as well, by when a video came and
+//! not by its name: in place of the field they have their time span.
 
 use std::time::Instant;
 
 use iced::widget::text::Span;
-use iced::widget::{Button, Column, Container, Id, Row, Scrollable, TextInput, rich_text, span};
-use iced::{Element, Length};
+use iced::widget::{
+    Button, Column, Container, Id, Row, Scrollable, Text, TextInput, pick_list, rich_text, space,
+    span,
+};
+use iced::{Alignment, Element, Length};
 use itertools::Itertools;
 use niketsu_core::playlist::Video;
-use niketsu_core::ui::{Action, Selection, TextField};
+use niketsu_core::ui::{Action, Selection, TextField, Timespan};
 use niketsu_core::util::FuzzyResult;
 
-use self::message::{Click, Query};
+use self::message::{Click, Query, TimespanChange};
 use crate::message::Message;
-use crate::styling::{self, space as gap};
+use crate::styling::{self, space as gap, text_size};
 use crate::widget::operation::List;
 use crate::widget::playlist::MAX_DOUBLE_CLICK_INTERVAL;
 
@@ -28,6 +33,9 @@ pub enum Search {
     Library,
     /// The playlist, for a video to go to.
     Playlist,
+    /// The library, for the videos that came into it lately, to add to
+    /// the playlist.
+    Recent,
 }
 
 impl Search {
@@ -36,6 +44,7 @@ impl Search {
         match self {
             Search::Library => Action::SearchLibrary,
             Search::Playlist => Action::SearchPlaylist,
+            Search::Recent => Action::ShowRecentlyAdded,
         }
     }
 
@@ -43,7 +52,7 @@ impl Search {
     /// search, by Enter and by a second click on a found video.
     pub const fn action(self) -> Action {
         match self {
-            Search::Library => Action::AddToPlaylist,
+            Search::Library | Search::Recent => Action::AddToPlaylist,
             Search::Playlist => Action::GoToVideo,
         }
     }
@@ -52,23 +61,27 @@ impl Search {
     /// together; the playlist goes to one.
     pub const fn selects_several(self) -> bool {
         match self {
-            Search::Library => true,
+            Search::Library | Search::Recent => true,
             Search::Playlist => false,
         }
     }
 
-    const fn field(self) -> TextField {
+    /// The field the search is typed into, where it looks for a name. The
+    /// recently added videos have none: a time span is picked for them.
+    const fn field(self) -> Option<TextField> {
         match self {
-            Search::Library => TextField::LibrarySearch,
-            Search::Playlist => TextField::PlaylistSearch,
+            Search::Library => Some(TextField::LibrarySearch),
+            Search::Playlist => Some(TextField::PlaylistSearch),
+            Search::Recent => None,
         }
     }
 
-    /// The id of the field the search is typed into.
-    pub const fn query(self) -> &'static str {
+    /// The id of the field the search is typed into, where it has one.
+    pub const fn query(self) -> Option<&'static str> {
         match self {
-            Search::Library => "library_search_query",
-            Search::Playlist => "playlist_search_query",
+            Search::Library => Some("library_search_query"),
+            Search::Playlist => Some("playlist_search_query"),
+            Search::Recent => None,
         }
     }
 
@@ -82,6 +95,10 @@ impl Search {
             Search::Playlist => List {
                 scroll: "playlist_search",
                 reached: "playlist_search_reached",
+            },
+            Search::Recent => List {
+                scroll: "recently_added",
+                reached: "recently_added_reached",
             },
         }
     }
@@ -129,11 +146,28 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
     let results = Column::with_children(results)
         .spacing(gap::XS)
         .width(Length::Fill);
-    let input = TextInput::new(search.field().placeholder(), &state.query)
-        .on_input(move |query| Query { search, query }.into())
-        .on_submit(search.action().into())
-        .id(Id::new(search.query()))
-        .width(Length::Fill);
+    // what narrows the videos down: a part of their name that is typed,
+    // or for the recently added ones, named as such, their time span
+    let narrowed_by: Element<'_, Message> = match (search.field(), search.query()) {
+        (Some(field), Some(id)) => TextInput::new(field.placeholder(), &state.query)
+            .on_input(move |query| Query { search, query }.into())
+            .on_submit(search.action().into())
+            .id(Id::new(id))
+            .width(Length::Fill)
+            .into(),
+        _ => {
+            let timespan = pick_list(Timespan::ALL, Some(state.timespan), |timespan| {
+                TimespanChange(timespan).into()
+            });
+            Row::new()
+                .push(Text::new(search.opens().label()).size(text_size::HEADING))
+                .push(timespan)
+                .push(space().width(Length::Fill))
+                .spacing(gap::M)
+                .align_y(Alignment::Center)
+                .into()
+        }
+    };
     // done with the found videos under the cursor and selected with it
     let act = state.has_selected().then(|| search.action().into());
     let act_button = Button::new(search.action().label())
@@ -143,10 +177,11 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
         .on_press(Action::Back.into())
         .style(styling::plain);
     let top_row = Row::new()
-        .push(input)
+        .push(narrowed_by)
         .push(act_button)
         .push(close_button)
-        .spacing(gap::S);
+        .spacing(gap::S)
+        .align_y(Alignment::Center);
     let mut base = Column::new().push(top_row).spacing(gap::S);
     if !state.results.is_empty() {
         base = base.push(Scrollable::new(results).id(Id::new(list.scroll)));
@@ -161,6 +196,9 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
 #[derive(Debug, Default)]
 pub struct SearchState {
     query: String,
+    /// How far back the recently added videos go. A search for a name
+    /// does not ask.
+    timespan: Timespan,
     results: Vec<FuzzyResult<Video>>,
     /// The found videos something is done with: the one under the cursor,
     /// and those taken in with it.
@@ -180,10 +218,6 @@ impl SearchState {
 
     pub fn close(&mut self) {
         self.active = false;
-    }
-
-    pub fn query(&self) -> &str {
-        &self.query
     }
 
     /// What the search found. The cursor stays where it was, on a row the

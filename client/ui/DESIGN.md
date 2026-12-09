@@ -87,7 +87,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Playlist: search and go to a found video, jump to the playing video | yes | yes |
 | Share the playing video, stop sharing | yes | yes |
 | See who shares the playing video; stream it from them | yes | yes |
-| Recently added videos | no | yes |
+| Recently added videos | yes | yes |
 | Saved playlists: browse, load | no | yes |
 | Choose a theme | yes | yes |
 | Help: every action and how to trigger it | no; nothing on screen says that a second click plays a video, that Shift with a click or with Down selects several, that Delete removes, Ctrl+V adds from the clipboard and a drag moves, or that Enter takes over a relay and a port that were typed | yes |
@@ -224,6 +224,11 @@ video lands below the cursor.
   the cursor, which closes the search. Enter and a second click on a found
   video do the same. The search of the playlist selects one video, and
   looks through the playlist anew when it changes.
+- The recently added videos are that modal too, opened by the button next
+  to "Search library". In place of the field it says what it shows and has
+  the time spans to pick from, a month until another is picked; its button
+  is "Add to playlist". They are those of the library as it is while they
+  are shown, the newest first.
 - A list scrolls to the row a key moved its cursor to, took into the
   selection or went to: just far enough to show the row in full, and not
   at all when it shows already.
@@ -241,10 +246,10 @@ video lands below the cursor.
 - A control sends its `Action`. Keys are extra: Esc leaves a modal, Space
   sets ready, Up and Down move the cursor of the playlist and of a search,
   Enter does what the button of a search does, Shift with Down takes the
-  next row into the selection, of the playlist and of the library's
-  search, Delete removes the picked videos and Ctrl+V adds from the
-  clipboard. Up and Down are the playlist's only while no field has the
-  keyboard.
+  next row into the selection, of the playlist, of the library's search
+  and of the recently added videos, Delete removes the picked videos and
+  Ctrl+V adds from the clipboard. Up and Down are the playlist's only
+  while no field has the keyboard.
 
 ### ratatui
 

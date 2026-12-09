@@ -3,13 +3,15 @@
 //! the library and of the room. A front end draws these values and decides
 //! nothing about them. They follow `client/ui/DESIGN.md` §4, §5 and §8.
 
-use std::time::Duration;
+use std::cmp::Reverse;
+use std::fmt;
+use std::time::{Duration, SystemTime};
 
 use arcstr::ArcStr;
 use strum::VariantArray;
 
 use super::{Action, MessageLevel, MessageSource, PlayerMessage};
-use crate::file_database::FileStore;
+use crate::file_database::{FileEntry, FileStore};
 use crate::playlist::{Playlist, Video};
 use crate::room::{RoomName, UserList};
 use crate::user::UserStatus;
@@ -155,6 +157,33 @@ impl Timespan {
             Timespan::Month => Duration::from_secs(30 * DAY),
         }
     }
+}
+
+/// A time span reads as its label where a front end lists the spans to
+/// pick from.
+impl fmt::Display for Timespan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.label())
+    }
+}
+
+/// The recently added videos: those that came into `library` within
+/// `timespan` before `now`, the newest first. When a video came is the
+/// time its file was last changed; one without such a time, or with one
+/// that lies after `now`, is none of them.
+pub fn recently_added(library: &FileStore, timespan: Timespan, now: SystemTime) -> Vec<Video> {
+    let came = |file: &FileEntry| {
+        let came = *file.modified()?;
+        let ago = now.duration_since(came).ok()?;
+        (ago <= timespan.duration()).then_some(came)
+    };
+    let mut recent: Vec<(SystemTime, Video)> = library
+        .iter()
+        .filter_map(|file| Some((came(file)?, Video::from(&file.file_name_arc()))))
+        .collect();
+    // two that came together stay in the order of the library
+    recent.sort_by_key(|(came, _)| Reverse(*came));
+    recent.into_iter().map(|(_, video)| video).collect()
 }
 
 /// Whether a switch of the settings is on, in words.
@@ -436,7 +465,6 @@ mod tests {
     use chrono::{Local, TimeZone};
 
     use super::*;
-    use crate::file_database::FileEntry;
     use crate::ui::PlayerMessageInner;
 
     fn message(source: MessageSource, level: MessageLevel) -> PlayerMessage {
@@ -497,6 +525,93 @@ mod tests {
         assert!(durations.is_sorted_by(|shorter, longer| shorter < longer));
         assert_eq!(Timespan::Day.duration(), Duration::from_secs(86_400));
         assert_eq!(Timespan::default(), Timespan::Month);
+    }
+
+    #[test]
+    fn a_time_span_reads_as_its_label() {
+        for span in Timespan::ALL {
+            assert_eq!(span.to_string(), span.label());
+        }
+    }
+
+    const HOUR: Duration = Duration::from_secs(60 * 60);
+    const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+    /// A moment far enough from the first one a clock knows that a video
+    /// can be months older.
+    fn noon() -> SystemTime {
+        SystemTime::UNIX_EPOCH + 20_000 * DAY
+    }
+
+    fn file(name: &str, modified: Option<SystemTime>) -> FileEntry {
+        FileEntry::new(name.to_string(), format!("/videos/{name}").into(), modified)
+    }
+
+    fn names(videos: &[Video]) -> Vec<&str> {
+        videos.iter().map(|video| video.as_str()).collect()
+    }
+
+    #[test]
+    fn recently_added_videos_are_those_of_the_time_span_newest_first() {
+        let now = noon();
+        let library = FileStore::from_iter([
+            file("a week old.mkv", Some(now - 6 * DAY)),
+            file("an hour old.mkv", Some(now - HOUR)),
+            file("months old.mkv", Some(now - 90 * DAY)),
+            file("three weeks old.mkv", Some(now - 21 * DAY)),
+        ]);
+        let recent = |span| recently_added(&library, span, now);
+
+        assert_eq!(names(&recent(Timespan::Day)), ["an hour old.mkv"]);
+        assert_eq!(
+            names(&recent(Timespan::Week)),
+            ["an hour old.mkv", "a week old.mkv"]
+        );
+        assert_eq!(
+            names(&recent(Timespan::Month)),
+            ["an hour old.mkv", "a week old.mkv", "three weeks old.mkv"]
+        );
+    }
+
+    #[test]
+    fn a_video_counts_up_to_the_end_of_its_time_span() {
+        let now = noon();
+        let library = FileStore::from_iter([
+            file("just in.mkv", Some(now - DAY)),
+            file("just out.mkv", Some(now - DAY - Duration::from_secs(1))),
+            file("now.mkv", Some(now)),
+        ]);
+        let recent = recently_added(&library, Timespan::Day, now);
+        assert_eq!(names(&recent), ["now.mkv", "just in.mkv"]);
+    }
+
+    #[test]
+    fn a_video_without_a_time_or_from_the_future_is_not_recently_added() {
+        let now = noon();
+        let library = FileStore::from_iter([
+            file("no time.mkv", None),
+            file("tomorrow.mkv", Some(now + DAY)),
+        ]);
+        for span in Timespan::ALL {
+            assert_eq!(recently_added(&library, *span, now), []);
+        }
+        assert_eq!(
+            recently_added(&FileStore::default(), Timespan::Month, now),
+            []
+        );
+    }
+
+    #[test]
+    fn videos_that_came_together_stay_in_the_order_of_the_library() {
+        let now = noon();
+        let together = Some(now - HOUR);
+        let library = FileStore::from_iter([
+            file("b.mkv", together),
+            file("c.mkv", together),
+            file("a.mkv", together),
+        ]);
+        let recent = recently_added(&library, Timespan::Day, now);
+        assert_eq!(names(&recent), ["a.mkv", "b.mkv", "c.mkv"]);
     }
 
     #[test]
