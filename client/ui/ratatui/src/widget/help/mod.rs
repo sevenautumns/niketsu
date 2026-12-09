@@ -1,15 +1,29 @@
 use niketsu_core::ui::Action;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::text::Line;
-use ratatui::widgets::{Padding, Paragraph, Row, StatefulWidget, Table, TableState, Widget};
+use ratatui::layout::{Constraint, Layout, Rect, Size};
+use ratatui::text::{Line, Text};
+use ratatui::widgets::{Padding, Row, StatefulWidget, Table, TableState, Widget};
 
 use super::nav::{Navigate, PAGE};
-use super::{OverlayWidgetState, overlay, rule};
+use super::size::{BORDERS, Span};
+use super::{OverlayWidgetState, overlay, rule, size};
 use crate::keymap::{self, Binding, Context};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub struct HelpWidget;
+
+/// What stands between two keys of a binding.
+const KEYS: &str = ", ";
+
+/// The row of the rule between what the help says of an action and the
+/// bindings.
+const RULE: u16 = 1;
+
+/// The free cells in front of a binding.
+const INDENT: u16 = 1;
+
+/// The free cells between the keys of a binding and its action.
+const COLUMN_GAP: u16 = 2;
 
 /// The help: a tab for every context of the keymap, and in it a row for
 /// every binding. Nothing here is written by hand: the keys come from the
@@ -103,9 +117,53 @@ impl Navigate for HelpWidgetState {
 }
 
 impl OverlayWidgetState for HelpWidgetState {
-    fn area(&self, r: Rect) -> Rect {
-        self.default_area(r)
+    /// The same on every tab, so that turning the tabs moves nothing: wide
+    /// enough for the widest row of any, and no taller than the longest.
+    fn size(&self, room: Size) -> Size {
+        let width = Span::NARROW.at_least(widest_row() + BORDERS).of(room.width);
+        let said = said_rows(width.saturating_sub(BORDERS));
+        let longest = tabs().map(|tab| tab.len()).max().unwrap_or(0);
+        let all = usize::from(said + RULE + BORDERS) + longest;
+        let height = Span::SHORT.of(room.height);
+        Size::new(width, height.min(u16::try_from(all).unwrap_or(height)))
     }
+}
+
+/// The bindings of every tab.
+fn tabs() -> impl Iterator<Item = Vec<&'static Binding>> {
+    Context::tabs().map(|tab| keymap::listed(tab).collect())
+}
+
+/// The cells a tab takes for the keys of its bindings: those of the widest.
+fn keys_width(bindings: &[&Binding]) -> u16 {
+    let keys = bindings.iter().map(|binding| binding.key_names(KEYS));
+    keys.map(|keys| size::width(&keys)).max().unwrap_or(0)
+}
+
+/// The cells the widest row of any tab takes: the cursor, the keys and the
+/// action of a binding.
+fn widest_row() -> u16 {
+    let row = |tab: Vec<&Binding>| {
+        let actions = tab
+            .iter()
+            .map(|binding| size::width(binding.action.label()));
+        INDENT + size::width(CURSOR) + keys_width(&tab) + COLUMN_GAP + actions.max().unwrap_or(0)
+    };
+    tabs().map(row).max().unwrap_or(0)
+}
+
+/// What the help says of `action`, in rows of `cells` cells.
+fn said(action: Action, cells: u16) -> Vec<String> {
+    size::wrap(action.description(), cells)
+}
+
+/// The rows the help keeps for what it says of an action, `cells` cells
+/// wide: as many as the longest of them takes.
+fn said_rows(cells: u16) -> u16 {
+    let rows = tabs()
+        .flatten()
+        .map(|binding| said(binding.action, cells).len());
+    u16::try_from(rows.max().unwrap_or(0)).unwrap_or(u16::MAX)
 }
 
 impl StatefulWidget for HelpWidget {
@@ -114,26 +172,25 @@ impl StatefulWidget for HelpWidget {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = state.theme.inner();
         let help_block = overlay(Action::OpenHelp.label(), theme);
-        let [said, listed] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
-            .areas(help_block.inner(area));
+        let inner = help_block.inner(area);
+        let [said_area, listed] = Layout::vertical([
+            Constraint::Length(said_rows(inner.width)),
+            Constraint::Min(0),
+        ])
+        .areas(inner);
 
         let bindings = state.bindings();
         // what the action under the cursor does
         let description = bindings
             .get(state.selected())
-            .map(|binding| binding.action.description())
+            .map(|binding| said(binding.action, inner.width))
             .unwrap_or_default();
-        let description = Paragraph::new(description).style(theme.base());
+        let description = Text::from_iter(description).style(theme.base());
 
-        let keys: Vec<String> = bindings
+        let keys_width = keys_width(&bindings);
+        let rows = bindings
             .iter()
-            .map(|binding| binding.key_names(", "))
-            .collect();
-        let keys_width = keys.iter().map(String::len).max().unwrap_or(0) as u16;
-        let rows = keys
-            .into_iter()
-            .zip(&bindings)
-            .map(|(keys, binding)| Row::new([keys, binding.action.label().to_string()]));
+            .map(|binding| Row::new([binding.key_names(KEYS), binding.action.label().to_string()]));
 
         let tabs = Context::tabs().count();
         let tab = Context::tabs()
@@ -142,18 +199,18 @@ impl StatefulWidget for HelpWidget {
             + 1;
         let widths = [Constraint::Length(keys_width), Constraint::Min(0)];
         let table = Table::new(rows, widths)
-            .column_spacing(2)
+            .column_spacing(COLUMN_GAP)
             .block(
                 rule(format!("{tab}/{tabs}"), theme)
                     .title(Line::styled(state.tab.title(), theme.base()))
-                    .padding(Padding::left(1)),
+                    .padding(Padding::left(INDENT)),
             )
             .style(theme.base())
             .row_highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 
         help_block.render(area, buf);
-        description.render(said, buf);
+        description.render(said_area, buf);
         StatefulWidget::render(table, listed, buf, &mut state.table);
     }
 }

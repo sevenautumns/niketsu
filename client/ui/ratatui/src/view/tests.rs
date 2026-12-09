@@ -55,6 +55,9 @@ use crate::widget::OverlayWidgetState;
 
 const SCREEN: Rect = Rect::new(0, 0, 150, 42);
 
+/// A terminal as small as one is by default.
+const SMALL_SCREEN: Rect = Rect::new(0, 0, 80, 24);
+
 const ME: &str = "alice";
 const ROOM: &str = "lounge";
 
@@ -191,7 +194,12 @@ impl Tui {
     }
 
     fn draw(&mut self) -> Buffer {
-        let backend = TestBackend::new(SCREEN.width, SCREEN.height);
+        self.draw_on(SCREEN)
+    }
+
+    /// The TUI as a terminal of the size of `screen` shows it.
+    fn draw_on(&mut self, screen: Rect) -> Buffer {
+        let backend = TestBackend::new(screen.width, screen.height);
         let mut terminal = Terminal::new(backend).expect("a terminal on a test backend");
         terminal
             .draw(|frame| RatatuiView::render(frame, &mut self.view.app))
@@ -210,30 +218,41 @@ impl Tui {
         picture(&self.draw(), &[pane(&panes), panes.footer])
     }
 
-    /// The open overlay, and the footer where the overlay leaves it visible.
+    /// The open overlay, and the footer below it.
     fn overlay(&mut self) -> String {
-        let buffer = self.draw();
-        let footer = Panes::of(SCREEN).footer;
+        self.overlay_on(SCREEN)
+    }
+
+    /// The open overlay on a terminal of the size of `screen`, and the
+    /// footer below it.
+    fn overlay_on(&mut self, screen: Rect) -> String {
+        let buffer = self.draw_on(screen);
+        let footer = Panes::of(screen).footer;
+        match self.overlay_area(screen) {
+            Some(area) => picture(&buffer, &[area, footer]),
+            // the command line is drawn in place of the footer
+            None => picture(&buffer, &[footer]),
+        }
+    }
+
+    /// Where the open overlay lies on `screen`, unless it is the command
+    /// line.
+    fn overlay_area(&self, screen: Rect) -> Option<Rect> {
         let app = &self.view.app;
         let overlay = app.current_overlay_state.as_ref().expect("an open overlay");
         let area = match overlay {
-            OverlayState::Login(_) => app.login_widget_state.area(SCREEN),
-            OverlayState::Settings(_) => app.settings_widget_state.area(SCREEN),
-            OverlayState::BrowserSearch(_) => app.browser_search_widget_state.area(SCREEN),
-            OverlayState::PlaylistSearch(_) => app.playlist_search_widget_state.area(SCREEN),
-            OverlayState::Option(_) => app.options_widget_state.area(SCREEN),
-            OverlayState::MediaDir(_) => app.media_widget_state.area(SCREEN),
-            OverlayState::PlaylistBrowser(_) => app.playlist_browser_widget_state.area(SCREEN),
-            OverlayState::VideoName(_) => app.video_name_widget_state.area(SCREEN),
-            OverlayState::Help(_) => app.help_widget_state.area(SCREEN),
-            // the command line is drawn in place of the footer
-            OverlayState::Command(_) => return picture(&buffer, &[footer]),
+            OverlayState::Login(_) => app.login_widget_state.area(screen),
+            OverlayState::Settings(_) => app.settings_widget_state.area(screen),
+            OverlayState::BrowserSearch(_) => app.browser_search_widget_state.area(screen),
+            OverlayState::PlaylistSearch(_) => app.playlist_search_widget_state.area(screen),
+            OverlayState::Option(_) => app.options_widget_state.area(screen),
+            OverlayState::MediaDir(_) => app.media_widget_state.area(screen),
+            OverlayState::PlaylistBrowser(_) => app.playlist_browser_widget_state.area(screen),
+            OverlayState::VideoName(_) => app.video_name_widget_state.area(screen),
+            OverlayState::Help(_) => app.help_widget_state.area(screen),
+            OverlayState::Command(_) => return None,
         };
-        if area.intersects(footer) {
-            picture(&buffer, &[area])
-        } else {
-            picture(&buffer, &[area, footer])
-        }
+        Some(area)
     }
 }
 
@@ -609,6 +628,95 @@ async fn overlay_video_name() {
     }
     tui.press(KeyCode::Char('f'));
     assert_screen("overlay_video_name", tui.overlay());
+}
+
+/// The keys that open each overlay from the panes of a room, by the name
+/// of its snapshot. The command line is not among them: it is drawn in
+/// place of the footer.
+fn overlays() -> Vec<(&'static str, Vec<KeyCode>)> {
+    let menu = |key: char| vec![KeyCode::Char(' '), KeyCode::Char(key)];
+    let down = Playlist::find(&playlist(), &Video::from(LONG)).expect("the long name");
+    let mut video_name = vec![KeyCode::Enter];
+    video_name.extend(std::iter::repeat_n(KeyCode::Down, down));
+    video_name.push(KeyCode::Char('f'));
+    vec![
+        ("menu", vec![KeyCode::Char(' ')]),
+        ("join_room", menu('l')),
+        ("settings", menu('c')),
+        ("library_folders", menu('m')),
+        ("search_library", menu('/')),
+        ("search_playlist", vec![KeyCode::Enter, KeyCode::Char('/')]),
+        ("saved_playlists", menu('b')),
+        ("video_name", video_name),
+        ("help", vec![KeyCode::Char('?')]),
+    ]
+}
+
+/// The TUI of a user in a room who has opened the overlay `keys` open.
+async fn opened(keys: &[KeyCode]) -> Tui {
+    let mut tui = Tui::in_room().await;
+    for key in keys {
+        tui.press(*key);
+    }
+    tui.searched().await;
+    tui
+}
+
+#[tokio::test]
+async fn overlays_on_a_small_terminal() {
+    for (name, keys) in overlays() {
+        let mut tui = opened(&keys).await;
+        assert_screen(&format!("small_{name}"), tui.overlay_on(SMALL_SCREEN));
+    }
+}
+
+#[tokio::test]
+async fn a_form_on_a_short_terminal_keeps_its_fields() {
+    let menu = |key: char| [KeyCode::Char(' '), KeyCode::Char(key)];
+    // the rows between the fields go first, then those above and below
+    let mut tui = opened(&menu('c')).await;
+    assert_screen("short_settings", tui.overlay_on(Rect::new(0, 0, 80, 12)));
+    assert_screen("shorter_settings", tui.overlay_on(Rect::new(0, 0, 80, 8)));
+
+    let mut tui = opened(&menu('l')).await;
+    assert_screen("shorter_join_room", tui.overlay_on(Rect::new(0, 0, 80, 6)));
+}
+
+#[tokio::test]
+async fn an_overlay_stays_on_the_screen_and_off_the_footer() {
+    let sizes = [(1, 1), (10, 3), (40, 10), (80, 24), (150, 42), (400, 120)];
+    for (name, keys) in overlays() {
+        let mut tui = opened(&keys).await;
+        for (width, height) in sizes {
+            let screen = Rect::new(0, 0, width, height);
+            let area = tui.overlay_area(screen).expect("no command line");
+            let on = format!("{name} on {width}x{height}: {area}");
+            assert_eq!(area.intersection(screen), area, "{on}");
+            assert!(area.bottom() <= Panes::of(screen).footer.y, "{on}");
+            // and is drawn there, however little there is
+            tui.draw_on(screen);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_overlay_is_no_smaller_on_a_larger_terminal() {
+    for (name, keys) in overlays() {
+        let tui = opened(&keys).await;
+        let area = |side: u16| {
+            let screen = Rect::new(0, 0, 2 * side, side);
+            tui.overlay_area(screen).expect("no command line")
+        };
+        for side in 1..150 {
+            let (smaller, larger) = (area(side), area(side + 1));
+            let on = format!("{name}: {smaller} on {side} rows, then {larger}");
+            assert!(smaller.width <= larger.width, "{on}");
+            // a name takes fewer rows where it has more columns
+            if name != "video_name" {
+                assert!(smaller.height <= larger.height, "{on}");
+            }
+        }
+    }
 }
 
 #[tokio::test]

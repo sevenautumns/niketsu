@@ -1,6 +1,6 @@
 use niketsu_core::ui::{TextField, Tone};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Flex, Layout, Margin, Rect};
+use ratatui::layout::{Margin, Rect, Size};
 use ratatui::style::{Modifier, Style};
 use ratatui::symbols::scrollbar;
 use ratatui::text::{Line, Span};
@@ -10,6 +10,7 @@ use ratatui::widgets::{
 };
 use tui_textarea::{CursorMove, Input, TextArea};
 
+use self::size::Anchor;
 use crate::theme::{CURSOR, Theme, ThemeWrapper};
 
 pub(crate) mod chat;
@@ -27,62 +28,32 @@ pub(crate) mod playlist_browser;
 pub(crate) mod recently;
 pub(crate) mod search;
 pub(crate) mod settings;
+pub(crate) mod size;
 pub(crate) mod users;
 
 /// What stands in front of a row the cursor is not on: as wide as the
 /// cursor's mark.
 const NO_CURSOR: &str = "  ";
 
-/// The rows, or the columns, the border of a frame takes.
-const BORDERS: u16 = 2;
-
 /// How far the value of a form's row is from the widest label.
 const FORM_GAP: usize = 2;
 
+/// What is drawn above the panes. How big it is and where it lies is
+/// worked out in [`size`], by one rule for every overlay.
 pub trait OverlayWidgetState {
-    fn area(&self, r: Rect) -> Rect;
-    fn default_area(&self, r: Rect) -> Rect {
-        let height = self.default_height(r);
-        let width = self.default_width(r);
+    /// The size the overlay asks for, its border included, where `room` is
+    /// free on the screen.
+    fn size(&self, room: Size) -> Size;
 
-        let [area] = Layout::vertical([Constraint::Length(height)])
-            .flex(Flex::SpaceAround)
-            .areas(r);
+    /// Where on the screen the overlay lies.
+    fn anchor(&self) -> Anchor {
+        Anchor::default()
+    }
 
-        let [popup_layout] = Layout::horizontal([Constraint::Length(width)])
-            .flex(Flex::SpaceAround)
-            .areas(area);
-        popup_layout
-    }
-    fn extended_area(&self, r: Rect) -> Rect {
-        let [area] = Layout::vertical([Constraint::Percentage(80)])
-            .flex(Flex::Center)
-            .areas(r);
-
-        let [popup_layout] = Layout::horizontal([Constraint::Percentage(80)])
-            .flex(Flex::Center)
-            .areas(area);
-        popup_layout
-    }
-    /// The area of a form of `rows` rows: as tall as they and its border
-    /// are, in the middle of the screen.
-    fn form_area(&self, r: Rect, rows: u16) -> Rect {
-        let [area] = Layout::vertical([Constraint::Length(rows + BORDERS)])
-            .flex(Flex::Center)
-            .areas(r);
-        let [area] = Layout::horizontal([Constraint::Length(self.default_width(r))])
-            .flex(Flex::Center)
-            .areas(area);
-        area
-    }
-    fn default_width(&self, r: Rect) -> u16 {
-        r.width / 2
-    }
-    fn default_height(&self, r: Rect) -> u16 {
-        match r.height {
-            0..=40 => r.height,
-            _ => r.height / 2,
-        }
+    /// The area of the overlay on `screen`.
+    fn area(&self, screen: Rect) -> Rect {
+        let room = size::room(screen).as_size();
+        size::place(self.size(room), self.anchor(), screen)
     }
 }
 

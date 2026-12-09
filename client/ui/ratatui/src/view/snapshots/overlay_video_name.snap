@@ -1,12 +1,14 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Show full name───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│The Extraordinarily Long Title of a Video That Does Not Fit Into One Row of the Playlist Pane - 01.mkv                               │
-└─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌Show full name──────────────────────────────────────────────────────────────────────────────────────────┐
+│                                                                                                        │
+│ The Extraordinarily Long Title of a Video That Does Not Fit Into One Row of the Playlist Pane - 01.mkv │
+│                                                                                                        │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  Esc: Back
 
 styles, by row and columns
-    0  0..1 fg:Magenta | 1..15 fg:Magenta BOLD | 15..135 fg:Magenta
-    1  0..1 fg:Magenta | 134..135 fg:Magenta
-    2  0..135 fg:Magenta
+    0  0..1 fg:Magenta | 1..15 fg:Magenta BOLD | 15..106 fg:Magenta
+  1-3  0..1 fg:Magenta | 105..106 fg:Magenta
+    4  0..106 fg:Magenta

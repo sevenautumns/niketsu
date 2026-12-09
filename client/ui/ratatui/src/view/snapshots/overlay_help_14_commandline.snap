@@ -3,11 +3,10 @@ source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Help─────────────────────────────────────────────────────────────────────┐
 │Take over what you typed.                                                │
+│                                                                         │
 │Command line────────────────────────────────────────────────────────15/16│
 │ > Enter  Confirm                                                        │
 │   Esc    Back                                                           │
-│                                                                         │
-│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │
@@ -26,8 +25,8 @@ source: client/ui/ratatui/src/view/tests.rs
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta
-    1  0..1 fg:Magenta | 74..75 fg:Magenta
-    2  0..1 fg:Magenta | 69..74 fg:DarkGray | 74..75 fg:Magenta
-    3  0..1 fg:Magenta | 2..74 fg:Magenta BOLD | 74..75 fg:Magenta
- 4-19  0..1 fg:Magenta | 74..75 fg:Magenta
-   20  0..75 fg:Magenta
+  1-2  0..1 fg:Magenta | 74..75 fg:Magenta
+    3  0..1 fg:Magenta | 69..74 fg:DarkGray | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 2..74 fg:Magenta BOLD | 74..75 fg:Magenta
+ 5-18  0..1 fg:Magenta | 74..75 fg:Magenta
+   19  0..75 fg:Magenta

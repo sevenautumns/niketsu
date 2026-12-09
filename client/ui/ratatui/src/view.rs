@@ -47,6 +47,7 @@ use crate::widget::playlist_browser::PlaylistBrowserWidgetState;
 use crate::widget::recently::{RecentlyWidget, RecentlyWidgetState};
 use crate::widget::search::SearchWidgetState;
 use crate::widget::settings::{Field, SettingsWidgetState};
+use crate::widget::size::FOOTER;
 use crate::widget::users::{UsersWidget, UsersWidgetState};
 
 #[cfg(test)]
@@ -84,7 +85,7 @@ struct Panes {
 impl Panes {
     fn of(area: Rect) -> Self {
         let [main, footer] =
-            Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+            Layout::vertical([Constraint::Min(0), Constraint::Length(FOOTER)]).areas(area);
 
         let [left, right] =
             Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])

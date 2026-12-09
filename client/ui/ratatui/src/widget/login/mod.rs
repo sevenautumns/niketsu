@@ -2,10 +2,10 @@ use crossterm::event::KeyEvent;
 use niketsu_core::config::Config;
 use niketsu_core::ui::{Action, TextField};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::widgets::{StatefulWidget, Widget};
 
-use super::{OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, overlay};
+use super::{OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, overlay, size};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 pub struct LoginWidget;
@@ -63,8 +63,8 @@ impl LoginWidgetState {
 }
 
 impl OverlayWidgetState for LoginWidgetState {
-    fn area(&self, r: Rect) -> Rect {
-        self.form_area(r, FIELDS.len() as u16)
+    fn size(&self, room: Size) -> Size {
+        size::form(room, FIELDS.len() as u16)
     }
 }
 
@@ -74,8 +74,7 @@ impl StatefulWidget for LoginWidget {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = state.theme.inner();
         let outer_block = overlay(Action::JoinRoom.label(), theme);
-        let rows =
-            Layout::vertical(FIELDS.map(|_| Constraint::Length(1))).split(outer_block.inner(area));
+        let rows = size::form_rows(outer_block.inner(area), FIELDS.len() as u16);
         outer_block.render(area, buf);
 
         let labels = FIELDS.map(TextField::label);

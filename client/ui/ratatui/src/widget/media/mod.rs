@@ -1,12 +1,13 @@
 use delegate::delegate;
 use niketsu_core::ui::{Action, TextField};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::Line;
 use ratatui::widgets::{List, ListItem, Padding, StatefulWidget, Widget};
 use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
+use super::size::Span;
 use super::{OverlayWidgetState, TextAreaWrapper, overlay, rule};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
@@ -97,8 +98,8 @@ impl MediaDirWidgetState {
 }
 
 impl OverlayWidgetState for MediaDirWidgetState {
-    fn area(&self, r: Rect) -> Rect {
-        self.extended_area(r)
+    fn size(&self, room: Size) -> Size {
+        Size::new(Span::NARROW.of(room.width), Span::SHORT.of(room.height))
     }
 }
 

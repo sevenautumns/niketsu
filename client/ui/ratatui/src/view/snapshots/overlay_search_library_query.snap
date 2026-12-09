@@ -32,8 +32,6 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  Enter: Add to playlist, Ctrl+X: Extend selection, Esc: Back
 
@@ -44,5 +42,5 @@ styles, by row and columns
     3  0..1 fg:Magenta | 2..21 fg:Magenta BOLD | 21..23 fg:Magenta BOLD | UNDERLINED | 23..119 fg:Magenta BOLD | 119..120 fg:Magenta
     4  0..1 fg:Magenta | 4..21 fg:Magenta BOLD | 21..23 fg:Magenta BOLD | UNDERLINED | 23..27 fg:Magenta BOLD | 119..120 fg:Magenta
     5  0..1 fg:Magenta | 100..102 UNDERLINED | 119..120 fg:Magenta
- 6-32  0..1 fg:Magenta | 119..120 fg:Magenta
-   33  0..120 fg:Magenta
+ 6-30  0..1 fg:Magenta | 119..120 fg:Magenta
+   31  0..120 fg:Magenta

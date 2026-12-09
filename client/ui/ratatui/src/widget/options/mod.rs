@@ -1,22 +1,23 @@
 use niketsu_core::ui::Action;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Flex, Layout, Rect};
+use ratatui::layout::{Rect, Size};
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{Paragraph, StatefulWidget, Widget};
 
+use super::size::{Anchor, BORDERS};
 use super::{OverlayWidgetState, overlay};
 use crate::keymap::{self, Context};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 pub struct OptionsWidget;
 
-// width and height depend on the widest entry and the number of items
 #[derive(Debug, Default, Clone)]
 pub struct OptionsWidgetState {
     theme: ThemeWrapper,
     options: Text<'static>,
-    width: usize,
-    height: usize,
+    /// As wide as the widest entry and as tall as there are entries, and
+    /// the border.
+    size: Size,
 }
 
 impl ThemedWidget for OptionsWidgetState {
@@ -34,28 +35,26 @@ impl OptionsWidgetState {
             Line::from(format!(" {keys:<6}{} ", binding.action.label()))
         };
         let options = Text::from_iter(keymap::listed(Context::Menu).map(entry));
-        // a border on each side
-        let width = options.width().saturating_add(2);
-        let height = options.height().saturating_add(2);
+        let cells = |cells: usize| u16::try_from(cells).unwrap_or(u16::MAX);
+        let size = Size::new(
+            cells(options.width()).saturating_add(BORDERS),
+            cells(options.height()).saturating_add(BORDERS),
+        );
         Self {
             theme: ThemeWrapper::new(theme),
             options,
-            width,
-            height,
+            size,
         }
     }
 }
 
 impl OverlayWidgetState for OptionsWidgetState {
-    fn area(&self, r: Rect) -> Rect {
-        let [area] = Layout::vertical([Constraint::Length(self.height as u16)])
-            .flex(Flex::End)
-            .areas(r);
+    fn size(&self, _room: Size) -> Size {
+        self.size
+    }
 
-        let [popup_layout] = Layout::horizontal([Constraint::Length(self.width as u16)])
-            .flex(Flex::End)
-            .areas(area);
-        popup_layout
+    fn anchor(&self) -> Anchor {
+        Anchor::LowerRight
     }
 }
 

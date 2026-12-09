@@ -1,0 +1,32 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Search library────────────────────────────────────────────────────────────┐
+│ Part of a name                                                           │
+│───────────────────────────────────────────────────────────────────────6/6│
+│ > Harbour Lights - 01.mkv                                                │
+│   Harbour Lights - 02.mkv                                                │
+│   Harbour Lights - 03.mkv                                                │
+│   Señorita Ōkami - 01.mkv                                                │
+│   The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro│
+│   Winter Garden.mkv                                                      │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+└──────────────────────────────────────────────────────────────────────────┘
+ Enter: Add to playlist, Ctrl+X: Extend selection, Esc: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..15 fg:Magenta BOLD | 15..76 fg:Magenta
+    1  0..1 fg:Magenta | 1..2 fg:Magenta REVERSED | 2..75 fg:DarkGray | 75..76 fg:Magenta
+    2  0..1 fg:Magenta | 72..75 fg:DarkGray | 75..76 fg:Magenta
+    3  0..1 fg:Magenta | 2..75 fg:Magenta BOLD | 75..76 fg:Magenta
+ 4-18  0..1 fg:Magenta | 75..76 fg:Magenta
+   19  0..76 fg:Magenta
