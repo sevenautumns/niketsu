@@ -596,7 +596,7 @@ impl Peer {
     /// The peer's file database finds the file `name`.
     pub fn find_file(&mut self, name: &str) {
         self.model.database.add_path(format!("/{name}").into());
-        self.act(UpdateComplete);
+        self.act(UpdateComplete { scanned: true });
     }
 
     /// Whether this peer has `video` itself, to play it from.
