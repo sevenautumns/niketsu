@@ -54,6 +54,11 @@ pub struct RoomStateMsg {
     /// judged by the offset it keeps.
     pub jumps: u64,
     pub playlist: Option<Playlist>,
+    /// The number of the playlist in the room's history of it. A follower
+    /// keeps the playlists it was sent under their number, so that it can
+    /// tell an undo or a redo from a change.
+    #[serde(default)]
+    pub history: u64,
     pub video: Option<Video>,
     #[serde(with = "serde_millis")]
     pub position: Duration,
@@ -90,6 +95,11 @@ pub enum Intent {
     /// to the video after it, unless it has moved on already.
     Ended(Video),
     Playlist(Playlist),
+    /// The user sets the playlist back to how it was before its last
+    /// change.
+    UndoPlaylist,
+    /// The user makes the change of the playlist that was undone again.
+    RedoPlaylist,
     /// The user's own name and readiness, and what its player has loaded
     /// and offers. The user is in the room from its first status on.
     Status(User),

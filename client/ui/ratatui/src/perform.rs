@@ -183,6 +183,8 @@ impl RatatuiView {
                 }
                 _ => {}
             },
+            Action::UndoPlaylistChange => self.model.undo_playlist_change(),
+            Action::RedoPlaylistChange => self.model.redo_playlist_change(),
             Action::AddFromClipboard => {
                 if context == C::Playlist
                     && let Ok(name) = self.app.get_clipboard()

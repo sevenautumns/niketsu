@@ -88,6 +88,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Playlist: add by pasting a name or URL | yes | yes |
 | Playlist: select several, act on all | yes | yes |
 | Playlist: search and go to a found video, jump to the playing video | yes | yes |
+| Playlist: undo and redo its changes, for the whole room | yes | yes |
 | Share the playing video, stop sharing | yes | yes |
 | See who shares the playing video; stream it from them | yes | yes |
 | Recently added videos | yes | yes |
@@ -250,8 +251,10 @@ says it once it has answered, not while it looks.
   about, one video by its name and several by their number, and offers to
   play only one.
 - Above the videos of the playlist are the two buttons that find one in
-  it, "Search playlist" and "Go to playing video"; the second is disabled
-  unless a video of the playlist plays.
+  it, "Search playlist" and "Go to playing video", and the two that step
+  along its changes, "Undo" and "Redo". "Go to playing video" is disabled
+  unless a video of the playlist plays, "Undo" and "Redo" unless core says
+  there is a change to step to.
 - A search is one modal, for the library and for the playlist: the field,
   one primary button, and the found videos with what the search matched
   underlined. The button says what the search is for: "Add to playlist"
@@ -294,10 +297,11 @@ says it once it has answered, not while it looks.
   Space sets ready, Up and Down move the cursor of the playlist and of a
   search, Enter does what the button of a search does, Shift with Down
   takes the next row into the selection, of the playlist, of the library's
-  search and of the recently added videos, Del removes the picked videos
-  and Ctrl+V adds from the clipboard. A key that a field took is the
-  field's, but Esc; Up and Down are the playlist's only while no field has
-  the keyboard. The table also says what the mouse does to a row, a double
+  search and of the recently added videos, Del removes the picked videos,
+  Ctrl+V adds from the clipboard, and Ctrl+Z and Ctrl+Shift+Z undo and
+  redo a change of the playlist. A key that a field took is the
+  field's, but Esc; Up and Down, Ctrl+Z and Ctrl+Shift+Z are the
+  playlist's only while no field has the keyboard. The table also says what the mouse does to a row, a double
   click, a click with Shift held, a drag, which the row itself answers.
 
 ### ratatui

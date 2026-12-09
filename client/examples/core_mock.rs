@@ -6,10 +6,10 @@ use std::time::Duration;
 use chrono::Local;
 use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::room::UserList;
+use niketsu_core::room::{History, UserList};
 use niketsu_core::ui::{
-    MessageLevel, MessageSource, PlayerMessageInner, RoomStatus, UserChange, UserInterfaceEvent,
-    UserInterfaceTrait,
+    MessageLevel, MessageSource, PlayerMessageInner, PlaylistStep, RoomStatus, UserChange,
+    UserInterfaceEvent, UserInterfaceTrait,
 };
 use niketsu_core::user::UserStatus;
 use tracing::info;
@@ -22,6 +22,7 @@ pub struct CoreMock<T: UserInterfaceTrait> {
     file_database_status: f32,
     file_database: FileStore,
     playlist: Playlist,
+    history: History,
     user_list: UserList,
     user_change: UserChange,
 }
@@ -38,6 +39,7 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
             file_database_status: 0.0,
             file_database: FileStore::default(),
             playlist: Default::default(),
+            history: History::default(),
             user_list: UserList::new(ROOM.into(), [me]),
             user_change: UserChange {
                 name: arcstr::literal!("ThisUser"),
@@ -68,7 +70,18 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
         info!(?event, "Received Event from UI");
         match event {
             UserInterfaceEvent::PlaylistChange(p) => {
+                self.history.record(&p.playlist);
                 self.playlist = p.playlist;
+            }
+            UserInterfaceEvent::PlaylistStep(step) => {
+                let stepped = match step {
+                    PlaylistStep::Undo => self.history.undo(),
+                    PlaylistStep::Redo => self.history.redo(),
+                };
+                if let Some(playlist) = stepped {
+                    self.playlist = playlist.clone();
+                }
+                self.ui.playlist(self.playlist.clone());
             }
             UserInterfaceEvent::Join(join) => self.change_me(UserChange {
                 name: join.username,
@@ -112,6 +125,7 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
         self.ui.file_database_status(self.file_database_status);
         self.ui.file_database(self.file_database.clone());
         self.ui.playlist(self.playlist.clone());
+        self.ui.playlist_steps(self.history.steps());
         self.ui.user_list(self.user_list.clone());
         self.ui.user_update(self.user_change.clone());
         self.send_player_message();

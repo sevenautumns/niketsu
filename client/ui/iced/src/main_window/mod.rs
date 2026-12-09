@@ -99,9 +99,17 @@ fn controls_pane(view_model: &ViewModel) -> Element<'_, Message> {
     let go_to_playing = Button::new(Action::GoToPlaying.label())
         .style(styling::plain)
         .on_press_maybe(go_to_playing);
+    let steps = view_model.playlist_steps();
+    let step = |action: Action, offered: bool| {
+        Button::new(action.label())
+            .style(styling::plain)
+            .on_press_maybe(offered.then(|| action.into()))
+    };
     let find = Row::new()
         .push(search::open_button(Search::Playlist))
         .push(go_to_playing)
+        .push(step(Action::UndoPlaylistChange, steps.undo))
+        .push(step(Action::RedoPlaylistChange, steps.redo))
         .spacing(gap::S)
         .wrap();
     // the scrollbar stands beside the rows, not over their notes

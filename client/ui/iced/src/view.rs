@@ -9,6 +9,7 @@ use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
 use niketsu_core::config::Config;
 use niketsu_core::log_err;
 use niketsu_core::playlist::file::PlaylistBrowser;
+use niketsu_core::room::HistorySteps;
 use niketsu_core::ui::{
     ChatLine, LibraryStatus, NAME, PlaylistRow, UiModel, UserInterface, UserRow, can_share_video,
     can_stream_from_user,
@@ -241,6 +242,12 @@ impl ViewModel {
         let playing = self.model.playing_video.get_inner_arc();
         let library = self.model.file_database.get_inner_arc();
         can_share_video(playing.as_ref().as_ref(), &library)
+    }
+
+    /// Whether core says a change of the playlist can be undone, and one
+    /// redone: the buttons for them are offered then.
+    pub fn playlist_steps(&self) -> HistorySteps {
+        self.model.playlist_steps.get_inner()
     }
 
     pub fn is_sharing(&self) -> bool {

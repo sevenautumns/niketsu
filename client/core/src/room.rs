@@ -24,9 +24,11 @@ use crate::sync::ClientSync;
 use crate::ui::{PlayerMessage, RoomStatus};
 use crate::user::{User, UserStatus};
 
+mod history;
 mod state;
 mod users;
 
+pub use history::{History, HistorySteps, PLAYLIST_CHANGES_KEPT};
 pub use state::{RoomState, Timeline};
 pub use users::NameSuffixes;
 
@@ -132,6 +134,8 @@ pub struct Followed {
     room: Option<RoomName>,
     host: Option<PeerId>,
     users: BTreeMap<PeerId, User>,
+    /// Whether the UI offers to undo or redo a change of the playlist.
+    steps: HistorySteps,
     /// The UI's user edited the playlist or selected a video. The UI shows
     /// that already, whether or not the room takes it.
     pub(crate) unconfirmed: bool,
@@ -159,6 +163,7 @@ impl Default for Followed {
             room: None,
             host: None,
             users: BTreeMap::new(),
+            steps: HistorySteps::default(),
             unconfirmed: false,
             player: None,
             source: None,
@@ -254,6 +259,7 @@ impl CoreModel {
         let saved = saved.unwrap_or_default();
         let video = saved.get_current_video();
         self.state.playlist = saved.get_playlist();
+        self.state.history.restart(self.state.playlist.clone());
         self.state.select(video.clone(), Duration::ZERO, now);
         if restored {
             self.show_action(Intent::Playlist(self.state.playlist.clone()));
@@ -365,6 +371,12 @@ impl CoreModel {
         if let Some(playlist) = msg.playlist.take() {
             sync.playlist = playlist;
         }
+        // the history is kept also from a state that is not taken, as the
+        // playlist is
+        match std::mem::replace(&mut sync.seeded, true) {
+            true => self.state.history.follow(msg.history, &sync.playlist),
+            false => self.state.history = History::seeded(msg.history, sync.playlist.clone()),
+        }
         if !sync.admits(msg.users.get(&me)) {
             return debug!(
                 sent = sync.sent,
@@ -406,6 +418,11 @@ impl CoreModel {
         }
         if playlist_changed || video_changed {
             self.save_playlist();
+        }
+        let steps = self.state.history.steps();
+        if self.followed.steps != steps {
+            self.followed.steps = steps;
+            self.ui.playlist_steps(steps);
         }
         self.follow_playback(now);
         self.take_given_name();
@@ -546,6 +563,7 @@ impl CoreModel {
         let state = RoomStateMsg {
             jumps: timeline.jumps(),
             playlist: Some(self.state.playlist.clone()),
+            history: self.state.history.number(),
             video: self.state.video.clone(),
             position: timeline.position_at(now),
             paused: timeline.paused(),

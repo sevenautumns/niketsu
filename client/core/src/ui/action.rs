@@ -29,6 +29,8 @@ pub enum Action {
     SearchPlaylist,
     GoToPlaying,
     GoToVideo,
+    UndoPlaylistChange,
+    RedoPlaylistChange,
 
     // the library
     OpenLibraryFolders,
@@ -113,6 +115,8 @@ impl Action {
             Action::SearchPlaylist => "Search playlist",
             Action::GoToPlaying => "Go to playing video",
             Action::GoToVideo => "Go to video",
+            Action::UndoPlaylistChange => "Undo",
+            Action::RedoPlaylistChange => "Redo",
             Action::OpenLibraryFolders => "Library folders",
             Action::AddLibraryFolder => "Add folder",
             Action::RemoveLibraryFolder => "Remove folder",
@@ -178,6 +182,12 @@ impl Action {
             Action::SearchPlaylist => "Find videos in the playlist by a part of their name.",
             Action::GoToPlaying => "Move to the video that is playing.",
             Action::GoToVideo => "Move to the video the search found.",
+            Action::UndoPlaylistChange => {
+                "Set the playlist back to how it was before its last change, for the whole room."
+            }
+            Action::RedoPlaylistChange => {
+                "Make the playlist change that was undone again, for the whole room."
+            }
             Action::OpenLibraryFolders => "Choose the folders your library is scanned from.",
             Action::AddLibraryFolder => "Add a folder to scan for videos.",
             Action::RemoveLibraryFolder => "Stop scanning this folder.",
@@ -243,6 +253,8 @@ impl Action {
             | Action::SearchPlaylist
             | Action::GoToPlaying
             | Action::GoToVideo
+            | Action::UndoPlaylistChange
+            | Action::RedoPlaylistChange
             | Action::OpenLibraryFolders
             | Action::AddLibraryFolder
             | Action::RemoveLibraryFolder

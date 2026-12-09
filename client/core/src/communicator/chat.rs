@@ -32,6 +32,8 @@ impl Intent {
             } => format!("{actor} switched to {}", video.as_str()),
             Intent::Select { video: None, .. } => format!("{actor} closed the video"),
             Intent::Playlist(_) => format!("{actor} changed playlist"),
+            Intent::UndoPlaylist => format!("{actor} undid a playlist change"),
+            Intent::RedoPlaylist => format!("{actor} redid a playlist change"),
             Intent::Chat(message) => {
                 return Some(LineMsg {
                     actor: actor.clone(),

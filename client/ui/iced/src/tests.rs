@@ -40,12 +40,12 @@ use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::playlist::file::{NamedPlaylist, PlaylistBrowser};
 use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::room::UserList;
+use niketsu_core::room::{HistorySteps, UserList};
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST, Listed,
-    PlaylistChange, RestoreDefaults, RoomStatus, Scope, SettingsChange, TextField, Timespan,
-    UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow,
-    VideoChange, cut_off_note, nothing_listed, port_note, video_count,
+    PlaylistChange, PlaylistStep, RestoreDefaults, RoomStatus, Scope, SettingsChange, TextField,
+    Timespan, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage,
+    UserRow, VideoChange, cut_off_note, nothing_listed, port_note, video_count,
 };
 use niketsu_core::user::UserStatus;
 
@@ -2376,4 +2376,67 @@ async fn an_action_whose_control_is_in_the_settings_opens_them() {
         assert_eq!(window.asked(), [], "{action:?}");
         assert!(window.shows(Action::RestoreDefaults.label()), "{action:?}");
     }
+}
+
+// the history of the playlist
+
+#[tokio::test]
+async fn undo_and_redo_are_offered_as_core_says_and_ask_core() {
+    let mut window = Window::in_room().await;
+    let undo = Action::UndoPlaylistChange.label();
+    let redo = Action::RedoPlaylistChange.label();
+    assert_eq!(window.clicked(undo).len(), 0, "nothing to undo");
+    assert_eq!(window.clicked(redo).len(), 0, "nothing to redo");
+
+    let undo_only = HistorySteps {
+        undo: true,
+        redo: false,
+    };
+    window.core.playlist_steps(undo_only);
+    window.published();
+    window.click(undo).await;
+    assert_eq!(window.asked(), [PlaylistStep::Undo.into()]);
+    assert_eq!(window.clicked(redo).len(), 0);
+
+    let redo_only = HistorySteps {
+        undo: false,
+        redo: true,
+    };
+    window.core.playlist_steps(redo_only);
+    window.published();
+    window.click(redo).await;
+    assert_eq!(window.asked(), [PlaylistStep::Redo.into()]);
+}
+
+#[tokio::test]
+async fn ctrl_z_undoes_only_while_no_field_has_the_keyboard() {
+    let mut window = Window::in_room().await;
+    let captured = false;
+    window
+        .send(KeyPress {
+            key: Key::Undo,
+            captured,
+        })
+        .await;
+    window
+        .send(KeyPress {
+            key: Key::Redo,
+            captured,
+        })
+        .await;
+    assert_eq!(
+        window.asked(),
+        [PlaylistStep::Undo.into(), PlaylistStep::Redo.into()]
+    );
+
+    // the field of the chat lets Ctrl+Z through, and it is still not the
+    // playlist's
+    window.focus(chat::MESSAGE).await;
+    window
+        .send(KeyPress {
+            key: Key::Undo,
+            captured,
+        })
+        .await;
+    assert_eq!(window.asked(), []);
 }

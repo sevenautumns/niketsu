@@ -58,6 +58,9 @@ pub struct ClientSync {
     /// only until this client has it, also when the state itself is
     /// ignored, so it is kept here apart from the state taken.
     pub playlist: Playlist,
+    /// Whether this session's history of the playlist began: it begins
+    /// with the first playlist the host sends.
+    pub seeded: bool,
 }
 
 impl ClientSync {

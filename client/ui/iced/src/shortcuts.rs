@@ -34,6 +34,11 @@ pub enum Key {
     Del,
     /// The key the system pastes with: V, held with Ctrl or with Cmd.
     Paste,
+    /// The key the system undoes with: Z, held with Ctrl or with Cmd.
+    Undo,
+    /// The key the system redoes with: Z, held with Shift and with Ctrl or
+    /// Cmd.
+    Redo,
 }
 
 impl Key {
@@ -48,6 +53,10 @@ impl Key {
             keyboard::Key::Named(Named::Space) => Key::Space,
             keyboard::Key::Named(Named::Delete) if modifiers.is_empty() => Key::Del,
             keyboard::Key::Character("v") if modifiers.command() => Key::Paste,
+            keyboard::Key::Character("z" | "Z") if modifiers.command() && modifiers.shift() => {
+                Key::Redo
+            }
+            keyboard::Key::Character("z") if modifiers.command() => Key::Undo,
             _ => return None,
         };
         Some(key)
@@ -65,6 +74,10 @@ impl Key {
             Key::Del => "Del",
             Key::Paste if cfg!(target_os = "macos") => "Cmd+V",
             Key::Paste => "Ctrl+V",
+            Key::Undo if cfg!(target_os = "macos") => "Cmd+Z",
+            Key::Undo => "Ctrl+Z",
+            Key::Redo if cfg!(target_os = "macos") => "Cmd+Shift+Z",
+            Key::Redo => "Ctrl+Shift+Z",
         }
     }
 }
@@ -209,6 +222,8 @@ const ESC: Input = I::Key(Key::Esc);
 const SPACE: Input = I::Key(Key::Space);
 const DEL: Input = I::Key(Key::Del);
 const PASTE: Input = I::Key(Key::Paste);
+const UNDO: Input = I::Key(Key::Undo);
+const REDO: Input = I::Key(Key::Redo);
 
 /// Every binding. Rows of a section are in the order the help lists them.
 pub const BINDINGS: &[Binding] = &[
@@ -279,6 +294,8 @@ pub const BINDINGS: &[Binding] = &[
     also(S::Playlist, &[DOWN], A::MoveDown),
     control(S::Playlist, A::SearchPlaylist),
     control(S::Playlist, A::GoToPlaying),
+    also(S::Playlist, &[UNDO], A::UndoPlaylistChange),
+    also(S::Playlist, &[REDO], A::RedoPlaylistChange),
     control(S::Playlist, A::ShareVideo),
     control(S::Playlist, A::StopSharing),
     control(S::Playlist, A::StreamFromUser),
@@ -320,7 +337,7 @@ mod tests {
         Place::Help,
     ];
 
-    const KEYS: [Key; 8] = [
+    const KEYS: [Key; 10] = [
         Key::Up,
         Key::Down,
         Key::ShiftDown,
@@ -329,7 +346,19 @@ mod tests {
         Key::Space,
         Key::Del,
         Key::Paste,
+        Key::Undo,
+        Key::Redo,
     ];
+
+    #[test]
+    fn z_held_with_ctrl_undoes_and_with_shift_as_well_redoes() {
+        let z = |c: &str, modifiers| Key::of(&keyboard::Key::Character(c.into()), modifiers);
+        let ctrl = Modifiers::COMMAND;
+        assert_eq!(z("z", ctrl), Some(Key::Undo));
+        assert_eq!(z("Z", ctrl | Modifiers::SHIFT), Some(Key::Redo));
+        assert_eq!(z("z", ctrl | Modifiers::SHIFT), Some(Key::Redo));
+        assert_eq!(z("z", Modifiers::empty()), None, "a z typed");
+    }
 
     #[test]
     fn no_key_is_bound_twice_in_a_place() {

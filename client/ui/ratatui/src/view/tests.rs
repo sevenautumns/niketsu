@@ -36,9 +36,10 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, Join, LISTED_AT_MOST, Listed, MessageLevel,
-    MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange, RestoreDefaults, RoomChange,
-    RoomStatus, SettingsChange, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait,
-    UserRow, cut_off_note, nothing_listed, port_note, sharing_note,
+    MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange, PlaylistStep,
+    RestoreDefaults, RoomChange, RoomStatus, SettingsChange, UserChange, UserInterface,
+    UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note, nothing_listed, port_note,
+    sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -1589,4 +1590,21 @@ fn terminal_keeps_its_mouse() {
     for mode in ["?1000", "?1002", "?1003", "?1006", "?1015"] {
         assert!(!asked.contains(mode), "asked for mode {mode}");
     }
+}
+
+#[tokio::test]
+async fn u_undoes_and_shift_u_redoes_a_change_of_the_playlist() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Enter);
+    tui.press(KeyCode::Char('u')).press(KeyCode::Char('U'));
+    assert_eq!(
+        tui.asked(),
+        [PlaylistStep::Undo.into(), PlaylistStep::Redo.into()]
+    );
+
+    // typed, from anywhere
+    tui.press(KeyCode::Esc);
+    tui.command("undo");
+    assert_eq!(tui.asked(), [PlaylistStep::Undo.into()]);
+    assert_eq!(tui.context(), Context::Panes);
 }

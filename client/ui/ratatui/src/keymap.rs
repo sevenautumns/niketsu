@@ -297,6 +297,8 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Playlist, &[K::Char('y')], A::CopyVideos),
     show(C::Playlist, &[K::Char('p')], A::PasteVideos),
     bind(C::Playlist, &[K::Char('r')], A::ReverseSelection),
+    bind(C::Playlist, &[K::Char('u')], A::UndoPlaylistChange),
+    bind(C::Playlist, &[K::Char('U')], A::RedoPlaylistChange),
     show(C::Playlist, &[K::Char('/')], A::SearchPlaylist),
     bind(C::Playlist, &[K::Backspace], A::GoToPlaying),
     bind(C::Playlist, &[K::Ctrl('v')], A::AddFromClipboard),

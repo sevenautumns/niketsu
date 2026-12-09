@@ -53,6 +53,7 @@ mod tests {
             NiketsuMessage::RoomState(RoomStateMsg {
                 jumps: 1,
                 playlist: Some(Playlist::from_iter(["ep1", "ep2"])),
+                history: 7,
                 video: Some("ep1".into()),
                 position: Duration::from_millis(1500),
                 paused: false,
@@ -60,6 +61,8 @@ mod tests {
                 users: BTreeMap::from([(PeerId::random(), bob.clone())]),
             }),
             Intent::CachePause.into(),
+            Intent::UndoPlaylist.into(),
+            Intent::RedoPlaylist.into(),
             Intent::Ended("ep1".into()).into(),
             Intent::Seek {
                 video: "ep1".into(),

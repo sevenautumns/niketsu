@@ -11,6 +11,8 @@ source: client/ui/ratatui/src/view/tests.rs
 │   y          Copy                                                       │
 │   p          Paste                                                      │
 │   r          Reverse selection                                          │
+│   u          Undo                                                       │
+│   U          Redo                                                       │
 │   /          Search playlist                                            │
 │   Backspace  Go to playing video                                        │
 │   Ctrl+V     Add from clipboard                                         │
@@ -18,8 +20,6 @@ source: client/ui/ratatui/src/view/tests.rs
 │   f          Show full name                                             │
 │   Up         Move up                                                    │
 │   Down       Move down                                                  │
-│   Page Up    Move up a page                                             │
-│   Page Down  Move down a page                                           │
 └─────────────────────────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, Esc/?: Back
 

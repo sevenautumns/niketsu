@@ -152,6 +152,10 @@ impl ViewModel {
                     return Ok(reveal(playlist::LIST));
                 }
             }
+            // the buttons for them are in the window, above the playlist;
+            // the playlist shows the step once the room has taken it
+            Action::UndoPlaylistChange => self.model.undo_playlist_change(),
+            Action::RedoPlaylistChange => self.model.redo_playlist_change(),
             // the found video under the cursor: the search has done its
             // part and closes
             Action::GoToVideo => {

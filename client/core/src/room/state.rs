@@ -12,6 +12,7 @@ use tokio::time::Instant;
 use tracing::debug;
 
 use super::RoomName;
+use super::history::History;
 use super::users::{NameSuffixes, buzzword, free_name};
 use crate::communicator::{Intent, LineMsg};
 use crate::playlist::{Playlist, Video};
@@ -119,6 +120,9 @@ pub struct RoomState {
     pub timeline: Timeline,
     /// Every user of the room by peer id, the authority's own included.
     pub users: BTreeMap<PeerId, User>,
+    /// The playlist after each of its changes. The authority records and
+    /// steps it; a follower keeps what its host published of it.
+    pub history: History,
     suffixes: NameSuffixes,
 }
 
@@ -131,6 +135,7 @@ impl RoomState {
             video: None,
             timeline: Timeline::new(now),
             users: BTreeMap::new(),
+            history: History::default(),
             suffixes: buzzword,
         }
     }
@@ -163,6 +168,17 @@ impl RoomState {
     fn act(&mut self, peer: PeerId, intent: Intent, now: Instant) -> Vec<LineMsg> {
         let mut lines: Vec<LineMsg> = self.line(peer, &intent).into_iter().collect();
         match intent {
+            Intent::UndoPlaylist | Intent::RedoPlaylist => {
+                let stepped = match intent {
+                    Intent::UndoPlaylist => self.history.undo(),
+                    _ => self.history.redo(),
+                };
+                let Some(playlist) = stepped.cloned() else {
+                    debug!(?intent, "nothing in the playlist's history to step to");
+                    return vec![];
+                };
+                lines.extend(self.change_playlist(peer, playlist, now));
+            }
             Intent::Pause => {
                 self.timeline.pause(now);
                 self.set_ready(peer, false);
@@ -189,18 +205,25 @@ impl RoomState {
                 self.select(next, Duration::ZERO, now);
             }
             Intent::Playlist(playlist) => {
-                let old = std::mem::replace(&mut self.playlist, playlist);
-                if let Some(next) = select_next(&old, self.video.as_ref(), &self.playlist) {
-                    // the edit that removed the selected video selects its
-                    // successor
-                    lines.extend(self.line(peer, &selection(Some(next.clone()))));
-                    self.select(Some(next), Duration::ZERO, now);
-                }
+                self.history.record(&playlist);
+                lines.extend(self.change_playlist(peer, playlist, now));
             }
             Intent::Status(user) => self.take_status(peer, user),
             Intent::Chat(_) => {}
         }
         lines
+    }
+
+    /// Sets the playlist to `playlist` for the user at `peer`. The change
+    /// that removed the selected video selects its successor, and says so.
+    fn change_playlist(&mut self, peer: PeerId, playlist: Playlist, now: Instant) -> Vec<LineMsg> {
+        let old = std::mem::replace(&mut self.playlist, playlist);
+        let Some(next) = select_next(&old, self.video.as_ref(), &self.playlist) else {
+            return vec![];
+        };
+        let line = self.line(peer, &selection(Some(next.clone())));
+        self.select(Some(next), Duration::ZERO, now);
+        line.into_iter().collect()
     }
 
     /// The line telling the room what the user at `peer` did, in the name
@@ -585,6 +608,57 @@ mod tests {
         assert_eq!(lines(told), ["bob changed playlist", "bob switched to ep3"]);
         assert_eq!(state.video, Some(Video::from("ep3")));
         assert_eq!(state.playlist, playlist(&["ep1", "ep3"]));
+    }
+
+    #[test]
+    fn any_user_undoes_and_redoes_a_change_of_the_playlist_for_the_room() {
+        let t0 = Instant::now();
+        let (mut state, bob) = room(t0);
+        state.apply(bob, Intent::Playlist(playlist(&["ep1", "ep2"])), t0);
+
+        let told = state.apply(alice(), Intent::UndoPlaylist, t0);
+        assert_eq!(lines(told), ["alice undid a playlist change"]);
+        assert_eq!(state.playlist, playlist(&["ep1", "ep2", "ep3"]));
+
+        let told = state.apply(bob, Intent::RedoPlaylist, t0);
+        assert_eq!(lines(told), ["bob redid a playlist change"]);
+        assert_eq!(state.playlist, playlist(&["ep1", "ep2"]));
+    }
+
+    #[test]
+    fn an_undo_that_removes_the_selected_video_selects_its_successor() {
+        let t0 = Instant::now();
+        let (mut state, _) = room(t0);
+        state.apply(alice(), Intent::Playlist(playlist(&["ep1", "ep4"])), t0);
+        state.apply(alice(), select("ep4"), t0);
+
+        state.apply(alice(), Intent::UndoPlaylist, t0);
+
+        // ep4 was second, and ep2 is second now
+        assert_eq!(state.video, Some(Video::from("ep2")));
+        assert_eq!(state.playlist, playlist(&["ep1", "ep2", "ep3"]));
+    }
+
+    #[test]
+    fn nothing_to_undo_or_redo_says_nothing_and_counts_as_handled() {
+        let t0 = Instant::now();
+        let mut state = empty_room(t0);
+        state.apply(alice(), status("alice", false, None), t0);
+
+        assert!(state.apply(alice(), Intent::UndoPlaylist, t0).is_empty());
+        assert!(state.apply(alice(), Intent::RedoPlaylist, t0).is_empty());
+        assert_eq!(state.users[&alice()].handled, 3);
+    }
+
+    #[test]
+    fn a_playlist_that_is_the_current_one_is_no_change_to_undo() {
+        let t0 = Instant::now();
+        let (mut state, bob) = room(t0);
+        state.apply(bob, Intent::Playlist(playlist(&["ep1", "ep2", "ep3"])), t0);
+
+        state.apply(bob, Intent::UndoPlaylist, t0);
+
+        assert!(state.playlist.is_empty(), "back before the three episodes");
     }
 
     #[test]

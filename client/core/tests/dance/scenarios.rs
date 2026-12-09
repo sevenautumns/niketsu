@@ -11,7 +11,7 @@ use niketsu_core::player::{
 };
 use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::room::RoomName;
+use niketsu_core::room::{HistorySteps, RoomName};
 use niketsu_core::{ui, video_provider};
 
 use crate::harness::{FILE_SIZE, Peer, Room};
@@ -2277,4 +2277,78 @@ async fn a_user_in_no_room_is_shown_no_host() {
     assert_eq!(room.peer(bob).ui.state().user_names().len(), 1);
     assert!(room.peer(bob).ui.state().host_names().is_empty());
     assert_eq!(room.peer(alice).ui.state().host_names(), ["alice"]);
+}
+
+/// What any user undoes of the playlist is undone for the room, and every
+/// user can redo it.
+#[tokio::test(start_paused = true)]
+async fn an_undo_by_a_client_is_the_rooms_and_everyone_can_redo_it() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &["ep1", "ep2"]);
+    let bob = room.join("bob", &["ep1", "ep2"]);
+    room.pump();
+    room.peer(alice).act(ui::PlaylistChange {
+        playlist: Playlist::from_iter(["ep1"]),
+    });
+    room.pump();
+    room.peer(bob).act(ui::PlaylistChange {
+        playlist: Playlist::from_iter(["ep1", "ep2"]),
+    });
+    room.pump();
+
+    room.peer(bob).act(ui::PlaylistStep::Undo);
+    room.pump();
+
+    let redo = HistorySteps {
+        undo: true,
+        redo: true,
+    };
+    for who in [alice, bob] {
+        let peer = room.peer(who);
+        assert_eq!(peer.playlist(), Playlist::from_iter(["ep1"]));
+        assert_eq!(peer.ui.state().playlist, Playlist::from_iter(["ep1"]));
+        assert_eq!(peer.ui.state().playlist_steps, redo);
+    }
+
+    room.peer(alice).act(ui::PlaylistStep::Redo);
+    room.pump();
+    for who in [alice, bob] {
+        assert_eq!(
+            room.peer(who).playlist(),
+            Playlist::from_iter(["ep1", "ep2"])
+        );
+    }
+}
+
+/// The history of the playlist goes on when another user hosts the room:
+/// the new host undoes what was changed under the old one.
+#[tokio::test(start_paused = true)]
+async fn the_history_of_the_playlist_outlives_its_host() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &["ep1", "ep2"]);
+    let bob = room.join("bob", &["ep1", "ep2"]);
+    room.pump();
+    for playlist in [&["ep1"][..], &["ep1", "ep2"]] {
+        room.peer(alice).act(ui::PlaylistChange {
+            playlist: Playlist::from_iter(playlist.iter().copied()),
+        });
+        room.pump();
+    }
+
+    room.rehost(bob);
+    room.pump();
+    room.peer(bob).act(ui::PlaylistStep::Undo);
+    room.pump();
+
+    for who in [alice, bob] {
+        assert_eq!(room.peer(who).playlist(), Playlist::from_iter(["ep1"]));
+    }
+    room.peer(alice).act(ui::PlaylistStep::Redo);
+    room.pump();
+    for who in [alice, bob] {
+        assert_eq!(
+            room.peer(who).playlist(),
+            Playlist::from_iter(["ep1", "ep2"])
+        );
+    }
 }

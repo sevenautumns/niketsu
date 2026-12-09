@@ -74,6 +74,10 @@ The room has one playlist, and every user can change it.
 - Several videos are selected to remove, move or add them together: in the
   window by a click with `Shift` held, in the terminal by **Extend
   selection**.
+- **Undo** sets the playlist back to how it was before its last change,
+  whoever made it, and **Redo** makes that change again. Both are for the
+  whole room, and the chat says who did it. niketsu keeps the last 500
+  changes, until it closes.
 
 An added video lands below the selected one, or at the end when none is
 selected. A search lists the 1,000 videos that match best and says so when

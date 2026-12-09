@@ -159,13 +159,17 @@ impl KeyPress {
         }
     }
 
-    /// Whether the key moves in the playlist, which it does only while no
-    /// field has the keyboard. A field leaves Up and Down alone, so they do
-    /// not arrive as `captured`, and the window has to ask. In a search the
-    /// field has the keyboard on purpose: there the keys move in what it
-    /// found.
-    fn moves_in_playlist(self, place: Place) -> bool {
-        place == Place::Window && matches!(self.key, Key::Up | Key::Down | Key::ShiftDown)
+    /// Whether the key acts on the playlist, which it does only while no
+    /// field has the keyboard. A field leaves Up and Down, and Z held with
+    /// Ctrl, alone, so they do not arrive as `captured`, and the window has
+    /// to ask. In a search the field has the keyboard on purpose: there the
+    /// keys move in what it found.
+    fn acts_on_playlist(self, place: Place) -> bool {
+        let keys = matches!(
+            self.key,
+            Key::Up | Key::Down | Key::ShiftDown | Key::Undo | Key::Redo
+        );
+        place == Place::Window && keys
     }
 }
 
@@ -173,7 +177,7 @@ impl MessageHandler for KeyPress {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
         let place = model.place();
         match self.action(place) {
-            Some(action) if self.moves_in_playlist(place) => {
+            Some(action) if self.acts_on_playlist(place) => {
                 typing().then(move |typing| match typing {
                     true => Task::none(),
                     false => Task::done(action.into()),

@@ -239,6 +239,7 @@ impl MediaPlayerTrait for FakePlayer {
 pub struct UiState {
     pub playlist: Playlist,
     pub playing_video: Option<Video>,
+    pub playlist_steps: niketsu_core::room::HistorySteps,
     pub video_share: bool,
     pub room: RoomStatus,
     pub users: UserList,
@@ -304,6 +305,10 @@ impl UserInterfaceTrait for FakeUi {
 
     fn video_change(&mut self, video: Option<Video>) {
         self.0.lock().unwrap().playing_video = video;
+    }
+
+    fn playlist_steps(&mut self, steps: niketsu_core::room::HistorySteps) {
+        self.0.lock().unwrap().playlist_steps = steps;
     }
 
     fn user_list(&mut self, user_list: UserList) {

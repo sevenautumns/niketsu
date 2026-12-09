@@ -20,7 +20,7 @@ use super::{CoreModel, EventHandler};
 use crate::config::Config;
 use crate::file_database::FileStore;
 use crate::playlist::Playlist;
-use crate::room::{RoomName, UserList};
+use crate::room::{HistorySteps, RoomName, UserList};
 use crate::util::{Observed, RingBuffer};
 
 pub mod action;
@@ -46,6 +46,8 @@ pub trait UserInterfaceTrait: std::fmt::Debug + Send {
     fn file_database(&mut self, db: FileStore);
     fn playlist(&mut self, playlist: Playlist);
     fn video_change(&mut self, video: Option<Video>);
+    /// Whether a change of the playlist can be undone, and one redone.
+    fn playlist_steps(&mut self, steps: HistorySteps);
     fn user_list(&mut self, user_list: UserList);
     fn user_update(&mut self, user: UserChange);
     fn player_message(&mut self, msg: PlayerMessage);
@@ -64,6 +66,7 @@ pub trait UserInterfaceTrait: std::fmt::Debug + Send {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserInterfaceEvent {
     PlaylistChange,
+    PlaylistStep,
     VideoChange,
     Join,
     RoomChange,
@@ -86,6 +89,23 @@ impl EventHandler for PlaylistChange {
         trace!("playlist change message");
         model.followed.unconfirmed = true;
         model.request(Intent::Playlist(self.playlist));
+    }
+}
+
+/// A step along the playlist's history, for the whole room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaylistStep {
+    Undo,
+    Redo,
+}
+
+impl EventHandler for PlaylistStep {
+    fn handle(self, model: &mut CoreModel) {
+        trace!(step = ?self, "playlist step message");
+        model.request(match self {
+            PlaylistStep::Undo => Intent::UndoPlaylist,
+            PlaylistStep::Redo => Intent::RedoPlaylist,
+        });
     }
 }
 
@@ -443,6 +463,7 @@ impl UserInterface {
             file_database: Observed::<_>::default_with_notify(&notify),
             file_database_status: Observed::<_>::default_with_notify(&notify),
             playlist: Observed::<_>::default_with_notify(&notify),
+            playlist_steps: Observed::<_>::default_with_notify(&notify),
             playing_video: Observed::<_>::default_with_notify(&notify),
             user_list: Observed::<_>::default_with_notify(&notify),
             user: Observed::<_>::new(user, &notify),
@@ -481,6 +502,10 @@ impl UserInterfaceTrait for UserInterface {
 
     fn video_change(&mut self, video: Option<Video>) {
         self.model.playing_video.set(video);
+    }
+
+    fn playlist_steps(&mut self, steps: HistorySteps) {
+        self.model.playlist_steps.set(steps);
     }
 
     fn user_list(&mut self, room_list: UserList) {
@@ -531,6 +556,8 @@ pub struct UiModel {
     pub file_database: Observed<FileStore>,
     pub file_database_status: Observed<f32>,
     pub playlist: Observed<Playlist>,
+    /// Whether a change of the playlist can be undone, and one redone.
+    pub playlist_steps: Observed<HistorySteps>,
     pub playing_video: Observed<Option<Video>>,
     pub user_list: Observed<UserList>,
     pub user: Observed<UserStatus>,
@@ -594,6 +621,19 @@ impl UiModel {
         trace!("play video");
         self.playing_video.set(Some(video.clone()));
         self.send(VideoChange { video });
+    }
+
+    /// Sets the room's playlist back to how it was before its last change.
+    /// The playlist shows it once the room has done so.
+    pub fn undo_playlist_change(&self) {
+        trace!("undo playlist change");
+        self.send(PlaylistStep::Undo);
+    }
+
+    /// Makes the change of the room's playlist that was undone again.
+    pub fn redo_playlist_change(&self) {
+        trace!("redo playlist change");
+        self.send(PlaylistStep::Redo);
     }
 
     /// Sets the settings back to what niketsu starts with.
