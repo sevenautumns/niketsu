@@ -49,8 +49,14 @@ pub enum FileDatabaseEvent {
     UpdateProgress,
 }
 
+/// The library is as it will stay until the next change of it.
 #[derive(Debug, Clone, Copy)]
-pub struct UpdateComplete;
+pub struct UpdateComplete {
+    /// Whether a scan of the folders came to its end. Not when a scan was
+    /// stopped, or when the library only lost the folders that were
+    /// removed: nothing was scanned, and the chat says nothing of it.
+    pub scanned: bool,
+}
 
 impl From<UpdateComplete> for PlayerMessage {
     fn from(_: UpdateComplete) -> Self {
@@ -68,7 +74,9 @@ impl EventHandler for UpdateComplete {
         let database = model.database.all_files();
         model.ui.file_database_status(1.0);
         model.ui.file_database(database.clone());
-        model.ui.player_message(PlayerMessage::from(self));
+        if self.scanned {
+            model.ui.player_message(PlayerMessage::from(self));
+        }
         model.files_changed();
     }
 }
@@ -312,7 +320,7 @@ impl FileDatabaseTrait for FileDatabase {
         // TODO REFACTOR
         if self.stopped {
             self.stopped = false;
-            return Some(UpdateComplete.into());
+            return Some(UpdateComplete { scanned: false }.into());
         }
 
         use crate::file_database::UpdateProgress as Prog;
@@ -348,7 +356,7 @@ impl FileDatabaseTrait for FileDatabase {
                     Err(error) => warn!(%error, "update error"),
                 };
                 self.update.take();
-                Some(UpdateComplete.into())
+                Some(UpdateComplete { scanned: true }.into())
             }
             _ = tokio::time::sleep(remaining_time) => {
                 self.last_progress_event = Some(Instant::now());
@@ -552,11 +560,11 @@ mod tests {
     }
 
     /// Waits until the running scan is taken into the library, or the
-    /// library is told as changed without one.
-    async fn told(library: &mut FileDatabase) {
+    /// library is told as changed without one, and says which.
+    async fn told(library: &mut FileDatabase) -> UpdateComplete {
         loop {
             match library.event().await {
-                Some(FileDatabaseEvent::UpdateComplete(_)) => return,
+                Some(FileDatabaseEvent::UpdateComplete(told)) => return told,
                 Some(FileDatabaseEvent::UpdateProgress(_)) => {}
                 None => panic!("nothing is scanned and nothing has changed"),
             }
@@ -585,7 +593,7 @@ mod tests {
         // gone from the disk: a scan of its folder would lose it
         std::fs::remove_file(shows.path().join("a.mkv"))?;
         library.change_paths(vec![shows.path().into(), films.path().into()]);
-        told(&mut library).await;
+        assert!(told(&mut library).await.scanned);
         assert_eq!(names(&library), ["a.mkv", "b.mkv"]);
 
         // a scan of every folder is what finds it gone
@@ -604,8 +612,8 @@ mod tests {
         library.change_paths(vec![films.path().into()]);
         assert_eq!(names(&library), ["b.mkv"], "before anything is scanned");
         assert!(library.update.is_none(), "there is nothing to scan");
-        // the library is told as changed, once
-        told(&mut library).await;
+        // the library is told as changed, once, and not as scanned
+        assert!(!told(&mut library).await.scanned);
         assert!(library.event().await.is_none());
         Ok(())
     }
@@ -701,6 +709,8 @@ mod tests {
             "update handle should have stopped early"
         );
         assert!(file_db.stopped, "stop variable should be set");
+        // a stopped scan did not finish, and says nothing of finishing
+        assert!(!told(&mut file_db).await.scanned);
     }
 
     // #[test]
