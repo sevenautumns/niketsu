@@ -32,6 +32,10 @@ pub use present::{
     can_stream_from_user, sharing_note, switch,
 };
 
+/// What the program is called wherever a user reads its name: in the title
+/// of a window as in a sentence, and it is what they type to start it.
+pub const NAME: &str = "niketsu";
+
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait UserInterfaceTrait: std::fmt::Debug + Send {
@@ -1260,7 +1264,7 @@ mod tests {
             .withf(|line| {
                 let chat = ChatLine::new(line, "max");
                 chat.tone == Tone::Error
-                    && chat.text == "Your settings could not be saved: disk full"
+                    && chat.text == "Your settings could not be saved: disk full."
             })
             .return_const(());
         let mut core = mocks.core(Config::default());

@@ -11,7 +11,7 @@ use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
 use niketsu_core::config::Config;
 use niketsu_core::log_err;
 use niketsu_core::ui::{
-    ChatLine, LibraryStatus, PlaylistRow, RoomStatus, UiModel, UserInterface, UserRow,
+    ChatLine, LibraryStatus, NAME, PlaylistRow, RoomStatus, UiModel, UserInterface, UserRow,
     can_stream_from_user,
 };
 use niketsu_core::user::UserStatus;
@@ -226,7 +226,7 @@ impl View {
                 default_text_size: text_size::BODY.into(),
                 ..Settings::default()
             })
-            .title("Niketsu")
+            .title(NAME)
             .theme(Self::theme)
             .subscription(Self::subscription)
             .executor::<PreExistingTokioRuntime>()
