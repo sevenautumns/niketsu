@@ -44,9 +44,11 @@ pub struct ViewModel {
     pub playlist_widget_state: PlaylistWidgetState,
     pub chat_widget_state: ChatWidgetState,
     pub database_widget_state: DatabaseWidgetState,
-    /// The search of the library, and the one of the playlist.
+    /// The search of the library, the one of the playlist, and the
+    /// recently added videos.
     pub file_search_widget_state: SearchState,
     pub playlist_search_widget_state: SearchState,
+    pub recently_added_widget_state: SearchState,
     pub panes: pane_grid::State<PaneKind>,
     /// Whether a click on a row of a list selects up to that row, where it
     /// picks the row alone otherwise: while Shift is held.
@@ -78,6 +80,7 @@ impl ViewModel {
             database_widget_state: Default::default(),
             file_search_widget_state: Default::default(),
             playlist_search_widget_state: Default::default(),
+            recently_added_widget_state: Default::default(),
             panes,
             selects_several: false,
         };
@@ -121,6 +124,7 @@ impl ViewModel {
         match search {
             Search::Library => &self.file_search_widget_state,
             Search::Playlist => &self.playlist_search_widget_state,
+            Search::Recent => &self.recently_added_widget_state,
         }
     }
 
@@ -128,13 +132,15 @@ impl ViewModel {
         match search {
             Search::Library => &mut self.file_search_widget_state,
             Search::Playlist => &mut self.playlist_search_widget_state,
+            Search::Recent => &mut self.recently_added_widget_state,
         }
     }
 
     /// Takes over what changed in the model. What core describes (the chat,
     /// the users, the library, the playlist) is described anew when any
     /// value it is made of changed. A search of the playlist that is open
-    /// looks through the new one.
+    /// looks through the new one, and the recently added videos, while
+    /// they are shown, are those of the new library.
     pub fn update_from_inner_model(&mut self) -> Task<Message> {
         let model = &self.model;
         let library = model.file_database.changed();
@@ -163,11 +169,13 @@ impl ViewModel {
             let config = self.model.config.get_inner_arc();
             self.settings_widget_state.follow(&config);
         }
-        let searched = &self.playlist_search_widget_state;
-        match playlist && searched.is_active() {
-            true => search_for(Search::Playlist, searched.query().to_string(), &self.model),
-            false => Task::none(),
-        }
+        let looked_through = [(Search::Playlist, playlist), (Search::Recent, library)];
+        let anew: Vec<Search> = looked_through
+            .into_iter()
+            .filter(|(of, changed)| *changed && self.search(*of).is_active())
+            .map(|(of, _)| of)
+            .collect();
+        Task::batch(anew.into_iter().map(|of| search_for(of, self)))
     }
 
     fn show_playlist(&mut self) {

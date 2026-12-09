@@ -41,7 +41,9 @@ fn chat_pane(view_model: &ViewModel) -> Element<'_, Message> {
             Row::new()
                 .push(settings::open_button())
                 .push(search::open_button(Search::Library))
-                .spacing(gap::S),
+                .push(search::open_button(Search::Recent))
+                .spacing(gap::S)
+                .wrap(),
         )
         .push(chat::view(&view_model.chat_widget_state))
         .spacing(gap::S)

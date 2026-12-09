@@ -21,7 +21,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use futures::{FutureExt, StreamExt};
 use iced::advanced::renderer::Headless;
@@ -40,7 +40,7 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileRequest, FileShareChange, PlaylistChange, RestoreDefaults,
-    RoomChange, RoomStatus, Scope, SettingsChange, TextField, UserChange, UserInterface,
+    RoomChange, RoomStatus, Scope, SettingsChange, TextField, Timespan, UserChange, UserInterface,
     UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow, VideoChange,
 };
 use niketsu_core::user::UserStatus;
@@ -56,7 +56,7 @@ use crate::widget::operation::List;
 use crate::widget::playlist::LIST as PLAYLIST;
 use crate::widget::playlist::message::{AddVideo, Dragged, OpenContext, Press, Release};
 use crate::widget::search::Search;
-use crate::widget::search::message::{Click, Query};
+use crate::widget::search::message::{Click, Query, TimespanChange};
 use crate::widget::settings::message::{PortInput, RemoveFolder, ThemeChange};
 use crate::widget::settings::{FOLDER, PORT, RELAY, ROOM, USERNAME};
 
@@ -113,12 +113,24 @@ fn host(name: &str, ready: bool) -> UserStatus {
     }
 }
 
+const HOUR: Duration = Duration::from_secs(60 * 60);
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// A video of the library that came into it `age` ago.
+fn file(name: &str, age: Duration) -> FileEntry {
+    let path = PathBuf::from("/videos/shows").join(name);
+    FileEntry::new(name.to_string(), path, Some(SystemTime::now() - age))
+}
+
+/// The library. Its videos came one by one: the newest an hour ago, the
+/// oldest longer ago than recently added videos go back.
 fn library() -> FileStore {
-    let video = |name: &str| {
-        let path = PathBuf::from("/videos/shows").join(name);
-        FileEntry::new(name.to_string(), path, Some(SystemTime::UNIX_EPOCH))
-    };
-    FileStore::from_iter([FIRST, PLAYING, THIRD, NOT_IN_PLAYLIST].map(video))
+    FileStore::from_iter([
+        file(FIRST, 60 * DAY),
+        file(PLAYING, 10 * DAY),
+        file(THIRD, 3 * DAY),
+        file(NOT_IN_PLAYLIST, HOUR),
+    ])
 }
 
 fn playlist() -> Playlist {
@@ -244,15 +256,13 @@ impl Window {
 
     /// The window of a user whose playlist and library hold [`MANY`]
     /// videos, more than either shows at once, of which `playing` plays.
+    /// All came into the library an hour ago.
     async fn with_many(playing: usize) -> Self {
         let mut window = Self::in_room().await;
         let names: Vec<String> = (0..MANY).map(numbered).collect();
-        let file = |name: &String| {
-            let path = PathBuf::from("/videos/shows").join(name);
-            FileEntry::new(name.clone(), path, Some(SystemTime::UNIX_EPOCH))
-        };
+        let files = names.iter().map(|name| file(name, HOUR));
         let core = &mut window.core;
-        core.file_database(FileStore::from_iter(names.iter().map(file)));
+        core.file_database(FileStore::from_iter(files));
         core.playlist(Playlist::from_iter(names.iter().map(String::as_str)));
         core.video_change(Some(Video::from(numbered(playing).as_str())));
         window.published();
@@ -498,6 +508,19 @@ impl Window {
     fn found_in(&self, search: Search) -> Vec<String> {
         let found = self.view_model.search(search).selected();
         found.iter().map(|video| video.as_str().into()).collect()
+    }
+
+    /// Every video `search` shows, from the one under its cursor on: the
+    /// cursor is moved down through them all, round to where it was.
+    async fn all_of(&mut self, search: Search) -> Vec<String> {
+        let mut all = Vec::new();
+        loop {
+            match self.found_in(search).first() {
+                Some(video) if !all.contains(video) => all.push(video.clone()),
+                _ => return all,
+            }
+            self.press(Named::ArrowDown).await;
+        }
     }
 }
 
@@ -1487,7 +1510,8 @@ async fn a_found_video_lands_below_the_picked_one_or_at_the_end() {
     window.published();
     window.pick(FIRST).await;
     window.click(Action::SearchLibrary.label()).await;
-    window.press_in(Search::Library.query(), Named::Enter).await;
+    let field = Search::Library.query().expect("a field");
+    window.press_in(field, Named::Enter).await;
     assert_eq!(
         window.asked_playlist(),
         [FIRST, NOT_IN_PLAYLIST, PLAYING, THIRD, NOT_IN_LIBRARY]
@@ -1618,7 +1642,8 @@ async fn a_video_found_in_the_playlist_is_gone_to() {
     window.click(Action::SearchPlaylist.label()).await;
     assert_eq!(window.found_in(search), [NOT_IN_LIBRARY], "as it was left");
     window.look_for(search, "03").await;
-    window.press_in(search.query(), Named::Enter).await;
+    let field = search.query().expect("a field");
+    window.press_in(field, Named::Enter).await;
     assert_eq!(
         (window.place(), window.picked()),
         (Place::Window, vec![THIRD.to_string()])
@@ -1696,7 +1721,7 @@ async fn an_open_search_of_the_playlist_looks_through_the_playlist_as_it_changes
 
 #[tokio::test]
 async fn a_search_scrolls_to_the_found_video_a_key_moved_to() {
-    for search in [Search::Library, Search::Playlist] {
+    for search in [Search::Library, Search::Playlist, Search::Recent] {
         let mut window = Window::with_many(0).await;
         window.send(search.opens()).await;
         assert_eq!(window.scrolled(search.list()), 0.0);
@@ -1746,15 +1771,124 @@ async fn the_playlist_scrolls_to_the_found_video_it_goes_to() {
     assert!(window.scrolled(PLAYLIST) > 0.0);
 }
 
+// the recently added videos
+
+#[tokio::test]
+async fn the_recently_added_videos_are_those_of_the_time_span_newest_first() {
+    let recent = Search::Recent;
+    let mut window = Window::in_room().await;
+    window.click(Action::ShowRecentlyAdded.label()).await;
+    assert_eq!(window.place(), Place::Search(recent));
+    assert!(window.shows(Action::AddToPlaylist.label()));
+
+    // a month back, until another time span is picked
+    assert_eq!(
+        window.all_of(recent).await,
+        [NOT_IN_PLAYLIST, THIRD, PLAYING]
+    );
+    window.send(TimespanChange(Timespan::Week)).await;
+    assert_eq!(window.all_of(recent).await, [NOT_IN_PLAYLIST, THIRD]);
+    window.send(TimespanChange(Timespan::Day)).await;
+    assert_eq!(window.all_of(recent).await, [NOT_IN_PLAYLIST]);
+
+    // the time span is kept while niketsu runs
+    window.press(Named::Escape).await;
+    assert_eq!(window.place(), Place::Window);
+    window.click(Action::ShowRecentlyAdded.label()).await;
+    assert_eq!(window.all_of(recent).await, [NOT_IN_PLAYLIST]);
+    assert_eq!(window.asked(), [], "looking asks for nothing");
+}
+
+#[tokio::test]
+async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
+    let recent = Search::Recent;
+    let mut window = Window::in_room().await;
+    window
+        .core
+        .playlist(Playlist::from_iter([FIRST, "Other.mkv"]));
+    window.published();
+
+    // several together, in their order, at the end with no video picked
+    window.click(Action::ShowRecentlyAdded.label()).await;
+    window.press_with_shift(Named::ArrowDown).await;
+    assert_eq!(window.found_in(recent), [NOT_IN_PLAYLIST, THIRD]);
+    window.click(Action::AddToPlaylist.label()).await;
+    assert_eq!(
+        window.asked_playlist(),
+        [FIRST, "Other.mkv", NOT_IN_PLAYLIST, THIRD]
+    );
+    assert_eq!(
+        window.place(),
+        Place::Search(recent),
+        "they stay for more to add"
+    );
+
+    // below the picked video, by Enter and by a second click
+    window.press(Named::Escape).await;
+    window
+        .core
+        .playlist(Playlist::from_iter([FIRST, "Other.mkv"]));
+    window.published();
+    window.pick(FIRST).await;
+    window.click(Action::ShowRecentlyAdded.label()).await;
+    assert_eq!(window.found_in(recent), [NOT_IN_PLAYLIST], "as it was left");
+    window.press(Named::ArrowDown).await;
+    window.press(Named::Enter).await;
+    assert_eq!(window.asked_playlist(), [FIRST, THIRD, "Other.mkv"]);
+
+    window
+        .core
+        .playlist(Playlist::from_iter([FIRST, "Other.mkv"]));
+    window.published();
+    window.click_found(recent, 2).await;
+    assert_eq!(window.asked(), [], "the first click moves the cursor");
+    window.click_found(recent, 2).await;
+    assert_eq!(window.asked_playlist(), [FIRST, PLAYING, "Other.mkv"]);
+}
+
+#[tokio::test]
+async fn the_recently_added_videos_follow_the_library_while_they_are_shown() {
+    let recent = Search::Recent;
+    let mut window = Window::in_room().await;
+    window.click(Action::ShowRecentlyAdded.label()).await;
+    window.send(TimespanChange(Timespan::Day)).await;
+    assert_eq!(window.all_of(recent).await, [NOT_IN_PLAYLIST]);
+
+    let scanned = [file(FIRST, 2 * HOUR), file("New.mkv", HOUR / 2)];
+    window.core.file_database(FileStore::from_iter(scanned));
+    window.send(ModelChanged).await;
+    assert_eq!(window.all_of(recent).await, ["New.mkv", FIRST]);
+
+    // and are those of the library as it is when they are opened
+    window.press(Named::Escape).await;
+    window.core.file_database(FileStore::default());
+    window.send(ModelChanged).await;
+    window.click(Action::ShowRecentlyAdded.label()).await;
+    assert!(window.all_of(recent).await.is_empty());
+    assert_eq!(window.clicked(Action::AddToPlaylist.label()).len(), 0);
+    window.press(Named::Enter).await;
+    assert_eq!(window.asked(), []);
+}
+
+#[tokio::test]
+async fn a_time_span_asked_for_elsewhere_opens_the_recently_added_videos() {
+    let mut window = Window::in_room().await;
+    window.send(Action::ChooseTimespan).await;
+    assert_eq!(window.place(), Place::Search(Search::Recent));
+    assert!(window.shows(Action::ShowRecentlyAdded.label()));
+
+    // where the time spans are, the action is the list of them
+    window.send(Action::ChooseTimespan).await;
+    assert_eq!(window.place(), Place::Search(Search::Recent));
+    assert_eq!(window.asked(), []);
+}
+
 // every action
 
 /// The actions of the core set the window does not offer yet, by the
 /// feature session of `client/ui/PLAN.md` that owns them. Each is a "no",
 /// or a "missing", in the table of `client/ui/DESIGN.md` §3.
-const NOT_YET: &[(&str, &[Action])] = &[
-    ("F4", &[Action::ShowRecentlyAdded, Action::ChooseTimespan]),
-    ("F5", &[Action::OpenSavedPlaylists, Action::OpenHelp]),
-];
+const NOT_YET: &[(&str, &[Action])] = &[("F5", &[Action::OpenSavedPlaylists, Action::OpenHelp])];
 
 #[tokio::test]
 async fn what_the_window_does_not_offer_has_a_session_that_owns_it() {

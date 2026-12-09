@@ -21,7 +21,7 @@ use crate::widget::operation::typing;
 use crate::widget::playlist::message::{
     AddVideo, AutoScroll, Dragged, Interaction, OpenContext, Press, Release,
 };
-use crate::widget::search::message::{Click, Query, SearchFinished};
+use crate::widget::search::message::{Click, Query, SearchFinished, TimespanChange};
 use crate::widget::settings::message::{
     FolderInput, PasswordInput, PortInput, RelayInput, RemoveFolder, RoomInput, ThemeChange,
     UsernameInput,
@@ -67,8 +67,10 @@ pub enum Message {
     // the chat
     ScrollMessages,
     MessageInput,
-    // the searches of the library and of the playlist
+    // the searches of the library and of the playlist, and the recently
+    // added videos
     Query,
+    TimespanChange,
     Click,
     SearchFinished,
 }

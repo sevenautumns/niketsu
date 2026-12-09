@@ -1,11 +1,14 @@
 //! What a search is told that an [`Action`](niketsu_core::ui::Action)
-//! cannot say: what is typed, which row was clicked, what it found.
+//! cannot say: what is typed, which time span is picked, which row was
+//! clicked, what it found.
+
+use std::time::SystemTime;
 
 use iced::Task;
 use niketsu_core::file_database::FileEntry;
 use niketsu_core::fuzzy::FuzzySearchable;
 use niketsu_core::playlist::Video;
-use niketsu_core::ui::UiModel;
+use niketsu_core::ui::{Timespan, recently_added};
 use niketsu_core::util::FuzzyResult;
 
 use super::Search;
@@ -16,9 +19,12 @@ use crate::widget::operation::reveal;
 /// How many found videos a search shows at most.
 const SHOWN: usize = 100;
 
-/// Searches for `query` where `search` looks, and reports back with a
-/// [`SearchFinished`] once it is through.
-pub fn search(search: Search, query: String, model: &UiModel) -> Task<Message> {
+/// Looks through what `search` looks through, for what it is narrowed
+/// down to: its query, or the time span of the recently added videos. A
+/// search for a name reports back with a [`SearchFinished`] once it is
+/// through; the recently added videos are shown at once, as of now.
+pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
+    let query = model.search(search).query.clone();
     let asked = query.clone();
     let finished = move |results| -> Message {
         SearchFinished {
@@ -30,13 +36,32 @@ pub fn search(search: Search, query: String, model: &UiModel) -> Task<Message> {
     };
     match search {
         Search::Library => {
-            let found = model.file_database.get_inner_arc().fuzzy_search(query);
+            let found = model
+                .model
+                .file_database
+                .get_inner_arc()
+                .fuzzy_search(query);
             let video = |file: FileEntry| Video::from(&file.file_name_arc());
             Task::perform(found, move |found| finished(shown(found, video)))
         }
         Search::Playlist => {
-            let found = model.playlist.get_inner_arc().fuzzy_search(query);
+            let found = model.model.playlist.get_inner_arc().fuzzy_search(query);
             Task::perform(found, move |found| finished(shown(found, |video| video)))
+        }
+        // core picks them out, and nothing of their names is matched
+        Search::Recent => {
+            let library = model.model.file_database.get_inner_arc();
+            let timespan = model.search(search).timespan;
+            let recent = recently_added(&library, timespan, SystemTime::now());
+            let found = recent.into_iter().map(|video| FuzzyResult {
+                score: 0,
+                hits: Vec::new(),
+                entry: video,
+            });
+            model
+                .search_mut(search)
+                .show(shown(found.collect(), |video| video));
+            reveal(search.list())
         }
     }
 }
@@ -65,8 +90,20 @@ pub struct Query {
 
 impl MessageHandler for Query {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        model.search_mut(self.search).query.clone_from(&self.query);
-        search(self.search, self.query, &model.model)
+        model.search_mut(self.search).query = self.query;
+        search(self.search, model)
+    }
+}
+
+/// A time span was picked for the recently added videos, which are then
+/// those of that span.
+#[derive(Debug, Clone, Copy)]
+pub struct TimespanChange(pub Timespan);
+
+impl MessageHandler for TimespanChange {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.search_mut(Search::Recent).timespan = self.0;
+        search(Search::Recent, model)
     }
 }
 
