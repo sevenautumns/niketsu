@@ -796,6 +796,8 @@ mod tests {
                 .file_database(Box::new(self.file_database))
                 .video_provider(Box::new(self.video_provider))
                 .config(config)
+                .saved_playlist(|_| None)
+                .save_playlist(|_, _| {})
                 .save_config(self.save_config)
                 .build()
         }

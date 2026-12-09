@@ -191,7 +191,9 @@ impl PlaylistBrowser {
         PlaylistBrowser { playlist_map }
     }
 
-    pub(crate) fn save(room: &RoomName, handler: &PlaylistHandler) {
+    /// Writes `handler` down as the playlist of `room` for this run of
+    /// niketsu, in the background.
+    pub fn save(room: &RoomName, handler: &PlaylistHandler) {
         let Ok(playlist) = serde_yaml::to_string(handler)
             .inspect_err(|error| tracing::error!(%error, "failed to serialize the playlist"))
         else {

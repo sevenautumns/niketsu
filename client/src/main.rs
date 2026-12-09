@@ -9,6 +9,7 @@ use niketsu_core::chunk::ChunkRoute;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::FileDatabase;
 use niketsu_core::logging::setup_logger;
+use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::ui::UserInterfaceTrait;
 use niketsu_core::video_provider::VideoProvider;
 use niketsu_mpv::Mpv;
@@ -59,6 +60,8 @@ async fn run_app(args: Args) -> Result<()> {
         .video_provider(Box::new(video_provider))
         .chat_logger(chat_logger)
         .config(config)
+        .saved_playlist(PlaylistBrowser::latest_for_room)
+        .save_playlist(PlaylistBrowser::save)
         .save_config(Config::save)
         .build();
 
