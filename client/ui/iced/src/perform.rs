@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use iced::Task;
 use niketsu_core::playlist::Video;
 use niketsu_core::room::RoomName;
-use niketsu_core::ui::{Action, RoomChange, SettingsChange};
+use niketsu_core::ui::{Action, SettingsChange};
 
 use crate::config::IcedConfig;
 use crate::message::Message;
@@ -339,11 +339,8 @@ impl ViewModel {
     fn join_room(&mut self) {
         let (username, room, password) = self.settings_widget_state.join();
         self.settings_widget_state.close();
-        self.model.change_room(RoomChange {
-            room: RoomName::from(room),
-            password,
-        });
-        self.model.change_username(username.into());
+        self.model
+            .join_room(username.into(), RoomName::from(room), password);
     }
 
     /// The videos an action is about: the picked ones, in the window and

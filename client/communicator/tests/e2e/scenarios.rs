@@ -459,7 +459,7 @@ async fn a_room_with_5000_episodes_keeps_working() {
     .await;
 
     let mut edited = playlist.clone();
-    edited.remove(edited.len() - 1);
+    edited.remove_at(edited.len() - 1..);
     bob.ui.act(ui::PlaylistChange {
         playlist: edited.clone(),
     });

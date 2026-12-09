@@ -65,6 +65,7 @@ pub trait UserInterfaceTrait: std::fmt::Debug + Send {
 pub enum UserInterfaceEvent {
     PlaylistChange,
     VideoChange,
+    Join,
     RoomChange,
     UserChange,
     UserMessage,
@@ -101,6 +102,37 @@ impl EventHandler for VideoChange {
             video: Some(self.video),
             position: Duration::ZERO,
         });
+    }
+}
+
+/// A join form was confirmed: the user enters `room` under `username`.
+/// One event for all three, so that what is kept for the next start is
+/// written once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Join {
+    pub username: ArcStr,
+    pub room: RoomName,
+    pub password: String,
+}
+
+impl EventHandler for Join {
+    fn handle(self, model: &mut CoreModel) {
+        trace!("join message");
+        // a name other than the one the user goes by is one they chose;
+        // the one the room gave them is not theirs to keep
+        let chosen = self.username != model.name();
+        if chosen {
+            model.given_name = None;
+        }
+        model.commit(|config| {
+            if chosen {
+                config.username = self.username;
+            }
+            config.room = self.room;
+            config.password = self.password;
+        });
+        model.connect();
+        model.publish_status();
     }
 }
 
@@ -265,11 +297,7 @@ impl EventHandler for FileDatabaseChange {
                     let folder = |path: &PathBuf| path.to_string_lossy().into_owned();
                     config.media_dirs = paths.iter().map(folder).collect();
                 });
-                model.database.clear_paths();
-                for path in paths {
-                    model.database.add_path(path);
-                }
-                model.database.start_update();
+                model.database.change_paths(paths);
             }
             FileDatabaseChange::StartUpdate => {
                 trace!("filedatabase start update message");
@@ -607,21 +635,6 @@ impl UiModel {
         crate::log_err!(res)
     }
 
-    pub fn change_username(&self, name: ArcStr) {
-        trace!("change username");
-        let mut user = self.user.get_inner();
-        user.name = name;
-        self.user.set(user.clone());
-        let res = self
-            .events
-            .send(UserInterfaceEvent::UserChange(UserChange {
-                name: user.name.clone(),
-                ready: user.ready,
-            }))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
-    }
-
     pub fn send_message(&self, msg: String) {
         trace!("send user message");
         let player_message = PlayerMessage::new(
@@ -674,6 +687,20 @@ impl UiModel {
             ))
             .map_err(anyhow::Error::from);
         crate::log_err!(res)
+    }
+
+    /// Joins `room` under `username`: what a join form asks for when it is
+    /// confirmed. The user is shown under the name at once.
+    pub fn join_room(&self, username: ArcStr, room: RoomName, password: String) {
+        trace!("join room");
+        let mut user = self.user.get_inner();
+        user.name = username.clone();
+        self.user.set(user);
+        self.send(Join {
+            username,
+            room,
+            password,
+        });
     }
 
     pub fn change_room(&self, request: RoomChange) {
@@ -796,6 +823,8 @@ mod tests {
                 .file_database(Box::new(self.file_database))
                 .video_provider(Box::new(self.video_provider))
                 .config(config)
+                .saved_playlist(|_| None)
+                .save_playlist(|_, _| {})
                 .save_config(self.save_config)
                 .build()
         }
@@ -848,6 +877,80 @@ mod tests {
 
         assert_eq!(core.model.config, joined);
         assert_eq!(saved(), [joined]);
+    }
+
+    #[test]
+    fn a_join_under_a_new_name_is_saved_once_and_told_to_the_room() {
+        let config = Config {
+            username: arcstr::literal!("max"),
+            ..Default::default()
+        };
+        let joined = Config {
+            username: arcstr::literal!("moritz"),
+            room: arcstr::literal!("room1"),
+            password: String::from("passwd"),
+            ..config.clone()
+        };
+        let status = OutgoingMessage::from(Intent::Status(User {
+            name: joined.username.clone(),
+            ..Default::default()
+        }));
+
+        // shown once, saved once: the name, the room and the password
+        let mut mocks = Mocks::shown(&joined);
+        mocks.video_provider.expect_offered().return_const(None);
+        mocks
+            .communicator
+            .expect_connect()
+            .once()
+            .with(eq(joined.endpoint()))
+            .return_const(());
+        mocks
+            .communicator
+            .expect_send()
+            .once()
+            .with(eq(status))
+            .return_const(());
+        let mut core = mocks.core(config);
+        core.model.role = Role::follower();
+
+        let join = Join {
+            username: joined.username.clone(),
+            room: joined.room.clone(),
+            password: joined.password.clone(),
+        };
+        join.handle(&mut core.model);
+
+        assert_eq!(core.model.config, joined);
+        assert_eq!(saved(), [joined]);
+    }
+
+    #[test]
+    fn a_join_under_the_name_the_room_gave_keeps_the_chosen_one() {
+        let config = Config {
+            username: arcstr::literal!("max"),
+            room: arcstr::literal!("room1"),
+            ..Default::default()
+        };
+        let mut mocks = Mocks::default();
+        mocks.video_provider.expect_offered().return_const(None);
+        mocks.communicator.expect_connect().once().return_const(());
+        mocks.communicator.expect_send().once().return_const(());
+        let mut core = mocks.core(config.clone());
+        core.model.role = Role::follower();
+        let given = arcstr::literal!("max_synergy");
+        core.model.given_name = Some(given.clone());
+
+        let join = Join {
+            username: given.clone(),
+            room: config.room.clone(),
+            password: config.password.clone(),
+        };
+        join.handle(&mut core.model);
+
+        assert_eq!(core.model.config, config);
+        assert_eq!(core.model.name(), given);
+        assert_eq!(saved(), []);
     }
 
     #[test]
@@ -1070,13 +1173,12 @@ mod tests {
 
         let mut mocks = Mocks::shown(&changed);
         let file_database = &mut mocks.file_database;
-        file_database.expect_clear_paths().once().return_const(());
+        // which of them are new, and so to scan, is the library's to say
         file_database
-            .expect_add_path()
-            .times(2)
-            .withf(move |f| paths_clone.contains(f))
+            .expect_change_paths()
+            .once()
+            .with(eq(paths_clone))
             .return_const(());
-        file_database.expect_start_update().once().return_const(());
         let mut core = mocks.core(Config::default());
 
         FileDatabaseChange::ChangePaths(paths).handle(&mut core.model);
@@ -1413,13 +1515,6 @@ mod tests {
     }
 
     #[test]
-    fn test_change_username() {
-        let (model, _events) = model(&Config::default());
-        model.change_username(arcstr::literal!("NewName"));
-        assert_eq!(model.user.get_inner().name, "NewName");
-    }
-
-    #[test]
     fn test_send_message() {
         let (model, _events) = model(&Config::default());
 
@@ -1458,6 +1553,24 @@ mod tests {
         model.stop_db_update();
         let event = FileDatabaseChange::StopUpdate.into();
         assert_eq!(events.try_recv(), Ok(event));
+    }
+
+    #[test]
+    fn a_join_is_one_event_and_shows_the_name_at_once() {
+        let (model, mut events) = model(&Config::default());
+        let name = arcstr::literal!("moritz");
+        let room = arcstr::literal!("room1");
+
+        model.join_room(name.clone(), room.clone(), String::from("passwd"));
+
+        let join = Join {
+            username: name.clone(),
+            room,
+            password: String::from("passwd"),
+        };
+        assert_eq!(events.try_recv(), Ok(join.into()));
+        assert!(events.try_recv().is_err(), "nothing else is asked for");
+        assert_eq!(model.user.get_inner().name, name);
     }
 
     #[test]

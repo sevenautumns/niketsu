@@ -6,7 +6,6 @@ use crate::config::Config;
 use crate::file_database::FileDatabaseTrait;
 use crate::logging::ChatLogger;
 use crate::player::MediaPlayerTrait;
-use crate::playlist::file::PlaylistBrowser;
 use crate::room::{Authority, Followed, Role, RoomState};
 use crate::ui::UserInterfaceTrait;
 use crate::user::User;
@@ -24,12 +23,13 @@ pub struct CoreBuilder {
     #[builder(default)]
     chat_logger: Option<ChatLogger>,
     config: Config,
-    #[builder(default = PlaylistBrowser::latest_for_room)]
+    /// None of the three below has a default, so that whoever builds a
+    /// core says where its files are: the user's in the program
+    /// (`PlaylistBrowser::latest_for_room`, `PlaylistBrowser::save`,
+    /// [`Config::save`]), nowhere in a test. A test cannot read or write
+    /// the user's data by leaving one out.
     saved_playlist: SavedPlaylistLoader,
-    #[builder(default = PlaylistBrowser::save)]
     save_playlist: PlaylistSaver,
-    /// Has no default, so that whoever builds a core says where its config
-    /// goes: [`Config::save`] in the program, somewhere harmless in a test.
     save_config: ConfigSaver,
 }
 

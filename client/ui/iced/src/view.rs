@@ -72,7 +72,7 @@ impl ViewModel {
         // a room is asked for on start, unless it is joined without asking
         let config = flags.ui_model.config.get_inner_arc();
         let mut settings = SettingsWidgetState::new(&config);
-        if !config.auto_connect {
+        if !config.joins_on_start() {
             settings.open(&config);
         }
         let mut view_model = Self {

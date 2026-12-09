@@ -142,7 +142,6 @@ pub struct App {
     pub current_playlist_search: Option<FuzzySearch<Video>>,
     pub clipboard: Option<Clipboard>,
     state: State,
-    prev_state: Option<State>,
     mode: Mode,
     prev_mode: Option<Mode>,
 }
@@ -166,7 +165,7 @@ impl App {
         clipboard: Option<Clipboard>,
     ) -> App {
         let theme = theme_config.theme_selection.theme();
-        let joins_on_start = config.auto_connect;
+        let joins_on_start = config.joins_on_start();
 
         let mut app = App {
             chat_widget_state: ChatWidgetState::new(theme),
@@ -201,7 +200,6 @@ impl App {
             theme_config,
             save_theme,
             state: State::Playlist,
-            prev_state: None,
             mode: Mode::Normal,
             prev_mode: None,
         };
@@ -591,7 +589,6 @@ impl RatatuiView {
 
     pub fn transition(&mut self, to: State) {
         let from = self.app.state;
-        self.app.prev_state = Some(from);
         self.app.set_pane_state(from, ThemeState::Unfocused);
         self.app.state = to;
         self.app.set_pane_state(to, ThemeState::Focused);

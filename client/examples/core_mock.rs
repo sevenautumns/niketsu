@@ -70,6 +70,7 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
             UserInterfaceEvent::PlaylistChange(p) => {
                 self.playlist = p.playlist;
             }
+            UserInterfaceEvent::Join(join) => self.user_change.name = join.username,
             UserInterfaceEvent::UserChange(u) => {
                 self.user_change.name = u.name;
                 self.user_change.ready = u.ready;

@@ -42,10 +42,10 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    Action, FileDatabaseChange, FileRequest, FileShareChange, LISTED_AT_MOST, PlaylistChange,
-    RestoreDefaults, RoomChange, RoomStatus, Scope, SettingsChange, TextField, Timespan,
-    UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow,
-    VideoChange, cut_off_note, video_count,
+    Action, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST, PlaylistChange,
+    RestoreDefaults, RoomStatus, Scope, SettingsChange, TextField, Timespan, UserChange,
+    UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow, VideoChange,
+    cut_off_note, video_count,
 };
 use niketsu_core::user::UserStatus;
 
@@ -599,16 +599,14 @@ async fn joining_asks_for_the_room_and_the_name_and_leaves_the_settings() {
     window.type_into(USERNAME, "x").await;
     assert_eq!(window.asked(), [], "typing asks for nothing");
 
+    // one thing is asked for, so that core saves once
     window.click(Action::JoinRoom.label()).await;
-    let room = RoomChange {
+    let join = Join {
+        username: format!("{ME}x").into(),
         room: format!("{LOUNGE}2").into(),
         password: "secret".into(),
     };
-    let name = UserChange {
-        name: format!("{ME}x").into(),
-        ready: false,
-    };
-    assert_eq!(window.asked(), [room.into(), name.into()]);
+    assert_eq!(window.asked(), [join.into()]);
     assert_eq!(window.place(), Place::Window);
 }
 
@@ -618,7 +616,7 @@ async fn enter_in_a_field_of_the_join_form_joins() {
     window.press_in(ROOM, Named::Enter).await;
     let asked = window.asked();
     assert!(
-        matches!(asked.first(), Some(UserInterfaceEvent::RoomChange(_))),
+        matches!(asked.first(), Some(UserInterfaceEvent::Join(_))),
         "{asked:?}"
     );
     assert_eq!(window.place(), Place::Window);
@@ -634,11 +632,12 @@ async fn what_was_typed_and_not_joined_with_is_gone() {
 
     window.click(Action::OpenSettings.label()).await;
     window.click(Action::JoinRoom.label()).await;
-    let room = RoomChange {
+    let join = Join {
+        username: ME.into(),
         room: LOUNGE.into(),
         password: "secret".into(),
     };
-    assert_eq!(window.asked().first(), Some(&room.into()));
+    assert_eq!(window.asked(), [join.into()]);
 }
 
 #[tokio::test]
@@ -656,15 +655,12 @@ async fn the_join_form_follows_core_and_keeps_what_is_typed() {
     window.published();
 
     window.click(Action::JoinRoom.label()).await;
-    let room = RoomChange {
+    let join = Join {
+        username: format!("{ME}x").into(),
         room: "matinee".into(),
         password: "secret".into(),
     };
-    let name = UserChange {
-        name: format!("{ME}x").into(),
-        ready: false,
-    };
-    assert_eq!(window.asked(), [room.into(), name.into()]);
+    assert_eq!(window.asked(), [join.into()]);
 }
 
 #[tokio::test]

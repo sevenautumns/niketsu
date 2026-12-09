@@ -485,8 +485,8 @@ impl RatatuiView {
     fn join_room(&mut self) {
         self.app.reset_overlay();
         let (room, password, username) = self.app.login_widget_state.collect_input();
-        self.change_room(&room, &password);
-        self.model.change_username(username.into());
+        self.model
+            .join_room(username.into(), RoomName::from(room), password);
     }
 
     /// Takes over the relay and the port as the form has them, unless its

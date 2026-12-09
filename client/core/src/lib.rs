@@ -149,7 +149,7 @@ pub struct Core {
 impl Core {
     pub async fn run(mut self) {
         info!("starting core");
-        if self.model.config.auto_connect {
+        if self.model.config.joins_on_start() {
             info!("connecting to the configured room");
             self.model.connect();
         }
