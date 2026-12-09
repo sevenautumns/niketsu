@@ -5,23 +5,23 @@ source: client/ui/ratatui/src/view/tests.rs
 │Enter a room with a username, a room name and a password.                │
 │                                                                         │
 │Menu─────────────────────────────────────────────────────────────────7/16│
-│ > l    Join room                                                        │
-│   r    Ready                                                            │
-│   f    Share this video                                                 │
-│   u    Stop sharing                                                     │
-│   x    Stream from another user                                         │
-│   /    Search library                                                   │
-│   a    Recently added videos                                            │
-│   b    Saved playlists                                                  │
-│   m    Library folders                                                  │
-│   s    Rescan library                                                   │
-│   p    Stop scan                                                        │
-│   c    Settings                                                         │
-│   h    Help                                                             │
-│   Esc  Back                                                             │
+│ > l           Join room                                                 │
+│   r           Ready                                                     │
+│   f           Share this video                                          │
+│   u           Stop sharing                                              │
+│   x           Stream from another user                                  │
+│   /           Search library                                            │
+│   a           Recently added videos                                     │
+│   b           Saved playlists                                           │
+│   m           Library folders                                           │
+│   s           Rescan library                                            │
+│   p           Stop scan                                                 │
+│   c           Settings                                                  │
+│   h           Help                                                      │
+│   Esc, Space  Back                                                      │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
- Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc/?: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta

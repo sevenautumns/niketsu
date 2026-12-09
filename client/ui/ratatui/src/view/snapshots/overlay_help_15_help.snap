@@ -13,7 +13,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Page Down        Move down a page                                     │
 │   Home             Move to first                                        │
 │   End              Move to last                                         │
-│   Esc              Back                                                 │
+│   Esc, ?           Back                                                 │
 │                                                                         │
 │                                                                         │
 │                                                                         │
@@ -21,7 +21,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
- Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc/?: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta

@@ -1,25 +1,25 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Menu────────────────────────────┐
-│ l     Join room                │
-│ r     Ready                    │
-│ f     Share this video         │
-│ u     Stop sharing             │
-│ x     Stream from another user │
-│ /     Search library           │
-│ a     Recently added videos    │
-│ b     Saved playlists          │
-│ m     Library folders          │
-│ s     Rescan library           │
-│ p     Stop scan                │
-│ c     Settings                 │
-│ h     Help                     │
-│ Esc   Back                     │
-└────────────────────────────────┘
- Esc: Back
+┌Menu─────────────────────────────────┐
+│ l          Join room                │
+│ r          Ready                    │
+│ f          Share this video         │
+│ u          Stop sharing             │
+│ x          Stream from another user │
+│ /          Search library           │
+│ a          Recently added videos    │
+│ b          Saved playlists          │
+│ m          Library folders          │
+│ s          Rescan library           │
+│ p          Stop scan                │
+│ c          Settings                 │
+│ h          Help                     │
+│ Esc/Space  Back                     │
+└─────────────────────────────────────┘
+ Esc/Space: Back
 
 styles, by row and columns
-    0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..34 fg:Magenta
- 1-14  0..1 fg:Magenta | 33..34 fg:Magenta
-   15  0..34 fg:Magenta
+    0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..39 fg:Magenta
+ 1-14  0..1 fg:Magenta | 38..39 fg:Magenta
+   15  0..39 fg:Magenta

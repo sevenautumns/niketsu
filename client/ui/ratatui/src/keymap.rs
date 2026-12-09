@@ -314,7 +314,7 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Playlist, &[K::Char(':')], A::OpenCommandLine),
     show(C::Playlist, &[K::Char('?')], A::OpenHelp),
     show(C::Playlist, &[K::Esc], A::Back),
-    // the menu: any key it does not bind closes it
+    // the menu: left by Esc and by the key that opened it
     bind(C::Menu, &[K::Char('l')], A::JoinRoom),
     bind(C::Menu, &[K::Char('r')], A::SetReady),
     bind(C::Menu, &[K::Char('f')], A::ShareVideo),
@@ -328,7 +328,7 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Menu, &[K::Char('p')], A::StopScan),
     bind(C::Menu, &[K::Char('c')], A::OpenSettings),
     bind(C::Menu, &[K::Char('h')], A::OpenHelp),
-    show(C::Menu, &[K::Esc], A::Back),
+    show(C::Menu, &[K::Esc, K::Space], A::Back),
     // joining a room: every other key is typed
     bind(C::JoinRoom, &[K::Up, K::ShiftTab], A::FocusPrevious),
     bind(C::JoinRoom, &[K::Down, K::Tab], A::FocusNext),
@@ -382,12 +382,12 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::SavedPlaylists, &[K::Home], A::MoveToFirst),
     bind(C::SavedPlaylists, &[K::End], A::MoveToLast),
     show(C::SavedPlaylists, &[K::Esc], A::Back),
-    // a name shown in full: any other key closes it as well
-    show(C::VideoName, &[K::Esc], A::Back),
+    // a name shown in full: left by Esc and by the key that opened it
+    show(C::VideoName, &[K::Esc, K::Char('f')], A::Back),
     // the command line: every other key is typed
     show(C::CommandLine, &[K::Enter], A::Confirm),
     show(C::CommandLine, &[K::Esc], A::Back),
-    // the help: any key it does not bind closes it
+    // the help: left by Esc and by the key that opened it
     show(C::Help, &[K::Left, K::ShiftTab], A::FocusPrevious),
     show(C::Help, &[K::Right, K::Tab], A::FocusNext),
     bind(C::Help, &[K::Up], A::MoveUp),
@@ -396,7 +396,7 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Help, &[K::PageDown], A::PageDown),
     bind(C::Help, &[K::Home], A::MoveToFirst),
     bind(C::Help, &[K::End], A::MoveToLast),
-    show(C::Help, &[K::Esc], A::Back),
+    show(C::Help, &[K::Esc, K::Char('?')], A::Back),
 ];
 
 /// What `key` triggers in `context`, and which way it steps.
@@ -448,6 +448,24 @@ pub fn typed(line: &str) -> Option<(Action, &str)> {
         .iter()
         .filter_map(named)
         .max_by_key(|(action, _)| action.label().len())
+}
+
+/// The words that follow a typed action, where each is something of its
+/// own: a room, a password. Words are parted by spaces, and one that is
+/// written in double quotes may hold spaces itself: `"movie night" secret`
+/// is two. Nothing, if a quote is opened and not closed.
+pub fn words(rest: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut rest = rest.trim_start();
+    while !rest.is_empty() {
+        let (word, after) = match rest.strip_prefix('"') {
+            Some(quoted) => quoted.split_once('"')?,
+            None => rest.split_once(char::is_whitespace).unwrap_or((rest, "")),
+        };
+        words.push(word.to_string());
+        rest = after.trim_start();
+    }
+    Some(words)
 }
 
 #[cfg(test)]
@@ -588,6 +606,27 @@ mod tests {
         assert_eq!(typed("  Stop Scan  "), Some((Action::StopScan, "")));
         assert_eq!(typed("rescan"), None);
         assert_eq!(typed(""), None);
+    }
+
+    #[test]
+    fn a_word_in_quotes_may_hold_spaces() {
+        let words = |rest| words(rest).map(|words| words.join("|"));
+        assert_eq!(words("matinee"), Some("matinee".into()));
+        assert_eq!(words("  matinee   secret "), Some("matinee|secret".into()));
+        assert_eq!(words(r#""movie night""#), Some("movie night".into()));
+        assert_eq!(
+            words(r#""movie night" "open sesame""#),
+            Some("movie night|open sesame".into())
+        );
+        assert_eq!(
+            words(r#"matinee "open sesame""#),
+            Some("matinee|open sesame".into())
+        );
+        // a room may be called nothing, and so may its password
+        assert_eq!(words(r#""" """#), Some("|".into()));
+        assert_eq!(words(""), Some(String::new()));
+        // a quote that is not closed is no word
+        assert_eq!(words(r#""movie night"#), None);
     }
 
     #[test]

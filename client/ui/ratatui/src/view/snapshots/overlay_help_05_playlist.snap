@@ -21,7 +21,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Page Up    Move up a page                                             │
 │   Page Down  Move down a page                                           │
 └─────────────────────────────────────────────────────────────────────────┘
- Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc/?: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta

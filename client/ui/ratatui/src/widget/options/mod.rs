@@ -11,6 +11,12 @@ use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 
 pub struct OptionsWidget;
 
+/// What stands between two keys of an entry.
+const KEYS: &str = "/";
+
+/// The free cells between the keys of an entry and its action.
+const COLUMN_GAP: usize = 2;
+
 #[derive(Debug, Default, Clone)]
 pub struct OptionsWidgetState {
     theme: ThemeWrapper,
@@ -30,9 +36,16 @@ impl OptionsWidgetState {
     /// The menu lists what the keymap binds in it: a key, and the label of
     /// the action it triggers.
     pub fn new(theme: Theme) -> Self {
+        // the labels start in one column, behind the widest keys
+        let keys = |binding: &keymap::Binding| binding.key_names(KEYS);
+        let widest = keymap::listed(Context::Menu)
+            .map(|binding| keys(binding).chars().count())
+            .max()
+            .unwrap_or(0);
+        let column = widest + COLUMN_GAP;
         let entry = |binding: &keymap::Binding| {
-            let keys = binding.key_names("/");
-            Line::from(format!(" {keys:<6}{} ", binding.action.label()))
+            let (keys, label) = (keys(binding), binding.action.label());
+            Line::from(format!(" {keys:<column$}{label} "))
         };
         let options = Text::from_iter(keymap::listed(Context::Menu).map(entry));
         let cells = |cells: usize| u16::try_from(cells).unwrap_or(u16::MAX);

@@ -103,21 +103,22 @@ impl ViewModel {
             // videos are moved by dragging them: where they are dropped
             // says where they go, which the action alone does not
             Action::Move => {}
-            // what a search of the library found, by name or by when it
-            // came, or the videos of the saved playlist under the cursor
             Action::AddToPlaylist => match place {
-                Place::Search(of @ (Search::Library | Search::Recent)) => {
-                    let found = self.search(of).selected();
-                    self.add_below_picked(found);
-                }
-                // a saved playlist is added whole: the search has done its
-                // part and closes, as in the TUI
-                Place::Search(of @ Search::Saved) => {
+                // what a search for a name found, videos of the library or
+                // the videos of a saved playlist: once they are added the
+                // search has done its part and closes, as in the TUI
+                Place::Search(of @ (Search::Library | Search::Saved)) => {
                     if self.search(of).has_selected() {
-                        let saved = self.search(of).selected();
+                        let found = self.search(of).selected();
                         self.search_mut(of).close();
-                        self.add_below_picked(saved);
+                        self.add_below_picked(found);
                     }
+                }
+                // the recently added videos stay, to add more of them, as
+                // their pane does in the TUI
+                Place::Search(of @ Search::Recent) => {
+                    let recent = self.search(of).selected();
+                    self.add_below_picked(recent);
                 }
                 Place::Search(Search::Playlist)
                 | Place::Window

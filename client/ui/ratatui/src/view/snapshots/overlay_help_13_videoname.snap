@@ -5,7 +5,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │Leave where you are and drop what you typed.                             │
 │                                                                         │
 │Show full name──────────────────────────────────────────────────────14/16│
-│ > Esc  Back                                                             │
+│ > Esc, f  Back                                                          │
 │                                                                         │
 │                                                                         │
 │                                                                         │
@@ -21,7 +21,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
- Left/Shift+Tab: Previous, Right/Tab: Next, Esc: Back
+ Left/Shift+Tab: Previous, Right/Tab: Next, Esc/?: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta

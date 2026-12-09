@@ -45,11 +45,11 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 
 use super::{App, Panes, RatatuiView};
 use crate::config::RatatuiConfig;
-use crate::handler::OverlayState;
+use crate::handler::{OverlayState, State};
 use crate::keymap::{Context, Key};
 use crate::theme::ThemeSelection;
 use crate::widget::OverlayWidgetState;
@@ -501,13 +501,31 @@ async fn screen_in_room() {
 #[tokio::test]
 async fn pane_users() {
     let mut tui = Tui::in_room().await;
-    // from the playlist to the chat, up to the users, in, down one
+    // from the playlist to the chat, up to the users, in: the cursor is
+    // on the first of them
     tui.press(KeyCode::Left)
         .press(KeyCode::Up)
-        .press(KeyCode::Enter)
-        .press(KeyCode::Down);
-    // the host is another user, and is marked on their row
-    assert_screen("pane_users_entered", tui.pane(|panes| panes.users));
+        .press(KeyCode::Enter);
+    let on_first = tui.pane(|panes| panes.users);
+    // down one, which moves it: the host is another user, and is marked
+    // on their row
+    tui.press(KeyCode::Down);
+    let on_second = tui.pane(|panes| panes.users);
+    assert_ne!(on_first, on_second, "the first Down moves the cursor");
+    assert_screen("pane_users_entered", on_second);
+
+    // it shows while the user is in the pane, however they leave it
+    let shows = |tui: &mut Tui| {
+        let users = Panes::of(SCREEN).users;
+        let under_cursor = (users.x + 1, users.y + 2);
+        let cell = tui.draw().cell(under_cursor).cloned().expect("a cell");
+        cell.modifier.contains(Modifier::BOLD)
+    };
+    assert!(shows(&mut tui));
+    tui.press(KeyCode::Tab);
+    assert!(!shows(&mut tui), "Tab has left the pane");
+    tui.press(KeyCode::BackTab);
+    assert!(shows(&mut tui));
 
     // the room got another host: this user
     tui.core.room_status(in_room(true));
@@ -858,14 +876,29 @@ async fn a_choice_from_the_menu_closes_it() {
 }
 
 #[tokio::test]
-async fn a_key_the_menu_does_not_bind_closes_it() {
-    let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Enter).press(KeyCode::Char(' '));
-    assert_eq!(tui.context(), Context::Menu);
+async fn an_overlay_is_left_by_esc_and_by_the_key_that_opened_it_and_by_no_other() {
+    // the menu, the help, and a name shown in full: what any key closed
+    let opened_by = [
+        (Context::Menu, KeyCode::Char(' ')),
+        (Context::Help, KeyCode::Char('?')),
+        (Context::VideoName, KeyCode::Char('f')),
+    ];
+    for (overlay, key) in opened_by {
+        let mut tui = Tui::in_room().await;
+        tui.press(KeyCode::Enter).press(KeyCode::Down);
 
-    tui.press(KeyCode::Char('z'));
-    assert_eq!(tui.context(), Context::Playlist);
-    assert_eq!(tui.asked(), []);
+        tui.press(key);
+        assert_eq!(tui.context(), overlay);
+        // a key it does not bind, and one that is bound where it was opened
+        tui.press(KeyCode::Char('z')).press(KeyCode::Char('d'));
+        assert_eq!(tui.context(), overlay, "a slip of the finger closes it");
+
+        tui.press(key);
+        assert_eq!(tui.context(), Context::Playlist, "{overlay:?}");
+        tui.press(key).press(KeyCode::Esc);
+        assert_eq!(tui.context(), Context::Playlist, "{overlay:?}");
+        assert_eq!(tui.asked(), [], "{overlay:?}");
+    }
 }
 
 #[tokio::test]
@@ -881,6 +914,28 @@ async fn every_overlay_of_the_menu_leads_back_to_where_it_was_opened() {
         assert_eq!(tui.context(), Context::Playlist, "after {key}");
     }
     assert_eq!(tui.asked(), []);
+}
+
+#[tokio::test]
+async fn tab_reaches_the_message_field_from_between_the_panes_and_from_inside_one() {
+    let mut tui = Tui::in_room().await;
+    // from the playlist, where the focus starts, to the chat and on
+    tui.press(KeyCode::Tab).press(KeyCode::Tab);
+    assert_eq!(tui.view.app.current_state(), State::ChatInput);
+    assert_eq!(tui.context(), Context::Panes);
+    tui.press(KeyCode::BackTab);
+    assert_eq!(tui.view.app.current_state(), State::Chat);
+
+    // inside a pane Tab goes into the next: what is typed is a message
+    tui.press(KeyCode::Enter).press(KeyCode::Tab);
+    assert_eq!(tui.context(), Context::ChatInput);
+    tui.type_text("hi").press(KeyCode::Enter);
+    let hi = niketsu_core::ui::UserMessage {
+        message: "hi".to_string(),
+    };
+    assert_eq!(tui.asked(), [hi.into()]);
+    tui.press(KeyCode::Tab);
+    assert_eq!(tui.context(), Context::Users);
 }
 
 #[tokio::test]
@@ -932,6 +987,15 @@ async fn a_typed_action_takes_what_it_is_done_to() {
         password: password.to_string(),
     };
     assert_eq!(tui.asked(), [room("").into(), room("secret").into()]);
+
+    // a room with a space in its name, and a password with one
+    tui.command(r#"join room "movie night""#);
+    tui.command(r#"join room "movie night" "open sesame""#);
+    let named = |password: &str| RoomChange {
+        room: "movie night".into(),
+        password: password.to_string(),
+    };
+    assert_eq!(tui.asked(), [named("").into(), named("open sesame").into()]);
 
     // a name with spaces in it
     tui.command(&format!("remove {FIRST}"));
@@ -1425,6 +1489,12 @@ async fn library_folders_are_saved_by_core_as_they_change() {
     tui.press_ctrl('d');
     assert_eq!(tui.asked(), [folders(&["/videos/films", "/videos/new"])]);
     assert_eq!(tui.context(), Context::LibraryFolders);
+
+    // the list is two folders long before core has answered: the cursor
+    // goes round it, back to the first
+    tui.press(KeyCode::Down).press(KeyCode::Down);
+    tui.press_ctrl('d');
+    assert_eq!(tui.asked(), [folders(&["/videos/new"])]);
 }
 
 #[tokio::test]

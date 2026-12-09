@@ -40,7 +40,8 @@ impl RatatuiView {
     }
 
     /// A key the keymap does not bind in `context`: text where text is
-    /// written, the end of an overlay that any key closes, nothing else.
+    /// written, nothing else. An overlay is left by the keys it binds to
+    /// that, so that a slip of the finger closes nothing.
     fn unbound(&mut self, context: Context, event: KeyEvent) {
         let app = &mut self.app;
         match context {
@@ -49,10 +50,12 @@ impl RatatuiView {
             | Context::Chat
             | Context::Recently
             | Context::Playlist
+            | Context::Menu
+            | Context::Help
+            | Context::VideoName
             | Context::SettingsJoinOnStart
             | Context::SettingsKeepSharing
             | Context::SettingsTheme => {}
-            Context::Menu | Context::Help | Context::VideoName => app.reset_overlay(),
             Context::ChatInput => app.chat_input_widget_state.input(event),
             Context::CommandLine => app.command_input_widget_state.input(event),
             Context::JoinRoom => app.login_widget_state.input(event),
@@ -404,11 +407,9 @@ impl RatatuiView {
             },
             Action::Back => match context {
                 C::Panes => {}
-                C::Users => {
-                    self.leave_widget();
-                    self.app.users_widget_state.set_active(false);
+                C::Users | C::Chat | C::ChatInput | C::Recently | C::Playlist => {
+                    self.leave_widget()
                 }
-                C::Chat | C::ChatInput | C::Recently | C::Playlist => self.leave_widget(),
                 C::CommandLine => {
                     self.app.reset_overlay();
                     self.app.command_input_widget_state.reset();
@@ -440,18 +441,24 @@ impl RatatuiView {
     ///
     /// `send message <text>`, `join room <room> [<password>]`,
     /// `remove <video>`, `move <video> <position>` and
-    /// `add to playlist <video>` take what follows the label. Every other
-    /// line, and these without anything after the label, does what the key
-    /// of the action does.
+    /// `add to playlist <video>` take what follows the label. A room or a
+    /// password with a space in it is written in double quotes: `join room
+    /// "movie night"`. Every other line, and these without anything after
+    /// the label, does what the key of the action does.
     pub(crate) fn run_command(&mut self, line: &str) {
         let Some((action, rest)) = keymap::typed(line) else {
             return;
         };
         let words: Vec<&str> = rest.split_whitespace().collect();
+        // a room and its password are words of their own, in quotes or not
+        let named = keymap::words(rest).unwrap_or_default();
         match (action, words.as_slice()) {
             (Action::SendMessage, [_, ..]) => self.model.send_message(rest.to_string()),
-            (Action::JoinRoom, [room]) => self.change_room(room, ""),
-            (Action::JoinRoom, [room, password]) => self.change_room(room, password),
+            (Action::JoinRoom, [_, ..]) => match named.as_slice() {
+                [room] => self.change_room(room, ""),
+                [room, password] => self.change_room(room, password),
+                _ => self.perform(action, Step::Forward),
+            },
             (Action::Remove, [_, ..]) => self.model.remove_each(&[Video::from(rest)]),
             (Action::Move, [_, .., position]) => {
                 // the name is all but the last word, with its spaces

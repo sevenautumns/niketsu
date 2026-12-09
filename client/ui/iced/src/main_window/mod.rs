@@ -56,19 +56,21 @@ fn chat_pane(view_model: &ViewModel) -> Element<'_, Message> {
 
 /// What the user does about themselves and the playing video: a switch
 /// for being ready, and a button named by what it does for sharing and
-/// for streaming. The row breaks where the pane is too narrow for it.
+/// for streaming, each disabled while core says there is nothing to share
+/// or to stream. The row breaks where the pane is too narrow for it.
 fn controls(view_model: &ViewModel) -> Element<'_, Message> {
     let ready = toggler(view_model.user().ready)
         .label(Action::SetReady.label())
         .on_toggle(|_| Action::SetReady.into());
 
-    let share = match view_model.is_sharing() {
-        true => Action::StopSharing,
-        false => Action::ShareVideo,
+    // sharing can always be stopped
+    let (share, offered) = match view_model.is_sharing() {
+        true => (Action::StopSharing, true),
+        false => (Action::ShareVideo, view_model.can_share()),
     };
     let share = Button::new(share.label())
         .style(styling::plain)
-        .on_press(share.into());
+        .on_press_maybe(offered.then(|| share.into()));
 
     let stream = view_model
         .can_stream()

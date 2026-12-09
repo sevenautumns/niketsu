@@ -21,7 +21,6 @@ pub struct UsersWidgetState {
     list_state: ListStateWrapper,
     vertical_scroll_state: ScrollbarState,
     theme: ThemeWrapper,
-    active: bool,
 }
 
 impl ThemedWidget for UsersWidgetState {
@@ -39,21 +38,22 @@ impl UsersWidgetState {
     }
 
     /// Shows the users of the room as core describes them, and the room.
+    /// The cursor is on the first of them until it is moved, so that a
+    /// pane that is entered has one, as the playlist and the recently
+    /// added videos have.
     pub fn set_users(&mut self, rows: Vec<UserRow>, room: RoomStatus) {
         self.rows = rows;
         self.room = room;
+        if !self.rows.is_empty() && self.list_state.selected().is_none() {
+            self.list_state.select(Some(0));
+        }
     }
 
-    /// The cursor has moved: the scrollbar follows it, and it shows.
+    /// The cursor has moved: the scrollbar follows it.
     fn moved(&mut self) {
         if let Some(i) = self.list_state.selected() {
             self.vertical_scroll_state = self.vertical_scroll_state.position(i);
         }
-        self.set_active(true);
-    }
-
-    pub fn set_active(&mut self, active: bool) {
-        self.active = active;
     }
 }
 
@@ -123,7 +123,8 @@ impl StatefulWidget for UsersWidget {
             .title_bottom(count_line(state.rows.len(), theme));
 
         let mut users = List::new(users).block(block);
-        if state.active {
+        // the cursor shows while the user is inside the pane
+        if state.theme.entered() {
             users = users.highlight_style(theme.cursor());
         }
         StatefulWidget::render(users, area, buf, state.list_state.inner());

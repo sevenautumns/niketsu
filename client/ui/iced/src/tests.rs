@@ -936,6 +936,20 @@ async fn the_controls_of_the_window_ask_core() {
     window.click(Action::StopSharing.label()).await;
     assert_eq!(window.asked(), [FileShareChange {}.into()]);
 
+    // a video the user has no file of is nothing to share, and neither
+    // is no video; what is shared already can still be stopped
+    window.core.video_share(false);
+    window.core.video_change(Some(Video::from(NOT_IN_LIBRARY)));
+    window.published();
+    assert_eq!(window.clicked(Action::ShareVideo.label()).len(), 0);
+    window.core.video_change(None);
+    window.published();
+    assert_eq!(window.clicked(Action::ShareVideo.label()).len(), 0);
+    window.core.video_share(true);
+    window.published();
+    window.click(Action::StopSharing.label()).await;
+    assert_eq!(window.asked(), [FileShareChange {}.into()]);
+
     window.click(Action::RescanLibrary.label()).await;
     assert_eq!(window.asked(), [FileDatabaseChange::StartUpdate.into()]);
     window.core.file_database_status(0.4);
@@ -1572,11 +1586,13 @@ async fn a_found_video_lands_below_the_picked_one_or_at_the_end() {
         window.asked_playlist(),
         [FIRST, PLAYING, THIRD, NOT_IN_LIBRARY, NOT_IN_PLAYLIST]
     );
-    let library = Place::Search(Search::Library);
-    assert_eq!(window.place(), library, "the search stays for more");
+    assert_eq!(
+        window.place(),
+        Place::Window,
+        "the search has done its part"
+    );
 
     // below the picked video, once it is off the playlist again
-    window.press(Named::Escape).await;
     window.core.playlist(playlist());
     window.published();
     window.pick(FIRST).await;
@@ -1662,11 +1678,17 @@ async fn shift_and_down_take_the_next_found_video_in() {
     let found = window.found();
     assert_eq!(found.len(), 2);
 
-    // Enter adds them, and a cursor that moves leaves them
-    window.press(Named::Enter).await;
-    assert_eq!(window.asked_playlist(), found);
+    // a cursor that moves leaves them
     window.press(Named::ArrowDown).await;
     assert_eq!(window.found(), [found[1].as_str()]);
+    window.press(Named::ArrowUp).await;
+
+    // Enter adds them, and the search closes
+    window.press_with_shift(Named::ArrowDown).await;
+    window.press(Named::Enter).await;
+    assert_eq!(window.asked_playlist(), found);
+    assert_eq!(window.place(), Place::Window);
+    window.click(Action::SearchLibrary.label()).await;
 
     // what a new search finds is not selected with what the last one found
     window.press_with_shift(Named::ArrowDown).await;
