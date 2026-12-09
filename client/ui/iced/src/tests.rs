@@ -45,8 +45,8 @@ use crate::widget::chat::{self};
 use crate::widget::file_search::message::{Click, Query};
 use crate::widget::playlist::message::{AddVideo, Dragged, Interaction, OpenContext};
 use crate::widget::playlist::{FileInteraction, VideoIndex};
-use crate::widget::settings::message::{RemoveFolder, ThemeChange};
-use crate::widget::settings::{FOLDER, ROOM, USERNAME};
+use crate::widget::settings::message::{PortInput, RemoveFolder, ThemeChange};
+use crate::widget::settings::{FOLDER, PORT, RELAY, ROOM, USERNAME};
 
 const ME: &str = "alice";
 const LOUNGE: &str = "lounge";
@@ -409,7 +409,10 @@ async fn the_settings_say_only_what_core_has_words_for() {
         TextField::Room.label(),
         TextField::Password.label(),
         Action::JoinRoom.label(),
+        TextField::Relay.label(),
+        TextField::Port.label(),
         Action::SetJoinOnStart.label(),
+        Action::SetKeepSharing.label(),
         Action::ChooseTheme.label(),
         Action::OpenLibraryFolders.label(),
     ];
@@ -425,23 +428,145 @@ async fn the_settings_say_only_what_core_has_words_for() {
 }
 
 #[tokio::test]
-async fn join_on_start_is_asked_for_when_it_is_turned() {
+async fn a_switch_is_asked_for_when_it_is_turned() {
     let mut window = Window::started(config());
     window.send(Action::SetJoinOnStart).await;
-    let on = SettingsChange {
+    let joining = SettingsChange {
         auto_connect: true,
         ..settings_of(&config())
     };
-    assert_eq!(window.asked(), [on.clone().into()]);
+    assert_eq!(window.asked(), [joining.clone().into()]);
 
-    // and back, ahead of core's answer
-    window.send(Action::SetJoinOnStart).await;
-    let off = SettingsChange {
-        auto_connect: false,
-        ..on
+    // the other one, ahead of core's answer
+    window.send(Action::SetKeepSharing).await;
+    let sharing = SettingsChange {
+        auto_share: true,
+        ..joining
     };
-    assert_eq!(window.asked(), [off.into()]);
+    assert_eq!(window.asked(), [sharing.clone().into()]);
+
+    // and back
+    window.send(Action::SetJoinOnStart).await;
+    let asking = SettingsChange {
+        auto_connect: false,
+        ..sharing
+    };
+    assert_eq!(window.asked(), [asking.clone().into()]);
+    window.send(Action::SetKeepSharing).await;
+    let neither = SettingsChange {
+        auto_share: false,
+        ..asking
+    };
+    assert_eq!(window.asked(), [neither.into()]);
     assert_eq!(window.place(), Place::Settings, "a switch leaves no form");
+}
+
+#[tokio::test]
+async fn the_relay_and_the_port_are_asked_for_by_enter() {
+    let mut window = Window::started(config());
+    let kept = settings_of(&config());
+
+    // Enter where nothing was typed asks for nothing
+    window.press_in(RELAY, Named::Enter).await;
+    window.press_in(PORT, Named::Enter).await;
+    assert_eq!(window.asked(), []);
+
+    window.type_into(RELAY, ".example").await;
+    assert_eq!(window.asked(), [], "typing asks for nothing");
+    window.press_in(RELAY, Named::Enter).await;
+    let relay = SettingsChange {
+        relay: format!("{}.example", kept.relay),
+        ..kept.clone()
+    };
+    assert_eq!(window.asked(), [relay.clone().into()]);
+    assert_eq!(window.place(), Place::Settings, "Enter leaves no form");
+
+    // the port, ahead of core's answer: the relay is the one asked for
+    window.send(PortInput("700".into())).await;
+    window.press_in(PORT, Named::Enter).await;
+    let port = SettingsChange { port: 700, ..relay };
+    assert_eq!(window.asked(), [port.clone().into()]);
+
+    // Enter in either field takes over both
+    window.type_into(RELAY, ".org").await;
+    window.type_into(PORT, "1").await;
+    window.press_in(RELAY, Named::Enter).await;
+    let both = SettingsChange {
+        relay: format!("{}.org", port.relay),
+        port: 7001,
+        ..port
+    };
+    assert_eq!(window.asked(), [both.into()]);
+}
+
+#[tokio::test]
+async fn a_port_that_is_not_a_port_is_not_asked_for() {
+    let mut window = Window::started(config());
+    for not_a_port in ["", "77x", "65536", "-1"] {
+        window.send(PortInput(not_a_port.into())).await;
+        window.type_into(RELAY, "x").await;
+        window.press_in(PORT, Named::Enter).await;
+        window.press_in(RELAY, Named::Enter).await;
+        assert_eq!(window.asked(), [], "{not_a_port:?}");
+    }
+
+    // a switch is asked for with the relay and the port core has
+    window.send(Action::SetKeepSharing).await;
+    let sharing = SettingsChange {
+        auto_share: true,
+        ..settings_of(&config())
+    };
+    assert_eq!(window.asked(), [sharing.into()]);
+}
+
+#[tokio::test]
+async fn the_relay_and_the_port_follow_core_and_keep_what_is_typed() {
+    let mut window = Window::started(config());
+    window.type_into(RELAY, "x").await;
+
+    // core has another relay, and another port
+    let changed = Config {
+        relay: "relay.example".into(),
+        port: 7000,
+        ..config()
+    };
+    window.core.config(changed.clone());
+    window.published();
+
+    window.press_in(PORT, Named::Enter).await;
+    let typed = SettingsChange {
+        relay: format!("{}x", config().relay),
+        ..settings_of(&changed)
+    };
+    assert_eq!(window.asked(), [typed.into()]);
+}
+
+#[tokio::test]
+async fn a_relay_that_was_typed_and_not_entered_is_gone() {
+    let mut window = Window::started(config());
+    window.type_into(RELAY, "x").await;
+    window.click(Action::Back.label()).await;
+    window.click(Action::OpenSettings.label()).await;
+    window.press_in(RELAY, Named::Enter).await;
+    assert_eq!(window.asked(), [], "Back drops what was typed");
+
+    // and so does Restore defaults, whose answer the fields then follow
+    window.type_into(RELAY, "x").await;
+    window.click(Action::RestoreDefaults.label()).await;
+    assert_eq!(window.asked(), [RestoreDefaults.into()]);
+    let restored = Config {
+        port: 700,
+        ..config()
+    };
+    window.core.config(restored.clone());
+    window.published();
+    window.type_into(PORT, "1").await;
+    window.press_in(PORT, Named::Enter).await;
+    let port = SettingsChange {
+        port: 7001,
+        ..settings_of(&restored)
+    };
+    assert_eq!(window.asked(), [port.into()]);
 }
 
 #[tokio::test]
@@ -857,10 +982,6 @@ async fn the_cursor_of_the_search_goes_round_and_a_second_click_adds() {
 /// feature session of `client/ui/PLAN.md` that owns them. Each is a "no",
 /// or a "missing", in the table of `client/ui/DESIGN.md` §3.
 const NOT_YET: &[(&str, &[Action])] = &[
-    (
-        "F1",
-        &[Action::SetRelay, Action::SetPort, Action::SetKeepSharing],
-    ),
     ("F2", &[Action::ExtendSelection]),
     (
         "F3",
@@ -935,6 +1056,8 @@ async fn an_action_whose_control_is_in_the_settings_opens_them() {
         Action::OpenLibraryFolders,
         Action::AddLibraryFolder,
         Action::RemoveLibraryFolder,
+        Action::SetRelay,
+        Action::SetPort,
         Action::ChooseTheme,
     ];
     for action in in_settings {

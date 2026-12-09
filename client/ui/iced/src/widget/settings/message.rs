@@ -1,6 +1,6 @@
 //! What the settings are told that an [`Action`](niketsu_core::ui::Action)
-//! cannot say: what is typed into the join form or as a folder, which
-//! folder goes, which theme is picked.
+//! cannot say: what is typed into the join form, as the relay, its port
+//! or a folder, which folder goes, which theme is picked.
 
 use iced::{Task, Theme};
 
@@ -33,6 +33,31 @@ pub struct PasswordInput(pub String);
 impl MessageHandler for PasswordInput {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
         model.settings_widget_state.join.password = self.0;
+        Task::none()
+    }
+}
+
+/// The relay is being typed. It is taken over by
+/// [`Action::SetRelay`](niketsu_core::ui::Action::SetRelay), which Enter in
+/// its field sends.
+#[derive(Debug, Clone)]
+pub struct RelayInput(pub String);
+
+impl MessageHandler for RelayInput {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.settings_widget_state.reached.relay = self.0;
+        Task::none()
+    }
+}
+
+/// The port of the relay is being typed. It is taken over by
+/// [`Action::SetPort`](niketsu_core::ui::Action::SetPort).
+#[derive(Debug, Clone)]
+pub struct PortInput(pub String);
+
+impl MessageHandler for PortInput {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.settings_widget_state.reached.port = self.0;
         Task::none()
     }
 }

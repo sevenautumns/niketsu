@@ -87,8 +87,9 @@ video changes** is on.
 
 ## Settings
 
-A setting takes effect when you change it and is saved at the same time. There
-is nothing to apply and no file to edit, but the file is there:
+A setting takes effect when you change it and is saved at the same time; what
+you type as Relay or Port, when you press `Enter`. There is nothing to apply
+and no file to edit, but the file is there:
 `~/.config/niketsu/config.toml` on Linux, and the place your system keeps
 configuration in elsewhere.
 
@@ -115,9 +116,8 @@ The bottom row lists the keys of the pane you are in. `?` opens the help,
 which lists every action and its key; `Space` opens the menu.
 
 The terminal also has what the window does not yet: selecting several videos
-at once, searching the playlist, the recently added videos, the playlists
-saved from your rooms, and three of the settings: Relay, Port and Keep sharing
-when the video changes.
+at once, searching the playlist, the recently added videos and the playlists
+saved from your rooms.
 
 ## When something does not work
 
