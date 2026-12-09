@@ -1593,6 +1593,7 @@ async fn a_found_video_lands_below_the_picked_one_or_at_the_end() {
     window.published();
     window.pick(FIRST).await;
     window.click(Action::SearchLibrary.label()).await;
+    window.look_for(Search::Library, "winter").await;
     let field = Search::Library.query().expect("a field");
     window.press_in(field, Named::Enter).await;
     assert_eq!(
@@ -1761,7 +1762,11 @@ async fn a_video_found_in_the_playlist_is_gone_to() {
 
     // by Enter in the field
     window.click(Action::SearchPlaylist.label()).await;
-    assert_eq!(window.found_in(search), [NOT_IN_LIBRARY], "as it was left");
+    assert_eq!(
+        window.found_in(search),
+        [FIRST],
+        "opened anew, as in the TUI"
+    );
     window.look_for(search, "03").await;
     let field = search.query().expect("a field");
     window.press_in(field, Named::Enter).await;

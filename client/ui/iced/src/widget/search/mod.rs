@@ -292,8 +292,14 @@ impl SearchState {
         self.active
     }
 
+    /// Opens the search anew, as the TUI's: nothing typed, nothing found
+    /// yet, the cursor on the first row it will find. The time span of the
+    /// recently added videos stays as it was picked.
     pub fn open(&mut self) {
         self.active = true;
+        self.query.clear();
+        self.results.clear();
+        self.selection = Selection::default();
     }
 
     pub fn close(&mut self) {

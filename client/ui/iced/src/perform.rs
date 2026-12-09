@@ -291,8 +291,8 @@ impl ViewModel {
         Ok(Task::none())
     }
 
-    /// Opens a search on what it last looked for, with the cursor in its
-    /// field if it has one.
+    /// Opens a search with nothing typed, with the cursor in its field if
+    /// it has one.
     fn open_search(&mut self, of: Search) -> Task<Message> {
         self.search_mut(of).open();
         let found = search(of, self);

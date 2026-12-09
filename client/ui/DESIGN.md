@@ -173,7 +173,9 @@ and saved playlists. Only a drag puts a video where it is dropped.
 
 **A search that has added what it found has done its part and closes**:
 the search of the library and the saved playlists, in both front ends.
-The recently added videos stay, to add more of them.
+The recently added videos stay, to add more of them. **A search opens anew**,
+in both front ends: nothing typed, the cursor on its first row; only the
+time span of the recently added videos stays as it was picked.
 
 **A selection is a cursor and the rows next to it that were taken in as
 well**: in both front ends the one value `niketsu_core::ui::Selection`. Its
