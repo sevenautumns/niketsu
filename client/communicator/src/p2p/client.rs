@@ -277,13 +277,22 @@ mod tests {
     const PASSWORD: &str = "secret";
     const PATIENCE: Duration = Duration::from_secs(5);
 
-    /// What the host's side needs for the client to keep its connection:
-    /// the room's streams, and pings.
-    #[derive(NetworkBehaviour)]
-    struct HostSide {
-        streams: libp2p_stream::Behaviour,
-        ping: ping::Behaviour,
+    /// In a module of its own for the `allow`: the streams have no events,
+    /// and what the derive makes of that rustc reports as unreachable (see
+    /// `derived` in `p2p/mod.rs`).
+    #[allow(unreachable_code)]
+    mod host_side {
+        use super::*;
+
+        /// What the host's side needs for the client to keep its
+        /// connection: the room's streams, and pings.
+        #[derive(NetworkBehaviour)]
+        pub(super) struct HostSide {
+            pub(super) streams: libp2p_stream::Behaviour,
+            pub(super) ping: ping::Behaviour,
+        }
     }
+    use host_side::HostSide;
 
     fn swarm<B: NetworkBehaviour>(
         behaviour: impl FnOnce(&libp2p::identity::Keypair, libp2p::relay::client::Behaviour) -> B,

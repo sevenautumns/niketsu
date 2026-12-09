@@ -493,13 +493,22 @@ struct Streaming {
     streams: DirectOnly<libp2p_stream::Behaviour>,
 }
 
-/// A peer that opens its streams over any connection, the circuit
-/// included.
-#[derive(NetworkBehaviour)]
-struct UnwrappedStreaming {
-    relay_client: relay::client::Behaviour,
-    streams: libp2p_stream::Behaviour,
+/// In a module of its own for the `allow`: the streams have no events, and
+/// what the derive makes of that rustc reports as unreachable (see
+/// `derived` in `p2p/mod.rs`).
+#[allow(unreachable_code)]
+mod unwrapped_streaming {
+    use super::*;
+
+    /// A peer that opens its streams over any connection, the circuit
+    /// included.
+    #[derive(NetworkBehaviour)]
+    pub(super) struct UnwrappedStreaming {
+        pub(super) relay_client: relay::client::Behaviour,
+        pub(super) streams: libp2p_stream::Behaviour,
+    }
 }
+use unwrapped_streaming::UnwrappedStreaming;
 
 const STREAM: StreamProtocol = StreamProtocol::new("/direct-only-stream-test/1");
 
