@@ -730,10 +730,14 @@ async fn the_command_line_fills_in_a_folder_to_add() {
         format!("add folder {base}/music")
     );
 
-    // of a path nothing fits nothing is listed
+    // of a path nothing fits nothing is listed, and nothing is said to
+    // be found: what is typed may be the folder itself
     tui.type_text("/");
     tui.searched().await;
-    assert!(!tui.overlay().contains(Action::AddLibraryFolder.label()));
+    // the path is the line's alone
+    let music = format!("{base}/music");
+    assert_eq!(tui.overlay().matches(music.as_str()).count(), 1);
+    assert!(!tui.overlay().contains(nothing_listed(Listed::Found).0));
 }
 
 #[tokio::test]
@@ -1159,7 +1163,10 @@ async fn a_typed_action_takes_what_it_is_done_to() {
         [PLAYING, THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
     );
 
+    // a position counts from 1; there is none before the first
     tui.command(&format!("move {THIRD} 0"));
+    assert_eq!(tui.asked(), []);
+    tui.command(&format!("move \"{THIRD}\" 1"));
     assert_eq!(
         tui.asked_playlist(),
         [THIRD, PLAYING, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
@@ -1385,6 +1392,23 @@ async fn overlay_command_line_lists_what_fits() {
     assert_screen("overlay_command_line_videos", tui.overlay());
     tui.press(KeyCode::Tab).press(KeyCode::Tab);
     assert_screen("overlay_command_line_taken", tui.overlay());
+    tui.press(KeyCode::Esc);
+
+    // the one action that fits says what it takes and does
+    tui.press(KeyCode::Char(':')).type_text("rescan l");
+    assert_screen("overlay_command_line_one", tui.overlay());
+    tui.press(KeyCode::Esc);
+
+    // a position, from 1, with the video at it
+    tui.press(KeyCode::Char(':'))
+        .type_text(&format!("move \"{THIRD}\" "));
+    assert_screen("overlay_command_line_positions", tui.overlay());
+    tui.press(KeyCode::Esc);
+
+    // the parameter typed stands out, and nothing is offered for a password
+    tui.press(KeyCode::Char(':'))
+        .type_text("join room matinee ");
+    assert_screen("overlay_command_line_join", tui.overlay());
     tui.press(KeyCode::Esc);
 
     tui.press(KeyCode::Char(':')).type_text("xyzzy");

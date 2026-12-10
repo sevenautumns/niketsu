@@ -28,7 +28,7 @@ pub mod folders;
 pub mod present;
 pub mod selection;
 
-pub use action::{Action, Scope};
+pub use action::{Action, Kind, Parameter, Scope};
 pub use folders::{FittingFolder, FolderSearch, fitting_folders};
 pub use present::{
     ChatLine, LISTED_AT_MOST, LibraryStatus, LineError, Listed, Pane, PlaylistRow, RoomStatus,

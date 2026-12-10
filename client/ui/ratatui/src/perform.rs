@@ -477,7 +477,7 @@ impl RatatuiView {
     }
 
     /// Runs a line of the command line: an action by its label, and what
-    /// to do it to after it (`command::takes`). A room or a password with
+    /// to do it to after it (`command::arguments`). A room or a password with
     /// a space in it is written in double quotes: `join room "movie
     /// night"`. An action without anything after its label, and one that
     /// takes nothing, does what its key does. A line that names no action,
@@ -500,95 +500,105 @@ impl RatatuiView {
         self.app.set_footer();
     }
 
-    /// Does `action` to `rest`, what was typed after its label.
+    /// Does `action` to `rest`, what was typed after its label: a value
+    /// for each of its parameters (`command::arguments`). What follows an
+    /// action that takes nothing is not looked at.
     fn do_to(&mut self, action: Action, rest: &str) -> Result<(), LineError> {
+        let given = command::arguments(action, rest);
+        // the one value of an action that takes one; as typed, if its quote
+        // is not closed
+        let value = given
+            .as_ref()
+            .and_then(|values| values.first().cloned())
+            .unwrap_or_else(|| rest.to_string());
         match action {
-            Action::SendMessage => self.model.send_message(rest.to_string()),
-            Action::JoinRoom => match command::words(rest).unwrap_or_default().as_slice() {
-                [room] => self.change_room(room, ""),
-                [room, password] => self.change_room(room, password),
+            Action::SendMessage => self.model.send_message(value),
+            Action::JoinRoom => match given.as_deref() {
+                Some([room]) => self.change_room(room, ""),
+                Some([room, password]) => self.change_room(room, password),
                 _ => self.perform(action, Step::Forward),
             },
             Action::Play => {
-                let video = self.in_playlist(rest)?;
+                let video = self.in_playlist(&value)?;
                 self.model.play(video);
             }
             Action::Remove => {
-                let video = self.in_playlist(rest)?;
+                let video = self.in_playlist(&value)?;
                 self.model.remove_each(&[video]);
             }
             Action::GoToVideo => {
-                let video = self.in_playlist(rest)?;
+                let video = self.in_playlist(&value)?;
                 self.app.playlist_widget_state.jump_to_video(&video);
             }
-            Action::Move => {
-                // the name is all but the last word, with its spaces
-                let (name, position) = rest.rsplit_once(char::is_whitespace).unwrap_or(("", rest));
-                match position.parse() {
-                    Ok(position) => {
-                        let video = self.in_playlist(name.trim_end())?;
-                        self.move_to(&video, position);
-                    }
-                    // without a place, all of it is the name, and it is
-                    // moved where the key moves it
-                    Err(_) => {
-                        self.in_playlist(rest)?;
-                        self.perform(action, Step::Forward);
-                    }
+            Action::Move => match given.as_deref() {
+                // a position counts from 1
+                Some([name, position]) => {
+                    let video = self.in_playlist(name)?;
+                    let count = self.model.playlist.get_inner_arc().len();
+                    let to = position
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|to| (1..=count).contains(to))
+                        .ok_or(LineError::NoPosition(position.clone()))?;
+                    self.move_to(&video, to - 1);
                 }
-            }
-            Action::AddToPlaylist => self.add_below_cursor(vec![Video::from(rest)]),
+                // without a position, the video is moved where the key
+                // moves it
+                _ => {
+                    self.in_playlist(&value)?;
+                    self.perform(action, Step::Forward);
+                }
+            },
+            Action::AddToPlaylist => self.add_below_cursor(vec![Video::from(value.as_str())]),
             Action::AddLibraryFolder => {
                 let mut folders = self.model.config.get_inner().media_dirs;
-                if !folders.iter().any(|folder| folder == rest) {
-                    folders.push(rest.to_string());
+                if !folders.contains(&value) {
+                    folders.push(value);
                     self.model
                         .change_db_paths(folders.iter().map(Into::into).collect());
                 }
             }
             Action::RemoveLibraryFolder => {
                 let mut folders = self.model.config.get_inner().media_dirs;
-                let Some(at) = folders.iter().position(|folder| folder == rest) else {
-                    return Err(LineError::NoFolder(rest.to_string()));
+                let Some(at) = folders.iter().position(|folder| *folder == value) else {
+                    return Err(LineError::NoFolder(value));
                 };
                 folders.remove(at);
                 self.model
                     .change_db_paths(folders.iter().map(Into::into).collect());
             }
             Action::SetRelay => {
-                let relay = rest.to_string();
                 self.change_settings(SettingsChange {
-                    relay,
+                    relay: value,
                     ..self.saved_settings()
                 });
             }
             Action::SetPort => {
-                let port = typed_port(rest).ok_or(LineError::NoPort(rest.to_string()))?;
+                let port = typed_port(&value).ok_or(LineError::NoPort(value.clone()))?;
                 self.change_settings(SettingsChange {
                     port,
                     ..self.saved_settings()
                 });
             }
             Action::ChooseTheme => {
-                let theme = command::theme(rest).ok_or(LineError::NoTheme(rest.to_string()))?;
+                let theme = command::theme(&value).ok_or(LineError::NoTheme(value.clone()))?;
                 self.set_theme(theme);
             }
             Action::ChooseTimespan => {
                 let timespan =
-                    command::timespan(rest).ok_or(LineError::NoTimespan(rest.to_string()))?;
+                    command::timespan(&value).ok_or(LineError::NoTimespan(value.clone()))?;
                 self.app.recently_widget_state.set_timespan(timespan);
             }
             Action::SearchLibrary => {
                 self.perform(action, Step::Forward);
-                self.app.browser_search_widget_state.fill(rest);
-                self.app.search_browser(rest.to_string());
+                self.app.browser_search_widget_state.fill(&value);
+                self.app.search_browser(value);
             }
             Action::SearchPlaylist => {
                 self.perform(action, Step::Forward);
-                self.app.playlist_search_widget_state.fill(rest);
-                self.app.search_playlist(rest.to_string());
+                self.app.playlist_search_widget_state.fill(&value);
+                self.app.search_playlist(value);
             }
-            // what follows an action that takes nothing is not looked at
             _ => self.perform(action, Step::Forward),
         }
         Ok(())

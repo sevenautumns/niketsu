@@ -400,21 +400,34 @@ says it once it has answered, not while it looks.
   on and one to step back, bound as one action.
 - On the command line an action is typed as its label reads
   (`rescan library`); nothing else is a command, and neither is a way of
-  moving around. What it is done to follows the label, and a room or a
-  password with a space in it is written in double quotes (`join room
-  "movie night"`). Every action that is about something takes it there:
-  a video of the playlist, of the library, a library folder, the relay,
-  the port, a theme, a time span, the words of a search.
-- Above the command line, at its left, is a list of what fits what is
-  typed, found as the searches find, in any case: the actions with what
-  each does, and once an action and a space are typed, what it can be done
-  to (a video, a folder, a theme, a time span; nothing for what is the
-  user's own, like a message or a room). The folder to add is a path, and
-  what is offered for it is what the field of the library folders offers. Labels that go on as the line
-  does come first. Tab fills in the next of them and Shift+Tab the one
-  before; Up and Down bring back the lines typed before, for the run. A
-  line that names no action, or nothing its action can be done to, says
-  so in the chat as an error.
+  moving around. What it is done to follows the label: its parameters,
+  which core names and orders (`Action::parameters`), each a word, and a
+  word with a space in it in double quotes (`join room "movie night"
+  secret`). The one parameter of an action that is a name, a video or a
+  message, takes the words typed beyond the others without quotes (`move
+  Harbour Lights - 01.mkv 3`). A position counts from 1. Every action that
+  is about something takes it there: a video of the playlist, of the
+  library, a library folder, the relay, the port, a theme, a time span,
+  the words of a search.
+- Above the command line, at its left, is what fits what is typed, found
+  as the searches find, in any case. While no action is named it is a
+  table of the labels that fit, row by row, the best first, each column as
+  wide as its widest label. Once an action is named, or is the one that
+  fits, or is stepped onto, the list says it as it is typed, what it is
+  done to written as a function's parameters are, `<required>` and
+  `[optional]`, the parameter typed in the bold accent, and below what it
+  does. Under a rule follows what fits the parameter typed, by its kind: a
+  video, a folder, a theme, a time span, a position with the video at it;
+  nothing for what is the user's own, like a message or a room. A name is
+  filled in in quotes where another parameter follows it, so that the next
+  word typed is that parameter.
+  The folder to add is a path, and what is offered for it is what the
+  field of the library folders offers. Labels that go on as the line does
+  come first. Tab fills in the next of them and Shift+Tab the one before;
+  Up and Down bring back the lines typed before, for the run. A line that
+  names no action, or nothing its action can be done to, says so in the
+  chat as an error. The help's tab of the command line writes each action
+  with its parameters.
 
 ## 8. Copy
 

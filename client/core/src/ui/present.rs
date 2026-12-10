@@ -478,6 +478,9 @@ pub enum LineError {
     NoTimespan(String),
     /// This is not a port.
     NoPort(String),
+    /// The playlist has no such place: not a number, or not one of its
+    /// places, which count from 1.
+    NoPosition(String),
 }
 
 impl LineError {
@@ -496,6 +499,9 @@ impl LineError {
                 format!("There is no time span called \"{typed}\".")
             }
             LineError::NoPort(_) => NOT_A_PORT.to_string(),
+            LineError::NoPosition(typed) => {
+                format!("There is no position \"{typed}\" in the playlist; positions count from 1.")
+            }
         }
     }
 }

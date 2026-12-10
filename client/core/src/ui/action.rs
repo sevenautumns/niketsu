@@ -86,6 +86,64 @@ pub enum Action {
     EarlierLines,
 }
 
+/// What an action is done to where it is typed, on the TUI's command line:
+/// one of what it takes, after its label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Parameter {
+    /// What the help and the command line call it.
+    pub name: &'static str,
+    pub kind: Kind,
+    /// Whether it may be left off. Every parameter of an action may be
+    /// left off together: the action then does what its key does.
+    pub optional: bool,
+}
+
+/// What a [`Parameter`] is, which says what fits it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Words nothing is offered for: a message, a room, an address.
+    Text,
+    /// A folder of the file system, by its path.
+    Path,
+    /// A video of the playlist, by its name.
+    PlaylistVideo,
+    /// A video of the library, or any name or URL.
+    LibraryVideo,
+    /// A library folder.
+    LibraryFolder,
+    /// A theme, by its name.
+    Theme,
+    /// A time span of the recently added videos, by its label.
+    Timespan,
+    /// A place in the playlist, counted from 1.
+    Position,
+}
+
+impl Kind {
+    /// Whether a value of it is a name that may hold spaces without
+    /// quotes, where it is the one such of what an action takes: the words
+    /// typed beyond what the action takes are part of it.
+    pub const fn is_name(self) -> bool {
+        !matches!(self, Kind::Position)
+    }
+}
+
+const fn required(name: &'static str, kind: Kind) -> Parameter {
+    Parameter {
+        name,
+        kind,
+        optional: false,
+    }
+}
+
+const fn optional(name: &'static str, kind: Kind) -> Parameter {
+    Parameter {
+        name,
+        kind,
+        optional: true,
+    }
+}
+
 /// Who has to offer an [`Action`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -165,6 +223,44 @@ impl Action {
             Action::Back => "Back",
             Action::Complete => "Complete",
             Action::EarlierLines => "Earlier lines",
+        }
+    }
+
+    /// What the action is done to where it is typed, in the order it is
+    /// typed in. Nothing for an action that is done to nothing.
+    pub const fn parameters(self) -> &'static [Parameter] {
+        const MESSAGE: &[Parameter] = &[required("message", Kind::Text)];
+        const ROOM: &[Parameter] = &[
+            required("room", Kind::Text),
+            optional("password", Kind::Text),
+        ];
+        const ADDRESS: &[Parameter] = &[required("address", Kind::Text)];
+        const PORT: &[Parameter] = &[required("port", Kind::Text)];
+        const WORDS: &[Parameter] = &[optional("words", Kind::Text)];
+        const PATH: &[Parameter] = &[required("folder", Kind::Path)];
+        const FOLDER: &[Parameter] = &[required("folder", Kind::LibraryFolder)];
+        const VIDEO: &[Parameter] = &[required("video", Kind::PlaylistVideo)];
+        const MOVE: &[Parameter] = &[
+            required("video", Kind::PlaylistVideo),
+            optional("position", Kind::Position),
+        ];
+        const ADD: &[Parameter] = &[required("video", Kind::LibraryVideo)];
+        const THEME: &[Parameter] = &[required("theme", Kind::Theme)];
+        const TIMESPAN: &[Parameter] = &[required("time span", Kind::Timespan)];
+        match self {
+            Action::SendMessage => MESSAGE,
+            Action::JoinRoom => ROOM,
+            Action::SetRelay => ADDRESS,
+            Action::SetPort => PORT,
+            Action::SearchLibrary | Action::SearchPlaylist => WORDS,
+            Action::AddLibraryFolder => PATH,
+            Action::RemoveLibraryFolder => FOLDER,
+            Action::Play | Action::Remove | Action::GoToVideo => VIDEO,
+            Action::Move => MOVE,
+            Action::AddToPlaylist => ADD,
+            Action::ChooseTheme => THEME,
+            Action::ChooseTimespan => TIMESPAN,
+            _ => &[],
         }
     }
 
