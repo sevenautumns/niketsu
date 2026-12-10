@@ -765,9 +765,10 @@ impl RatatuiView {
             Context::SearchLibrary => app.browser_search_widget_state.nav(),
             Context::SearchPlaylist => app.playlist_search_widget_state.nav(),
             Context::SavedPlaylists => app.playlist_browser_widget_state.nav(),
-            Context::Help | Context::HelpFilter => &mut app.help_widget_state,
+            Context::Help => &mut app.help_widget_state,
             Context::Panes
             | Context::ChatInput
+            | Context::HelpFilter
             | Context::Menu
             | Context::JoinRoom
             | Context::Settings

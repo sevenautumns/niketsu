@@ -405,7 +405,8 @@ says it once it has answered, not while it looks.
   what the action under the cursor does. `/` types into its filter, which
   says so while nothing is typed, and lists the bindings of every tab that
   fit what is typed, each with its tab, as core decides it; Enter keeps
-  the filter and Esc drops it. Its tab of the command line writes each
+  the filter and Esc drops it, and Up and Down move again once it is
+  kept. Its tab of the command line writes each
   command as it is typed, `mv <video> <position>`, where a key stands.
 - Keys are written as their name (`Enter`, `Esc`, `Ctrl+D`), once, no glyph.
 - An action that steps through choices (theme, time span) has a key to step

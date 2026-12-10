@@ -958,7 +958,8 @@ async fn overlay_help() {
 }
 
 /// `/` in the help types into its filter: the bindings of every tab that
-/// fit what is typed, each with its tab. Enter keeps the filter, `?` then
+/// fit what is typed, each with its tab. Up and Down are the filter's
+/// while it is typed into, and move again once Enter keeps it; `?` then
 /// leaves the help; Esc in the filter drops it.
 #[tokio::test]
 async fn overlay_help_filtered() {
@@ -968,12 +969,18 @@ async fn overlay_help_filtered() {
         .type_text("undo");
     assert_eq!(tui.context(), Context::HelpFilter);
     assert_screen("overlay_help_filtered", tui.overlay());
+    let typed = tui.overlay();
+    tui.press(KeyCode::Down);
+    assert_eq!(tui.overlay(), typed, "the cursor stays while typing");
 
     // a `?` typed into the filter is text, and leaves nothing
     tui.press(KeyCode::Char('?'));
     assert_eq!(tui.context(), Context::HelpFilter);
     tui.press(KeyCode::Backspace).press(KeyCode::Enter);
     assert_eq!(tui.context(), Context::Help);
+    let kept = tui.overlay();
+    tui.press(KeyCode::Down);
+    assert_ne!(tui.overlay(), kept, "the cursor moves once it is kept");
     tui.press(KeyCode::Char('/')).type_text("qqq");
     assert_screen("overlay_help_filtered_nothing", tui.overlay());
 

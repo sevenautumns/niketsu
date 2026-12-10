@@ -17,9 +17,9 @@ source: client/ui/ratatui/src/view/tests.rs
 │   /                Filter                                               │
 │   Esc, ?           Back                                                 │
 │                    Filter                                               │
-│   Up               Move up                                              │
-│   Down             Move down                                            │
 │   Enter            Confirm                                              │
+│   Esc              Back                                                 │
+│                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
 
