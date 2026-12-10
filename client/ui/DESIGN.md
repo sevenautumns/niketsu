@@ -144,7 +144,7 @@ playlist** the **Saved playlists**. Every other action's title is its label.
 |---|---|---|
 | `Normal` | nothing special | chat messages, list rows |
 | `Muted` | context, not content | timestamps, activity lines ("max paused playback"), log lines, placeholders |
-| `Accent` | where you are | focus, cursor, the playing video (with `▶`) |
+| `Accent` | where you are | focus, cursor, the playing video (with `▶`); in the window, the ground of a picked row |
 | `Good` | as it should be | Ready; an active share |
 | `Warning` | needs attention soon | Not ready; "not in your library"; "Not in a room"; warnings |
 | `Error` | it did not work | failed actions; a destructive control |
@@ -246,8 +246,8 @@ says it once it has answered, not while it looks.
   for what a hover over a control says, at most.
 - All of these, the colour of a tone, the button roles and the frames are in
   `styling.rs`, and nowhere else. A tone is a colour of the theme's palette,
-  moved away from the background until it reads as text; `Muted` is the
-  text colour, fainter.
+  moved away from the ground it stands on until it reads as text; `Muted`
+  is the text colour, fainter.
 - Borders frame the panes of the main window and the modal surface. Nothing
   bordered sits inside something bordered; inside a pane, space and headings
   separate. The library is one row above the panes and has no frame.
@@ -261,8 +261,10 @@ says it once it has answered, not while it looks.
   streaming are buttons named by what they do, each disabled unless core
   says there is something to share (`can_share_video`) or to stream
   (`can_stream_from_user`); sharing can always be stopped.
-- The picked rows of a list stand on a ground of their own and keep their
-  tones. A click picks a row; with Shift held it picks the rows from the
+- The picked rows of a list stand on the accent's ground, its weak form,
+  and keep their tones, which read on it. A row under the pointer stands
+  on the faintest ground of the theme, as one that can be clicked. A
+  click picks a row; with Shift held it picks the rows from the
   picked one to it. A press on one of several picked videos leaves them
   picked while it lasts, so that a drag moves them all; let go of without a
   drag, it picks that video alone.

@@ -105,6 +105,39 @@ fn window(theme: &Theme) -> Pair {
     }
 }
 
+/// What a row of a list stands on, and its text: a picked row on the
+/// accent's weak ground, as where the user is; any other on the window's.
+fn row(theme: &Theme, picked: bool) -> Pair {
+    match picked {
+        true => {
+            let ground = theme.extended_palette().primary.weak;
+            Pair {
+                text: legible(ground.color, ground.text),
+                ..ground
+            }
+        }
+        false => window(theme),
+    }
+}
+
+/// The ground of a row of a list, picked or not, while the pointer is not
+/// over it: what is drawn over a row's end ends in it.
+pub fn row_ground(theme: &Theme, picked: bool) -> Color {
+    row(theme, picked).color
+}
+
+/// What a row of a list that is not picked stands on while the pointer
+/// is over it: the theme's faintest ground, and its text.
+fn pointed(theme: &Theme) -> Pair {
+    theme.extended_palette().background.weak
+}
+
+/// The ground of a row of a list that is not picked, while the pointer is
+/// over it: it can be clicked.
+pub fn pointed_ground(theme: &Theme) -> Color {
+    pointed(theme).color
+}
+
 /// The one mapping of a tone to the colours of a theme, for text that
 /// stands on `ground`. Plain text has none of its own: it takes the colour
 /// of where it stands.
@@ -125,6 +158,21 @@ fn colour(theme: &Theme, tone: Tone, ground: Pair) -> Option<Color> {
 pub fn tone(tone: Tone) -> impl Fn(&Theme) -> text::Style {
     move |theme| text::Style {
         color: colour(theme, tone, window(theme)),
+    }
+}
+
+/// The style of text in `tone` on a row of a list, picked or not: it
+/// reads on the row's ground, and on a row that is not picked also while
+/// the pointer is over it.
+pub fn row_tone(tone: Tone, picked: bool) -> impl Fn(&Theme) -> text::Style {
+    move |theme| {
+        let ground = match picked {
+            true => row(theme, picked),
+            false => pointed(theme),
+        };
+        text::Style {
+            color: colour(theme, tone, ground),
+        }
     }
 }
 
@@ -171,17 +219,20 @@ fn rounded(style: button::Style) -> button::Style {
 }
 
 /// A row of a list that can be picked: a playlist video, a result of a
-/// search. The picked one stands on a ground of its own; its text keeps
-/// its tones.
+/// search. The picked one stands on the accent's ground, where the user
+/// is, and its text keeps its tones ([`row_tone`]); another stands on the
+/// faintest ground of the theme while the pointer is over it, as one that
+/// can be clicked.
 pub fn list_row(picked: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |theme, _status| {
-        let ground = theme.extended_palette().background.strong;
-        let (background, text_color) = match picked {
-            true => (Some(Background::Color(ground.color)), ground.text),
-            false => (None, theme.palette().text),
+    move |theme, status| {
+        let over = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let (background, text_color) = match (picked, over) {
+            (false, true) => (Some(pointed_ground(theme)), pointed(theme).text),
+            (false, false) => (None, row(theme, picked).text),
+            (true, _) => (Some(row_ground(theme, picked)), row(theme, picked).text),
         };
         button::Style {
-            background,
+            background: background.map(Background::Color),
             text_color,
             border: border::rounded(RADIUS),
             ..button::Style::default()
@@ -292,6 +343,44 @@ mod tests {
             );
         }
         assert_eq!(unread(Tone::Muted, FAINT, window, itself(window)), vec![]);
+    }
+
+    #[test]
+    fn every_tone_of_every_theme_reads_on_a_picked_row() {
+        let picked = |theme: &Theme| row(theme, true);
+        let alone = |theme: &Theme| row_ground(theme, true);
+        for tone in HUES.into_iter().chain([Tone::Normal]) {
+            assert_eq!(unread(tone, LEGIBLE, picked, alone), vec![], "{tone:?}");
+        }
+        assert_eq!(unread(Tone::Muted, FAINT, picked, alone), vec![]);
+    }
+
+    #[test]
+    fn every_tone_of_every_theme_reads_on_a_row_under_the_pointer_and_off_it() {
+        let window = |theme: &Theme| theme.palette().background;
+        for tone in HUES {
+            assert_eq!(unread(tone, LEGIBLE, pointed, window), vec![], "{tone:?}");
+        }
+        assert_eq!(unread(Tone::Muted, FAINT, pointed, window), vec![]);
+    }
+
+    #[test]
+    fn a_row_that_is_not_picked_stands_on_the_window() {
+        for theme in Theme::ALL {
+            let style = list_row(false)(theme, button::Status::Active);
+            assert_eq!(style.background, None, "{theme}");
+            assert_eq!(row_ground(theme, false), theme.palette().background);
+        }
+    }
+
+    #[test]
+    fn a_row_under_the_pointer_stands_on_a_ground_of_its_own_unless_picked() {
+        for theme in Theme::ALL {
+            let pointed = |picked| list_row(picked)(theme, button::Status::Hovered).background;
+            let ground = |colour| Some(Background::Color(colour));
+            assert_eq!(pointed(false), ground(pointed_ground(theme)), "{theme}");
+            assert_eq!(pointed(true), ground(row_ground(theme, true)), "{theme}");
+        }
     }
 
     #[test]
