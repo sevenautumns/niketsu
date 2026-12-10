@@ -11,7 +11,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                  Relay                                                  │
 │                  Port                                                   │
 │   Space          Join on start                                          │
-│   Space          Keep sharing when the video changes                    │
+│   Space          Keep sharing                                           │
 │   Left, Right    Theme                                                  │
 │   Enter          Confirm                                                │
 │   Ctrl+D         Restore defaults                                       │

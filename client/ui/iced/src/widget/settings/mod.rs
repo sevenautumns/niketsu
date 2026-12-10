@@ -436,7 +436,7 @@ impl SettingsWidgetState {
         self.config.auto_connect = !self.config.auto_connect;
     }
 
-    /// Turns "Keep sharing when the video changes" around.
+    /// Turns "Keep sharing" around.
     pub fn toggle_keep_sharing(&mut self) {
         self.config.auto_share = !self.config.auto_share;
     }

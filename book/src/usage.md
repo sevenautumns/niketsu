@@ -112,8 +112,8 @@ buffer pauses the room until it has caught up.
 A user who does not have it chooses **Stream from another user** and watches
 your copy as it plays. **Stop sharing** ends the offer.
 
-Sharing ends when the room plays another video, unless **Keep sharing when the
-video changes** is on.
+Sharing ends when the room plays another video, unless **Keep sharing** is
+on.
 
 ## Settings
 
@@ -132,7 +132,7 @@ configuration in elsewhere.
 | Relay | `relay` | The address of the relay that rooms are found through. `autumnal.de` unless you change it. |
 | Port | `port` | The port of the relay. `7766` unless you change it. |
 | Join on start | `auto_connect` | Join the last room when niketsu starts. |
-| Keep sharing when the video changes | `auto_share` | Go on sharing with each new playing video that is in your library. |
+| Keep sharing | `auto_share` | Go on sharing with each new playing video that is in your library. |
 | Library folders | `media_dirs` | The folders your library is scanned from. |
 
 **Restore defaults** sets the relay, the port and the two switches back. Your

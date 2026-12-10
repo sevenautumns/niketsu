@@ -125,7 +125,7 @@ One word per thing. The left column is the only word the user ever reads.
 | Stream from another user | request, file request | watching a copy someone shares |
 | not in your library | unavailable, missing | a playlist video you have no file for |
 | Join on start | auto connect, auto login | config `auto_connect` |
-| Keep sharing when the video changes | auto share | config `auto_share` |
+| Keep sharing | auto share | config `auto_share`: sharing goes on when the room plays another video |
 | Settings | options, configuration | relay, port, the two switches, theme, library folders |
 
 The TUI's `space` menu is called **Menu**. The window's list of searches is
