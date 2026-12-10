@@ -1,0 +1,249 @@
+//! The folders a path that is being typed may go on to: what a field that
+//! takes a library folder offers, in iced's settings, in the TUI's library
+//! folders and on its command line (`client/ui/DESIGN.md` §7).
+//!
+//! What is typed is a folder and the start of a name in it: `/srv/vi` is
+//! the folders of `/srv` whose names fit `vi`, found as the searches find,
+//! in any case. A path that starts with `~` is of the home folder, which
+//! is written out in what is offered, so that the folder that is added is
+//! one the library can be scanned from. A folder whose name starts with a
+//! dot is offered once a dot is typed. Nothing typed fits nothing.
+
+use std::future::Future;
+use std::path::{Path, is_separator};
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+use tokio::task::JoinHandle;
+
+use crate::fuzzy::{self, FuzzyEntry};
+
+/// A folder that fits a typed path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FittingFolder {
+    /// The path of the folder, as it is put in place of what was typed.
+    pub path: String,
+    /// The characters of `path` that fit what was typed, counted in
+    /// characters.
+    pub hits: Vec<usize>,
+}
+
+/// The folders `typed` may go on to, those that fit best first, as many
+/// as a front end shows. It reads the file system: a front end asks for
+/// them through [`FolderSearch`], which does not wait where it is asked.
+pub fn fitting_folders(typed: &str) -> Vec<FittingFolder> {
+    let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
+    fitting_in(typed, home.as_deref())
+}
+
+/// [`fitting_folders`], with `home` as the home folder.
+fn fitting_in(typed: &str, home: Option<&Path>) -> Vec<FittingFolder> {
+    let typed = written_out(typed, home);
+    if typed.is_empty() {
+        return Vec::new();
+    }
+    // the folder that is read, as typed, and the start of a name in it
+    let (folder, start) = match typed.rfind(is_separator) {
+        Some(at) => {
+            let after = at + typed[at..].chars().next().map_or(1, char::len_utf8);
+            typed.split_at(after)
+        }
+        None => ("", typed.as_str()),
+    };
+    let read = if folder.is_empty() { "." } else { folder };
+    let Ok(entries) = std::fs::read_dir(read) else {
+        return Vec::new();
+    };
+    let hidden_too = start.starts_with('.');
+    let mut names: Vec<Name> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| hidden_too || !name.starts_with('.'))
+        .map(Name)
+        .collect();
+    names.sort_by_key(|name| name.0.to_lowercase());
+    let before = folder.chars().count();
+    let fitting = |found: crate::util::FuzzyResult<Name>| FittingFolder {
+        path: format!("{folder}{}", found.entry.0),
+        hits: found.hits.into_iter().map(|hit| before + hit).collect(),
+    };
+    fuzzy::best(names, start).into_iter().map(fitting).collect()
+}
+
+/// `typed`, with a `~` it starts with as the home folder written out.
+fn written_out(typed: &str, home: Option<&Path>) -> String {
+    let rest = typed.strip_prefix('~');
+    let of_home = rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(is_separator));
+    match (rest, home) {
+        (Some(rest), Some(home)) if of_home => format!("{}{rest}", home.display()),
+        _ => typed.to_string(),
+    }
+}
+
+/// The name of a folder, as it is searched for.
+#[derive(Debug, Clone)]
+struct Name(String);
+
+impl FuzzyEntry for Name {
+    fn key(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The folders a typed path may go on to, looked for away from the front
+/// end: a folder of a share that does not answer holds up nothing else.
+/// It answers [`fitting_folders`] of the path, or nothing if the look
+/// failed.
+#[derive(Debug)]
+pub struct FolderSearch {
+    typed: String,
+    handle: JoinHandle<Vec<FittingFolder>>,
+}
+
+impl FolderSearch {
+    /// Starts to look for the folders `typed` may go on to.
+    pub fn new(typed: String) -> Self {
+        let looked_for = typed.clone();
+        let handle = tokio::task::spawn_blocking(move || fitting_folders(&looked_for));
+        Self { typed, handle }
+    }
+
+    /// The path that is looked for.
+    pub fn typed(&self) -> &str {
+        &self.typed
+    }
+}
+
+impl Future for FolderSearch {
+    type Output = Vec<FittingFolder>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        Pin::new(&mut self.handle)
+            .poll(cx)
+            .map(|found| found.unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::ui::LISTED_AT_MOST;
+
+    /// A folder of its own, holding the folders `names` and a file.
+    fn folder(names: &[&str]) -> TempDir {
+        let root = tempfile::tempdir().expect("a folder of its own");
+        for name in names {
+            fs::create_dir_all(root.path().join(name)).expect("a folder in it");
+        }
+        fs::write(root.path().join("Harbour Lights - 01.mkv"), b"").expect("a file in it");
+        root
+    }
+
+    fn path(root: &TempDir) -> String {
+        root.path().display().to_string()
+    }
+
+    fn paths(found: Vec<FittingFolder>) -> Vec<String> {
+        found.into_iter().map(|found| found.path).collect()
+    }
+
+    #[test]
+    fn the_folders_of_a_typed_folder_are_offered_by_name_and_no_file() {
+        let root = folder(&["videos", "Music", "anime"]);
+        let typed = format!("{}/", path(&root));
+        assert_eq!(
+            paths(fitting_in(&typed, None)),
+            [
+                format!("{typed}anime"),
+                format!("{typed}Music"),
+                format!("{typed}videos")
+            ]
+        );
+    }
+
+    #[test]
+    fn the_start_of_a_name_is_found_as_a_search_finds_in_any_case() {
+        let root = folder(&["videos", "Music", "anime", "video archive"]);
+        let typed = format!("{}/VID", path(&root));
+        let found = fitting_in(&typed, None);
+        let base = path(&root);
+        // those that fit as well as each other in the order of their names
+        assert_eq!(
+            paths(found.clone()),
+            [format!("{base}/video archive"), format!("{base}/videos")]
+        );
+        // the hits are counted in the whole path
+        let before = base.chars().count() + 1;
+        assert_eq!(found[0].hits, [before, before + 1, before + 2]);
+    }
+
+    #[test]
+    fn a_folder_of_a_folder_is_offered_once_it_is_typed() {
+        let root = folder(&["videos/anime", "videos/films"]);
+        let typed = format!("{}/videos/f", path(&root));
+        assert_eq!(
+            paths(fitting_in(&typed, None)),
+            [format!("{}/videos/films", path(&root))]
+        );
+    }
+
+    #[test]
+    fn a_hidden_folder_is_offered_once_a_dot_is_typed() {
+        let root = folder(&["videos", ".cache"]);
+        let base = path(&root);
+        assert_eq!(
+            paths(fitting_in(&format!("{base}/"), None)),
+            [format!("{base}/videos")]
+        );
+        assert_eq!(
+            paths(fitting_in(&format!("{base}/."), None)),
+            [format!("{base}/.cache")]
+        );
+    }
+
+    #[test]
+    fn the_home_folder_is_written_out() {
+        let home = folder(&["Videos", "Documents"]);
+        let base = path(&home);
+        assert_eq!(
+            paths(fitting_in("~/Vid", Some(home.path()))),
+            [format!("{base}/Videos")]
+        );
+        // a name that starts with ~ is a name
+        assert_eq!(written_out("~alice/x", Some(home.path())), "~alice/x");
+        assert_eq!(written_out("~", Some(home.path())), base);
+        assert_eq!(written_out("~/", None), "~/");
+    }
+
+    #[test]
+    fn nothing_typed_and_a_folder_that_is_not_there_fit_nothing() {
+        assert_eq!(fitting_in("", None), []);
+        let root = folder(&["videos"]);
+        let typed = format!("{}/films/", path(&root));
+        assert_eq!(fitting_in(&typed, None), []);
+    }
+
+    #[test]
+    fn as_many_folders_are_offered_as_a_list_shows() {
+        let root = tempfile::tempdir().expect("a folder of its own");
+        for number in 0..=LISTED_AT_MOST {
+            fs::create_dir(root.path().join(format!("{number:04}"))).expect("a folder");
+        }
+        let typed = format!("{}/", path(&root));
+        assert_eq!(fitting_in(&typed, None).len(), LISTED_AT_MOST);
+    }
+
+    #[tokio::test]
+    async fn a_search_answers_what_was_typed() {
+        let root = folder(&["videos"]);
+        let typed = format!("{}/v", path(&root));
+        let search = FolderSearch::new(typed.clone());
+        assert_eq!(search.typed(), typed);
+        assert_eq!(paths(search.await), [format!("{}/videos", path(&root))]);
+    }
+}

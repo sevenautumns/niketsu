@@ -18,7 +18,8 @@ use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::ui::{
-    Action, ChatLine, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface, UserRow,
+    Action, ChatLine, FolderSearch, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface,
+    UserRow,
 };
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::CrosstermBackend;
@@ -143,6 +144,11 @@ pub struct App {
     pub current_playlist_search: Option<FuzzySearch<Video>>,
     /// The search of the library for what the command line offers.
     pub current_completion_search: Option<FuzzySearch<FileEntry>>,
+    /// The look for the folders the command line offers.
+    pub current_completion_folders: Option<FolderSearch>,
+    /// The look for the folders the path typed as a library folder may go
+    /// on to.
+    pub current_folder_search: Option<FolderSearch>,
     pub clipboard: Option<Clipboard>,
     state: State,
     mode: Mode,
@@ -200,6 +206,8 @@ impl App {
             current_browser_search: None,
             current_playlist_search: None,
             current_completion_search: None,
+            current_completion_folders: None,
+            current_folder_search: None,
             clipboard,
             theme_config,
             save_theme,
@@ -389,6 +397,16 @@ impl RatatuiView {
                     self.app.current_completion_search = None;
                     needs_update = true;
                 }
+                Some(found) = OptionFuture::from(self.app.current_completion_folders.as_mut()) => {
+                    self.app.command_input_widget_state.answer_folders(found);
+                    self.app.current_completion_folders = None;
+                    needs_update = true;
+                }
+                Some(found) = OptionFuture::from(self.app.current_folder_search.as_mut()) => {
+                    self.app.media_widget_state.set_fitting(found);
+                    self.app.current_folder_search = None;
+                    needs_update = true;
+                }
                Some(result) = OptionFuture::from(playlist_browser_handle.as_mut()) => {
                     match result {
                         Ok(playlist_browser) => {
@@ -533,6 +551,7 @@ impl RatatuiView {
             Typing::Argument { action, .. } => action.label(),
         };
         self.app.current_completion_search = None;
+        self.app.current_completion_folders = None;
         let state = &mut self.app.command_input_widget_state;
         match command::fits(&line, names) {
             Fits::These(candidates) => state.offer(title, candidates),
@@ -546,7 +565,24 @@ impl RatatuiView {
                 let library = self.model.file_database.get_inner();
                 self.app.current_completion_search = Some(library.fuzzy_search(query));
             }
+            Fits::Folders {
+                before,
+                from,
+                typed,
+            } => {
+                state.wait(title, before, from);
+                self.app.current_completion_folders = Some(FolderSearch::new(typed));
+            }
         }
+    }
+
+    /// Looks for the folders the path typed as a library folder may go on
+    /// to. What was offered for what was typed before is gone.
+    pub(crate) fn look_for_folders(&mut self) {
+        let state = &mut self.app.media_widget_state;
+        state.set_fitting(Vec::new());
+        let typed = state.get_input();
+        self.app.current_folder_search = Some(FolderSearch::new(typed));
     }
 
     fn show_library(&mut self) {

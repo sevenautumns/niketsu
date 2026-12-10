@@ -3,6 +3,7 @@
 //! or a folder, which folder goes, which theme is picked.
 
 use iced::{Task, Theme};
+use niketsu_core::ui::{FittingFolder, FolderSearch};
 
 use crate::message::{Message, MessageHandler};
 use crate::view::ViewModel;
@@ -69,7 +70,49 @@ pub struct FolderInput(pub String);
 
 impl MessageHandler for FolderInput {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        model.settings_widget_state.folder = self.0;
+        model.settings_widget_state.type_folder(self.0.clone());
+        look_for_folders(self.0)
+    }
+}
+
+/// Looks for the folders the path `typed` may go on to, away from the
+/// window.
+pub fn look_for_folders(typed: String) -> Task<Message> {
+    let search = FolderSearch::new(typed.clone());
+    Task::perform(search, move |found| {
+        FoldersFound {
+            typed: typed.clone(),
+            found,
+        }
+        .into()
+    })
+}
+
+/// The folders the path `typed` may go on to were found. They are listed
+/// below the field if it still holds that path.
+#[derive(Debug, Clone)]
+pub struct FoldersFound {
+    pub typed: String,
+    pub found: Vec<FittingFolder>,
+}
+
+impl MessageHandler for FoldersFound {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model
+            .settings_widget_state
+            .list_fitting(&self.typed, self.found);
+        Task::none()
+    }
+}
+
+/// The folder at this place of those that fit what is typed was clicked:
+/// it is filled in, as Tab fills it in.
+#[derive(Debug, Clone)]
+pub struct PickFolder(pub usize);
+
+impl MessageHandler for PickFolder {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.settings_widget_state.fill_in(self.0);
         Task::none()
     }
 }

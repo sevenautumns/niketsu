@@ -92,6 +92,13 @@ pub(crate) fn place(size: Size, anchor: Anchor, screen: Rect) -> Rect {
     Rect::new(room.x + left, room.y + above, width, height)
 }
 
+/// The rows under the field of the library folders that the folders a
+/// typed path may go on to take at most, of `rows`: half of them. The
+/// library folders keep the rest.
+pub(crate) fn fitting(rows: u16) -> u16 {
+    rows / 2
+}
+
 /// How many cells `text` is wide. A character may take two, or none.
 pub(crate) fn width(text: &str) -> u16 {
     u16::try_from(text::Span::raw(text).width()).unwrap_or(u16::MAX)

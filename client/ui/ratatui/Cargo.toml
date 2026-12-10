@@ -28,3 +28,4 @@ arboard = { version = "3.6.1", features = ["wayland-data-control"] }
 [dev-dependencies]
 chrono.workspace = true
 insta = "1"
+tempfile = "3.24"

@@ -1,14 +1,15 @@
+use iced::widget::text::{Rich, Span};
 use iced::widget::{
     Button, Column, Container, Id, Row, Scrollable, TextInput, button, column, pick_list, row,
     space, text, text_input, toggler,
 };
 use iced::{Alignment, Element, Length, Theme};
 use niketsu_core::config::Config;
-use niketsu_core::ui::{Action, TextField, port_note, typed_port};
+use niketsu_core::ui::{Action, FittingFolder, TextField, cut_off_note, port_note, typed_port};
 
 use self::message::{
-    FolderInput, PasswordInput, PortInput, RelayInput, RemoveFolder, RoomInput, ThemeChange,
-    UsernameInput,
+    FolderInput, PasswordInput, PickFolder, PortInput, RelayInput, RemoveFolder, RoomInput,
+    ThemeChange, UsernameInput,
 };
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size, width};
@@ -178,16 +179,20 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
     let library = column![
         text(Action::OpenLibraryFolders.label()).size(text_size::HEADING),
         Column::with_children(folders).spacing(gap::S),
-        row![
-            text_input(TextField::LibraryFolder.placeholder(), &state.folder)
-                .id(Id::new(FOLDER))
-                .on_input(|folder| FolderInput(folder).into())
-                .on_submit(Action::AddLibraryFolder.into()),
-            button(Action::AddLibraryFolder.label())
-                .style(styling::plain)
-                .on_press(Action::AddLibraryFolder.into()),
+        column![
+            row![
+                text_input(TextField::LibraryFolder.placeholder(), &state.folder)
+                    .id(Id::new(FOLDER))
+                    .on_input(|folder| FolderInput(folder).into())
+                    .on_submit(Action::AddLibraryFolder.into()),
+                button(Action::AddLibraryFolder.label())
+                    .style(styling::plain)
+                    .on_press(Action::AddLibraryFolder.into()),
+            ]
+            .spacing(gap::S),
+            fitting(state),
         ]
-        .spacing(gap::S),
+        .spacing(gap::XS),
     ]
     .spacing(gap::M);
 
@@ -202,6 +207,45 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
         .max_width(width::FORM)
         .center_y(Length::Shrink)
         .into()
+}
+
+/// The folders the path typed into the field of the folders may go on
+/// to, below it, what fits the typed underlined: the one filled in last is
+/// picked, and a click fills one in. Nothing while none fits.
+fn fitting(state: &SettingsWidgetState) -> Column<'_, Message> {
+    let mut listed = Column::new().spacing(gap::XS);
+    if let Some((note, tone)) = cut_off_note(state.fitting.len()) {
+        listed = listed.push(text(note).style(styling::tone(tone)));
+    }
+    let rows = state.fitting.iter().enumerate().map(|(index, found)| {
+        let picked = state.stepped == Some(index);
+        button(Rich::with_spans(path(found)).width(Length::Fill))
+            .padding(gap::XS)
+            .width(Length::Fill)
+            .on_press(PickFolder(index).into())
+            .style(styling::list_row(picked))
+            .into()
+    });
+    listed.extend(rows)
+}
+
+/// The path of a folder that fits, with what fits the typed underlined.
+fn path(found: &FittingFolder) -> Vec<Span<'_, Message>> {
+    let mut spans: Vec<Span<'_, Message>> = Vec::new();
+    let mut run = String::new();
+    let mut underlined = false;
+    for (index, char) in found.path.chars().enumerate() {
+        let hit = found.hits.contains(&index);
+        if hit != underlined && !run.is_empty() {
+            spans.push(Span::new(std::mem::take(&mut run)).underline(underlined));
+        }
+        underlined = hit;
+        run.push(char);
+    }
+    if !run.is_empty() {
+        spans.push(Span::new(run).underline(underlined));
+    }
+    spans
 }
 
 /// What is typed into the join form.
@@ -250,6 +294,10 @@ pub struct SettingsWidgetState {
     reached: ReachedAt,
     /// A library folder being typed.
     folder: String,
+    /// The folders it may go on to.
+    fitting: Vec<FittingFolder>,
+    /// The one of them filled in last.
+    stepped: Option<usize>,
     active: bool,
 }
 
@@ -260,6 +308,8 @@ impl SettingsWidgetState {
             reached: ReachedAt::of(config),
             config: config.clone(),
             folder: String::new(),
+            fitting: Vec::new(),
+            stepped: None,
             active: false,
         }
     }
@@ -327,8 +377,57 @@ impl SettingsWidgetState {
         self.config.media_dirs = folders;
     }
 
+    /// `folder` is typed as a library folder: what was listed for what
+    /// was typed before is gone.
+    pub fn type_folder(&mut self, folder: String) {
+        self.folder = folder;
+        self.fitting.clear();
+        self.stepped = None;
+    }
+
+    /// Lists `found` below the field, the folders the path `typed` may go
+    /// on to, if the field still holds it.
+    pub fn list_fitting(&mut self, typed: &str, found: Vec<FittingFolder>) {
+        if self.folder == typed {
+            self.fitting = found;
+            self.stepped = None;
+        }
+    }
+
+    /// The folders listed below the field.
+    #[cfg(test)]
+    pub fn fitting(&self) -> &[FittingFolder] {
+        &self.fitting
+    }
+
+    /// The folder in the field.
+    #[cfg(test)]
+    pub fn folder(&self) -> &str {
+        &self.folder
+    }
+
+    /// Fills in the next of the folders that fit, from the last on to the
+    /// first. They stay listed until something is typed.
+    pub fn fill_in_next(&mut self) {
+        let count = self.fitting.len();
+        if count > 0 {
+            let next = self.stepped.map_or(0, |at| (at + 1) % count);
+            self.fill_in(next);
+        }
+    }
+
+    /// Fills in the folder at `index` of those that fit.
+    pub fn fill_in(&mut self, index: usize) {
+        if let Some(found) = self.fitting.get(index) {
+            self.folder = found.path.clone();
+            self.stepped = Some(index);
+        }
+    }
+
     /// The folder that was typed, if any, which leaves the field empty.
     pub fn take_folder(&mut self) -> Option<String> {
+        self.fitting.clear();
+        self.stepped = None;
         let folder = std::mem::take(&mut self.folder);
         let folder = folder.trim();
         (!folder.is_empty()).then(|| folder.to_string())

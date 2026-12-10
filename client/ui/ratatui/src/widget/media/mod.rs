@@ -1,14 +1,17 @@
 use delegate::delegate;
-use niketsu_core::ui::{Action, TextField};
+use niketsu_core::ui::{Action, FittingFolder, TextField};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::Line;
-use ratatui::widgets::{List, ListItem, Padding, StatefulWidget, Widget};
+use ratatui::widgets::{
+    HighlightSpacing, List, ListItem, ListState, Padding, StatefulWidget, Widget,
+};
 use tui_textarea::Input;
 
 use super::nav::ListNavigationState;
-use super::size::Span;
-use super::{OverlayWidgetState, TextAreaWrapper, overlay, rule};
+use super::size::{self, Span};
+use super::{OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, rule};
+use crate::keymap::Step;
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub struct MediaDirWidget;
@@ -18,6 +21,10 @@ pub struct MediaDirWidgetState {
     media_paths: Vec<String>,
     input_field: TextAreaWrapper,
     nav_state: ListNavigationState,
+    /// The folders what is typed may go on to.
+    fitting: Vec<FittingFolder>,
+    /// The one of them taken last by stepping through them, as the cursor.
+    stepped: ListState,
     theme: ThemeWrapper,
 }
 
@@ -33,6 +40,8 @@ impl MediaDirWidgetState {
             media_paths: paths,
             input_field: TextAreaWrapper::default(),
             nav_state: Default::default(),
+            fitting: Vec::new(),
+            stepped: ListState::default(),
             theme: ThemeWrapper::new(theme),
         };
         widget.select(Some(0));
@@ -64,6 +73,37 @@ impl MediaDirWidgetState {
         self.media_paths.push(path);
         self.update_len();
         self.input_field = TextAreaWrapper::default();
+        self.set_fitting(Vec::new());
+    }
+
+    /// Lists `found`, the folders what is typed may go on to, under the
+    /// field.
+    pub fn set_fitting(&mut self, found: Vec<FittingFolder>) {
+        self.fitting = found;
+        self.stepped = ListState::default();
+    }
+
+    /// The folders listed under the field.
+    pub fn fitting(&self) -> &[FittingFolder] {
+        &self.fitting
+    }
+
+    /// Takes the next of the folders that fit in place of what is typed,
+    /// or the one before; from the last on to the first, and the other way
+    /// round. They stay listed until something is typed.
+    pub fn step(&mut self, step: Step) {
+        let count = self.fitting.len();
+        if count == 0 {
+            return;
+        }
+        let to = match (self.stepped.selected(), step) {
+            (None, Step::Forward) => 0,
+            (None, Step::Back) => count - 1,
+            (Some(at), Step::Forward) => (at + 1) % count,
+            (Some(at), Step::Back) => (at + count - 1) % count,
+        };
+        self.stepped.select(Some(to));
+        self.input_field = TextAreaWrapper::filled(&self.fitting[to].path);
     }
 
     pub fn remove_path(&mut self) {
@@ -80,6 +120,7 @@ impl MediaDirWidgetState {
     pub fn reset_all(&mut self) {
         self.select(Some(0));
         self.input_field = TextAreaWrapper::default();
+        self.set_fitting(Vec::new());
     }
 
     pub fn input(&mut self, event: impl Into<Input>) {
@@ -111,8 +152,18 @@ impl StatefulWidget for MediaDirWidget {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = state.theme.inner();
         let outer_block = overlay(Action::OpenLibraryFolders.label(), theme);
-        let [input, folders] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
+        let [input, below] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
             .areas(outer_block.inner(area));
+        // the folders that fit, under a rule of their own, and the library
+        // folders below them
+        let fitting_rows = match state.fitting.len() {
+            0 => 0,
+            count => u16::try_from(count + 1)
+                .unwrap_or(u16::MAX)
+                .min(size::fitting(below.height)),
+        };
+        let [fitting, folders] =
+            Layout::vertical([Constraint::Length(fitting_rows), Constraint::Min(0)]).areas(below);
 
         let media_dirs: Vec<ListItem> = state
             .media_paths
@@ -131,5 +182,37 @@ impl StatefulWidget for MediaDirWidget {
             .input_field
             .render(input, buf, theme, TextField::LibraryFolder, true);
         state.nav_state.render(media_path_list, folders, buf);
+        if !state.fitting.is_empty() {
+            render_fitting(state, fitting, buf);
+        }
     }
+}
+
+/// The folders a typed path may go on to, in `area` under the field: a
+/// rule that counts them, then the folders, what fits the typed underlined.
+fn render_fitting(state: &mut MediaDirWidgetState, area: Rect, buf: &mut Buffer) {
+    let theme = state.theme.inner();
+    let count = state.fitting.len();
+    let taken = state.stepped.selected();
+    let rows: Vec<ListItem> = state
+        .fitting
+        .iter()
+        .enumerate()
+        .map(|(index, found)| {
+            let style = match taken == Some(index) {
+                true => theme.cursor(),
+                false => theme.base(),
+            };
+            ListItem::new(mark_hits(&found.path, &found.hits, style))
+        })
+        .collect();
+    let block = rule(format!("{count}"), theme)
+        .title_top(cut_off_line(count, theme))
+        .padding(Padding::left(1));
+    let list = List::new(rows)
+        .block(block)
+        .highlight_symbol(CURSOR)
+        .highlight_spacing(HighlightSpacing::Always)
+        .highlight_style(theme.cursor());
+    StatefulWidget::render(list, area, buf, &mut state.stepped);
 }

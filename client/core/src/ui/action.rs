@@ -240,7 +240,7 @@ impl Action {
             Action::Open => "Go into the pane to act on what it holds.",
             Action::Confirm => "Take over what you typed.",
             Action::Back => "Leave where you are and drop what you typed.",
-            Action::Complete => "Fill in the next of the actions or names that fit what is typed.",
+            Action::Complete => "Fill in the next of what fits what is typed.",
             Action::EarlierLines => "Bring back a line typed before.",
         }
     }
