@@ -128,7 +128,7 @@ impl ViewModel {
                     }
                 }
                 // the recently added videos stay, to add more of them, as
-                // their pane does in the TUI
+                // their overlay does in the TUI
                 Place::Search(of @ Search::Recent) => {
                     let recent = self.search(of).selected();
                     self.add_below_picked(recent);

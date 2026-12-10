@@ -372,9 +372,10 @@ says it once it has answered, not while it looks.
   `widget/size.rs`. A side is as long as its content where that is known,
   and a share of the screen within bounds where it is not: `NARROW` (half,
   60 to 90 columns) for a form, the library folders and the help, `WIDE`
-  (four fifths, 76 to 160) where something is searched; `SHORT` (half, 14
-  to 24 rows) for the library folders and the help, `TALL` (four fifths,
-  20 to 48) where something is searched. No overlay is larger than the
+  (four fifths, 76 to 160) where something is searched and for the
+  recently added videos; `SHORT` (half, 14 to 24 rows) for the library
+  folders and the help, `TALL` (four fifths, 20 to 48) where something is
+  searched and for the recently added videos. No overlay is larger than the
   screen, and none covers the footer, which says its keys. All lie in the
   middle but the menu, which is at the lower right, and what the command
   line offers, at the lower left above it.
@@ -382,6 +383,12 @@ says it once it has answered, not while it looks.
   under the field, below a rule that counts them, in at most half of the
   rows below the field; the library folders keep the rest. Tab fills in the
   next of them and Shift+Tab the one before, as on the command line.
+- The recently added videos are an overlay, as they are a modal in the
+  window: opened from the menu and by `recent` on the command line, and
+  on a time span typed there (`span past week`). Left and Right step
+  through the time spans, `x` takes the next row into the selection, and
+  Enter adds the selected videos below the cursor of the playlist and
+  leaves the overlay open, to add more of them.
 - A form is a row for each field, its label and then its value, with a free
   row between two fields and free cells around them all. No field has a
   frame of its own. On a terminal too short for that, the free rows go

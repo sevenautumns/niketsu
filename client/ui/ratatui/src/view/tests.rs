@@ -38,9 +38,9 @@ use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, FittingFolder, Join, LISTED_AT_MOST, LineError,
     Listed, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange,
-    PlaylistStep, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, Tone, UserChange,
-    UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note, nothing_listed,
-    port_note, sharing_note,
+    PlaylistStep, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, Timespan, Tone,
+    UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note,
+    nothing_listed, port_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -278,6 +278,7 @@ impl Tui {
             OverlayState::Settings(_) => app.settings_widget_state.area(screen),
             OverlayState::BrowserSearch(_) => app.browser_search_widget_state.area(screen),
             OverlayState::PlaylistSearch(_) => app.playlist_search_widget_state.area(screen),
+            OverlayState::Recently(_) => app.recently_widget_state.area(screen),
             OverlayState::Option(_) => app.options_widget_state.area(screen),
             OverlayState::MediaDir(_) => app.media_widget_state.area(screen),
             OverlayState::PlaylistBrowser(_) => app.playlist_browser_widget_state.area(screen),
@@ -615,17 +616,6 @@ async fn pane_database() {
 }
 
 #[tokio::test]
-async fn pane_recently() {
-    let mut tui = Tui::in_room().await;
-    // up from the playlist, in, down one, the selection extended by one
-    tui.press(KeyCode::Up)
-        .press(KeyCode::Enter)
-        .press(KeyCode::Down)
-        .press(KeyCode::Char('x'));
-    assert_screen("pane_recently_entered", tui.pane(|panes| panes.recently));
-}
-
-#[tokio::test]
 async fn pane_playlist() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Enter);
@@ -849,7 +839,8 @@ async fn more_recently_added_videos_than_there_may_be_are_cut_off_with_a_note() 
         .file_database(FileStore::from_iter((0..=at_most).map(file)));
     tui.published().await;
 
-    let recent = tui.pane(|panes| panes.recently);
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('a'));
+    let recent = tui.overlay();
     let (cut_off, _) = cut_off_note(at_most).expect("a note");
     assert!(recent.contains(&cut_off), "{recent}");
     assert!(recent.contains(&format!("({at_most})")), "{recent}");
@@ -863,6 +854,79 @@ async fn overlay_search_playlist() {
     tui.type_text("harb");
     tui.searched().await;
     assert_screen("overlay_search_playlist", tui.overlay());
+}
+
+#[tokio::test]
+async fn overlay_recently() {
+    let mut tui = Tui::in_room().await;
+    // from the menu, down one, the selection extended by one
+    tui.press(KeyCode::Char(' '))
+        .press(KeyCode::Char('a'))
+        .press(KeyCode::Down)
+        .press(KeyCode::Char('x'));
+    assert_eq!(tui.context(), Context::Recently);
+    assert_screen("overlay_recently", tui.overlay());
+}
+
+/// Enter adds the selected videos below the cursor of the playlist, and
+/// leaves the recently added videos open, to add more of them.
+#[tokio::test]
+async fn the_recently_added_videos_are_added_below_the_cursor_and_stay_open() {
+    let mut tui = Tui::in_room().await;
+    // a playlist of two videos, the cursor on the first
+    tui.core
+        .playlist(Playlist::from_iter([URL, NOT_IN_LIBRARY]));
+    tui.published().await;
+    tui.press(KeyCode::Enter);
+
+    // the newest two
+    tui.press(KeyCode::Char(' '))
+        .press(KeyCode::Char('a'))
+        .press(KeyCode::Char('x'))
+        .press(KeyCode::Enter);
+    assert_eq!(tui.context(), Context::Recently);
+    assert_eq!(tui.asked_playlist(), [URL, FIRST, PLAYING, NOT_IN_LIBRARY]);
+
+    tui.press(KeyCode::Esc);
+    assert_eq!(tui.context(), Context::Playlist);
+}
+
+/// They open anew: the cursor on the first row, nothing else selected,
+/// and the time span as it was picked.
+#[tokio::test]
+async fn the_recently_added_videos_open_anew_on_the_time_span_picked_last() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' '))
+        .press(KeyCode::Char('a'))
+        .press(KeyCode::Left);
+    let picked = tui.overlay();
+    assert!(picked.contains(Timespan::Week.label()), "{picked}");
+
+    tui.press(KeyCode::Down)
+        .press(KeyCode::Char('x'))
+        .press(KeyCode::Esc);
+    assert_eq!(tui.context(), Context::Panes);
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('a'));
+    assert_eq!(tui.overlay(), picked);
+}
+
+/// A time span typed on the command line opens the recently added
+/// videos on it, as picking one does in the window.
+#[tokio::test]
+async fn a_time_span_typed_opens_the_recently_added_videos_on_it() {
+    let mut tui = Tui::in_room().await;
+    tui.command("span past week");
+    assert_eq!(tui.context(), Context::Recently);
+    let recent = tui.overlay();
+    assert!(recent.contains(Timespan::Week.label()), "{recent}");
+    assert!(
+        recent.contains(THIRD) && !recent.contains(ACCENTED),
+        "{recent}"
+    );
+
+    tui.press(KeyCode::Esc).command("recent");
+    assert_eq!(tui.context(), Context::Recently);
+    assert!(tui.overlay().contains(Timespan::Week.label()));
 }
 
 #[tokio::test]
@@ -925,6 +989,7 @@ fn overlays() -> Vec<(&'static str, Vec<KeyCode>)> {
         ("library_folders", menu('m')),
         ("search_library", menu('/')),
         ("search_playlist", vec![KeyCode::Enter, KeyCode::Char('/')]),
+        ("recently", menu('a')),
         ("saved_playlists", menu('b')),
         ("video_name", video_name),
         ("help", vec![KeyCode::Char('?')]),
@@ -1129,7 +1194,7 @@ async fn an_overlay_is_left_by_esc_and_by_the_key_that_opened_it_and_by_no_other
 async fn every_overlay_of_the_menu_leads_back_to_where_it_was_opened() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Enter);
-    for key in ['l', 'c', '/', 'b', 'm', 'h'] {
+    for key in ['l', 'c', '/', 'a', 'b', 'm', 'h'] {
         tui.press(KeyCode::Char(' ')).press(KeyCode::Char(key));
         assert_ne!(tui.context(), Context::Playlist, "{key} opens nothing");
         assert_ne!(tui.context(), Context::Menu, "{key} leaves the menu open");
@@ -1371,7 +1436,8 @@ async fn every_action_that_is_about_something_takes_it_on_the_line() {
     assert_eq!(saved_themes(), ["Tokyo Night"]);
 
     tui.command("span past day");
-    assert!(tui.pane(|panes| panes.recently).contains("Past day"));
+    assert!(tui.overlay().contains("Past day"));
+    tui.press(KeyCode::Esc);
 
     tui.command("search harbour");
     assert_eq!(tui.context(), Context::SearchLibrary);
@@ -1702,13 +1768,13 @@ async fn a_user_who_shares_the_playing_video_is_marked() {
 #[tokio::test]
 async fn the_time_span_steps_on_and_back() {
     let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Up).press(KeyCode::Enter);
-    let before = tui.pane(|panes| panes.recently);
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('a'));
+    let before = tui.overlay();
 
     tui.press(KeyCode::Right);
-    assert_ne!(tui.pane(|panes| panes.recently), before);
+    assert_ne!(tui.overlay(), before);
     tui.press(KeyCode::Left);
-    assert_eq!(tui.pane(|panes| panes.recently), before);
+    assert_eq!(tui.overlay(), before);
 }
 
 #[tokio::test]

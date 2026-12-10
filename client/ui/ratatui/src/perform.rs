@@ -17,6 +17,7 @@ use crate::handler::options::Options;
 use crate::handler::playlist::search::PlaylistSearch;
 use crate::handler::playlist::video_overlay::VideoName;
 use crate::handler::playlist_browser::PlaylistBrowserOverlay;
+use crate::handler::recently::Recently;
 use crate::handler::search::BrowserSearch;
 use crate::handler::settings::Settings;
 use crate::handler::{OverlayState, State};
@@ -252,8 +253,11 @@ impl RatatuiView {
                 self.app.open(OverlayState::from(BrowserSearch {}));
                 self.app.search_browser("".to_string());
             }
-            Action::ShowRecentlyAdded => self.transition_enter(State::Recently),
-            Action::ChooseTimespan => self.app.recently_widget_state.step_timespan(step),
+            Action::ShowRecentlyAdded => self.open_recently(),
+            Action::ChooseTimespan => match context {
+                C::Recently => self.app.recently_widget_state.step_timespan(step),
+                _ => self.open_recently(),
+            },
             Action::OpenSavedPlaylists => {
                 self.app.read_saved();
                 self.app.open(OverlayState::from(PlaylistBrowserOverlay {}))
@@ -387,7 +391,7 @@ impl RatatuiView {
             Action::MoveToLast => self.in_list(context, |list| list.last()),
             Action::FocusNext => match context {
                 C::Panes => self.focus(Some(self.app.current_state().next())),
-                C::Users | C::Chat | C::ChatInput | C::Recently | C::Playlist => {
+                C::Users | C::Chat | C::ChatInput | C::Playlist => {
                     self.transition_enter(self.app.current_state().next())
                 }
                 C::JoinRoom => self.app.login_widget_state.next_state(),
@@ -400,6 +404,7 @@ impl RatatuiView {
                 | C::LibraryFolders
                 | C::SearchLibrary
                 | C::SearchPlaylist
+                | C::Recently
                 | C::SavedPlaylists
                 | C::VideoName
                 | C::CommandLine
@@ -407,7 +412,7 @@ impl RatatuiView {
             },
             Action::FocusPrevious => match context {
                 C::Panes => self.focus(Some(self.app.current_state().previous())),
-                C::Users | C::Chat | C::ChatInput | C::Recently | C::Playlist => {
+                C::Users | C::Chat | C::ChatInput | C::Playlist => {
                     self.transition_enter(self.app.current_state().previous())
                 }
                 C::JoinRoom => self.app.login_widget_state.previous_state(),
@@ -420,6 +425,7 @@ impl RatatuiView {
                 | C::LibraryFolders
                 | C::SearchLibrary
                 | C::SearchPlaylist
+                | C::Recently
                 | C::SavedPlaylists
                 | C::VideoName
                 | C::CommandLine
@@ -447,9 +453,7 @@ impl RatatuiView {
             },
             Action::Back => match context {
                 C::Panes => {}
-                C::Users | C::Chat | C::ChatInput | C::Recently | C::Playlist => {
-                    self.leave_widget()
-                }
+                C::Users | C::Chat | C::ChatInput | C::Playlist => self.leave_widget(),
                 C::CommandLine => {
                     self.app.reset_overlay();
                     self.app.current_completion_search = None;
@@ -473,6 +477,7 @@ impl RatatuiView {
                 | C::SettingsJoinOnStart
                 | C::SettingsKeepSharing
                 | C::SettingsTheme
+                | C::Recently
                 | C::VideoName
                 | C::Help => self.app.reset_overlay(),
                 C::HelpFilter => self.app.help_widget_state.stop_filter(true),
@@ -580,6 +585,9 @@ impl RatatuiView {
             Action::ChooseTimespan => {
                 let timespan =
                     command::timespan(&value).ok_or(LineError::NoTimespan(value.clone()))?;
+                if self.app.context() != Context::Recently {
+                    self.open_recently();
+                }
                 self.app.recently_widget_state.set_timespan(timespan);
             }
             Action::SearchLibrary => {
@@ -730,6 +738,13 @@ impl RatatuiView {
         if let Some(first) = self.model.playlist.get_inner_arc().find(&first) {
             self.app.playlist_widget_state.select_from(first, pasted);
         }
+    }
+
+    /// Opens the recently added videos anew, on the time span picked
+    /// last.
+    fn open_recently(&mut self) {
+        self.app.recently_widget_state.open();
+        self.app.open(OverlayState::from(Recently {}));
     }
 
     fn close_library_search(&mut self) {

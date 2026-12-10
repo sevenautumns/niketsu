@@ -5,7 +5,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │Enter a room with a username, a room name and a password.                │
 │                                                                         │
 │ / Part of a name or a key                                               │
-│Menu─────────────────────────────────────────────────────────────────7/16│
+│Menu─────────────────────────────────────────────────────────────────6/16│
 │ > l           Join room                                                 │
 │   r           Ready                                                     │
 │   f           Share this video                                          │

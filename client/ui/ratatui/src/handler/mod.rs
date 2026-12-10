@@ -10,6 +10,7 @@ use self::help::Help;
 use self::login::Login;
 use self::media::MediaDir;
 use self::options::Options;
+use self::recently::Recently;
 use self::search::BrowserSearch;
 use crate::keymap::Context;
 use crate::view::App;
@@ -21,6 +22,7 @@ pub(crate) mod media;
 pub(crate) mod options;
 pub(crate) mod playlist;
 pub(crate) mod playlist_browser;
+pub(crate) mod recently;
 pub(crate) mod search;
 pub(crate) mod settings;
 
@@ -36,7 +38,6 @@ pub enum State {
     ChatInput,
     Users,
     Playlist,
-    Recently,
 }
 
 impl State {
@@ -44,8 +45,7 @@ impl State {
     /// pane, the field a message is written in after the chat it is for.
     pub fn next(self) -> State {
         match self {
-            State::Users => State::Recently,
-            State::Recently => State::Playlist,
+            State::Users => State::Playlist,
             State::Playlist => State::Chat,
             State::Chat => State::ChatInput,
             State::ChatInput => State::Users,
@@ -59,8 +59,7 @@ impl State {
             State::Users => State::ChatInput,
             State::ChatInput => State::Chat,
             State::Chat => State::Playlist,
-            State::Playlist => State::Recently,
-            State::Recently => State::Users,
+            State::Playlist => State::Users,
         }
     }
 
@@ -68,8 +67,7 @@ impl State {
         match self {
             State::Chat => Some(State::Users),
             State::ChatInput => Some(State::Chat),
-            State::Playlist => Some(State::Recently),
-            State::Users | State::Recently => None,
+            State::Users | State::Playlist => None,
         }
     }
 
@@ -77,14 +75,12 @@ impl State {
         match self {
             State::Users => Some(State::Chat),
             State::Chat => Some(State::ChatInput),
-            State::Recently => Some(State::Playlist),
             State::ChatInput | State::Playlist => None,
         }
     }
 
     pub fn left(self) -> Option<State> {
         match self {
-            State::Recently => Some(State::Users),
             State::Playlist => Some(State::Chat),
             State::Users | State::Chat | State::ChatInput => None,
         }
@@ -92,9 +88,8 @@ impl State {
 
     pub fn right(self) -> Option<State> {
         match self {
-            State::Users => Some(State::Recently),
-            State::Chat | State::ChatInput => Some(State::Playlist),
-            State::Recently | State::Playlist => None,
+            State::Users | State::Chat | State::ChatInput => Some(State::Playlist),
+            State::Playlist => None,
         }
     }
 
@@ -105,7 +100,6 @@ impl State {
             State::ChatInput => Context::ChatInput,
             State::Users => Context::Users,
             State::Playlist => Context::Playlist,
-            State::Recently => Context::Recently,
         }
     }
 }
@@ -114,13 +108,7 @@ impl State {
 mod tests {
     use super::*;
 
-    const PANES: [State; 5] = [
-        State::Users,
-        State::Recently,
-        State::Playlist,
-        State::Chat,
-        State::ChatInput,
-    ];
+    const PANES: [State; 4] = [State::Users, State::Playlist, State::Chat, State::ChatInput];
 
     #[test]
     fn the_focus_goes_round_through_every_pane_and_back_the_same_way() {
@@ -153,6 +141,7 @@ pub enum OverlayState {
     PlaylistSearch(PlaylistSearch),
     Option(Options),
     MediaDir(MediaDir),
+    Recently(Recently),
     PlaylistBrowser(PlaylistBrowserOverlay),
     VideoName(VideoName),
     Help(Help),
@@ -170,6 +159,7 @@ impl OverlayState {
             OverlayState::PlaylistSearch(_) => Context::SearchPlaylist,
             OverlayState::Option(_) => Context::Menu,
             OverlayState::MediaDir(_) => Context::LibraryFolders,
+            OverlayState::Recently(_) => Context::Recently,
             OverlayState::PlaylistBrowser(_) => Context::SavedPlaylists,
             OverlayState::VideoName(_) => Context::VideoName,
             OverlayState::Help(_) => Context::Help,

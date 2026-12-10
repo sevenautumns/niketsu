@@ -5,7 +5,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │Move back to the previous pane, field or tab.                            │
 │                                                                         │
 │ / Part of a name or a key                                               │
-│Settings─────────────────────────────────────────────────────────────9/16│
+│Settings─────────────────────────────────────────────────────────────8/16│
 │ > Up, Shift+Tab  Previous                                               │
 │   Down, Tab      Next                                                   │
 │                  Relay                                                  │
