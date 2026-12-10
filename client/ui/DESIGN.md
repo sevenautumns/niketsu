@@ -146,15 +146,15 @@ playlist** the **Saved playlists**. Every other action's title is its label.
 | `Muted` | context, not content | timestamps, activity lines ("max paused playback"), log lines, placeholders |
 | `Accent` | where you are | focus, cursor, the playing video (with `▶`) |
 | `Good` | as it should be | Ready; an active share |
-| `Warning` | needs attention soon | Not ready; "not in your library"; "Not in a room"; warnings |
+| `Warning` | needs attention soon | Not ready; a video that is not in your library (with `!`) and how many there are; "Not in a room"; warnings |
 | `Error` | it did not work | failed actions; a destructive control |
 
 - A chat line is `time`, optional `author`, `text`, `Tone`. No source header
   ("Internal notification", "Room notification") is ever shown. The user's
   own name is bold.
 - A fuzzy match is marked by **underline**, not colour, in both UIs.
-- Markers: `▶` playing (both UIs). `>` cursor (TUI only). They never share a
-  glyph.
+- Markers: `▶` playing and `!` a video that is not in your library (both
+  UIs). `>` cursor (TUI only). No two share a glyph.
 
 ## 6. Saving
 
@@ -252,8 +252,9 @@ says it once it has answered, not while it looks.
   bordered sits inside something bordered; inside a pane, space and headings
   separate. The library is one row above the panes and has no frame.
 - A pane says above its content what it is, how many rows it holds, and on
-  the right what is not the normal state: the room on the users, "Sharing"
-  on the playlist.
+  the right what is not the normal state: the room on the users; on the
+  playlist how many of its videos are not in your library ("3 not in your
+  library") and "Sharing", in that order.
 - Buttons: `primary` for the one main action of a view, at most one; `plain`
   for the rest; `destructive` for removal only. A button's colour never shows
   state.
@@ -270,9 +271,13 @@ says it once it has answered, not while it looks.
   they lie together. Where they no longer do, or one of them is gone, only
   the video under the cursor stays picked: nothing is done to a video the
   user did not pick.
-- A playlist row is `▶` if it plays, the name, and at the end of the
-  row what core notes about the video; a name too long for the row is cut
-  so that the note is read.
+- A playlist row is `▶` if it plays, the name, and at the end of the row
+  `!` for a video that is not in your library, whose name is `Warning`
+  then, but the playing video's, which stays `Accent`. The words are said
+  once, beside the heading. A name too long for the row is clipped, `gap::S`
+  short of the `!`: iced 0.14 cannot end a clipped text in an ellipsis, as
+  the TUI's `…` does. A later iced that can takes it, with `gap::XS`
+  before it.
 - The menu of a playlist video is the menu of the picked videos: a right
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to
@@ -409,9 +414,13 @@ says it once it has answered, not while it looks.
   does nothing there.
 - What a frame says besides its title is on its right: the room on the
   users, the time span on the recently added videos, "Sharing" on the
-  playlist; a count is at its lower right.
-- A playlist row is `▶` if it plays, the name, and what core notes about
-  the video. A name too long for the row is cut so that the note is read.
+  playlist; a count is at its lower right. How many videos of the playlist
+  are not in your library is at its lower left.
+- A playlist row is `▶` if it plays, the name, and `!` at the right edge of
+  the row for a video that is not in your library, at least a cell from the
+  name; its name is `Warning` then, but the playing video's, which stays
+  `Accent`. A name too long for the row is cut so that the `!` is read, and
+  ends in a space and `…`: one space, never two.
 - A scrollbar is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says

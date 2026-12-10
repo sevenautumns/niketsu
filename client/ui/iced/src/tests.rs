@@ -45,9 +45,10 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::{HistorySteps, UserList};
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST, Listed,
-    PlaylistChange, PlaylistStep, RestoreDefaults, RoomStatus, Scope, SettingsChange, TextField,
-    Timespan, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserMessage,
-    UserRow, VideoChange, cut_off_note, nothing_listed, port_note, video_count,
+    PlaylistChange, PlaylistRow, PlaylistStep, RestoreDefaults, RoomStatus, Scope, SettingsChange,
+    TextField, Timespan, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait,
+    UserMessage, UserRow, VideoChange, cut_off_note, not_in_library_note, nothing_listed,
+    port_note, sharing_note, video_count,
 };
 use niketsu_core::user::UserStatus;
 
@@ -1072,6 +1073,33 @@ async fn the_split_of_the_panes_is_written_down_once_it_rests() {
 }
 
 // the main window
+
+#[tokio::test]
+async fn the_playlist_says_once_how_many_of_its_videos_are_not_in_the_library() {
+    let mut window = Window::in_room().await;
+    let (note, _) = not_in_library_note(window.view_model.playlist_widget_state.rows())
+        .expect("a video that is not in the library");
+    assert_eq!(note, "1 not in your library");
+    assert!(window.shows(&note), "beside the heading");
+    // the row has its mark and no words
+    assert!(window.shows(PlaylistRow::NOT_IN_LIBRARY_MARK));
+    assert!(!window.shows(PlaylistRow::NOT_IN_LIBRARY));
+
+    // beside the note of sharing
+    window.core.video_share(true);
+    window.published();
+    assert!(window.shows(&note));
+    let (sharing, _) = sharing_note(true).expect("a note while sharing");
+    assert!(window.shows(sharing));
+
+    // a playlist whose videos are all in the library says nothing of it
+    window.core.playlist(Playlist::from_iter([FIRST, PLAYING]));
+    window.published();
+    let said = window.texts();
+    let noted = |shown: &String| shown.contains(PlaylistRow::NOT_IN_LIBRARY);
+    assert!(!said.iter().any(noted), "{said:?}");
+    assert!(!window.shows(PlaylistRow::NOT_IN_LIBRARY_MARK));
+}
 
 #[tokio::test]
 async fn the_controls_of_the_window_ask_core() {

@@ -1,6 +1,8 @@
+use std::borrow::Cow;
+
 use delegate::delegate;
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::ui::{Pane, PlaylistRow, sharing_note};
+use niketsu_core::ui::{Pane, PlaylistRow, not_in_library_note, sharing_note};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
@@ -13,8 +15,11 @@ use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub(crate) mod video_overlay;
 
-/// How far what a row says besides its name is from the name.
-const NOTE_GAP: usize = 2;
+/// How far the mark at the end of a row is from the name.
+const MARK_GAP: usize = 1;
+/// What a name that is cut ends in: a space, so that the dots do not
+/// crowd the name, and the dots.
+const CUT: &str = " …";
 
 pub struct PlaylistWidget;
 
@@ -107,11 +112,16 @@ impl PlaylistWidgetState {
     }
 }
 
+/// How many cells `text` takes on the screen.
+fn cells(text: &str) -> usize {
+    textwrap::core::display_width(text)
+}
+
 /// The start of `name` that is no wider than `width` cells.
-fn fit(name: &str, width: usize) -> &str {
+fn head(name: &str, width: usize) -> &str {
     let mut used = 0;
     for (index, char) in name.char_indices() {
-        used += textwrap::core::display_width(char.encode_utf8(&mut [0; 4]));
+        used += cells(char.encode_utf8(&mut [0; 4]));
         if used > width {
             return &name[..index];
         }
@@ -119,28 +129,43 @@ fn fit(name: &str, width: usize) -> &str {
     name
 }
 
+/// `name` in at most `width` cells: whole where it fits, else the start of
+/// it that fits before [`CUT`], without spaces of its own at its end. A
+/// width too small for a letter and the ending takes what fits of the name.
+fn fit(name: &str, width: usize) -> Cow<'_, str> {
+    if cells(name) <= width {
+        return Cow::Borrowed(name);
+    }
+    match head(name, width.saturating_sub(cells(CUT))).trim_end() {
+        "" => Cow::Borrowed(head(name, width)),
+        start => Cow::Owned(format!("{start}{CUT}")),
+    }
+}
+
 /// A video as a row of `width` cells: the mark of the playing video, its
-/// name, and what core notes about it. A name gives way to the note: the
-/// name can be shown in full elsewhere, the note is said nowhere else.
+/// name, and the mark core gives it, if any, at the right edge. A name
+/// gives way to the mark: the name can be shown in full elsewhere.
 fn row(row: &PlaylistRow, selected: bool, width: usize, theme: Theme) -> Line<'static> {
     let style = |tone| match selected {
         true => theme.cursor(),
         false => theme.tone(tone),
     };
-    let mark = match row.playing {
+    let playing = match row.playing {
         true => format!("{} ", PlaylistRow::PLAYING),
         false => String::new(),
     };
-    let mut width = width.saturating_sub(Line::raw(mark.as_str()).width());
-    if let Some((note, _)) = row.note() {
-        width = width.saturating_sub(NOTE_GAP + note.len());
+    let mut room = width.saturating_sub(cells(&playing));
+    if let Some((mark, _)) = row.mark() {
+        room = room.saturating_sub(MARK_GAP + cells(mark));
     }
 
-    let name = format!("{mark}{}", fit(&row.name, width));
-    let mut line = Line::from(Span::styled(name, style(row.tone())));
-    if let Some((note, tone)) = row.note() {
-        line.push_span(Span::styled(" ".repeat(NOTE_GAP), style(row.tone())));
-        line.push_span(Span::styled(note, style(tone)));
+    let name = fit(&row.name, room);
+    let mut line = Line::from(Span::styled(format!("{playing}{name}"), style(row.tone())));
+    if let Some((mark, tone)) = row.mark() {
+        // the marks of all rows stand in one column
+        let gap = room.saturating_sub(cells(&name)) + MARK_GAP;
+        line.push_span(Span::styled(" ".repeat(gap), style(row.tone())));
+        line.push_span(Span::styled(mark, style(tone)));
     }
     line
 }
@@ -153,6 +178,9 @@ impl StatefulWidget for PlaylistWidget {
 
         let mut block = pane(Pane::Playlist.title(), &state.theme)
             .title_bottom(count_line(state.rows.len(), theme));
+        if let Some((note, tone)) = not_in_library_note(&state.rows) {
+            block = block.title_bottom(note_line(note, tone, theme).left_aligned());
+        }
         // sharing is said only while it goes on
         if let Some((note, tone)) = sharing_note(state.video_share) {
             block = block.title_top(note_line(note, tone, theme).right_aligned());
@@ -211,25 +239,51 @@ mod tests {
     }
 
     #[test]
-    fn a_video_that_is_not_in_the_library_says_so() {
-        let said = text(&video("ep1.mkv", true, false), 40);
-        assert_eq!(said, "▶ ep1.mkv  not in your library");
+    fn a_video_that_is_not_in_the_library_has_its_mark_at_the_right_edge() {
+        let said = text(&video("ep1.mkv", false, false), 20);
+        assert_eq!(said, "ep1.mkv            !");
+        let said = text(&video("ep1.mkv", true, false), 20);
+        assert_eq!(said, "▶ ep1.mkv          !");
     }
 
     #[test]
-    fn a_long_name_gives_way_to_the_note() {
+    fn a_long_name_gives_way_to_the_mark_and_never_touches_it() {
         let lost = video("a name that is much too long for its row.mkv", false, false);
-        let said = text(&lost, 30);
-        assert_eq!(said, "a name th  not in your library");
-        assert_eq!(Line::raw(said).width(), 30);
+        let said = text(&lost, 20);
+        assert_eq!(said, "a name that is m … !");
+        assert_eq!(cells(&said), 20);
+        // a name cut short of its room is padded, so that the marks of
+        // all rows stand in one column
+        let said = text(&lost, 19);
+        assert_eq!(said, "a name that is …  !");
+        assert_eq!(cells(&said), 19);
+    }
+
+    #[test]
+    fn a_cut_name_ends_in_one_space_and_the_dots() {
+        let long = video("a name that is much too long for its row.mkv", false, true);
+        let said = text(&long, 16);
+        assert_eq!(said, "a name that is …");
+        assert_eq!(cells(&said), 16);
+        // the space the cut falls behind is not a second one
+        assert_eq!(text(&long, 17), "a name that is …");
+        assert!(!text(&long, 9).contains("  "));
     }
 
     #[test]
     fn a_name_is_cut_by_what_it_takes_on_the_screen() {
         // a wide character takes two cells, an accented one a single one
-        assert_eq!(fit("映画の夜.mkv", 5), "映画");
-        assert_eq!(fit("Señorita", 4), "Seño");
+        assert_eq!(fit("映画の夜.mkv", 6), "映画 …");
+        assert_eq!(fit("映画の夜.mkv", 5), "映 …");
+        assert_eq!(fit("Señorita", 6), "Seño …");
         assert_eq!(fit("short", 40), "short");
+        assert_eq!(fit("short", 5), "short");
+    }
+
+    #[test]
+    fn a_width_too_small_for_a_letter_and_the_dots_takes_the_name_alone() {
+        assert_eq!(fit("short", 2), "sh");
         assert_eq!(fit("short", 0), "");
+        assert_eq!(fit("映画", 2), "映");
     }
 }

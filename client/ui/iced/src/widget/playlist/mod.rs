@@ -83,8 +83,8 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
 }
 
 /// A video of the playlist as core describes it: the mark of the playing
-/// one, the name, and at the end of the row what core notes about it. A
-/// name too long for the row is cut, so that the note is read.
+/// one, the name, and at the end of the row the mark core gives it, if
+/// any. A name too long for the row is clipped, so that the mark is seen.
 ///
 /// Every row has a container, so that no row is another widget when a key
 /// reaches it: the `reached` one is found by its id, to be scrolled to.
@@ -104,12 +104,8 @@ fn video<'a>(row: &'a PlaylistRow, picked: bool, reached: bool) -> Element<'a, M
     let mut line = row![mark, Container::new(name).width(Length::Fill).clip(true)]
         .spacing(gap::S)
         .align_y(Alignment::Center);
-    if let Some((note, tone)) = row.note() {
-        line = line.push(
-            text(note)
-                .wrapping(Wrapping::None)
-                .style(styling::tone(tone)),
-        );
+    if let Some((mark, tone)) = row.mark() {
+        line = line.push(text(mark).style(styling::tone(tone)));
     }
     let video = row_button(line)
         .clip(true)

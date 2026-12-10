@@ -37,12 +37,12 @@ pub fn modal<'a>(
 }
 
 /// What a pane says above its content: its title, how many rows it
-/// holds if it counts them, and on the right a note for what is not the
+/// holds if it counts them, and on the right the notes for what is not the
 /// normal state.
 pub struct Heading<'a> {
     pub title: &'a str,
     pub count: Option<usize>,
-    pub note: Option<(String, Tone)>,
+    pub notes: Vec<(String, Tone)>,
 }
 
 impl<'a> Heading<'a> {
@@ -50,7 +50,7 @@ impl<'a> Heading<'a> {
         Self {
             title,
             count: None,
-            note: None,
+            notes: Vec::new(),
         }
     }
 
@@ -59,8 +59,10 @@ impl<'a> Heading<'a> {
         self
     }
 
+    /// Adds `note` after those added before, if there is one.
     pub fn note(mut self, note: Option<(impl Into<String>, Tone)>) -> Self {
-        self.note = note.map(|(note, tone)| (note.into(), tone));
+        self.notes
+            .extend(note.map(|(note, tone)| (note.into(), tone)));
         self
     }
 
@@ -73,11 +75,13 @@ impl<'a> Heading<'a> {
             let count = Text::new(format!("({count})")).style(styling::tone(Tone::Muted));
             heading = heading.push(count);
         }
-        heading = heading.push(space().width(Length::Fill));
-        if let Some((note, tone)) = self.note {
-            heading = heading.push(Text::new(note).style(styling::tone(tone)));
-        }
+        let notes = self
+            .notes
+            .into_iter()
+            .map(|(note, tone)| Text::new(note).style(styling::tone(tone)).into());
         heading
+            .push(space().width(Length::Fill))
+            .push(Row::with_children(notes).spacing(gap::M))
     }
 }
 

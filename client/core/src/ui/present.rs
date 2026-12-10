@@ -379,7 +379,11 @@ pub struct PlaylistRow {
 impl PlaylistRow {
     /// Marks the playing video. Never the cursor's mark.
     pub const PLAYING: &'static str = "▶";
-    /// Marks a video this user has nothing to play from.
+    /// Marks a video this user has nothing to play from, at the end of its
+    /// row. It shares no glyph with [`PLAYING`](Self::PLAYING) or the TUI's
+    /// cursor.
+    pub const NOT_IN_LIBRARY_MARK: &'static str = "!";
+    /// What a video is that this user has nothing to play from.
     pub const NOT_IN_LIBRARY: &'static str = "not in your library";
 
     /// The rows of `playlist` while `playing` plays, for a user with
@@ -395,22 +399,33 @@ impl PlaylistRow {
             .collect()
     }
 
-    /// The tone of the row's name.
+    /// The tone of the row's name: where the room is, else whether the
+    /// user has the video.
     pub const fn tone(&self) -> Tone {
-        match self.playing {
-            true => Tone::Accent,
-            false => Tone::Normal,
+        match (self.playing, self.in_library) {
+            (true, _) => Tone::Accent,
+            (false, false) => Tone::Warning,
+            (false, true) => Tone::Normal,
         }
     }
 
-    /// What the row says besides its name, with the tone to say it in.
-    /// Nothing for a video that is where it should be.
-    pub const fn note(&self) -> Option<(&'static str, Tone)> {
+    /// The mark at the end of the row, with the tone to draw it in, so that
+    /// colour is not the only sign. Nothing for a video that is where it
+    /// should be.
+    pub const fn mark(&self) -> Option<(&'static str, Tone)> {
         match self.in_library {
             true => None,
-            false => Some((Self::NOT_IN_LIBRARY, Tone::Warning)),
+            false => Some((Self::NOT_IN_LIBRARY_MARK, Tone::Warning)),
         }
     }
+}
+
+/// What a playlist says of the videos its user has no file for: how many
+/// there are, in words. Nothing while there is none.
+pub fn not_in_library_note(rows: &[PlaylistRow]) -> Option<(String, Tone)> {
+    let missing = rows.iter().filter(|row| !row.in_library).count();
+    let note = format!("{missing} {}", PlaylistRow::NOT_IN_LIBRARY);
+    (missing > 0).then_some((note, Tone::Warning))
 }
 
 /// What the library is doing.
@@ -1038,16 +1053,49 @@ mod tests {
     }
 
     #[test]
-    fn playlist_row_has_a_tone_and_a_note_only_for_the_exception() {
-        let library = FileStore::default();
-        let playlist = Playlist::from_iter(["ep1.mkv", "https://example.org/ep2"]);
-        let playing = Video::from("https://example.org/ep2");
-        let rows = PlaylistRow::all(&playlist, Some(&playing), &library);
+    fn a_playlist_row_is_accent_while_it_plays_and_warns_without_a_file() {
+        assert_eq!(playlist_row(false, true).tone(), Tone::Normal);
+        assert_eq!(playlist_row(false, false).tone(), Tone::Warning);
+        assert_eq!(playlist_row(true, true).tone(), Tone::Accent);
+        assert_eq!(playlist_row(true, false).tone(), Tone::Accent);
+    }
 
-        assert_eq!(rows[0].tone(), Tone::Normal);
-        assert_eq!(rows[0].note(), Some(("not in your library", Tone::Warning)));
-        assert_eq!(rows[1].tone(), Tone::Accent);
-        assert_eq!(rows[1].note(), None);
+    #[test]
+    fn only_a_video_that_is_not_in_the_library_has_a_mark() {
+        assert_eq!(
+            playlist_row(false, false).mark(),
+            Some(("!", Tone::Warning))
+        );
+        assert_eq!(playlist_row(true, false).mark(), Some(("!", Tone::Warning)));
+        assert_eq!(playlist_row(false, true).mark(), None);
+        assert_eq!(playlist_row(true, true).mark(), None);
+    }
+
+    #[test]
+    fn the_mark_shares_no_glyph_with_the_playing_video() {
+        assert_ne!(PlaylistRow::NOT_IN_LIBRARY_MARK, PlaylistRow::PLAYING);
+    }
+
+    #[test]
+    fn a_playlist_counts_its_videos_that_are_not_in_the_library_in_words() {
+        let note = |rows: &[PlaylistRow]| not_in_library_note(rows);
+        assert_eq!(note(&[]), None);
+        assert_eq!(note(&[playlist_row(true, true)]), None);
+        let one = [playlist_row(true, true), playlist_row(false, false)];
+        let said = Some(("1 not in your library".to_string(), Tone::Warning));
+        assert_eq!(note(&one), said);
+        let four = [false, true, false, false].map(|playing| playlist_row(playing, false));
+        let said = Some(("4 not in your library".to_string(), Tone::Warning));
+        assert_eq!(note(&four), said);
+    }
+
+    #[test]
+    fn a_url_in_the_playlist_counts_as_in_the_library() {
+        let playlist = Playlist::from_iter(["ep1.mkv", "https://example.org/ep2"]);
+        let rows = PlaylistRow::all(&playlist, None, &FileStore::default());
+        assert_eq!(rows[1].mark(), None);
+        let said = Some(("1 not in your library".to_string(), Tone::Warning));
+        assert_eq!(not_in_library_note(&rows), said);
     }
 
     #[test]
