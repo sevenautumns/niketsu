@@ -1,5 +1,5 @@
 use niketsu_core::file_database::FileEntry;
-use niketsu_core::ui::{Listed, TextField, Tone, nothing_listed};
+use niketsu_core::ui::{FittingFolder, Listed, TextField, Tone, nothing_listed};
 use niketsu_core::util::FuzzyResult;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
@@ -109,8 +109,8 @@ impl CommandInputWidgetState {
         self.listing = None;
     }
 
-    /// Lists `before` and the videos of the library from byte `from` on
-    /// once their search has answered, under `title`. Until then the list
+    /// Lists `before` and the videos of the library, or the folders, from
+    /// byte `from` on once their search has answered, under `title`. Until then the list
     /// shows what it showed if it was of the same, and nothing else.
     pub fn wait(&mut self, title: &'static str, before: Vec<Candidate>, from: usize) {
         let mut listing = match self.listing.take() {
@@ -125,13 +125,31 @@ impl CommandInputWidgetState {
     /// Lists the videos of the library a search found, below what it
     /// was waiting for them with.
     pub fn answer(&mut self, found: Vec<FuzzyResult<FileEntry>>) {
+        self.answer_with(|from| Candidate::of_library(from, found));
+    }
+
+    /// Lists the folders a typed path may go on to below what it was
+    /// waiting for them with. Of none, and nothing else, nothing is
+    /// listed: what is typed may be the folder itself.
+    pub fn answer_folders(&mut self, found: Vec<FittingFolder>) {
+        self.answer_with(|from| Candidate::of_folders(from, found));
+        if self
+            .listing
+            .as_ref()
+            .is_some_and(|l| l.candidates.is_empty())
+        {
+            self.listing = None;
+        }
+    }
+
+    fn answer_with(&mut self, found: impl FnOnce(usize) -> Vec<Candidate>) {
         let Some(listing) = self.listing.as_mut() else {
             return;
         };
         let Some((from, mut candidates)) = listing.waiting.take() else {
             return;
         };
-        candidates.extend(Candidate::of_library(from, found));
+        candidates.extend(found(from));
         *listing = Listing::new(listing.title, candidates);
     }
 

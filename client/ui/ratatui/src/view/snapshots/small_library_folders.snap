@@ -15,7 +15,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                          │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
- Enter: Add folder, Ctrl+D: Remove folder, Esc: Back
+ Enter: Add folder, Ctrl+D: Remove folder, Shift+Tab/Tab: Complete, Esc: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..16 fg:Magenta BOLD | 16..60 fg:Magenta

@@ -64,7 +64,10 @@ impl RatatuiView {
             }
             Context::JoinRoom => app.login_widget_state.input(event),
             Context::Settings => app.settings_widget_state.input(event),
-            Context::LibraryFolders => app.media_widget_state.input(event),
+            Context::LibraryFolders => {
+                app.media_widget_state.input(event);
+                self.look_for_folders();
+            }
             Context::SavedPlaylists => app.playlist_browser_widget_state.input(event),
             Context::SearchLibrary => {
                 let search = &mut app.browser_search_widget_state;
@@ -228,6 +231,7 @@ impl RatatuiView {
             Action::AddLibraryFolder => match context {
                 C::LibraryFolders => {
                     self.app.media_widget_state.push_path();
+                    self.app.current_folder_search = None;
                     self.library_folders_changed();
                 }
                 _ => self.app.open(OverlayState::from(MediaDir {})),
@@ -295,11 +299,11 @@ impl RatatuiView {
                 self.app.command_input_widget_state.set_active(true);
                 self.offer_completions();
             }
-            Action::Complete => {
-                if context == C::CommandLine {
-                    self.app.command_input_widget_state.step(step);
-                }
-            }
+            Action::Complete => match context {
+                C::CommandLine => self.app.command_input_widget_state.step(step),
+                C::LibraryFolders => self.app.media_widget_state.step(step),
+                _ => {}
+            },
             Action::EarlierLines => {
                 if context == C::CommandLine {
                     self.app.command_input_widget_state.recall(step);
@@ -414,6 +418,7 @@ impl RatatuiView {
                 C::CommandLine => {
                     self.app.reset_overlay();
                     self.app.current_completion_search = None;
+                    self.app.current_completion_folders = None;
                     let line = self.app.command_input_widget_state.confirm();
                     self.run_command(&line);
                 }
@@ -431,10 +436,12 @@ impl RatatuiView {
                 C::CommandLine => {
                     self.app.reset_overlay();
                     self.app.current_completion_search = None;
+                    self.app.current_completion_folders = None;
                     self.app.command_input_widget_state.reset();
                 }
                 C::LibraryFolders => {
                     self.app.reset_overlay();
+                    self.app.current_folder_search = None;
                     self.app.media_widget_state.reset_all();
                 }
                 C::SearchLibrary => self.close_library_search(),

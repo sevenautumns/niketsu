@@ -5,12 +5,12 @@ source: client/ui/ratatui/src/view/tests.rs
 │Add a folder to scan for videos.                                         │
 │                                                                         │
 │Library folders─────────────────────────────────────────────────────10/16│
-│ > Enter   Add folder                                                    │
-│   Ctrl+D  Remove folder                                                 │
-│   Up      Move up                                                       │
-│   Down    Move down                                                     │
-│   Esc     Back                                                          │
-│                                                                         │
+│ > Enter           Add folder                                            │
+│   Ctrl+D          Remove folder                                         │
+│   Shift+Tab, Tab  Complete                                              │
+│   Up              Move up                                               │
+│   Down            Move down                                             │
+│   Esc             Back                                                  │
 │                                                                         │
 │                                                                         │
 │                                                                         │

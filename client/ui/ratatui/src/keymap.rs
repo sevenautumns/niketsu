@@ -354,6 +354,7 @@ pub const KEYMAP: &[Binding] = &[
     // the library folders: every other key is typed
     show(C::LibraryFolders, &[K::Enter], A::AddLibraryFolder),
     show(C::LibraryFolders, &[K::Ctrl('d')], A::RemoveLibraryFolder),
+    step(C::LibraryFolders, &[K::ShiftTab], &[K::Tab], A::Complete),
     bind(C::LibraryFolders, &[K::Up], A::MoveUp),
     bind(C::LibraryFolders, &[K::Down], A::MoveDown),
     show(C::LibraryFolders, &[K::Esc], A::Back),

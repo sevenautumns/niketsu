@@ -35,11 +35,11 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    Action, FileDatabaseChange, FileShareChange, Join, LISTED_AT_MOST, LineError, Listed,
-    MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange, PlaylistStep,
-    RestoreDefaults, RoomChange, RoomStatus, SettingsChange, UserChange, UserInterface,
-    UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note, nothing_listed, port_note,
-    sharing_note,
+    Action, FileDatabaseChange, FileShareChange, FittingFolder, Join, LISTED_AT_MOST, LineError,
+    Listed, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange,
+    PlaylistStep, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, UserChange,
+    UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note, nothing_listed,
+    port_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -151,6 +151,12 @@ impl Tui {
         }
         if let Some(search) = app.current_completion_search.take() {
             app.command_input_widget_state.answer(search.await);
+        }
+        if let Some(search) = app.current_completion_folders.take() {
+            app.command_input_widget_state.answer_folders(search.await);
+        }
+        if let Some(search) = app.current_folder_search.take() {
+            app.media_widget_state.set_fitting(search.await);
         }
     }
 
@@ -626,6 +632,108 @@ async fn overlay_library_folders() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
     assert_screen("overlay_library_folders", tui.overlay());
+}
+
+#[tokio::test]
+async fn overlay_library_folders_lists_what_fits() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    tui.type_text("/videos/s");
+    // what is on the disk of the test is not on the screen
+    tui.view.app.current_folder_search = None;
+    let fitting = |path: &str| FittingFolder {
+        path: path.to_string(),
+        hits: vec![0, 1, 2, 3, 4, 5, 6, 7, 8],
+    };
+    tui.view.app.media_widget_state.set_fitting(vec![
+        fitting("/videos/series"),
+        fitting("/videos/shorts"),
+        fitting("/videos/specials"),
+    ]);
+    tui.press(KeyCode::Tab).press(KeyCode::Tab);
+    assert_screen("overlay_library_folders_fitting", tui.overlay());
+}
+
+/// A folder of its own for a test, holding the folders `names`.
+fn disk(names: &[&str]) -> (tempfile::TempDir, String) {
+    let root = tempfile::tempdir().expect("a folder of its own");
+    for name in names {
+        std::fs::create_dir_all(root.path().join(name)).expect("a folder in it");
+    }
+    let path = root.path().display().to_string();
+    (root, path)
+}
+
+#[tokio::test]
+async fn tab_fills_in_the_folders_a_typed_path_goes_on_to() {
+    let (_root, base) = disk(&["videos", "video archive", "music"]);
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    tui.type_text(&format!("{base}/vid"));
+    tui.searched().await;
+    let typed = |tui: &Tui| tui.view.app.media_widget_state.get_input();
+    let listed = |tui: &Tui| -> Vec<String> {
+        let fitting = tui.view.app.media_widget_state.fitting();
+        fitting.iter().map(|found| found.path.clone()).collect()
+    };
+    let archive = format!("{base}/video archive");
+    let videos = format!("{base}/videos");
+    assert_eq!(listed(&tui), [archive.clone(), videos.clone()]);
+
+    tui.press(KeyCode::Tab);
+    assert_eq!(typed(&tui), archive);
+    tui.press(KeyCode::Tab);
+    assert_eq!(typed(&tui), videos);
+    tui.press(KeyCode::BackTab);
+    assert_eq!(typed(&tui), archive);
+    // the list stays while it is stepped through
+    assert_eq!(listed(&tui), [archive.clone(), videos.clone()]);
+
+    // and what is filled in is added as it reads
+    tui.press(KeyCode::Tab).press(KeyCode::Enter);
+    let added = FileDatabaseChange::ChangePaths(
+        ["/videos/shows", "/videos/films", videos.as_str()]
+            .iter()
+            .map(PathBuf::from)
+            .collect(),
+    );
+    assert_eq!(tui.asked(), [added.into()]);
+    assert!(listed(&tui).is_empty());
+}
+
+#[tokio::test]
+async fn a_path_nothing_fits_lists_nothing() {
+    let (_root, base) = disk(&["videos"]);
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    tui.type_text(&format!("{base}/videos/"));
+    tui.searched().await;
+    assert!(tui.view.app.media_widget_state.fitting().is_empty());
+    tui.press(KeyCode::Tab);
+    assert_eq!(
+        tui.view.app.media_widget_state.get_input(),
+        format!("{base}/videos/")
+    );
+}
+
+#[tokio::test]
+async fn the_command_line_fills_in_a_folder_to_add() {
+    let (_root, base) = disk(&["videos", "music"]);
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(':'))
+        .type_text(&format!("add folder {base}/mu"));
+    tui.searched().await;
+    assert!(tui.overlay().contains(&format!("{base}/music")));
+    tui.press(KeyCode::Tab);
+    assert_eq!(
+        tui.view.app.command_input_widget_state.get_input(),
+        format!("add folder {base}/music")
+    );
+
+    // of a path nothing fits nothing is listed
+    tui.type_text("/");
+    tui.searched().await;
+    assert!(!tui.overlay().contains(Action::AddLibraryFolder.label()));
 }
 
 #[tokio::test]

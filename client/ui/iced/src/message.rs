@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use enum_dispatch::enum_dispatch;
 use iced::Task;
-use iced::widget::pane_grid;
+use iced::widget::{Id, pane_grid};
 use niketsu_core::ui::Action;
 use tracing::debug;
 
@@ -24,9 +24,10 @@ use crate::widget::playlist::message::{
 use crate::widget::search::message::{
     Click, Query, SavedPlaylistsRead, SearchFinished, TimespanChange,
 };
+use crate::widget::settings::FOLDER;
 use crate::widget::settings::message::{
-    FolderInput, PasswordInput, PortInput, RelayInput, RemoveFolder, RoomInput, ThemeChange,
-    UsernameInput,
+    FolderInput, FoldersFound, PasswordInput, PickFolder, PortInput, RelayInput, RemoveFolder,
+    RoomInput, ThemeChange, UsernameInput,
 };
 
 /// How long the split between the panes has to rest before it counts as
@@ -56,6 +57,8 @@ pub enum Message {
     RelayInput,
     PortInput,
     FolderInput,
+    FoldersFound,
+    PickFolder,
     RemoveFolder,
     ThemeChange,
     // the playlist
@@ -181,6 +184,14 @@ impl MessageHandler for KeyPress {
                 typing().then(move |typing| match typing {
                     true => Task::none(),
                     false => Task::done(action.into()),
+                })
+            }
+            // Tab fills in a folder only in the field of the folders
+            Some(Action::Complete) => {
+                let focused = iced::widget::operation::is_focused(Id::new(FOLDER));
+                focused.then(|focused| match focused {
+                    true => Task::done(Action::Complete.into()),
+                    false => Task::none(),
                 })
             }
             Some(action) => action.handle(model),

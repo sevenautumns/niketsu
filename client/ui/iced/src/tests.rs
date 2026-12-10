@@ -64,7 +64,9 @@ use crate::widget::search::message::{
     Click, Query, SavedPlaylistsRead, SearchFinished, TimespanChange,
 };
 use crate::widget::search::{Found, Search};
-use crate::widget::settings::message::{PortInput, RemoveFolder, ThemeChange};
+use crate::widget::settings::message::{
+    FolderInput, PickFolder, PortInput, RemoveFolder, ThemeChange,
+};
 use crate::widget::settings::{FOLDER, PORT, RELAY, ROOM, USERNAME};
 
 const ME: &str = "alice";
@@ -873,6 +875,74 @@ async fn a_library_folder_is_asked_for_as_it_is_added_or_removed() {
 
     window.send(RemoveFolder(7)).await;
     assert_eq!(window.asked(), [], "no folder is there");
+}
+
+/// A folder of its own for a test, holding the folders `names`.
+fn disk(names: &[&str]) -> (tempfile::TempDir, String) {
+    let root = tempfile::tempdir().expect("a folder of its own");
+    for name in names {
+        std::fs::create_dir_all(root.path().join(name)).expect("a folder in it");
+    }
+    let path = root.path().display().to_string();
+    (root, path)
+}
+
+#[tokio::test]
+async fn tab_fills_in_the_folders_a_typed_path_goes_on_to() {
+    let (_root, base) = disk(&["videos", "video archive", "music"]);
+    let archive = format!("{base}/video archive");
+    let videos = format!("{base}/videos");
+    let mut window = Window::started(config());
+    let listed = |window: &Window| -> Vec<String> {
+        let fitting = window.view_model.settings_widget_state.fitting();
+        fitting.iter().map(|found| found.path.clone()).collect()
+    };
+    let typed = |window: &Window| window.view_model.settings_widget_state.folder().to_string();
+
+    // as the field says it is typed into: a click into a long path puts
+    // the cursor in its middle
+    window.send(FolderInput(format!("{base}/vid"))).await;
+    assert_eq!(listed(&window), [archive.clone(), videos.clone()]);
+
+    window.focus(FOLDER).await;
+    window.press(Named::Tab).await;
+    assert_eq!(typed(&window), archive);
+    window.press(Named::Tab).await;
+    assert_eq!(typed(&window), videos);
+    window.press(Named::Tab).await;
+    assert_eq!(typed(&window), archive, "round, to the first");
+    assert_eq!(listed(&window), [archive.clone(), videos.clone()]);
+
+    // a click on one fills it in as well, and Enter adds it as it reads
+    window.send(PickFolder(1)).await;
+    assert_eq!(typed(&window), videos);
+    window.press_in(FOLDER, Named::Enter).await;
+    let added = ["/videos/shows", "/videos/films", videos.as_str()];
+    let paths = added.iter().map(PathBuf::from).collect();
+    assert_eq!(
+        window.asked(),
+        [FileDatabaseChange::ChangePaths(paths).into()]
+    );
+    assert!(listed(&window).is_empty());
+}
+
+#[tokio::test]
+async fn tab_fills_in_a_folder_only_in_the_field_of_the_folders() {
+    let (_root, base) = disk(&["videos"]);
+    let mut window = Window::started(config());
+    window.send(FolderInput(format!("{base}/v"))).await;
+    window.focus(RELAY).await;
+    window.press(Named::Tab).await;
+    let typed = window.view_model.settings_widget_state.folder();
+    assert_eq!(typed, format!("{base}/v"));
+}
+
+#[tokio::test]
+async fn a_path_nothing_fits_lists_nothing() {
+    let (_root, base) = disk(&["videos"]);
+    let mut window = Window::started(config());
+    window.send(FolderInput(format!("{base}/videos/"))).await;
+    assert!(window.view_model.settings_widget_state.fitting().is_empty());
 }
 
 #[tokio::test]
@@ -2332,9 +2402,14 @@ async fn the_window_offers_every_action_of_the_core_set() {
         .filter(|action| action.scope() == Scope::Ratatui);
     assert_eq!(of(Scope::Ratatui), extras.copied().collect::<Vec<_>>());
 
-    // of the ways to move around the window has those of its lists, and
-    // the way back
-    let moved_by = [Action::MoveUp, Action::MoveDown, Action::Back];
+    // of the ways to move around the window has those of its lists, the
+    // way back, and filling in a folder
+    let moved_by = [
+        Action::MoveUp,
+        Action::MoveDown,
+        Action::Back,
+        Action::Complete,
+    ];
     for action in Action::ALL
         .iter()
         .filter(|action| action.scope() == Scope::Movement)

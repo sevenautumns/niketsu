@@ -284,8 +284,13 @@ impl ViewModel {
             | Action::FocusPrevious
             | Action::Open
             | Action::Confirm
-            | Action::Complete
             | Action::EarlierLines => return Err(Unsupported),
+            // in the field of the folders, which the key asks for
+            Action::Complete => {
+                if place == Place::Settings {
+                    self.settings_widget_state.fill_in_next();
+                }
+            }
             Action::Back => match place {
                 Place::Window => {}
                 Place::Settings => self.settings_widget_state.close(),

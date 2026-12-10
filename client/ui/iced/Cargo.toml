@@ -20,4 +20,5 @@ futures = "0.3"
 
 [dev-dependencies]
 iced_test = "0.14"
+tempfile = "3.24"
 tokio = { workspace = true, features = ["test-util"] }

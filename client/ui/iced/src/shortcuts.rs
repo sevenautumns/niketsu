@@ -31,6 +31,7 @@ pub enum Key {
     Enter,
     Esc,
     Space,
+    Tab,
     Del,
     /// The key the system pastes with: V, held with Ctrl or with Cmd.
     Paste,
@@ -51,6 +52,7 @@ impl Key {
             keyboard::Key::Named(Named::Enter) => Key::Enter,
             keyboard::Key::Named(Named::Escape) => Key::Esc,
             keyboard::Key::Named(Named::Space) => Key::Space,
+            keyboard::Key::Named(Named::Tab) if modifiers.is_empty() => Key::Tab,
             keyboard::Key::Named(Named::Delete) if modifiers.is_empty() => Key::Del,
             keyboard::Key::Character("v") if modifiers.command() => Key::Paste,
             keyboard::Key::Character("z" | "Z") if modifiers.command() && modifiers.shift() => {
@@ -71,6 +73,7 @@ impl Key {
             Key::Enter => "Enter",
             Key::Esc => "Esc",
             Key::Space => "Space",
+            Key::Tab => "Tab",
             Key::Del => "Del",
             Key::Paste if cfg!(target_os = "macos") => "Cmd+V",
             Key::Paste => "Ctrl+V",
@@ -220,6 +223,7 @@ const SHIFT_DOWN: Input = I::Key(Key::ShiftDown);
 const ENTER: Input = I::Key(Key::Enter);
 const ESC: Input = I::Key(Key::Esc);
 const SPACE: Input = I::Key(Key::Space);
+const TAB: Input = I::Key(Key::Tab);
 const DEL: Input = I::Key(Key::Del);
 const PASTE: Input = I::Key(Key::Paste);
 const UNDO: Input = I::Key(Key::Undo);
@@ -238,6 +242,8 @@ pub const BINDINGS: &[Binding] = &[
     control(S::Settings, A::RestoreDefaults),
     control(S::Settings, A::OpenLibraryFolders),
     also(S::Settings, &[I::Submit], A::AddLibraryFolder),
+    // in the field of the folders, which has no control of its own for it
+    also(S::Settings, &[TAB], A::Complete),
     control(S::Settings, A::RemoveLibraryFolder),
     also(S::Settings, &[ESC], A::Back),
     // the chat
@@ -337,13 +343,14 @@ mod tests {
         Place::Help,
     ];
 
-    const KEYS: [Key; 10] = [
+    const KEYS: [Key; 11] = [
         Key::Up,
         Key::Down,
         Key::ShiftDown,
         Key::Enter,
         Key::Esc,
         Key::Space,
+        Key::Tab,
         Key::Del,
         Key::Paste,
         Key::Undo,
@@ -458,7 +465,8 @@ mod tests {
         assert_eq!(named(Named::Delete, none), Some(Key::Del));
         // with a modifier it is another key, and no row removes by it
         assert_eq!(named(Named::Delete, Modifiers::SHIFT), None);
-        assert_eq!(named(Named::Tab, none), None);
+        assert_eq!(named(Named::Tab, none), Some(Key::Tab));
+        assert_eq!(named(Named::Tab, Modifiers::SHIFT), None);
 
         let v = keyboard::Key::Character("v".into());
         assert_eq!(Key::of(&v, Modifiers::COMMAND), Some(Key::Paste));

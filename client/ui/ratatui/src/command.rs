@@ -9,7 +9,7 @@
 use niketsu_core::file_database::FileEntry;
 use niketsu_core::fuzzy::{self, FuzzyEntry};
 use niketsu_core::playlist::Playlist;
-use niketsu_core::ui::{Action, Scope, Timespan};
+use niketsu_core::ui::{Action, FittingFolder, Scope, Timespan};
 use niketsu_core::util::FuzzyResult;
 use strum::IntoEnumIterator;
 
@@ -72,8 +72,10 @@ pub enum Takes {
     /// Nothing: it does what its key does.
     Nothing,
     /// Something nothing is offered for: a message, a room, an address, a
-    /// number, words to search for, a folder.
+    /// number, words to search for.
     Text,
+    /// A folder of the file system, by its path.
+    Folder,
     /// A video of the playlist, by its name.
     PlaylistVideo,
     /// A video of the library, or any name or URL.
@@ -94,8 +96,8 @@ pub const fn takes(action: Action) -> Takes {
         | Action::SetRelay
         | Action::SetPort
         | Action::SearchLibrary
-        | Action::SearchPlaylist
-        | Action::AddLibraryFolder => Takes::Text,
+        | Action::SearchPlaylist => Takes::Text,
+        Action::AddLibraryFolder => Takes::Folder,
         Action::Play | Action::Remove | Action::Move | Action::GoToVideo => Takes::PlaylistVideo,
         Action::AddToPlaylist => Takes::LibraryVideo,
         Action::RemoveLibraryFolder => Takes::LibraryFolder,
@@ -213,6 +215,18 @@ impl Candidate {
         let found = found.into_iter();
         found.map(|found| Self::of(from, found, None)).collect()
     }
+
+    /// The folders a typed path may go on to, for what is typed from byte
+    /// `from` on.
+    pub fn of_folders(from: usize, found: Vec<FittingFolder>) -> Vec<Self> {
+        let candidate = |found: FittingFolder| Self {
+            from,
+            text: found.path,
+            hits: found.hits,
+            action: None,
+        };
+        found.into_iter().map(candidate).collect()
+    }
 }
 
 /// A name the command line offers that core has no type for.
@@ -243,6 +257,13 @@ pub enum Fits {
         before: Vec<Candidate>,
         from: usize,
         query: String,
+    },
+    /// `before`, then the folders the path `typed` may go on to, from byte
+    /// `from` of the line on: they are looked for first.
+    Folders {
+        before: Vec<Candidate>,
+        from: usize,
+        typed: String,
     },
     /// Nothing is offered: what is typed is the user's own.
     Nothing,
@@ -282,6 +303,14 @@ pub fn fits(line: &str, names: Names) -> Fits {
                 before,
                 from,
                 query,
+            };
+        }
+        Takes::Folder => {
+            let typed = text.to_string();
+            return Fits::Folders {
+                before,
+                from,
+                typed,
             };
         }
         Takes::PlaylistVideo => {
@@ -588,6 +617,24 @@ mod tests {
                 before: vec![],
                 from: 16,
                 query: "harb".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn the_file_system_is_looked_at_for_a_folder_that_is_added() {
+        let playlist = playlist();
+        let folders = folders();
+        let names = Names {
+            playlist: &playlist,
+            folders: &folders,
+        };
+        assert_eq!(
+            fits("add folder ~/Vid", names),
+            Fits::Folders {
+                before: vec![],
+                from: 11,
+                typed: "~/Vid".to_string()
             }
         );
     }

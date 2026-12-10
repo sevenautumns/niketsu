@@ -76,7 +76,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Join a room (username, room, password); asked for on start unless joining automatically | yes | yes |
 | See whether you are in a room, and which | yes | yes |
 | Settings: relay, port, join on start, keep sharing | yes | yes |
-| Library folders: add, remove | yes | yes |
+| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab | yes | yes |
 | Library: file count, scan progress, rescan, stop | yes | yes |
 | Search the library, matches marked | yes | yes |
 | Add from search: several at once | yes | yes |
@@ -188,6 +188,19 @@ every video of a selection: they are removed, moved or added together, in
 their order. One video plays: of several, the one under the cursor. An added
 video lands below the cursor.
 
+**A field that takes a library folder offers the folders that the path
+typed may go on to** (`niketsu_core::ui::fitting_folders`), in both front
+ends and on the TUI's command line: of the folder the path names, the
+folders whose names fit what follows its last separator, found as the
+searches find, in any case. A `~` the path starts with is the home folder,
+written out in what is offered, so that the folder added is one the library
+can be scanned from. A folder whose name starts with a dot is offered once a
+dot is typed. Nothing typed fits nothing; where nothing fits, nothing is
+listed and nothing says so: what is typed may be the folder itself. The
+file system is read away from the front end, so that a share that does not
+answer holds up nothing. Filling one in does not look again: the list
+stays until something is typed.
+
 **How long a list is, is core's to say, and it is one number: 1,000**
 (`ui::LISTED_AT_MOST`). It holds for every list core makes for a front end
 to show:
@@ -198,6 +211,7 @@ to show:
 | Search playlist | the videos that match best; with nothing typed, the first of the playlist |
 | Saved playlists | the playlists that match best |
 | Recently added videos | the newest of the picked time span, a month until another is picked |
+| Folders that fit a path | the folders that fit best |
 
 The playlist itself, the users and the chat are not such lists and are
 shown whole. A front end shows all it is given and cuts nothing off
@@ -288,6 +302,9 @@ says it once it has answered, not while it looks.
   TUI's settings, then the library folders, each with its button to remove
   it and below them a field to add one. Restore defaults and Back are at
   its top. Nothing in it asks to be saved.
+- Below the field of the folders are the folders what is typed may go on
+  to, as rows of a list; the one filled in last is picked. Tab in the field
+  fills in the next of them, and a click on one fills it in.
 - A switch and the theme take effect as they change. The relay and the
   port are typed, and Enter in either field takes over both, unless the
   port is not a port; the modal stays open. Back drops what was typed and
@@ -301,7 +318,8 @@ says it once it has answered, not while it looks.
   Ctrl+V adds from the clipboard, and Ctrl+Z and Ctrl+Shift+Z undo and
   redo a change of the playlist. A key that a field took is the
   field's, but Esc; Up and Down, Ctrl+Z and Ctrl+Shift+Z are the
-  playlist's only while no field has the keyboard. The table also says what the mouse does to a row, a double
+  playlist's only while no field has the keyboard. Tab fills in a folder,
+  in the field of the folders alone. The table also says what the mouse does to a row, a double
   click, a click with Shift held, a drag, which the row itself answers.
 
 ### ratatui
@@ -321,6 +339,10 @@ says it once it has answered, not while it looks.
   screen, and none covers the footer, which says its keys. All lie in the
   middle but the menu, which is at the lower right, and what the command
   line offers, at the lower left above it.
+- In the library folders the folders what is typed may go on to are listed
+  under the field, below a rule that counts them, in at most half of the
+  rows below the field; the library folders keep the rest. Tab fills in the
+  next of them and Shift+Tab the one before, as on the command line.
 - A form is a row for each field, its label and then its value, with a free
   row between two fields and free cells around them all. No field has a
   frame of its own. On a terminal too short for that, the free rows go
@@ -361,7 +383,8 @@ says it once it has answered, not while it looks.
   typed, found as the searches find, in any case: the actions with what
   each does, and once an action and a space are typed, what it can be done
   to (a video, a folder, a theme, a time span; nothing for what is the
-  user's own, like a message or a room). Labels that go on as the line
+  user's own, like a message or a room). The folder to add is a path, and
+  what is offered for it is what the field of the library folders offers. Labels that go on as the line
   does come first. Tab fills in the next of them and Shift+Tab the one
   before; Up and Down bring back the lines typed before, for the run. A
   line that names no action, or nothing its action can be done to, says
