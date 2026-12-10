@@ -275,9 +275,10 @@ says it once it has answered, not while it looks.
   `!` for a video that is not in your library, whose name is `Warning`
   then, but the playing video's, which stays `Accent`. The words are said
   once, beside the heading. A name too long for the row is clipped, `gap::S`
-  short of the `!`: iced 0.14 cannot end a clipped text in an ellipsis, as
-  the TUI's `…` does. A later iced that can takes it, with `gap::XS`
-  before it.
+  short of the `!`, and fades out into the ground of its row over its last
+  `gap::L`: iced 0.14 cannot end a clipped text in an ellipsis, as the
+  TUI's `…` does. A later iced that can takes it in place of the fade,
+  with `gap::XS` before it.
 - The menu of a playlist video is the menu of the picked videos: a right
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to

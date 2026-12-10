@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use iced::advanced::widget::Operation;
 use iced::mouse::Cursor;
 use iced::widget::text::Wrapping;
-use iced::widget::{Column, Container, Id, row, text};
+use iced::widget::{Column, Container, Id, row, space, stack, text};
 use iced::{Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::ui::{Action, PlaylistRow, Selection, Tone, video_count};
@@ -101,9 +101,15 @@ fn video<'a>(row: &'a PlaylistRow, picked: bool, reached: bool) -> Element<'a, M
     let name = text(row.name.as_str())
         .wrapping(Wrapping::None)
         .style(styling::tone(row.tone()));
-    let mut line = row![mark, Container::new(name).width(Length::Fill).clip(true)]
-        .spacing(gap::S)
-        .align_y(Alignment::Center);
+    // a name clipped at its right end fades out there
+    let fade = space().width(gap::L).height(Length::Fill);
+    let fade = Container::new(fade).style(styling::fade(picked));
+    let name = stack![
+        Container::new(name).width(Length::Fill).clip(true),
+        Container::new(fade).align_right(Length::Fill),
+    ]
+    .width(Length::Fill);
+    let mut line = row![mark, name].spacing(gap::S).align_y(Alignment::Center);
     if let Some((mark, tone)) = row.mark() {
         line = line.push(text(mark).style(styling::tone(tone)));
     }

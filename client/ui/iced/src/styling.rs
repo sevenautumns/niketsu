@@ -3,9 +3,10 @@
 //! button and the frames. A view takes all of these from here and names no
 //! size and no colour of its own; clippy holds it to that (`clippy.toml`).
 
+use iced::gradient::Linear;
 use iced::theme::palette::{darken, is_dark, lighten};
 use iced::widget::{button, container, pick_list, progress_bar, text};
-use iced::{Background, Border, Color, Font, Theme, border, font};
+use iced::{Background, Border, Color, Degrees, Font, Theme, border, font};
 use niketsu_core::ui::Tone;
 
 /// The space between things and around them.
@@ -160,6 +161,23 @@ pub fn list_row(picked: bool) -> impl Fn(&Theme, button::Status) -> button::Styl
             text_color,
             border: border::rounded(RADIUS),
             ..button::Style::default()
+        }
+    }
+}
+
+/// What lies over the right end of a name on a row of a list: the ground
+/// of the row, from clear, so that a name clipped there fades out.
+pub fn fade(picked: bool) -> impl Fn(&Theme) -> container::Style {
+    move |theme| {
+        let ground = match picked {
+            true => theme.extended_palette().background.strong.color,
+            false => theme.palette().background,
+        };
+        let clear = Color { a: 0.0, ..ground };
+        let rightwards = Linear::new(Degrees(90.0));
+        container::Style {
+            background: Some(rightwards.add_stop(0.0, clear).add_stop(1.0, ground).into()),
+            ..container::Style::default()
         }
     }
 }
