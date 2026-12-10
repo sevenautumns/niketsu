@@ -83,7 +83,8 @@ The room has one playlist, and every user can change it.
 - **Undo** sets the playlist back to how it was before its last change,
   whoever made it, and **Redo** makes that change again. Both are for the
   whole room, and the chat says who did it. niketsu keeps the last 500
-  changes, until it closes.
+  changes, until it closes. In a room whose host runs a version of niketsu
+  from before undo, both stay disabled.
 
 An added video lands below the selected one, or at the end when none is
 selected. A search lists the 1,000 videos that match best and says so when
