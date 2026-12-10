@@ -393,6 +393,14 @@ says it once it has answered, not while it looks.
   under the field, below a rule that counts them, in at most half of the
   rows below the field; the library folders keep the rest. Tab fills in the
   next of them and Shift+Tab the one before, as on the command line.
+- Ctrl+B in the library folders, and `browse` on the command line, browse
+  for a folder: a mode of the overlay, in which the list under the field
+  has the keyboard. The field holds the folder whose folders are listed.
+  Up and Down step through them as Tab does, Right goes into the one
+  under the cursor and Left out of the one listed, as a file manager has
+  the folder above to the left, and Enter adds the folder under the
+  cursor, or with none the one listed. Esc goes back to typing, the path
+  kept, and so does any other key, which then does what it does there.
 - The recently added videos are an overlay, as they are a modal in the
   window: opened from the menu and by `recent` on the command line, and
   on a time span typed there (`span past week`). Left and Right step

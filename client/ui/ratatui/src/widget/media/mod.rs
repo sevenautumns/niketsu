@@ -1,5 +1,9 @@
+use std::path::is_separator;
+
 use delegate::delegate;
-use niketsu_core::ui::{Action, FittingFolder, TextField, browse_from, folder_to_add};
+use niketsu_core::ui::{
+    Action, FittingFolder, TextField, above, browse_from, folder_to_add, inside,
+};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::Line;
@@ -25,6 +29,8 @@ pub struct MediaDirWidgetState {
     fitting: Vec<FittingFolder>,
     /// The one of them taken last by stepping through them, as the cursor.
     stepped: ListState,
+    /// Whether they have the keyboard: a folder is browsed for.
+    browsing: bool,
     theme: ThemeWrapper,
 }
 
@@ -42,6 +48,7 @@ impl MediaDirWidgetState {
             nav_state: Default::default(),
             fitting: Vec::new(),
             stepped: ListState::default(),
+            browsing: false,
             theme: ThemeWrapper::new(theme),
         };
         widget.select(Some(0));
@@ -75,6 +82,7 @@ impl MediaDirWidgetState {
         let folder = folder_to_add(&self.input_field.get_input(), &self.media_paths);
         self.input_field = TextAreaWrapper::default();
         self.set_fitting(Vec::new());
+        self.browsing = false;
         let Some(folder) = folder else {
             return false;
         };
@@ -114,10 +122,45 @@ impl MediaDirWidgetState {
     }
 
     /// Starts to browse for a folder: the field holds the folder whose
-    /// folders are listed, what is typed or the home folder.
+    /// folders are listed, what is typed or the home folder, and the list
+    /// has the keyboard.
     pub fn browse(&mut self) {
         let from = browse_from(&self.input_field.get_input());
         self.input_field = TextAreaWrapper::filled(&from);
+        self.browsing = true;
+    }
+
+    /// Whether a folder is browsed for.
+    pub fn browsing(&self) -> bool {
+        self.browsing
+    }
+
+    /// Goes back to typing. The field keeps what it holds.
+    pub fn stop_browsing(&mut self) {
+        self.browsing = false;
+    }
+
+    /// Goes into the folder stepped onto: the field lists its folders.
+    /// Says whether there was one.
+    pub fn go_in(&mut self) -> bool {
+        let stepped = self.stepped.selected();
+        let Some(found) = stepped.and_then(|at| self.fitting.get(at)) else {
+            return false;
+        };
+        self.input_field = TextAreaWrapper::filled(&inside(&found.path));
+        true
+    }
+
+    /// Goes up to the folder above the one listed, which is the field up
+    /// to its last separator. Says whether there is one.
+    pub fn go_up(&mut self) -> bool {
+        let typed = self.input_field.get_input();
+        let listed = typed.rfind(is_separator).map_or("", |at| &typed[..=at]);
+        let Some(up) = above(listed) else {
+            return false;
+        };
+        self.input_field = TextAreaWrapper::filled(&up);
+        true
     }
 
     pub fn remove_path(&mut self) {
@@ -135,6 +178,7 @@ impl MediaDirWidgetState {
         self.select(Some(0));
         self.input_field = TextAreaWrapper::default();
         self.set_fitting(Vec::new());
+        self.browsing = false;
     }
 
     pub fn input(&mut self, event: impl Into<Input>) {

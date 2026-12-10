@@ -13,12 +13,12 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Up              Move up                                               │
 │   Down            Move down                                             │
 │   Esc             Back                                                  │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
+│   Up              Move up                                               │
+│   Down            Move down                                             │
+│   Left            Move left                                             │
+│   Right           Move right                                            │
+│   Enter           Add folder                                            │
+│   Esc             Back                                                  │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back

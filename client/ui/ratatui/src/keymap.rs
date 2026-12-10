@@ -109,6 +109,9 @@ pub enum Context {
     SettingsKeepSharing,
     SettingsTheme,
     LibraryFolders,
+    /// Browsing for a folder in the library folders: the list under the
+    /// field has the keyboard.
+    FolderBrowser,
     SearchLibrary,
     SearchPlaylist,
     Recently,
@@ -133,11 +136,13 @@ impl Context {
 
     /// The tab of the help this context is listed on: its own, or that of
     /// the context it is a part of, or for the filter of the help the
-    /// help's own. The filter is no part of the help: the keys of the help
-    /// do not hold while it is typed into.
+    /// help's own, and for the browser of the library folders theirs. The
+    /// two are no part of where they are listed: the keys there do not
+    /// hold in them.
     pub const fn listed_on(self) -> Context {
         match (self, self.within()) {
             (Context::HelpFilter, _) => Context::Help,
+            (Context::FolderBrowser, _) => Context::LibraryFolders,
             (_, Some(whole)) => whole,
             (context, None) => context,
         }
@@ -159,6 +164,7 @@ impl Context {
             | Context::SettingsKeepSharing
             | Context::SettingsTheme => Action::OpenSettings.label(),
             Context::LibraryFolders => Action::OpenLibraryFolders.title(),
+            Context::FolderBrowser => Action::BrowseFolders.label(),
             Context::SearchLibrary => Action::SearchLibrary.label(),
             Context::SearchPlaylist => Action::SearchPlaylist.label(),
             Context::Recently => Action::ShowRecentlyAdded.title(),
@@ -352,6 +358,14 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::LibraryFolders, &[K::Up], A::MoveUp),
     bind(C::LibraryFolders, &[K::Down], A::MoveDown),
     show(C::LibraryFolders, &[K::Esc], A::Back),
+    // browsing for a folder: the list under the field has the keyboard, and
+    // every other key goes back to typing
+    bind(C::FolderBrowser, &[K::Up], A::MoveUp),
+    bind(C::FolderBrowser, &[K::Down], A::MoveDown),
+    show(C::FolderBrowser, &[K::Left], A::MoveLeft),
+    show(C::FolderBrowser, &[K::Right], A::MoveRight),
+    show(C::FolderBrowser, &[K::Enter], A::AddLibraryFolder),
+    show(C::FolderBrowser, &[K::Esc], A::Back),
     // searching the library: every other key is typed
     show(C::SearchLibrary, &[K::Enter], A::AddToPlaylist),
     show(C::SearchLibrary, &[K::Ctrl('x')], A::ExtendSelection),

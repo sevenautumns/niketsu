@@ -71,6 +71,11 @@ impl RatatuiView {
                 app.media_widget_state.input(event);
                 self.look_for_folders();
             }
+            // back to typing, where the key does what it does there
+            Context::FolderBrowser => {
+                app.media_widget_state.stop_browsing();
+                self.press(event);
+            }
             Context::SavedPlaylists => app.playlist_browser_widget_state.input(event),
             Context::SearchLibrary => {
                 let search = &mut app.browser_search_widget_state;
@@ -232,7 +237,9 @@ impl RatatuiView {
 
             Action::OpenLibraryFolders => self.app.open(OverlayState::from(MediaDir {})),
             Action::AddLibraryFolder => match context {
-                C::LibraryFolders => {
+                // while browsing, the folder under the cursor, which is in
+                // the field, or with none the one listed
+                C::LibraryFolders | C::FolderBrowser => {
                     let added = self.app.media_widget_state.push_path();
                     self.app.current_folder_search = None;
                     if added {
@@ -378,22 +385,27 @@ impl RatatuiView {
 
             Action::MoveUp => match context {
                 C::Panes => self.focus(self.app.current_state().above()),
+                C::FolderBrowser => self.app.media_widget_state.step(Step::Back),
                 _ => self.in_list(context, |list| list.up()),
             },
             Action::MoveDown => match context {
                 C::Panes => self.focus(self.app.current_state().below()),
+                C::FolderBrowser => self.app.media_widget_state.step(Step::Forward),
                 _ => self.in_list(context, |list| list.down()),
             },
-            Action::MoveLeft => {
-                if context == C::Panes {
-                    self.focus(self.app.current_state().left());
-                }
-            }
-            Action::MoveRight => {
-                if context == C::Panes {
-                    self.focus(self.app.current_state().right());
-                }
-            }
+            // while browsing, out of the folder listed and into the one
+            // under the cursor, as a file manager has the folder above to
+            // the left
+            Action::MoveLeft => match context {
+                C::Panes => self.focus(self.app.current_state().left()),
+                C::FolderBrowser if self.app.media_widget_state.go_up() => self.look_for_folders(),
+                _ => {}
+            },
+            Action::MoveRight => match context {
+                C::Panes => self.focus(self.app.current_state().right()),
+                C::FolderBrowser if self.app.media_widget_state.go_in() => self.look_for_folders(),
+                _ => {}
+            },
             Action::PageUp => self.in_list(context, |list| list.page_up()),
             Action::PageDown => self.in_list(context, |list| list.page_down()),
             Action::MoveToFirst => self.in_list(context, |list| list.first()),
@@ -411,6 +423,7 @@ impl RatatuiView {
                 C::Help => self.app.help_widget_state.next_tab(),
                 C::Menu
                 | C::LibraryFolders
+                | C::FolderBrowser
                 | C::SearchLibrary
                 | C::SearchPlaylist
                 | C::Recently
@@ -432,6 +445,7 @@ impl RatatuiView {
                 C::Help => self.app.help_widget_state.previous_tab(),
                 C::Menu
                 | C::LibraryFolders
+                | C::FolderBrowser
                 | C::SearchLibrary
                 | C::SearchPlaylist
                 | C::Recently
@@ -474,6 +488,8 @@ impl RatatuiView {
                     self.app.current_folder_search = None;
                     self.app.media_widget_state.reset_all();
                 }
+                // back to typing, the path kept
+                C::FolderBrowser => self.app.media_widget_state.stop_browsing(),
                 C::SearchLibrary => self.close_library_search(),
                 C::SearchPlaylist => self.close_playlist_search(),
                 C::SavedPlaylists => {
@@ -796,6 +812,7 @@ impl RatatuiView {
             Context::Panes
             | Context::ChatInput
             | Context::HelpFilter
+            | Context::FolderBrowser
             | Context::Menu
             | Context::JoinRoom
             | Context::Settings
