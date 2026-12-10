@@ -3,7 +3,7 @@
 //! button and the frames. A view takes all of these from here and names no
 //! size and no colour of its own; clippy holds it to that (`clippy.toml`).
 
-use iced::theme::palette::{darken, is_dark, lighten};
+use iced::theme::palette::{Pair, darken, is_dark, lighten, mix};
 use iced::widget::{button, container, pick_list, progress_bar, text};
 use iced::{Background, Border, Color, Font, Theme, border, font};
 use niketsu_core::ui::Tone;
@@ -62,33 +62,58 @@ const LEGIBLE: f32 = 4.5;
 const STEP: f32 = 0.05;
 const STEPS: usize = 10;
 
-/// A colour of the theme as the colour of text. A theme picks its colours
-/// for the ground of a button, and some are too close to its background to
-/// be read on it: those are moved away from it, and keep their hue.
-fn legible(theme: &Theme, colour: Color) -> Color {
-    let ground = theme.palette().background;
+/// A colour of the theme as the colour of text on `ground`. A theme picks
+/// its colours for the ground of a button, and some are too close to a
+/// ground to be read on it: those are moved away from it, and keep their
+/// hue as far as they can.
+fn legible(ground: Color, colour: Color) -> Color {
+    let reads = |colour: Color| colour.relative_contrast(ground) >= LEGIBLE;
     let away = match is_dark(ground) {
         true => lighten,
         false => darken,
     };
-    let mut colour = colour;
+    let mut moved = colour;
     for _ in 0..STEPS {
-        if colour.relative_contrast(ground) >= LEGIBLE {
-            break;
+        if reads(moved) {
+            return moved;
         }
-        colour = away(colour, STEP);
+        moved = away(moved, STEP);
     }
-    colour
+    if reads(moved) {
+        return moved;
+    }
+    // Moved that way, a colour of much chroma leaves what a screen can
+    // show before it reads: mixed with the end of the scale away from the
+    // ground instead, a step at a time, it keeps what of its hue it can.
+    let end = match Color::WHITE.relative_contrast(ground) >= Color::BLACK.relative_contrast(ground)
+    {
+        true => Color::WHITE,
+        false => Color::BLACK,
+    };
+    (1..=STEPS)
+        .map(|step| mix(colour, end, step as f32 / STEPS as f32))
+        .find(|mixed| reads(*mixed))
+        .unwrap_or(end)
 }
 
-/// The one mapping of a tone to the colours of a theme. Plain text has
-/// none of its own: it takes the colour of where it stands.
-fn colour(theme: &Theme, tone: Tone) -> Option<Color> {
+/// The window's own ground, and its text.
+fn window(theme: &Theme) -> Pair {
     let palette = theme.palette();
-    let of_theme = |colour| Some(legible(theme, colour));
+    Pair {
+        color: palette.background,
+        text: palette.text,
+    }
+}
+
+/// The one mapping of a tone to the colours of a theme, for text that
+/// stands on `ground`. Plain text has none of its own: it takes the colour
+/// of where it stands.
+fn colour(theme: &Theme, tone: Tone, ground: Pair) -> Option<Color> {
+    let palette = theme.palette();
+    let of_theme = |colour| Some(legible(ground.color, colour));
     match tone {
         Tone::Normal => None,
-        Tone::Muted => Some(palette.text.scale_alpha(MUTED)),
+        Tone::Muted => Some(ground.text.scale_alpha(MUTED)),
         Tone::Accent => of_theme(palette.primary),
         Tone::Good => of_theme(palette.success),
         Tone::Warning => of_theme(palette.warning),
@@ -99,7 +124,7 @@ fn colour(theme: &Theme, tone: Tone) -> Option<Color> {
 /// The style of text in `tone`.
 pub fn tone(tone: Tone) -> impl Fn(&Theme) -> text::Style {
     move |theme| text::Style {
-        color: colour(theme, tone),
+        color: colour(theme, tone, window(theme)),
     }
 }
 
@@ -199,5 +224,89 @@ pub fn progress(theme: &Theme) -> progress_bar::Style {
 
 /// The colour of the line that shows where a dragged video lands.
 pub fn insert_hint(theme: &Theme) -> Color {
-    legible(theme, theme.palette().primary)
+    legible(theme.palette().background, theme.palette().primary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tones a theme gives a colour of its own: they are moved until
+    /// they read.
+    const HUES: [Tone; 4] = [Tone::Accent, Tone::Good, Tone::Warning, Tone::Error];
+
+    /// What `Muted` is held to: it is the theme's text, fainter on purpose,
+    /// and no more than that text can give. The faintest of `Theme::ALL`
+    /// is Solarized Light's on its window, 2.2.
+    const FAINT: f32 = 2.0;
+
+    /// `colour` as it shows on `ground`: what shows through it mixed in.
+    fn on(colour: Color, ground: Color) -> Color {
+        let a = colour.a;
+        Color::from_rgb(
+            colour.r * a + ground.r * (1.0 - a),
+            colour.g * a + ground.g * (1.0 - a),
+            colour.b * a + ground.b * (1.0 - a),
+        )
+    }
+
+    /// How well text in `tone`, as mapped for `ground`, reads on `on`.
+    fn contrast(theme: &Theme, tone: Tone, ground: Pair, on: Color) -> f32 {
+        let colour = colour(theme, tone, ground).unwrap_or(ground.text);
+        self::on(colour, on).relative_contrast(on)
+    }
+
+    /// Every theme whose text in `tone`, as mapped for the ground `of`
+    /// gives it, reads worse than `least` on that ground or on the one
+    /// `also` gives, with how well it reads there.
+    fn unread(
+        tone: Tone,
+        least: f32,
+        of: impl Fn(&Theme) -> Pair,
+        also: impl Fn(&Theme) -> Color,
+    ) -> Vec<(String, f32)> {
+        let worst = |theme: &Theme| {
+            let ground = of(theme);
+            let on = |colour| contrast(theme, tone, ground, colour);
+            on(ground.color).min(on(also(theme)))
+        };
+        Theme::ALL
+            .iter()
+            .map(|theme| (theme.to_string(), worst(theme)))
+            .filter(|(_, contrast)| *contrast < least)
+            .collect()
+    }
+
+    /// The ground a pair gives, alone.
+    fn itself(of: fn(&Theme) -> Pair) -> impl Fn(&Theme) -> Color {
+        move |theme| of(theme).color
+    }
+
+    #[test]
+    fn every_tone_of_every_theme_reads_on_the_window() {
+        for tone in HUES {
+            assert_eq!(
+                unread(tone, LEGIBLE, window, itself(window)),
+                vec![],
+                "{tone:?}"
+            );
+        }
+        assert_eq!(unread(Tone::Muted, FAINT, window, itself(window)), vec![]);
+    }
+
+    #[test]
+    fn a_colour_that_reads_already_stays_as_the_theme_has_it() {
+        let theme = Theme::Light;
+        let ground = theme.palette().background;
+        assert_eq!(legible(ground, Color::BLACK), Color::BLACK);
+    }
+
+    #[test]
+    fn a_colour_too_close_to_its_ground_is_moved_until_it_reads() {
+        for theme in Theme::ALL {
+            let ground = theme.palette().background;
+            let moved = legible(ground, ground);
+            assert!(moved.relative_contrast(ground) >= LEGIBLE, "{theme}");
+        }
+    }
 }
