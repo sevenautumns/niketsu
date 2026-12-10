@@ -726,6 +726,43 @@ async fn tab_fills_in_the_folders_a_typed_path_goes_on_to() {
 }
 
 #[tokio::test]
+async fn ctrl_b_browses_the_folder_typed() {
+    let (_root, base) = disk(&["videos/anime", "music"]);
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    tui.type_text(&base).press_ctrl('b');
+    tui.searched().await;
+    let state = &tui.view.app.media_widget_state;
+    assert_eq!(state.get_input(), format!("{base}/"));
+    let listed: Vec<&str> = state
+        .fitting()
+        .iter()
+        .map(|found| found.path.as_str())
+        .collect();
+    assert_eq!(listed, [format!("{base}/music"), format!("{base}/videos")]);
+}
+
+#[tokio::test]
+async fn browse_on_the_command_line_opens_the_library_folders_browsing() {
+    let (_root, base) = disk(&["videos"]);
+    let mut tui = Tui::in_room().await;
+    // a folder in the field, so that the home folder of the user is not
+    // what is browsed
+    for key in base.chars() {
+        tui.view
+            .app
+            .media_widget_state
+            .input(KeyEvent::from(KeyCode::Char(key)));
+    }
+    tui.command("browse");
+    tui.searched().await;
+    assert_eq!(tui.context(), Context::LibraryFolders);
+    let state = &tui.view.app.media_widget_state;
+    assert_eq!(state.get_input(), format!("{base}/"));
+    assert_eq!(state.fitting().len(), 1);
+}
+
+#[tokio::test]
 async fn a_path_nothing_fits_lists_nothing() {
     let (_root, base) = disk(&["videos"]);
     let mut tui = Tui::in_room().await;

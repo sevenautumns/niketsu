@@ -351,6 +351,7 @@ pub const BINDINGS: &[Binding] = &[
     control(S::Settings, A::RestoreDefaults),
     control(S::Settings, A::OpenLibraryFolders),
     also(S::Settings, &[I::Submit], A::AddLibraryFolder),
+    control(S::Settings, A::BrowseFolders),
     // in the field of the folders, which has no control of its own for it
     also(S::Settings, &[TAB], A::Complete),
     control(S::Settings, A::RemoveLibraryFolder),

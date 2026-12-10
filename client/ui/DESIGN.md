@@ -76,7 +76,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Join a room (username, room, password); asked for on start unless joining automatically | yes | yes |
 | See whether you are in a room, and which | yes | yes |
 | Settings: relay, port, join on start, keep sharing | yes | yes |
-| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab | yes | yes |
+| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes |
 | Library: file count, scan progress, rescan, stop | yes | yes |
 | Search the library, matches marked | yes | yes |
 | Add from search: several at once | yes | yes |
@@ -212,6 +212,12 @@ stays until something is typed. What is added for what was typed is
 decided once (`niketsu_core::ui::folder_to_add`): the path without the
 spaces around it and a separator at its end, its `~` written out;
 nothing for an empty line or a folder that is there already.
+**Browse** picks a folder without typing it: the window opens the
+system's dialog for a folder, and the TUI browses the folders it lists
+under the field, from the folder typed, or from the home folder while
+nothing is (`niketsu_core::ui::browse_from`), into a folder (`inside`)
+and out of it (`above`). Nothing of it asks the disk more than the list
+does. The folder picked is added as a typed one is.
 
 **How long a list is, is core's to say, and it is one number: 1,000**
 (`ui::LISTED_AT_MOST`). It holds for every list core makes for a front end
@@ -327,8 +333,12 @@ says it once it has answered, not while it looks.
 - The settings are one modal: the join form, whose button "Join room" is
   the one primary button, then what niketsu keeps, in the order of the
   TUI's settings, then the library folders, each with its button to remove
-  it and below them a field to add one. Restore defaults and Back are at
-  its top. Nothing in it asks to be saved.
+  it and below them a field to add one, with "Add folder" and "Browse"
+  beside it. Restore defaults and Back are at its top. Nothing in it asks
+  to be saved.
+- "Browse" opens the system's dialog for a folder, titled "Add folder",
+  and is disabled while it is open. A dialog closed without a pick, or
+  one that could not be opened, adds nothing and says nothing.
 - Below the field of the folders are the folders what is typed may go on
   to, as rows of a list; the one filled in last is picked. Tab in the field
   fills in the next of them, and a click on one fills it in.

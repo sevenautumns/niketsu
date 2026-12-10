@@ -241,6 +241,15 @@ impl RatatuiView {
                 }
                 _ => self.app.open(OverlayState::from(MediaDir {})),
             },
+            // the folders under the field are those of what is typed, or
+            // of the home folder
+            Action::BrowseFolders => {
+                if context != C::LibraryFolders {
+                    self.app.open(OverlayState::from(MediaDir {}));
+                }
+                self.app.media_widget_state.browse();
+                self.look_for_folders();
+            }
             Action::RemoveLibraryFolder => {
                 if context == C::LibraryFolders {
                     self.app.media_widget_state.remove_path();

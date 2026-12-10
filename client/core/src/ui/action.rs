@@ -37,6 +37,7 @@ pub enum Action {
     // the library
     OpenLibraryFolders,
     AddLibraryFolder,
+    BrowseFolders,
     RemoveLibraryFolder,
     RescanLibrary,
     StopScan,
@@ -184,6 +185,7 @@ impl Action {
             Action::RedoPlaylistChange => "Redo",
             Action::OpenLibraryFolders => "Choose library folders",
             Action::AddLibraryFolder => "Add folder",
+            Action::BrowseFolders => "Browse",
             Action::RemoveLibraryFolder => "Remove folder",
             Action::RescanLibrary => "Rescan library",
             Action::StopScan => "Stop scan",
@@ -308,6 +310,7 @@ impl Action {
             }
             Action::OpenLibraryFolders => "Choose the folders your library is scanned from.",
             Action::AddLibraryFolder => "Add a folder to scan for videos.",
+            Action::BrowseFolders => "Pick a folder to scan for videos.",
             Action::RemoveLibraryFolder => "Stop scanning this folder.",
             Action::RescanLibrary => "Scan your library folders again.",
             Action::StopScan => "Stop the running scan.",
@@ -380,6 +383,7 @@ impl Action {
             | Action::RedoPlaylistChange
             | Action::OpenLibraryFolders
             | Action::AddLibraryFolder
+            | Action::BrowseFolders
             | Action::RemoveLibraryFolder
             | Action::RescanLibrary
             | Action::StopScan

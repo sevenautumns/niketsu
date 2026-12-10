@@ -1,5 +1,5 @@
 use delegate::delegate;
-use niketsu_core::ui::{Action, FittingFolder, TextField, folder_to_add};
+use niketsu_core::ui::{Action, FittingFolder, TextField, browse_from, folder_to_add};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::Line;
@@ -111,6 +111,13 @@ impl MediaDirWidgetState {
         };
         self.stepped.select(Some(to));
         self.input_field = TextAreaWrapper::filled(&self.fitting[to].path);
+    }
+
+    /// Starts to browse for a folder: the field holds the folder whose
+    /// folders are listed, what is typed or the home folder.
+    pub fn browse(&mut self) {
+        let from = browse_from(&self.input_field.get_input());
+        self.input_field = TextAreaWrapper::filled(&from);
     }
 
     pub fn remove_path(&mut self) {

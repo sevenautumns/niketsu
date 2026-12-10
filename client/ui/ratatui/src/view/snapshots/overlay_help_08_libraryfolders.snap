@@ -8,11 +8,11 @@ source: client/ui/ratatui/src/view/tests.rs
 │Library folders──────────────────────────────────────────────────────9/16│
 │ > Enter           Add folder                                            │
 │   Ctrl+D          Remove folder                                         │
+│   Ctrl+B          Browse                                                │
 │   Shift+Tab, Tab  Complete                                              │
 │   Up              Move up                                               │
 │   Down            Move down                                             │
 │   Esc             Back                                                  │
-│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │
