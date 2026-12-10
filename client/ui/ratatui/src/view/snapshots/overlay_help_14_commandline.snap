@@ -10,16 +10,16 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Shift+Tab, Tab  Complete                                              │
 │   Up, Down        Earlier lines                                         │
 │   Esc             Back                                                  │
-│                   Join room                                             │
+│                   Join room <room> [password]                           │
 │                   Ready                                                 │
-│                   Send message                                          │
+│                   Send message <message>                                │
 │                   Share this video                                      │
 │                   Stop sharing                                          │
 │                   Stream from another user                              │
-│                   Play                                                  │
-│                   Remove                                                │
-│                   Move                                                  │
-│                   Add to playlist                                       │
+│                   Play <video>                                          │
+│                   Remove <video>                                        │
+│                   Move <video> [position]                               │
+│                   Add to playlist <video>                               │
 └─────────────────────────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
 

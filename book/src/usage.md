@@ -172,10 +172,14 @@ opens the menu.
 
 `:` opens the command line, where an action is typed as its label reads, and
 what it is done to follows: `rescan library`, `play Harbour Lights - 01.mkv`,
-`join room "movie night" secret`. Above the line are the actions that fit what
-you typed, or the videos, folders, themes or time spans the action takes;
-`Tab` fills in the next of them, `Shift+Tab` the one before. `Up` and `Down`
-bring back the lines you typed before.
+`join room "movie night" secret`, `move "Harbour Lights - 01.mkv" 3`. A word
+with a space in it goes in double quotes where something follows it. Above the
+line is a table of the actions that fit what you typed. Once you have chosen
+one, it shows what the action takes, like `Move <video> [position]`, what it
+does, and below the videos, folders, themes, time spans or positions that fit
+what you are typing; positions count from 1. `Tab` fills in the next of them,
+`Shift+Tab` the one before. `Up` and `Down` bring back the lines you typed
+before.
 
 ## When something does not work
 

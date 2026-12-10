@@ -1,37 +1,18 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Command line────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│  Ready                                Tell the room whether you are ready to watch.                                │
-│  Remove                               Take the videos off the playlist.                                            │
-│  Redo                                 Make the playlist change that was undone again, for the whole room.          │
-│  Remove folder                        Stop scanning this folder.                                                   │
-│  Rescan library                       Scan your library folders again.                                             │
-│  Relay                                The address of the relay that rooms are found through.                       │
-│  Restore defaults                     Set the settings back to what niketsu starts with; your library folders stay.│
-│  Reverse selection                    Turn the order of the videos in the selection around.                        │
-│  Show recently added                  Show the videos that came into your library lately.                          │
-│  Share this video                     Offer your copy of the playing video to the room.                            │
-│  Stream from another user             Watch the playing video from a copy someone in the room shares.              │
-│  Choose library folders               Choose the folders your library is scanned from.                             │
-│  Keep sharing when the video changes  Go on sharing with each new playing video that is in your library.           │
-└────────────────────────────────────────────────────────────────────────────────────────────────────────────────(13)┘
+┌Command line──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│Ready                                Remove            Redo                      Remove folder                        │
+│Rescan library                       Relay             Restore defaults          Reverse selection                    │
+│Show recently added                  Share this video  Stream from another user  Choose library folders               │
+│Keep sharing when the video changes                                                                                   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────(13)┘
 :re
 
 styles, by row and columns
-    0  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 13..118 fg:Magenta
-    1  0..1 fg:Magenta | 3..5 UNDERLINED | 40..85 fg:DarkGray | 117..118 fg:Magenta
-    2  0..1 fg:Magenta | 3..5 UNDERLINED | 40..73 fg:DarkGray | 117..118 fg:Magenta
-    3  0..1 fg:Magenta | 3..5 UNDERLINED | 40..107 fg:DarkGray | 117..118 fg:Magenta
-    4  0..1 fg:Magenta | 3..5 UNDERLINED | 40..66 fg:DarkGray | 117..118 fg:Magenta
-    5  0..1 fg:Magenta | 3..5 UNDERLINED | 40..72 fg:DarkGray | 117..118 fg:Magenta
-    6  0..1 fg:Magenta | 3..5 UNDERLINED | 40..94 fg:DarkGray | 117..118 fg:Magenta
-    7  0..1 fg:Magenta | 3..5 UNDERLINED | 40..117 fg:DarkGray | 117..118 fg:Magenta
-    8  0..1 fg:Magenta | 3..5 UNDERLINED | 40..93 fg:DarkGray | 117..118 fg:Magenta
-    9  0..1 fg:Magenta | 8..10 UNDERLINED | 40..91 fg:DarkGray | 117..118 fg:Magenta
-   10  0..1 fg:Magenta | 6..8 UNDERLINED | 40..89 fg:DarkGray | 117..118 fg:Magenta
-   11  0..1 fg:Magenta | 5..7 UNDERLINED | 40..103 fg:DarkGray | 117..118 fg:Magenta
-   12  0..1 fg:Magenta | 15..16 UNDERLINED | 22..23 UNDERLINED | 40..88 fg:DarkGray | 117..118 fg:Magenta
-   13  0..1 fg:Magenta | 11..12 UNDERLINED | 18..19 UNDERLINED | 40..106 fg:DarkGray | 117..118 fg:Magenta
-   14  0..113 fg:Magenta | 113..117 fg:DarkGray | 117..118 fg:Magenta
-   15  3..4 fg:Magenta REVERSED
+    0  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 13..120 fg:Magenta
+  1-2  0..1 fg:Magenta | 1..3 UNDERLINED | 38..40 UNDERLINED | 56..58 UNDERLINED | 82..84 UNDERLINED | 119..120 fg:Magenta
+    3  0..1 fg:Magenta | 6..8 UNDERLINED | 41..43 UNDERLINED | 58..60 UNDERLINED | 94..95 UNDERLINED | 101..102 UNDERLINED | 119..120 fg:Magenta
+    4  0..1 fg:Magenta | 9..10 UNDERLINED | 16..17 UNDERLINED | 119..120 fg:Magenta
+    5  0..115 fg:Magenta | 115..119 fg:DarkGray | 119..120 fg:Magenta
+    6  3..4 fg:Magenta REVERSED

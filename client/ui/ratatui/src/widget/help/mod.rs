@@ -8,6 +8,7 @@ use ratatui::widgets::{Padding, Row, StatefulWidget, Table, TableState, Widget};
 use super::nav::{Navigate, PAGE};
 use super::size::{BORDERS, Span};
 use super::{OverlayWidgetState, TextAreaWrapper, overlay, rule, size};
+use crate::command;
 use crate::keymap::{self, Binding, Context};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
@@ -186,6 +187,22 @@ impl OverlayWidgetState for HelpWidgetState {
     }
 }
 
+/// What the help calls the action of `binding`: its label, or for an
+/// action typed on the command line, the label and what it takes.
+fn name(binding: &Binding) -> String {
+    let typed = binding.context == Context::CommandLine && binding.keys.is_empty();
+    match typed {
+        true => {
+            let (label, parameters) = command::signature(binding.action);
+            std::iter::once(label.to_string())
+                .chain(parameters)
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        false => binding.action.label().to_string(),
+    }
+}
+
 /// The bindings of every tab.
 fn tabs() -> impl Iterator<Item = Vec<&'static Binding>> {
     Context::tabs().map(|tab| keymap::listed(tab).collect())
@@ -201,9 +218,7 @@ fn keys_width(bindings: &[&Binding]) -> u16 {
 /// action of a binding.
 fn widest_row() -> u16 {
     let row = |tab: Vec<&Binding>| {
-        let actions = tab
-            .iter()
-            .map(|binding| size::width(binding.action.label()));
+        let actions = tab.iter().map(|binding| size::width(&name(binding)));
         INDENT + size::width(CURSOR) + keys_width(&tab) + COLUMN_GAP + actions.max().unwrap_or(0)
     };
     tabs().map(row).max().unwrap_or(0)
@@ -249,10 +264,7 @@ impl StatefulWidget for HelpWidget {
         let filtered = state.filtered().is_some();
         // found by the filter, a binding says the tab it is listed on
         let rows = bindings.iter().map(|binding| {
-            let mut cells = vec![
-                Line::raw(binding.key_names(KEYS)),
-                Line::raw(binding.action.label()),
-            ];
+            let mut cells = vec![Line::raw(binding.key_names(KEYS)), Line::raw(name(binding))];
             if filtered {
                 let tab = binding.context.listed_on().title();
                 cells.push(Line::styled(tab, theme.tone(Tone::Muted)));

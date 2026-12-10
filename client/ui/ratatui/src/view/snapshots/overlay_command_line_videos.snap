@@ -2,7 +2,10 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Remove──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│  Remove folder  Stop scanning this folder.                                                             │
+│Remove <video>                                                                                          │
+│Take the videos off the playlist.                                                                       │
+│────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  Remove folder                                                                                         │
 │  Harbour Lights - 01.mkv                                                                               │
 │  Harbour Lights - 02.mkv                                                                               │
 │  Harbour Lights - 03.mkv                                                                               │
@@ -15,7 +18,10 @@ source: client/ui/ratatui/src/view/tests.rs
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..7 fg:Magenta BOLD | 7..106 fg:Magenta
-    1  0..1 fg:Magenta | 3..10 UNDERLINED | 18..44 fg:DarkGray | 105..106 fg:Magenta
-  2-8  0..1 fg:Magenta | 105..106 fg:Magenta
-    9  0..102 fg:Magenta | 102..105 fg:DarkGray | 105..106 fg:Magenta
-   10  8..9 fg:Magenta REVERSED
+    1  0..1 fg:Magenta | 8..15 fg:Magenta BOLD | 105..106 fg:Magenta
+    2  0..1 fg:Magenta | 1..105 fg:DarkGray | 105..106 fg:Magenta
+    3  0..1 fg:Magenta | 105..106 fg:Magenta
+    4  0..1 fg:Magenta | 3..10 UNDERLINED | 105..106 fg:Magenta
+ 5-11  0..1 fg:Magenta | 105..106 fg:Magenta
+   12  0..102 fg:Magenta | 102..105 fg:DarkGray | 105..106 fg:Magenta
+   13  8..9 fg:Magenta REVERSED

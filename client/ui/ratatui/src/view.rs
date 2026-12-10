@@ -36,7 +36,7 @@ use crate::keymap::Context;
 use crate::theme::{ThemeSelection, ThemeState, ThemedWidget};
 use crate::widget::chat::{ChatWidget, ChatWidgetState};
 use crate::widget::chat_input::{ChatInputWidget, ChatInputWidgetState};
-use crate::widget::command::CommandInputWidgetState;
+use crate::widget::command::{About, CommandInputWidgetState};
 use crate::widget::database::{DatabaseWidget, DatabaseWidgetState};
 use crate::widget::footer::{FooterWidget, FooterWidgetState};
 use crate::widget::help::HelpWidgetState;
@@ -549,22 +549,27 @@ impl RatatuiView {
             playlist: &playlist,
             folders: &config.media_dirs,
         };
-        let title = match command::typing(&line) {
-            Typing::Action { .. } => Action::OpenCommandLine.label(),
-            Typing::Argument { action, .. } => action.label(),
+        // once the line names an action, the list says what it takes, and
+        // which of that is typed
+        let (title, about) = match command::typing(&line) {
+            Typing::Action { .. } => (Action::OpenCommandLine.label(), None),
+            Typing::Argument { action, index, .. } => {
+                let typing = (index < action.parameters().len()).then_some(index);
+                (action.label(), Some(About { action, typing }))
+            }
         };
         self.app.current_completion_search = None;
         self.app.current_completion_folders = None;
         let state = &mut self.app.command_input_widget_state;
         match command::fits(&line, names) {
-            Fits::These(candidates) => state.offer(title, candidates),
-            Fits::Nothing => state.offer_nothing(),
+            Fits::These(candidates) => state.offer(title, about, candidates),
+            Fits::Nothing => state.offer_nothing(title, about),
             Fits::Library {
                 before,
                 from,
                 query,
             } => {
-                state.wait(title, before, from);
+                state.wait(title, about, before, from);
                 let library = self.model.file_database.get_inner();
                 self.app.current_completion_search = Some(library.fuzzy_search(query));
             }
@@ -573,7 +578,7 @@ impl RatatuiView {
                 from,
                 typed,
             } => {
-                state.wait(title, before, from);
+                state.wait(title, about, before, from);
                 self.app.current_completion_folders = Some(FolderSearch::new(typed));
             }
         }
