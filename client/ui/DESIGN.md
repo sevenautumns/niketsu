@@ -333,9 +333,10 @@ says it once it has answered, not while it looks.
   to, as rows of a list; the one filled in last is picked. Tab in the field
   fills in the next of them, and a click on one fills it in.
 - A switch and the theme take effect as they change. The relay and the
-  port are typed, and Enter in either field takes over both, unless the
-  port is not a port; the modal stays open. Back drops what was typed and
-  not taken over.
+  port are typed, and Enter in either field, or "Confirm" beside them,
+  takes over both, unless the port is not a port; the modal stays open.
+  "Confirm" is enabled while something typed waits. Back and Esc drop
+  what was typed and not taken over.
 - A control sends its `Action`. Keys are extra, and each is a row of the
   table of shortcuts, which the help and the hovers are written from. Every
   button of the main window has a key held with Ctrl (Cmd on macOS), or a

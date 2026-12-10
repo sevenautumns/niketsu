@@ -344,6 +344,7 @@ pub const BINDINGS: &[Binding] = &[
     also(S::Settings, &[I::Submit], A::JoinRoom),
     also(S::Settings, &[I::Submit], A::SetRelay),
     also(S::Settings, &[I::Submit], A::SetPort),
+    control(S::Settings, A::Confirm),
     control(S::Settings, A::SetJoinOnStart),
     control(S::Settings, A::SetKeepSharing),
     control(S::Settings, A::ChooseTheme),

@@ -118,7 +118,8 @@ video changes** is on.
 ## Settings
 
 A setting takes effect when you change it and is saved at the same time; what
-you type as Relay or Port, when you press `Enter`. There is nothing to apply
+you type as Relay or Port, when you press `Enter`, or **Confirm** in the
+window. There is nothing to apply
 and no file to edit, but the file is there:
 `~/.config/niketsu/config.toml` on Linux, and the place your system keeps
 configuration in elsewhere.

@@ -713,6 +713,7 @@ async fn the_settings_say_only_what_core_has_words_for() {
         Action::JoinRoom.label(),
         TextField::Relay.label(),
         TextField::Port.label(),
+        Action::Confirm.label(),
         Action::SetJoinOnStart.label(),
         Action::SetKeepSharing.label(),
         Action::ChooseTheme.label(),
@@ -799,6 +800,41 @@ async fn the_relay_and_the_port_are_asked_for_by_enter() {
         ..port
     };
     assert_eq!(window.asked(), [both.into()]);
+}
+
+/// "Confirm" beside the relay and the port takes over what was typed, as
+/// Enter in either field does; it is enabled while something typed waits.
+#[tokio::test]
+async fn confirm_takes_over_the_relay_and_the_port_that_were_typed() {
+    let mut window = Window::started(config());
+    let confirm = Action::Confirm.label();
+    let enabled = |window: &Window| !window.clicked(confirm).is_empty();
+    assert!(!enabled(&window), "nothing typed waits");
+
+    window.type_into(RELAY, ".example").await;
+    assert!(enabled(&window));
+    window.click(confirm).await;
+    let relay = SettingsChange {
+        relay: format!("{}.example", config().relay),
+        ..settings_of(&config())
+    };
+    assert_eq!(window.asked(), [relay.into()]);
+    assert_eq!(window.place(), Place::Settings, "the settings stay open");
+    assert!(!enabled(&window), "nothing waits once it is taken over");
+
+    // while the port is not a port nothing is taken over, and its note
+    // says why
+    window.send(PortInput("77x".into())).await;
+    assert!(!enabled(&window));
+    assert!(window.shows(port_note("77x").expect("a note").0));
+
+    // Esc drops what was typed: opened again, nothing waits
+    window.send(PortInput("7000".into())).await;
+    assert!(enabled(&window));
+    window.press(Named::Escape).await;
+    window.click(Action::OpenSettings.label()).await;
+    assert!(!enabled(&window), "Esc dropped what was typed");
+    assert_eq!(window.asked(), []);
 }
 
 #[tokio::test]

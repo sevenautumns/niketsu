@@ -305,8 +305,12 @@ impl ViewModel {
             | Action::FocusNext
             | Action::FocusPrevious
             | Action::Open
-            | Action::Confirm
             | Action::EarlierLines => return Err(Unsupported),
+            // the button beside the relay and the port, as Enter in either
+            Action::Confirm => match place {
+                Place::Settings => self.take_over_reached(),
+                _ => return Err(Unsupported),
+            },
             // in the field of the folders, which the key asks for
             Action::Complete => {
                 if place == Place::Settings {
