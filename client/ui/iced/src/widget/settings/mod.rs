@@ -5,7 +5,9 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length, Theme};
 use niketsu_core::config::Config;
-use niketsu_core::ui::{Action, FittingFolder, TextField, cut_off_note, port_note, typed_port};
+use niketsu_core::ui::{
+    Action, FittingFolder, TextField, cut_off_note, folder_to_add, port_note, typed_port,
+};
 
 use self::message::{
     FolderInput, PasswordInput, PickFolder, PortInput, RelayInput, RemoveFolder, RoomInput,
@@ -416,13 +418,13 @@ impl SettingsWidgetState {
         }
     }
 
-    /// The folder that was typed, if any, which leaves the field empty.
+    /// The folder to add for what was typed, as core decides it
+    /// ([`folder_to_add`]), if any. The field is left empty either way.
     pub fn take_folder(&mut self) -> Option<String> {
         self.fitting.clear();
         self.stepped = None;
-        let folder = std::mem::take(&mut self.folder);
-        let folder = folder.trim();
-        (!folder.is_empty()).then(|| folder.to_string())
+        let typed = std::mem::take(&mut self.folder);
+        folder_to_add(&typed, &self.config.media_dirs)
     }
 
     /// Turns "Join on start" around.

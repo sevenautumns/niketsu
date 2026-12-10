@@ -1299,7 +1299,7 @@ async fn every_action_that_is_about_something_takes_it_on_the_line() {
     tui.command("addfolder /videos/new");
     tui.command("rmfolder /videos/films");
     // one that is there already is not added twice
-    tui.command("addfolder /videos/shows");
+    tui.command("addfolder /videos/shows/");
     assert_eq!(
         tui.asked(),
         [
@@ -1878,11 +1878,16 @@ async fn library_folders_are_saved_by_core_as_they_change() {
         FileDatabaseChange::ChangePaths(folders.iter().map(PathBuf::from).collect()).into()
     };
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
-    tui.type_text("/videos/new").press(KeyCode::Enter);
+    // an empty line adds nothing
+    tui.press(KeyCode::Enter);
+    assert_eq!(tui.asked(), []);
+    // what is added is what was typed, cleaned as core says
+    tui.type_text(" /videos/new/ ").press(KeyCode::Enter);
     assert_eq!(
         tui.asked(),
         [folders(&["/videos/shows", "/videos/films", "/videos/new"])]
     );
+    assert_eq!(tui.view.app.media_widget_state.get_input(), "");
 
     // the folder under the cursor, the first one
     tui.press_ctrl('d');

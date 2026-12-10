@@ -1,5 +1,5 @@
 use delegate::delegate;
-use niketsu_core::ui::{Action, FittingFolder, TextField};
+use niketsu_core::ui::{Action, FittingFolder, TextField, folder_to_add};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::Line;
@@ -68,12 +68,19 @@ impl MediaDirWidgetState {
         self.media_paths.clone()
     }
 
-    pub fn push_path(&mut self) {
-        let path = self.input_field.get_input();
-        self.media_paths.push(path);
-        self.update_len();
+    /// Adds the folder to add for what is typed, as core decides it
+    /// ([`folder_to_add`]), and says whether there was one. The field is
+    /// left empty either way.
+    pub fn push_path(&mut self) -> bool {
+        let folder = folder_to_add(&self.input_field.get_input(), &self.media_paths);
         self.input_field = TextAreaWrapper::default();
         self.set_fitting(Vec::new());
+        let Some(folder) = folder else {
+            return false;
+        };
+        self.media_paths.push(folder);
+        self.update_len();
+        true
     }
 
     /// Lists `found`, the folders what is typed may go on to, under the

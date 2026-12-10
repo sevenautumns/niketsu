@@ -11,7 +11,7 @@
 //! dot is offered once a dot is typed. Nothing typed fits nothing.
 
 use std::future::Future;
-use std::path::{Path, is_separator};
+use std::path::{Path, PathBuf, is_separator};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -84,6 +84,32 @@ fn fitting_in(typed: &str, home: Option<&Path>) -> Vec<FittingFolder> {
             hits: found.hits.into_iter().map(|hit| before + hit).collect(),
         });
     first.chain(rest).take(LISTED_AT_MOST).collect()
+}
+
+/// The library folder to add for what was typed into a field for one:
+/// without the spaces around it and without a separator at its end, a
+/// `~` it starts with written out as the home folder. Nothing for an
+/// empty line, and nothing for a folder that is one of `folders` already.
+pub fn folder_to_add(typed: &str, folders: &[String]) -> Option<String> {
+    let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
+    to_add_in(typed, folders, home.as_deref())
+}
+
+/// [`folder_to_add`], with `home` as the home folder.
+fn to_add_in(typed: &str, folders: &[String], home: Option<&Path>) -> Option<String> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return None;
+    }
+    let written = written_out(typed, home);
+    // drops a separator at the end, a doubled one and a `.` in the middle
+    let folder = Path::new(&written)
+        .components()
+        .collect::<PathBuf>()
+        .to_string_lossy()
+        .into_owned();
+    let there = |existing: &String| Path::new(&folder) == Path::new(existing);
+    (!folders.iter().any(there)).then_some(folder)
 }
 
 /// `typed`, with a `~` it starts with as the home folder written out.
@@ -274,6 +300,29 @@ mod tests {
         }
         let typed = format!("{}/", path(&root));
         assert_eq!(fitting_in(&typed, None).len(), LISTED_AT_MOST);
+    }
+
+    #[test]
+    fn a_folder_to_add_is_what_was_typed_cleaned() {
+        let home = Path::new("/home/alice");
+        let folders = ["/srv/videos/".to_string()];
+        let cases = [
+            ("", None),
+            ("   ", None),
+            (" /srv/films/ ", Some("/srv/films")),
+            ("/", Some("/")),
+            ("videos/", Some("videos")),
+            ("~/Videos", Some("/home/alice/Videos")),
+            ("/srv/videos", None),
+            ("/srv//videos/", None),
+        ];
+        for (typed, added) in cases {
+            assert_eq!(
+                to_add_in(typed, &folders, Some(home)).as_deref(),
+                added,
+                "{typed:?}"
+            );
+        }
     }
 
     #[tokio::test]

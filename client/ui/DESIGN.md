@@ -206,7 +206,10 @@ dot is typed. Nothing typed fits nothing; where nothing fits, nothing is
 listed and nothing says so: what is typed may be the folder itself. The
 file system is read away from the front end, so that a share that does not
 answer holds up nothing. Filling one in does not look again: the list
-stays until something is typed.
+stays until something is typed. What is added for what was typed is
+decided once (`niketsu_core::ui::folder_to_add`): the path without the
+spaces around it and a separator at its end, its `~` written out;
+nothing for an empty line or a folder that is there already.
 
 **How long a list is, is core's to say, and it is one number: 1,000**
 (`ui::LISTED_AT_MOST`). It holds for every list core makes for a front end

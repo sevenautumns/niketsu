@@ -877,11 +877,19 @@ async fn a_library_folder_is_asked_for_as_it_is_added_or_removed() {
     assert_eq!(window.asked(), [folders(&added)]);
     assert!(window.shows("/new"), "shown ahead of core's answer");
 
-    // Enter in the field adds as well, and the field is empty again
-    window.type_into(FOLDER, "/b").await;
+    // Enter in the field adds as well, and the field is empty again;
+    // what is added is what was typed, cleaned as core says
+    window.type_into(FOLDER, " /b/ ").await;
     window.press_in(FOLDER, Named::Enter).await;
     let added = ["/videos/shows", "/videos/films", "/new", "/b"];
     assert_eq!(window.asked(), [folders(&added)]);
+    assert_eq!(window.view_model.settings_widget_state.folder(), "");
+
+    // one that is there already is not added twice
+    window.type_into(FOLDER, "/b/").await;
+    window.press_in(FOLDER, Named::Enter).await;
+    assert_eq!(window.asked(), []);
+    assert_eq!(window.view_model.settings_widget_state.folder(), "");
 
     // the button of the first folder
     window.click(Action::RemoveLibraryFolder.label()).await;
