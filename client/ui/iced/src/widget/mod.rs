@@ -17,7 +17,7 @@ pub mod search;
 pub mod settings;
 
 /// Lays an optional modal centered on top of `base`, blocking
-/// interaction with `base`. A click next to the modal leaves it, as its
+/// interaction with `base`, which is dimmed behind it. A click next to the modal leaves it, as its
 /// button to go back does. The stack is kept even without a modal, so
 /// that opening one doesn't change the shape of the widget tree (which
 /// would reset widget state such as scroll positions in `base`).
@@ -29,7 +29,12 @@ pub fn modal<'a>(
     match overlay {
         Some(content) => layers
             .push(opaque(
-                mouse_area(center(opaque(content)).padding(gap::L)).on_press(Action::Back.into()),
+                mouse_area(
+                    center(opaque(content))
+                        .padding(gap::L)
+                        .style(styling::backdrop),
+                )
+                .on_press(Action::Back.into()),
             ))
             .into(),
         None => layers.into(),

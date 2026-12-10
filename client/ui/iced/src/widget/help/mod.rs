@@ -123,7 +123,7 @@ fn binding(binding: &Binding) -> Element<'static, Message> {
         .push(Text::new(action.label()).width(width::LABEL))
         .push(
             Text::new(action.description())
-                .style(styling::tone(Tone::Muted))
+                .style(styling::modal_tone(Tone::Muted))
                 .width(Length::Fill),
         )
         .push(Text::new(binding.input_names(INPUTS)).width(width::LABEL))
@@ -177,7 +177,7 @@ pub fn view(state: &HelpState) -> Element<'_, Message> {
     let content: Element<'_, Message> = match shown.is_empty() {
         true => {
             let (note, tone) = nothing_listed(Listed::Found);
-            Text::new(note).style(styling::tone(tone)).into()
+            Text::new(note).style(styling::modal_tone(tone)).into()
         }
         false => Column::with_children(
             shown

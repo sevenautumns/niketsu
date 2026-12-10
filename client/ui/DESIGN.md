@@ -240,7 +240,8 @@ says it once it has answered, not while it looks.
 ### iced
 
 - Spacing: `XS 2`, `S 5`, `M 10`, `L 20`. Text: `BODY 14`, `HEADING 18`,
-  `TITLE 24`. Border `1`, radius `5`. Widths that are not left to the
+  `TITLE 24`. Border `1`, radius `5`. The window behind a modal: `DIM 0.5`
+  of its ground laid over it. Widths that are not left to the
   content: `LABEL 150` for the labels of a form, `MENU 250` for the menu of
   a playlist video, `FORM 600` for a modal with a form, at most, `HINT 300`
   for what a hover over a control says, at most.
@@ -251,6 +252,9 @@ says it once it has answered, not while it looks.
 - Borders frame the panes of the main window and the modal surface. Nothing
   bordered sits inside something bordered; inside a pane, space and headings
   separate. The library is one row above the panes and has no frame.
+- A modal lies on the window: it stands on the theme's faintest ground,
+  its tones read on that, and the window behind it is dimmed by its own
+  ground laid over it at `DIM`.
 - A pane says above its content what it is, how many rows it holds, and on
   the right what is not the normal state: the room on the users, "Sharing"
   on the playlist.

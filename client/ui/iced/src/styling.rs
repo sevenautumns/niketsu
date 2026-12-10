@@ -256,12 +256,42 @@ pub fn pane(theme: &Theme) -> container::Style {
     }
 }
 
-/// The surface of a modal: framed like a pane, and nothing of the window
-/// below shows through.
+/// How much of the window is hidden behind a modal: the strength of the
+/// layer of the window's ground laid over it.
+const DIM: f32 = 0.5;
+
+/// What lies on the window, a modal: the theme's faintest ground, and its
+/// text.
+fn surface(theme: &Theme) -> Pair {
+    theme.extended_palette().background.weak
+}
+
+/// The style of text in `tone` in a modal: it reads on the modal's
+/// ground.
+pub fn modal_tone(tone: Tone) -> impl Fn(&Theme) -> text::Style {
+    move |theme| text::Style {
+        color: colour(theme, tone, surface(theme)),
+    }
+}
+
+/// The surface of a modal: framed like a pane, on a ground of its own,
+/// and nothing of the window below shows through.
 pub fn modal(theme: &Theme) -> container::Style {
+    let surface = surface(theme);
     container::Style {
-        background: Some(Background::Color(theme.palette().background)),
+        background: Some(Background::Color(surface.color)),
+        text_color: Some(surface.text),
         ..pane(theme)
+    }
+}
+
+/// What lies between a modal and the window: the window's ground at the
+/// strength of [`DIM`], so that what lies on top is plain.
+pub fn backdrop(theme: &Theme) -> container::Style {
+    let window = theme.palette().background.scale_alpha(DIM);
+    container::Style {
+        background: Some(Background::Color(window)),
+        ..container::Style::default()
     }
 }
 
@@ -388,6 +418,18 @@ mod tests {
         let theme = Theme::Light;
         let ground = theme.palette().background;
         assert_eq!(legible(ground, Color::BLACK), Color::BLACK);
+    }
+
+    #[test]
+    fn every_tone_of_every_theme_reads_on_a_modal() {
+        for tone in HUES.into_iter().chain([Tone::Normal]) {
+            assert_eq!(
+                unread(tone, LEGIBLE, surface, itself(surface)),
+                vec![],
+                "{tone:?}"
+            );
+        }
+        assert_eq!(unread(Tone::Muted, FAINT, surface, itself(surface)), vec![]);
     }
 
     #[test]
