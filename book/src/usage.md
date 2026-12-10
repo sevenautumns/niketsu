@@ -74,7 +74,7 @@ playing video.
   the past day, week or month, the newest first, to add them to the playlist.
   Of more than a thousand it lists the newest.
 - **Open saved playlist** lists the playlists niketsu saved from your rooms, each
-  by its room and its name, with the videos it holds. **Add to playlist**
+  by its room and when it was saved, with the videos it holds. **Add to playlist**
   adds all videos of the one you chose.
 - A name or a URL in the clipboard is added by pasting it. A URL is played by
   mpv directly, so it needs no file.

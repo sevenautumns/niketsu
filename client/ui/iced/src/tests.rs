@@ -2323,13 +2323,13 @@ async fn one_saved_playlist_is_added_and_no_second_one_with_it() {
 }
 
 #[tokio::test]
-async fn the_saved_playlists_are_searched_by_their_room_and_their_name() {
+async fn the_saved_playlists_are_searched_by_their_room_and_when_they_were_saved() {
     let search = Search::Saved;
     let mut window = Window::with_saved().await;
     window.pick_search(Action::OpenSavedPlaylists).await;
     window.look_for(search, "matinee").await;
     assert_eq!(window.found_in(search), [MATINEE]);
-    window.look_for(search, "11-08").await;
+    window.look_for(search, "8 Nov").await;
     assert_eq!(
         window.found_in(search),
         [THIRD, NOT_IN_PLAYLIST, SAVED_ONLY]

@@ -125,7 +125,7 @@ impl TextField {
             TextField::Message => "Message to the room",
             TextField::LibraryFolder => "Folder with videos",
             TextField::LibrarySearch | TextField::PlaylistSearch => "Part of a name",
-            TextField::SavedPlaylistSearch => "Part of a room or playlist name",
+            TextField::SavedPlaylistSearch => "Part of a room name or a date",
             TextField::CommandLine => "Name of an action",
             TextField::HelpFilter => "Part of a name or a key",
         }

@@ -306,8 +306,8 @@ says it once it has answered, not while it looks.
   pick from; its button is "Add to playlist", which leaves it open. They
   are those of the library as it is while they are shown.
 - The saved playlists are that modal as well, opened from the list of
-  searches. A found row is a playlist, by its room and its
-  name, and beside the list stand the videos of the one under the cursor
+  searches. A found row is a playlist, by its room and when it was
+  saved, and beside the list stand the videos of the one under the cursor
   and how many they are. One playlist is selected; "Add to playlist" adds
   its videos and closes the modal. They are those niketsu found when it
   started.
