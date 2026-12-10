@@ -151,7 +151,7 @@ impl StatefulWidget for MediaDirWidget {
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = state.theme.inner();
-        let outer_block = overlay(Action::OpenLibraryFolders.label(), theme);
+        let outer_block = overlay(Action::OpenLibraryFolders.title(), theme);
         let [input, below] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
             .areas(outer_block.inner(area));
         // the folders that fit, under a rule of their own, and the library

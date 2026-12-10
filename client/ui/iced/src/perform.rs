@@ -21,7 +21,7 @@ use crate::widget::operation::reveal;
 use crate::widget::playlist::message::AddVideo;
 use crate::widget::search::Search;
 use crate::widget::search::message::search;
-use crate::widget::{playlist, settings};
+use crate::widget::{help, playlist, settings};
 
 /// The answer to an action the window does not offer: an extra of the TUI,
 /// or a way to move around that the window leaves to the mouse. For an
@@ -44,8 +44,19 @@ pub enum Place {
 }
 
 impl ViewModel {
+    /// Whether the window offers `action` now. Of two actions that share a
+    /// key in the table of shortcuts, it offers the one its control
+    /// shows.
+    pub fn offers(&self, action: Action) -> bool {
+        match action {
+            Action::ShareVideo => !self.is_sharing(),
+            Action::StopSharing => self.is_sharing(),
+            _ => true,
+        }
+    }
+
     pub fn place(&self) -> Place {
-        if self.help_open {
+        if self.help.is_open() {
             Place::Help
         } else if self.settings_widget_state.is_active() {
             Place::Settings
@@ -236,7 +247,16 @@ impl ViewModel {
                 self.save_own();
             }
 
-            Action::OpenHelp => self.help_open = true,
+            Action::OpenHelp => return Ok(self.help.open()),
+            // the field of the filter has the keyboard while the help is
+            // open; the action puts it back there
+            Action::FilterHelp => {
+                if place == Place::Help {
+                    return Ok(iced::widget::operation::focus(iced::widget::Id::new(
+                        help::FILTER,
+                    )));
+                }
+            }
 
             // what only the TUI offers
             Action::OpenMenu
@@ -296,7 +316,7 @@ impl ViewModel {
                 Place::Settings => self.settings_widget_state.close(),
                 Place::Search(of) => self.search_mut(of).close(),
                 Place::VideoMenu => self.playlist_widget_state.close_menu(),
-                Place::Help => self.help_open = false,
+                Place::Help => self.help.close(),
             },
         }
         Ok(Task::none())

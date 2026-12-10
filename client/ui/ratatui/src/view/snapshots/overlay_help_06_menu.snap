@@ -4,6 +4,7 @@ source: client/ui/ratatui/src/view/tests.rs
 ┌Help─────────────────────────────────────────────────────────────────────┐
 │Enter a room with a username, a room name and a password.                │
 │                                                                         │
+│ Part of an action, a key or what it does                                │
 │Menu─────────────────────────────────────────────────────────────────7/16│
 │ > l           Join room                                                 │
 │   r           Ready                                                     │
@@ -11,22 +12,22 @@ source: client/ui/ratatui/src/view/tests.rs
 │   u           Stop sharing                                              │
 │   x           Stream from another user                                  │
 │   /           Search library                                            │
-│   a           Recently added videos                                     │
-│   b           Saved playlists                                           │
-│   m           Library folders                                           │
+│   a           Show recently added                                       │
+│   b           Open saved playlist                                       │
+│   m           Choose library folders                                    │
 │   s           Rescan library                                            │
 │   p           Stop scan                                                 │
 │   c           Settings                                                  │
 │   h           Help                                                      │
 │   Esc, Space  Back                                                      │
-│                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
- Left/Shift+Tab: Previous, Right/Tab: Next, Esc/?: Back
+ Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta
   1-2  0..1 fg:Magenta | 74..75 fg:Magenta
-    3  0..1 fg:Magenta | 70..74 fg:DarkGray | 74..75 fg:Magenta
-    4  0..1 fg:Magenta | 2..74 fg:Magenta BOLD | 74..75 fg:Magenta
- 5-18  0..1 fg:Magenta | 74..75 fg:Magenta
+    3  0..1 fg:Magenta | 2..74 fg:DarkGray | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 70..74 fg:DarkGray | 74..75 fg:Magenta
+    5  0..1 fg:Magenta | 2..74 fg:Magenta BOLD | 74..75 fg:Magenta
+ 6-18  0..1 fg:Magenta | 74..75 fg:Magenta
    19  0..75 fg:Magenta

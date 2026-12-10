@@ -17,15 +17,17 @@ use iced::{Alignment, Element, Length};
 use itertools::Itertools;
 use niketsu_core::playlist::Video;
 use niketsu_core::ui::{
-    Action, Listed, Selection, TextField, Timespan, Tone, cut_off_note, nothing_listed, video_count,
+    Action, Listed, SEARCHES, Selection, TextField, Timespan, Tone, cut_off_note, nothing_listed,
+    video_count,
 };
 
 use self::message::{Click, Query, TimespanChange};
 use crate::message::Message;
+use crate::shortcuts;
 use crate::styling::{self, space as gap};
-use crate::widget::Heading;
 use crate::widget::operation::List;
 use crate::widget::playlist::MAX_DOUBLE_CLICK_INTERVAL;
+use crate::widget::{Heading, hinted};
 
 pub mod message;
 
@@ -127,10 +129,42 @@ impl Search {
     }
 }
 
-pub fn open_button(search: Search) -> Element<'static, Message> {
-    Button::new(search.opens().label())
-        .on_press(search.opens().into())
-        .style(styling::plain)
+/// An entry of the list of searches: the action that opens one, and the
+/// keys that do so as well.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Opens(Action);
+
+impl std::fmt::Display for Opens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0.label())?;
+        match shortcuts::keys_of(self.0) {
+            Some(keys) => write!(f, " ({keys})"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// What the list of searches offers, in its order.
+pub fn searches_offered(plays: bool) -> impl Iterator<Item = Action> {
+    [
+        Some(Action::SearchLibrary),
+        Some(Action::SearchPlaylist),
+        plays.then_some(Action::GoToPlaying),
+        Some(Action::ShowRecentlyAdded),
+        Some(Action::OpenSavedPlaylists),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// The searches in one list, opened from the control [`SEARCHES`] names:
+/// of the library and of the playlist, the recently added videos and the
+/// saved playlists, and the way to the playing video, while one plays.
+pub fn searches(plays: bool) -> Element<'static, Message> {
+    let entries: Vec<Opens> = searches_offered(plays).map(Opens).collect();
+    pick_list(entries, None::<Opens>, |Opens(action)| action.into())
+        .placeholder(SEARCHES)
+        .style(styling::action_list)
         .into()
 }
 
@@ -214,7 +248,7 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
             let timespan = pick_list(Timespan::ALL, Some(state.timespan), |timespan| {
                 TimespanChange(timespan).into()
             });
-            let heading = Heading::new(search.opens().label()).count(state.results.len());
+            let heading = Heading::new(search.opens().title()).count(state.results.len());
             Row::new()
                 .push(heading.view())
                 .push(timespan)
@@ -234,7 +268,7 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
     let top_row = Row::new()
         .push(narrowed_by)
         .push(act_button)
-        .push(close_button)
+        .push(hinted(close_button, Action::Back))
         .spacing(gap::S)
         .align_y(Alignment::Center);
     let mut base = Column::new().push(top_row).spacing(gap::S);

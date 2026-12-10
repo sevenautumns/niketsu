@@ -14,6 +14,7 @@ use tracing::trace;
 use self::message::*;
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size, width};
+use crate::widget::hinted;
 use crate::widget::operation::List;
 
 pub mod message;
@@ -42,6 +43,13 @@ pub const LIST: List = List {
     reached: "playlist_reached",
 };
 
+/// The playlist, scrolled to show the playing video. Its row is found by
+/// an id of its own, unless the cursor's row is the playing one.
+pub const PLAYING: List = List {
+    scroll: SCROLL,
+    reached: "playlist_playing",
+};
+
 /// The menu of the picked videos, opened by a right click on one of them.
 /// It says what it is about: one video by its name, several by how many
 /// they are. One video is played, so several have nothing to play.
@@ -63,9 +71,12 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
     let close_button = button(Action::Back.label())
         .style(styling::plain)
         .on_press(Action::Back.into());
-    let top_row = row!(about.width(Length::Fill), close_button)
-        .spacing(gap::S)
-        .align_y(Alignment::Center);
+    let top_row = row!(
+        about.width(Length::Fill),
+        hinted(close_button, Action::Back)
+    )
+    .spacing(gap::S)
+    .align_y(Alignment::Center);
     let base = Column::new()
         .push(top_row)
         .push(play_button)
@@ -112,9 +123,10 @@ fn video<'a>(row: &'a PlaylistRow, picked: bool, reached: bool) -> Element<'a, M
         .width(Length::Fill)
         .style(styling::list_row(picked));
     let video = Container::new(video);
-    match reached {
-        true => video.id(Id::new(LIST.reached)).into(),
-        false => video.into(),
+    match (reached, row.playing) {
+        (true, _) => video.id(Id::new(LIST.reached)).into(),
+        (false, true) => video.id(Id::new(PLAYING.reached)).into(),
+        (false, false) => video.into(),
     }
 }
 
@@ -650,6 +662,16 @@ impl PlaylistWidgetState {
     /// Whether a video of the playlist plays: there is one to go to.
     pub fn plays(&self) -> bool {
         self.rows.iter().any(|row| row.playing)
+    }
+
+    /// What to scroll to for the playing video to show: its row, found as
+    /// the cursor's where the cursor is on it.
+    pub fn playing_list(&self) -> List {
+        let playing = self.rows.iter().position(|row| row.playing);
+        match playing.is_some() && playing == self.selection.reach() {
+            true => LIST,
+            false => PLAYING,
+        }
     }
 
     /// Puts the cursor on the playing video, if one of the playlist plays.

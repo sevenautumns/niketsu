@@ -954,6 +954,32 @@ async fn overlay_help() {
     }
 }
 
+/// `/` in the help types into its filter: the bindings of every tab that
+/// fit what is typed, each with its tab. Enter keeps the filter, `?` then
+/// leaves the help; Esc in the filter drops it.
+#[tokio::test]
+async fn overlay_help_filtered() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char('?'))
+        .press(KeyCode::Char('/'))
+        .type_text("undo");
+    assert_eq!(tui.context(), Context::HelpFilter);
+    assert_screen("overlay_help_filtered", tui.overlay());
+
+    // a `?` typed into the filter is text, and leaves nothing
+    tui.press(KeyCode::Char('?'));
+    assert_eq!(tui.context(), Context::HelpFilter);
+    tui.press(KeyCode::Backspace).press(KeyCode::Enter);
+    assert_eq!(tui.context(), Context::Help);
+    tui.press(KeyCode::Char('/')).type_text("qqq");
+    assert_screen("overlay_help_filtered_nothing", tui.overlay());
+
+    tui.press(KeyCode::Esc);
+    assert_eq!(tui.context(), Context::Help);
+    tui.press(KeyCode::Char('?'));
+    assert_eq!(tui.context(), Context::Panes);
+}
+
 #[tokio::test]
 async fn command_line_writes_a_message_with_its_spaces() {
     let mut tui = Tui::in_room().await;

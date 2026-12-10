@@ -8,6 +8,8 @@ use std::fmt;
 use std::time::{Duration, SystemTime};
 
 use arcstr::ArcStr;
+use fuzzy_matcher::FuzzyMatcher;
+use fuzzy_matcher::skim::SkimMatcherV2;
 use strum::VariantArray;
 
 use super::{Action, MessageLevel, MessageSource, PlayerMessage};
@@ -62,7 +64,7 @@ impl Pane {
             Pane::Chat => "Chat",
             Pane::Message => "Message",
             Pane::Library => "Library",
-            Pane::RecentlyAdded => Action::ShowRecentlyAdded.label(),
+            Pane::RecentlyAdded => Action::ShowRecentlyAdded.title(),
             Pane::Playlist => "Playlist",
         }
     }
@@ -86,6 +88,8 @@ pub enum TextField {
     SavedPlaylistSearch,
     /// An action typed by its name.
     CommandLine,
+    /// What the help is to show of what it lists.
+    HelpFilter,
 }
 
 impl TextField {
@@ -104,8 +108,9 @@ impl TextField {
             TextField::LibraryFolder => "Folder",
             TextField::LibrarySearch => Action::SearchLibrary.label(),
             TextField::PlaylistSearch => Action::SearchPlaylist.label(),
-            TextField::SavedPlaylistSearch => Action::OpenSavedPlaylists.label(),
+            TextField::SavedPlaylistSearch => Action::OpenSavedPlaylists.title(),
             TextField::CommandLine => Action::OpenCommandLine.label(),
+            TextField::HelpFilter => Action::FilterHelp.label(),
         }
     }
 
@@ -122,6 +127,7 @@ impl TextField {
             TextField::LibrarySearch | TextField::PlaylistSearch => "Part of a name",
             TextField::SavedPlaylistSearch => "Part of a room or playlist name",
             TextField::CommandLine => "Name of an action",
+            TextField::HelpFilter => "Part of an action, a key or what it does",
         }
     }
 }
@@ -579,8 +585,40 @@ impl RoomStatus {
     }
 }
 
+/// Whether the help shows `action`, triggered by the keys it names as
+/// `keys`, for what was typed into its filter. Everything is shown for
+/// nothing typed. The action is found by its label and its keys, as a
+/// search finds a name, or by what it does: each word typed is part of
+/// its description.
+pub fn help_fits(query: &str, action: Action, keys: &str) -> bool {
+    let query = query.trim();
+    if query.is_empty() {
+        return true;
+    }
+    let named = format!("{} {keys}", action.label());
+    let matcher = SkimMatcherV2::default().ignore_case();
+    let description = action.description().to_lowercase();
+    let described = query
+        .split_whitespace()
+        .all(|word| description.contains(&word.to_lowercase()));
+    matcher.fuzzy_match(&named, query).is_some() || described
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_help_finds_an_action_by_its_label_its_keys_or_what_it_does() {
+        let fits = |query, action, keys| help_fits(query, action, keys);
+        assert!(fits("", Action::Quit, ""), "nothing typed shows all");
+        assert!(fits("undo", Action::UndoPlaylistChange, "Ctrl+Z"));
+        assert!(fits("ctrl+z", Action::UndoPlaylistChange, "Ctrl+Z"));
+        assert!(fits("srch lib", Action::SearchLibrary, "Ctrl+F"));
+        // by the words of what it does
+        assert!(fits("whole room", Action::UndoPlaylistChange, ""));
+        assert!(!fits("ctrl+z", Action::SearchLibrary, "Ctrl+F"));
+        assert!(!fits("whole kitchen", Action::UndoPlaylistChange, ""));
+    }
+
     use std::path::PathBuf;
 
     use chrono::{Local, TimeZone};

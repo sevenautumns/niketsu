@@ -13,6 +13,7 @@ use self::message::{
 };
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size, width};
+use crate::widget::hinted;
 
 pub mod message;
 
@@ -25,10 +26,10 @@ pub const PORT: &str = "settings_port";
 pub const FOLDER: &str = "library_folder";
 
 pub fn open_button() -> Element<'static, Message> {
-    Button::new(Action::OpenSettings.label())
+    let button = Button::new(Action::OpenSettings.label())
         .on_press(Action::OpenSettings.into())
-        .style(styling::plain)
-        .into()
+        .style(styling::plain);
+    hinted(button, Action::OpenSettings)
 }
 
 /// A row of a form: what the control is, as text, and the control.
@@ -76,9 +77,12 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
         button(Action::RestoreDefaults.label())
             .style(styling::plain)
             .on_press(Action::RestoreDefaults.into()),
-        button(Action::Back.label())
-            .style(styling::plain)
-            .on_press(Action::Back.into()),
+        hinted(
+            button(Action::Back.label())
+                .style(styling::plain)
+                .on_press(Action::Back.into()),
+            Action::Back,
+        ),
     ]
     .spacing(gap::S)
     .align_y(Alignment::Center);
@@ -177,7 +181,7 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
         .into()
     });
     let library = column![
-        text(Action::OpenLibraryFolders.label()).size(text_size::HEADING),
+        text(Action::OpenLibraryFolders.title()).size(text_size::HEADING),
         Column::with_children(folders).spacing(gap::S),
         column![
             row![

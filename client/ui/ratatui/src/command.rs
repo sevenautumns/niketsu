@@ -122,6 +122,7 @@ pub const fn takes(action: Action) -> Takes {
         | Action::SetKeepSharing
         | Action::RestoreDefaults
         | Action::OpenHelp
+        | Action::FilterHelp
         | Action::OpenMenu
         | Action::OpenCommandLine
         | Action::CopyVideos

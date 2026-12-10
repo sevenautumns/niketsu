@@ -6,6 +6,7 @@ use niketsu_core::ui::{Action, LibraryStatus, Pane};
 
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size};
+use crate::widget::hinted;
 
 /// A scan is counted in percent.
 const PERCENT: RangeInclusive<f32> = 0.0..=100.0;
@@ -35,7 +36,7 @@ pub fn view(state: &DatabaseWidgetState) -> Element<'_, Message> {
         .style(styling::plain)
         .on_press(action.into());
 
-    Container::new(row.push(button))
+    Container::new(row.push(hinted(button, action)))
         .padding(Padding::ZERO.left(gap::S + styling::BORDER))
         .width(Length::Fill)
         .into()

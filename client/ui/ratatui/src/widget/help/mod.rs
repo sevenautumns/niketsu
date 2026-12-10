@@ -1,4 +1,5 @@
-use niketsu_core::ui::Action;
+use crossterm::event::KeyEvent;
+use niketsu_core::ui::{Action, Listed, TextField, Tone, help_fits, nothing_listed};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::{Line, Text};
@@ -6,7 +7,7 @@ use ratatui::widgets::{Padding, Row, StatefulWidget, Table, TableState, Widget};
 
 use super::nav::{Navigate, PAGE};
 use super::size::{BORDERS, Span};
-use super::{OverlayWidgetState, overlay, rule, size};
+use super::{OverlayWidgetState, TextAreaWrapper, overlay, rule, size};
 use crate::keymap::{self, Binding, Context};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
@@ -25,13 +26,23 @@ const INDENT: u16 = 1;
 /// The free cells between the keys of a binding and its action.
 const COLUMN_GAP: u16 = 2;
 
+/// The row of the filter.
+const FILTER: u16 = 1;
+
 /// The help: a tab for every context of the keymap, and in it a row for
 /// every binding. Nothing here is written by hand: the keys come from the
 /// keymap, the words from the actions.
+///
+/// With something typed into its filter it lists the bindings of every
+/// tab that fit it, as core decides it (`help_fits`), each with the title
+/// of its tab.
 #[derive(Debug, Clone)]
 pub struct HelpWidgetState {
     tab: Context,
     table: TableState,
+    filter: TextAreaWrapper,
+    /// Whether what is typed goes into the filter.
+    filtering: bool,
     theme: ThemeWrapper,
 }
 
@@ -46,15 +57,52 @@ impl HelpWidgetState {
         Self {
             tab: Context::Panes,
             table: TableState::new().with_selected(0),
+            filter: TextAreaWrapper::default(),
+            filtering: false,
             theme: ThemeWrapper::new(theme),
         }
     }
 
     /// Turns to the tab that lists `context`, with the cursor on its first
-    /// binding.
+    /// binding and nothing in the filter.
     pub fn show(&mut self, context: Context) {
-        self.tab = context.within().unwrap_or(context);
+        self.tab = context.listed_on();
         self.table = TableState::new().with_selected(0);
+        self.filter = TextAreaWrapper::default();
+        self.filtering = false;
+    }
+
+    /// Whether what is typed goes into the filter.
+    pub fn filtering(&self) -> bool {
+        self.filtering
+    }
+
+    /// What is typed goes into the filter, behind what it holds.
+    pub fn start_filter(&mut self) {
+        self.filtering = true;
+    }
+
+    /// What is typed goes to the tabs again. The filter is kept, or with
+    /// `drop` emptied.
+    pub fn stop_filter(&mut self, drop: bool) {
+        self.filtering = false;
+        if drop {
+            self.filter = TextAreaWrapper::default();
+            self.table.select(Some(0));
+        }
+    }
+
+    /// A key typed into the filter. The cursor goes to the first binding
+    /// that fits.
+    pub fn input(&mut self, event: KeyEvent) {
+        if self.filter.input(event) {
+            self.table = TableState::new().with_selected(0);
+        }
+    }
+
+    fn filtered(&self) -> Option<String> {
+        let typed = self.filter.get_input();
+        (!typed.trim().is_empty()).then_some(typed)
     }
 
     pub fn next_tab(&mut self) {
@@ -74,8 +122,17 @@ impl HelpWidgetState {
         self.show(tabs[to as usize]);
     }
 
+    /// The bindings listed: those of the tab, or of every tab that fit
+    /// the filter.
     fn bindings(&self) -> Vec<&'static Binding> {
-        keymap::listed(self.tab).collect()
+        let Some(typed) = self.filtered() else {
+            return keymap::listed(self.tab).collect();
+        };
+        let fits = |binding: &&Binding| help_fits(&typed, binding.action, &binding.key_names(KEYS));
+        Context::tabs()
+            .flat_map(keymap::listed)
+            .filter(fits)
+            .collect()
     }
 
     /// The row the cursor is on.
@@ -123,7 +180,7 @@ impl OverlayWidgetState for HelpWidgetState {
         let width = Span::NARROW.at_least(widest_row() + BORDERS).of(room.width);
         let said = said_rows(width.saturating_sub(BORDERS));
         let longest = tabs().map(|tab| tab.len()).max().unwrap_or(0);
-        let all = usize::from(said + RULE + BORDERS) + longest;
+        let all = usize::from(said + FILTER + RULE + BORDERS) + longest;
         let height = Span::SHORT.of(room.height);
         Size::new(width, height.min(u16::try_from(all).unwrap_or(height)))
     }
@@ -173,8 +230,9 @@ impl StatefulWidget for HelpWidget {
         let theme = state.theme.inner();
         let help_block = overlay(Action::OpenHelp.label(), theme);
         let inner = help_block.inner(area);
-        let [said_area, listed] = Layout::vertical([
+        let [said_area, filter_area, listed] = Layout::vertical([
             Constraint::Length(said_rows(inner.width)),
+            Constraint::Length(FILTER),
             Constraint::Min(0),
         ])
         .areas(inner);
@@ -188,30 +246,64 @@ impl StatefulWidget for HelpWidget {
         let description = Text::from_iter(description).style(theme.base());
 
         let keys_width = keys_width(&bindings);
-        let rows = bindings
-            .iter()
-            .map(|binding| Row::new([binding.key_names(KEYS), binding.action.label().to_string()]));
+        let filtered = state.filtered().is_some();
+        // found by the filter, a binding says the tab it is listed on
+        let rows = bindings.iter().map(|binding| {
+            let mut cells = vec![
+                Line::raw(binding.key_names(KEYS)),
+                Line::raw(binding.action.label()),
+            ];
+            if filtered {
+                let tab = binding.context.listed_on().title();
+                cells.push(Line::styled(tab, theme.tone(Tone::Muted)));
+            }
+            Row::new(cells)
+        });
 
-        let tabs = Context::tabs().count();
-        let tab = Context::tabs()
-            .position(|tab| tab == state.tab)
-            .unwrap_or(0)
-            + 1;
-        let widths = [Constraint::Length(keys_width), Constraint::Min(0)];
+        let (title, note) = match filtered {
+            true => (Action::FilterHelp.label(), bindings.len().to_string()),
+            false => {
+                let tabs = Context::tabs().count();
+                let tab = Context::tabs()
+                    .position(|tab| tab == state.tab)
+                    .unwrap_or(0)
+                    + 1;
+                (state.tab.title(), format!("{tab}/{tabs}"))
+            }
+        };
+        // the tab of a found binding is a column only while it is filtered
+        let widths = match filtered {
+            true => vec![
+                Constraint::Length(keys_width),
+                Constraint::Min(0),
+                Constraint::Min(0),
+            ],
+            false => vec![Constraint::Length(keys_width), Constraint::Min(0)],
+        };
+        let block = rule(note, theme)
+            .title(Line::styled(title, theme.base()))
+            .padding(Padding::left(INDENT));
         let table = Table::new(rows, widths)
             .column_spacing(COLUMN_GAP)
-            .block(
-                rule(format!("{tab}/{tabs}"), theme)
-                    .title(Line::styled(state.tab.title(), theme.base()))
-                    .padding(Padding::left(INDENT)),
-            )
+            .block(block.clone())
             .style(theme.base())
             .row_highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 
         help_block.render(area, buf);
         description.render(said_area, buf);
-        StatefulWidget::render(table, listed, buf, &mut state.table);
+        let filtering = state.filtering;
+        state
+            .filter
+            .render(filter_area, buf, theme, TextField::HelpFilter, filtering);
+        if bindings.is_empty() {
+            let (note, tone) = nothing_listed(Listed::Found);
+            let inside = block.inner(listed);
+            block.render(listed, buf);
+            Line::styled(note, theme.tone(tone)).render(inside, buf);
+        } else {
+            StatefulWidget::render(table, listed, buf, &mut state.table);
+        }
     }
 }
 

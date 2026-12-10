@@ -17,6 +17,7 @@ use crate::perform::Place;
 use crate::shortcuts::{self, Key};
 use crate::view::ViewModel;
 use crate::widget::chat::message::{MessageInput, ScrollMessages};
+use crate::widget::help::{HelpFilter, HelpSection};
 use crate::widget::operation::typing;
 use crate::widget::playlist::message::{
     AddVideo, AutoScroll, Dragged, Interaction, OpenContext, Press, Release,
@@ -72,6 +73,9 @@ pub enum Message {
     // the chat
     ScrollMessages,
     MessageInput,
+    // the help
+    HelpSection,
+    HelpFilter,
     // the searches of the library, of the playlist and of the saved
     // playlists, and the recently added videos
     Query,
@@ -149,7 +153,7 @@ impl KeyPress {
     /// The action the key triggers where the user is, as the table of
     /// [`shortcuts`] binds it. iced binds few keys: every action has a
     /// control, and a key is extra.
-    fn action(self, place: Place) -> Option<Action> {
+    fn action(self, place: Place, offers: impl Fn(Action) -> bool) -> Option<Action> {
         match (place, self.key) {
             // the menu of a video is the window's own and no part of the
             // help, so no row says how it is left
@@ -158,7 +162,7 @@ impl KeyPress {
             // the field sends itself; Esc leaves a place from its fields
             // as well
             (_, key) if self.captured && key != Key::Esc => None,
-            (_, key) => shortcuts::lookup(place, key),
+            (_, key) => shortcuts::lookup(place, key, offers),
         }
     }
 
@@ -179,7 +183,7 @@ impl KeyPress {
 impl MessageHandler for KeyPress {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
         let place = model.place();
-        match self.action(place) {
+        match self.action(place, |action| model.offers(action)) {
             Some(action) if self.acts_on_playlist(place) => {
                 typing().then(move |typing| match typing {
                     true => Task::none(),

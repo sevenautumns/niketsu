@@ -33,13 +33,18 @@ pub use folders::{FittingFolder, FolderSearch, fitting_folders};
 pub use present::{
     ChatLine, LISTED_AT_MOST, LibraryStatus, LineError, Listed, Pane, PlaylistRow, RoomStatus,
     TextField, Timespan, Tone, UserRow, can_share_video, can_stream_from_user, cut_off_note,
-    nothing_listed, port_note, recently_added, sharing_note, switch, typed_port, video_count,
+    help_fits, nothing_listed, port_note, recently_added, sharing_note, switch, typed_port,
+    video_count,
 };
 pub use selection::Selection;
 
 /// What the program is called wherever a user reads its name: in the title
 /// of a window as in a sentence, and it is what they type to start it.
 pub const NAME: &str = "niketsu";
+
+/// What a front end calls the control that bundles the actions that open a
+/// search, where it offers them together: the window's list of searches.
+pub const SEARCHES: &str = "Search";
 
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
