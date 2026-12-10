@@ -1,7 +1,7 @@
 use iced::widget::text::{Rich, Span};
 use iced::widget::{
-    Button, Column, Container, Id, Row, Scrollable, TextInput, button, column, pick_list, row,
-    space, text, text_input, toggler,
+    Column, Container, Id, Row, Scrollable, TextInput, column, pick_list, row, space, text,
+    text_input, toggler,
 };
 use iced::{Alignment, Element, Length, Theme};
 use niketsu_core::config::Config;
@@ -12,8 +12,9 @@ use self::message::{
     ThemeChange, UsernameInput,
 };
 use crate::message::Message;
+use crate::perform::Place;
 use crate::styling::{self, space as gap, text_size, width};
-use crate::widget::hinted;
+use crate::widget::control::{control, row as row_button};
 
 pub mod message;
 
@@ -25,11 +26,9 @@ pub const RELAY: &str = "settings_relay";
 pub const PORT: &str = "settings_port";
 pub const FOLDER: &str = "library_folder";
 
+/// At the top of the window: its hover shows below it.
 pub fn open_button() -> Element<'static, Message> {
-    let button = Button::new(Action::OpenSettings.label())
-        .on_press(Action::OpenSettings.into())
-        .style(styling::plain);
-    hinted(button, Action::OpenSettings)
+    control(Action::OpenSettings, Place::Window).below().into()
 }
 
 /// A row of a form: what the control is, as text, and the control.
@@ -74,15 +73,8 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
         text(Action::OpenSettings.label())
             .size(text_size::TITLE)
             .width(Length::Fill),
-        button(Action::RestoreDefaults.label())
-            .style(styling::plain)
-            .on_press(Action::RestoreDefaults.into()),
-        hinted(
-            button(Action::Back.label())
-                .style(styling::plain)
-                .on_press(Action::Back.into()),
-            Action::Back,
-        ),
+        control(Action::RestoreDefaults, Place::Settings),
+        control(Action::Back, Place::Settings),
     ]
     .spacing(gap::S)
     .align_y(Alignment::Center);
@@ -115,9 +107,7 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
         ),
         row![
             space().width(Length::Fill),
-            button(Action::JoinRoom.label())
-                .style(styling::primary)
-                .on_press(Action::JoinRoom.into()),
+            control(Action::JoinRoom, Place::Settings).style(styling::primary),
         ],
     ]
     .spacing(gap::M);
@@ -172,9 +162,9 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
     let folders = state.folders().iter().enumerate().map(|(place, folder)| {
         row![
             text(folder.as_str()).width(Length::Fill),
-            button(Action::RemoveLibraryFolder.label())
+            control(Action::RemoveLibraryFolder, Place::Settings)
                 .style(styling::destructive)
-                .on_press(RemoveFolder(place).into()),
+                .sends(RemoveFolder(place)),
         ]
         .spacing(gap::S)
         .align_y(Alignment::Center)
@@ -189,9 +179,7 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
                     .id(Id::new(FOLDER))
                     .on_input(|folder| FolderInput(folder).into())
                     .on_submit(Action::AddLibraryFolder.into()),
-                button(Action::AddLibraryFolder.label())
-                    .style(styling::plain)
-                    .on_press(Action::AddLibraryFolder.into()),
+                control(Action::AddLibraryFolder, Place::Settings),
             ]
             .spacing(gap::S),
             fitting(state),
@@ -223,7 +211,7 @@ fn fitting(state: &SettingsWidgetState) -> Column<'_, Message> {
     }
     let rows = state.fitting.iter().enumerate().map(|(index, found)| {
         let picked = state.stepped == Some(index);
-        button(Rich::with_spans(path(found)).width(Length::Fill))
+        row_button(Rich::with_spans(path(found)).width(Length::Fill))
             .padding(gap::XS)
             .width(Length::Fill)
             .on_press(PickFolder(index).into())

@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use iced::widget::text::{Span, Wrapping};
 use iced::widget::{
-    Button, Column, Container, Id, Row, Scrollable, Text, TextInput, pick_list, rich_text, span,
+    Column, Container, Id, Row, Scrollable, Text, TextInput, pick_list, rich_text, span,
 };
 use iced::{Alignment, Element, Length};
 use itertools::Itertools;
@@ -23,11 +23,13 @@ use niketsu_core::ui::{
 
 use self::message::{Click, Query, TimespanChange};
 use crate::message::Message;
+use crate::perform::Place;
 use crate::shortcuts;
 use crate::styling::{self, space as gap};
+use crate::widget::Heading;
+use crate::widget::control::{control, row as row_button};
 use crate::widget::operation::List;
 use crate::widget::playlist::MAX_DOUBLE_CLICK_INTERVAL;
-use crate::widget::{Heading, hinted};
 
 pub mod message;
 
@@ -137,7 +139,7 @@ struct Opens(Action);
 impl std::fmt::Display for Opens {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0.label())?;
-        match shortcuts::keys_of(self.0) {
+        match shortcuts::keys_in(self.0, Place::Window) {
             Some(keys) => write!(f, " ({keys})"),
             None => Ok(()),
         }
@@ -208,7 +210,7 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
     for (index, found) in state.results.iter().enumerate() {
         let picked = state.selection.contains(index);
         // TODO add modified date
-        let row = Button::new(rich_text(name(found)).width(Length::Fill))
+        let row = row_button(rich_text(name(found)).width(Length::Fill))
             .padding(gap::XS)
             .width(Length::Fill)
             .on_press(Click { search, index }.into())
@@ -258,17 +260,14 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
         }
     };
     // done with the found videos under the cursor and selected with it
-    let act = state.has_selected().then(|| search.action().into());
-    let act_button = Button::new(search.action().label())
-        .on_press_maybe(act)
+    let place = Place::Search(search);
+    let act_button = control(search.action(), place)
+        .enabled(state.has_selected())
         .style(styling::primary);
-    let close_button = Button::new(Action::Back.label())
-        .on_press(Action::Back.into())
-        .style(styling::plain);
     let top_row = Row::new()
         .push(narrowed_by)
         .push(act_button)
-        .push(hinted(close_button, Action::Back))
+        .push(control(Action::Back, place))
         .spacing(gap::S)
         .align_y(Alignment::Center);
     let mut base = Column::new().push(top_row).spacing(gap::S);

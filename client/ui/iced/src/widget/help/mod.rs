@@ -8,15 +8,16 @@
 //! part that fit what is typed, each under the name of its part, as core
 //! decides it (`help_fits`).
 
-use iced::widget::{Button, Column, Container, Id, Row, Scrollable, Text, TextInput};
+use iced::widget::{Column, Container, Id, Row, Scrollable, Text, TextInput};
 use iced::{Alignment, Element, Length, Task};
 use niketsu_core::ui::{Action, Listed, TextField, Tone, help_fits, nothing_listed};
 
 use crate::message::{Message, MessageHandler};
+use crate::perform::Place;
 use crate::shortcuts::{Binding, Section};
 use crate::styling::{self, space as gap, text_size, width};
 use crate::view::ViewModel;
-use crate::widget::hinted;
+use crate::widget::control::{control, row};
 
 /// What stands between two inputs of a binding.
 const INPUTS: &str = ", ";
@@ -25,11 +26,9 @@ const INPUTS: &str = ", ";
 /// help is open.
 pub const FILTER: &str = "help_filter";
 
+/// At the top of the window: its hover shows below it.
 pub fn open_button() -> Element<'static, Message> {
-    let button = Button::new(Action::OpenHelp.label())
-        .on_press(Action::OpenHelp.into())
-        .style(styling::plain);
-    hinted(button, Action::OpenHelp)
+    control(Action::OpenHelp, Place::Window).below().into()
 }
 
 /// Whether the help is open, the part of the window it shows, and what was
@@ -148,7 +147,7 @@ fn tabs(state: &HelpState) -> Element<'static, Message> {
     let typed = !state.filter.trim().is_empty();
     let tab = |section: &Section| {
         let picked = !typed && *section == state.section;
-        Button::new(Text::new(section.title()))
+        row(Text::new(section.title()))
             .width(Length::Fill)
             .style(styling::list_row(picked))
             .on_press(HelpSection(*section).into())
@@ -167,12 +166,7 @@ pub fn view(state: &HelpState) -> Element<'_, Message> {
                 .size(text_size::TITLE)
                 .width(Length::Fill),
         )
-        .push(hinted(
-            Button::new(Action::Back.label())
-                .style(styling::plain)
-                .on_press(Action::Back.into()),
-            Action::Back,
-        ))
+        .push(control(Action::Back, Place::Help))
         .spacing(gap::S)
         .align_y(Alignment::Center);
     let filter = TextInput::new(TextField::HelpFilter.placeholder(), &state.filter)

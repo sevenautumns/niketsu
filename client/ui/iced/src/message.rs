@@ -157,11 +157,11 @@ impl KeyPress {
         match (place, self.key) {
             // the menu of a video is the window's own and no part of the
             // help, so no row says how it is left
-            (Place::VideoMenu, Key::Esc) => Some(Action::Back),
+            (Place::VideoMenu, Key::ESC) => Some(Action::Back),
             // a key a field took is text, or Enter in that field, which
             // the field sends itself; Esc leaves a place from its fields
             // as well
-            (_, key) if self.captured && key != Key::Esc => None,
+            (_, key) if self.captured && key != Key::ESC => None,
             (_, key) => shortcuts::lookup(place, key, offers),
         }
     }
@@ -174,7 +174,7 @@ impl KeyPress {
     fn acts_on_playlist(self, place: Place) -> bool {
         let keys = matches!(
             self.key,
-            Key::Up | Key::Down | Key::ShiftDown | Key::Undo | Key::Redo
+            Key::UP | Key::DOWN | Key::SHIFT_DOWN | Key::UNDO | Key::REDO
         );
         place == Place::Window && keys
     }

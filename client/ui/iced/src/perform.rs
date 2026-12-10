@@ -51,6 +51,8 @@ impl ViewModel {
         match action {
             Action::ShareVideo => !self.is_sharing(),
             Action::StopSharing => self.is_sharing(),
+            Action::RescanLibrary => !self.database_widget_state.scanning(),
+            Action::StopScan => self.database_widget_state.scanning(),
             _ => true,
         }
     }

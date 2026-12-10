@@ -1,4 +1,5 @@
-// clippy.toml bans literal colours and the button styles that show a state.
+// clippy.toml bans literal colours, the button styles that show a state, and
+// a button made anywhere but widget/control.rs.
 // Only `styling` names them: a view takes a tone or a role from there.
 #![deny(clippy::disallowed_types, clippy::disallowed_methods)]
 

@@ -1,13 +1,15 @@
-use iced::widget::{Button, Column, Container, Id, PaneGrid, Row, Scrollable, pane_grid, toggler};
+use iced::widget::{Column, Container, Id, PaneGrid, Row, Scrollable, pane_grid, toggler};
 use iced::{Alignment, Element, Length};
 use niketsu_core::ui::{Action, Pane, sharing_note};
 
 use super::message::Message;
 use super::view::ViewModel;
+use super::widget::control::{control, keyed};
 use super::widget::playlist::{self, PlaylistWidget};
-use super::widget::{Heading, chat, database, help, hinted, pane, rooms, search, settings};
+use super::widget::{Heading, chat, database, help, pane, rooms, search, settings};
 use crate::message::PaneResized;
-use crate::styling::{self, space as gap};
+use crate::perform::Place;
+use crate::styling::space as gap;
 
 /// Extra grabbable space around the pane split, in pixels.
 const RESIZE_LEEWAY: f32 = gap::M;
@@ -65,21 +67,13 @@ fn controls(view_model: &ViewModel) -> Element<'_, Message> {
         true => (Action::StopSharing, true),
         false => (Action::ShareVideo, view_model.can_share()),
     };
-    let share = Button::new(share_action.label())
-        .style(styling::plain)
-        .on_press_maybe(offered.then(|| share_action.into()));
-
-    let stream = view_model
-        .can_stream()
-        .then(|| Action::StreamFromUser.into());
-    let stream = Button::new(Action::StreamFromUser.label())
-        .style(styling::plain)
-        .on_press_maybe(stream);
+    let share = control(share_action, Place::Window).enabled(offered);
+    let stream = control(Action::StreamFromUser, Place::Window).enabled(view_model.can_stream());
 
     Row::new()
-        .push(hinted(ready, Action::SetReady))
-        .push(hinted(share, share_action))
-        .push(hinted(stream, Action::StreamFromUser))
+        .push(keyed(ready, Action::SetReady, Place::Window))
+        .push(share)
+        .push(stream)
         .spacing(gap::M)
         .align_y(Alignment::Center)
         .wrap()
@@ -94,12 +88,7 @@ fn controls_pane(view_model: &ViewModel) -> Element<'_, Message> {
     // the steps along the playlist's history stand above it; what finds a
     // video in it is among the searches
     let steps = view_model.playlist_steps();
-    let step = |action: Action, offered: bool| {
-        let button = Button::new(action.label())
-            .style(styling::plain)
-            .on_press_maybe(offered.then(|| action.into()));
-        hinted(button, action)
-    };
+    let step = |action: Action, offered: bool| control(action, Place::Window).enabled(offered);
     let find = Row::new()
         .push(step(Action::UndoPlaylistChange, steps.undo))
         .push(step(Action::RedoPlaylistChange, steps.redo))
