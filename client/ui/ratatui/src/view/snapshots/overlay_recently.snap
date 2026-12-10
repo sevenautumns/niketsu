@@ -1,0 +1,44 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Recently added videos───────────────────────────────────────────────────────────────────────────────────────Past month┐
+│  Harbour Lights - 01.mkv                                                                                             │
+│> Harbour Lights - 02.mkv                                                                                             │
+│  Harbour Lights - 03.mkv                                                                                             │
+│  Señorita Ōkami - 01.mkv                                                                                             │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────(4)┘
+ Enter: Add to playlist, x: Extend selection, Left/Right: Time span, Esc: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..22 fg:Magenta BOLD | 22..109 fg:Magenta | 109..119 fg:DarkGray | 119..120 fg:Magenta
+    1  0..1 fg:Magenta | 119..120 fg:Magenta
+    2  0..1 fg:Magenta | 1..119 fg:Magenta bg:237 BOLD | 119..120 fg:Magenta
+    3  0..1 fg:Magenta | 3..119 fg:Magenta bg:237 BOLD | 119..120 fg:Magenta
+ 4-30  0..1 fg:Magenta | 119..120 fg:Magenta
+   31  0..116 fg:Magenta | 116..119 fg:DarkGray | 119..120 fg:Magenta

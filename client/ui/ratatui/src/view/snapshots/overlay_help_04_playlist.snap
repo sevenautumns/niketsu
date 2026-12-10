@@ -5,7 +5,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │Play this video for the room.                                            │
 │                                                                         │
 │ / Part of a name or a key                                               │
-│Playlist─────────────────────────────────────────────────────────────6/16│
+│Playlist─────────────────────────────────────────────────────────────5/16│
 │ > Enter      Play                                                       │
 │   x          Extend selection                                           │
 │   d          Remove                                                     │

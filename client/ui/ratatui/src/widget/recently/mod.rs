@@ -3,14 +3,17 @@ use std::time::SystemTime;
 use delegate::delegate;
 use niketsu_core::file_database::FileStore;
 use niketsu_core::playlist::Video;
-use niketsu_core::ui::{Listed, Pane, Timespan, Tone, recently_added};
+use niketsu_core::ui::{Action, Listed, Timespan, Tone, recently_added};
 use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
+use ratatui::layout::{Rect, Size};
 use ratatui::text::Line;
 use ratatui::widgets::{List, ListItem, StatefulWidget};
 
 use super::nav::ListNavigationState;
-use super::{count_line, cut_off_line, note_line, pane, render_nothing_listed};
+use super::size::Span;
+use super::{
+    OverlayWidgetState, count_line, cut_off_line, note_line, overlay, render_nothing_listed,
+};
 use crate::keymap::Step;
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
@@ -66,6 +69,13 @@ impl RecentlyWidgetState {
         self.update_database()
     }
 
+    /// Shows the videos anew: as of now, the cursor on the first of them,
+    /// nothing else selected. The time span stays as it was picked.
+    pub fn open(&mut self) {
+        self.select(Some(0));
+        self.update_database()
+    }
+
     pub fn set_file_database(&mut self, file_database: FileStore) {
         self.file_database = file_database;
         self.update_database()
@@ -100,11 +110,16 @@ impl RecentlyWidgetState {
 
     delegate! {
         to self.nav_state {
-            pub fn reset_offset(&mut self);
             pub fn increase_selection_offset(&mut self);
             pub fn selected(&self) -> Option<usize>;
             pub fn select(&mut self, index: Option<usize>);
         }
+    }
+}
+
+impl OverlayWidgetState for RecentlyWidgetState {
+    fn size(&self, room: Size) -> Size {
+        Size::new(Span::WIDE.of(room.width), Span::TALL.of(room.height))
     }
 }
 
@@ -129,7 +144,7 @@ impl StatefulWidget for RecentlyWidget {
             .collect();
 
         let timespan = note_line(state.timespan.label(), Tone::Muted, theme);
-        let block = pane(Pane::RecentlyAdded.title(), &state.theme)
+        let block = overlay(Action::ShowRecentlyAdded.title(), theme)
             .title_top(timespan.right_aligned())
             .title_bottom(cut_off_line(state.len(), theme))
             .title_bottom(count_line(state.len(), theme));

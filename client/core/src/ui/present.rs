@@ -45,7 +45,6 @@ pub enum Pane {
     /// Where a chat message is written.
     Message,
     Library,
-    RecentlyAdded,
     Playlist,
 }
 
@@ -64,7 +63,6 @@ impl Pane {
             Pane::Chat => "Chat",
             Pane::Message => "Message",
             Pane::Library => "Library",
-            Pane::RecentlyAdded => Action::ShowRecentlyAdded.title(),
             Pane::Playlist => "Playlist",
         }
     }

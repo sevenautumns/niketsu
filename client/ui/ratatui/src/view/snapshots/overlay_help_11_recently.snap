@@ -2,21 +2,21 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Help─────────────────────────────────────────────────────────────────────┐
-│Move the videos to another place in the playlist.                        │
+│Add the videos to the playlist, below the current one or at the end.     │
 │                                                                         │
 │ / Part of a name or a key                                               │
-│Search playlist─────────────────────────────────────────────────────12/16│
-│ > Enter      Move                                                       │
-│   Ctrl+X     Extend selection                                           │
-│   Ctrl+D     Remove                                                     │
-│   Ctrl+J     Go to video                                                │
-│   Up         Move up                                                    │
-│   Down       Move down                                                  │
-│   Page Up    Move up a page                                             │
-│   Page Down  Move down a page                                           │
-│   Home       Move to first                                              │
-│   End        Move to last                                               │
-│   Esc        Back                                                       │
+│Recently added videos───────────────────────────────────────────────12/16│
+│ > Enter        Add to playlist                                          │
+│   x            Extend selection                                         │
+│   Left, Right  Time span                                                │
+│   Up           Move up                                                  │
+│   Down         Move down                                                │
+│   Page Up      Move up a page                                           │
+│   Page Down    Move down a page                                         │
+│   Home         Move to first                                            │
+│   End          Move to last                                             │
+│   Esc          Back                                                     │
+│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │

@@ -46,7 +46,7 @@ use crate::widget::options::OptionsWidgetState;
 use crate::widget::playlist::PlaylistWidgetState;
 use crate::widget::playlist::video_overlay::VideoNameWidgetState;
 use crate::widget::playlist_browser::PlaylistBrowserWidgetState;
-use crate::widget::recently::{RecentlyWidget, RecentlyWidgetState};
+use crate::widget::recently::RecentlyWidgetState;
 use crate::widget::search::SearchWidgetState;
 use crate::widget::settings::{Field, SettingsWidgetState};
 use crate::widget::size::FOOTER;
@@ -79,7 +79,6 @@ struct Panes {
     chat: Rect,
     chat_input: Rect,
     database: Rect,
-    recently: Rect,
     playlist: Rect,
     footer: Rect,
 }
@@ -100,19 +99,14 @@ impl Panes {
         ])
         .areas(left);
 
-        let [database, recently, playlist] = Layout::vertical([
-            Constraint::Length(3),
-            Constraint::Percentage(25),
-            Constraint::Min(3),
-        ])
-        .areas(right);
+        let [database, playlist] =
+            Layout::vertical([Constraint::Length(3), Constraint::Min(3)]).areas(right);
 
         Self {
             users,
             chat,
             chat_input,
             database,
-            recently,
             playlist,
             footer,
         }
@@ -297,7 +291,6 @@ impl App {
             State::ChatInput => self.chat_input_widget_state.set_state(state),
             State::Users => self.users_widget_state.set_state(state),
             State::Playlist => self.playlist_widget_state.set_state(state),
-            State::Recently => self.recently_widget_state.set_state(state),
         }
     }
 
@@ -642,12 +635,6 @@ impl RatatuiView {
             DatabaseWidget,
             panes.database,
             &mut app.database_widget_state,
-        );
-
-        f.render_stateful_widget(
-            RecentlyWidget,
-            panes.recently,
-            &mut app.recently_widget_state,
         );
 
         f.render_stateful_widget(

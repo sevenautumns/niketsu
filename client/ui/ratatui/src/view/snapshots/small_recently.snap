@@ -1,0 +1,30 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Recently added videos───────────────────────────────────────────Past month┐
+│> Harbour Lights - 01.mkv                                                 │
+│  Harbour Lights - 02.mkv                                                 │
+│  Harbour Lights - 03.mkv                                                 │
+│  Señorita Ōkami - 01.mkv                                                 │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+└───────────────────────────────────────────────────────────────────────(4)┘
+ Enter: Add to playlist, x: Extend selection, Left/Right: Time span, Esc: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..22 fg:Magenta BOLD | 22..65 fg:Magenta | 65..75 fg:DarkGray | 75..76 fg:Magenta
+    1  0..1 fg:Magenta | 1..75 fg:Magenta bg:237 BOLD | 75..76 fg:Magenta
+ 2-18  0..1 fg:Magenta | 75..76 fg:Magenta
+   19  0..72 fg:Magenta | 72..75 fg:DarkGray | 75..76 fg:Magenta

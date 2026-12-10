@@ -39,8 +39,7 @@ impl UsersWidgetState {
 
     /// Shows the users of the room as core describes them, and the room.
     /// The cursor is on the first of them until it is moved, so that a
-    /// pane that is entered has one, as the playlist and the recently
-    /// added videos have.
+    /// pane that is entered has one, as the playlist has.
     pub fn set_users(&mut self, rows: Vec<UserRow>, room: RoomStatus) {
         self.rows = rows;
         self.room = room;
