@@ -86,15 +86,19 @@ impl<'a> Heading<'a> {
     }
 }
 
-/// A pane of the main window: a frame, the heading, and below it the
-/// content, which takes the room that is left.
+/// A pane of the main window: a frame, the heading on a band of its own,
+/// and below it the content, which takes the room that is left.
 pub fn pane<'a, Message: 'a>(
     heading: Heading<'a>,
     content: impl Into<Element<'a, Message>>,
 ) -> Container<'a, Message> {
     Container::new(
         Column::new()
-            .push(heading.view())
+            .push(
+                Container::new(heading.view())
+                    .style(styling::heading)
+                    .padding([gap::XS, gap::S]),
+            )
             .push(content)
             .spacing(gap::S)
             .width(Length::Fill)

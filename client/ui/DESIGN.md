@@ -257,7 +257,7 @@ says it once it has answered, not while it looks.
   ground laid over it at `DIM`.
 - A pane says above its content what it is, how many rows it holds, and on
   the right what is not the normal state: the room on the users, "Sharing"
-  on the playlist.
+  on the playlist. It says it on a band of the theme's faintest ground.
 - Buttons: `primary` for the one main action of a view, at most one; `plain`
   for the rest; `destructive` for removal only. A button's colour never shows
   state.

@@ -248,6 +248,17 @@ fn frame(theme: &Theme) -> Border {
     }
 }
 
+/// The band behind the heading of a pane: the theme's faintest ground.
+pub fn heading(theme: &Theme) -> container::Style {
+    let band = theme.extended_palette().background.weak;
+    container::Style {
+        background: Some(Background::Color(band.color)),
+        text_color: Some(band.text),
+        border: border::rounded(RADIUS),
+        ..container::Style::default()
+    }
+}
+
 /// The frame of a pane of the main window.
 pub fn pane(theme: &Theme) -> container::Style {
     container::Style {
