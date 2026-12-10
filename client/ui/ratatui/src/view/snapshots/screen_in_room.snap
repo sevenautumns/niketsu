@@ -48,12 +48,12 @@ styles, by row and columns
     1  6..12 fg:DarkGray | 14..23 fg:Yellow
     2  4..11 fg:DarkGray | 14..19 fg:Green
     3  14..23 fg:Yellow | 139..149 fg:DarkGray
-    4  76..149 fg:Magenta BOLD
+    4  76..149 fg:Magenta bg:DarkGray BOLD
     9  71..74 fg:DarkGray
    11  1..28 fg:DarkGray
    12  1..7 fg:DarkGray | 146..149 fg:DarkGray
    13  1..7 fg:DarkGray | 7..13 BOLD | 75..150 fg:Magenta
-   14  1..7 fg:DarkGray | 75..76 fg:Magenta | 76..149 fg:Magenta BOLD | 149..150 fg:Magenta
+   14  1..7 fg:DarkGray | 75..76 fg:Magenta | 76..149 fg:Magenta bg:DarkGray BOLD | 149..150 fg:Magenta
    15  75..76 fg:Magenta | 78..103 fg:Magenta | 149..150 fg:Magenta
    16  75..76 fg:Magenta | 149..150 fg:Magenta
    17  1..27 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta

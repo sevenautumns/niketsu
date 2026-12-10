@@ -389,7 +389,8 @@ says it once it has answered, not while it looks.
 - The help is the same size on every tab. A name shown in full is as wide
   as the name, and wrapped where the screen is not.
 - The row under a cursor has `>` in front, in a list and in a form. In a
-  list it is `Accent` and bold, and so are the rows of a selection. The chat
+  list it is `Accent` and bold, on a ground of its own that is not the
+  background in any theme, and so are the rows of a selection. The chat
   and the users show their cursor only while entered, so the newest chat
   line keeps its tone. A list that has rows has a cursor: a pane that is
   entered is entered on a row, and the first key moves from it.

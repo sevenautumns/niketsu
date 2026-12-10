@@ -27,6 +27,6 @@ styles, by row and columns
     0  0..1 fg:Magenta | 1..16 fg:Magenta BOLD | 16..76 fg:Magenta
     1  0..1 fg:Magenta | 1..2 fg:Magenta REVERSED | 2..38 fg:DarkGray | 75..76 fg:Magenta
     2  0..1 fg:Magenta | 35..38 fg:DarkGray | 75..76 fg:Magenta
-    3  0..1 fg:Magenta | 2..38 fg:Magenta BOLD | 75..76 fg:Magenta
+    3  0..1 fg:Magenta | 2..38 fg:Magenta bg:DarkGray BOLD | 75..76 fg:Magenta
  4-18  0..1 fg:Magenta | 75..76 fg:Magenta
    19  0..76 fg:Magenta

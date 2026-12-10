@@ -28,9 +28,9 @@ styles, by row and columns
     1  0..1 fg:Magenta | 15..16 fg:Magenta REVERSED | 74..75 fg:Magenta
     2  0..1 fg:Magenta | 73..74 fg:DarkGray | 74..75 fg:Magenta
     3  0..1 fg:Magenta | 4..13 UNDERLINED | 74..75 fg:Magenta
-    4  0..1 fg:Magenta | 2..4 fg:Magenta BOLD | 4..13 fg:Magenta BOLD | UNDERLINED | 13..74 fg:Magenta BOLD | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 2..4 fg:Magenta bg:DarkGray BOLD | 4..13 fg:Magenta bg:DarkGray BOLD | UNDERLINED | 13..74 fg:Magenta bg:DarkGray BOLD | 74..75 fg:Magenta
     5  0..1 fg:Magenta | 4..13 UNDERLINED | 74..75 fg:Magenta
     6  0..1 fg:Magenta | 73..74 fg:DarkGray | 74..75 fg:Magenta
-    7  0..1 fg:Magenta | 2..74 fg:Magenta BOLD | 74..75 fg:Magenta
+    7  0..1 fg:Magenta | 2..74 fg:Magenta bg:DarkGray BOLD | 74..75 fg:Magenta
  8-18  0..1 fg:Magenta | 74..75 fg:Magenta
    19  0..75 fg:Magenta
