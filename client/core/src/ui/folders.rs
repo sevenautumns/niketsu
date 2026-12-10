@@ -9,9 +9,14 @@
 //! is written out in what is offered, so that the folder that is added is
 //! one the library can be scanned from. A folder whose name starts with a
 //! dot is offered once a dot is typed. Nothing typed fits nothing.
+//!
+//! Browsing for a folder is stepping through these lists: a path that ends
+//! in a separator lists the folders of the folder it names ([`inside`]),
+//! and [`above`] is the list of the folder that holds it. Nothing here asks
+//! the disk whether a path is a folder: a path that is none lists nothing.
 
 use std::future::Future;
-use std::path::{Path, PathBuf, is_separator};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf, is_separator};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -35,8 +40,7 @@ pub struct FittingFolder {
 /// shows. It reads the file system: a front end asks for
 /// them through [`FolderSearch`], which does not wait where it is asked.
 pub fn fitting_folders(typed: &str) -> Vec<FittingFolder> {
-    let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
-    fitting_in(typed, home.as_deref())
+    fitting_in(typed, home().as_deref())
 }
 
 /// [`fitting_folders`], with `home` as the home folder.
@@ -91,8 +95,7 @@ fn fitting_in(typed: &str, home: Option<&Path>) -> Vec<FittingFolder> {
 /// `~` it starts with written out as the home folder. Nothing for an
 /// empty line, and nothing for a folder that is one of `folders` already.
 pub fn folder_to_add(typed: &str, folders: &[String]) -> Option<String> {
-    let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
-    to_add_in(typed, folders, home.as_deref())
+    to_add_in(typed, folders, home().as_deref())
 }
 
 /// [`folder_to_add`], with `home` as the home folder.
@@ -110,6 +113,55 @@ fn to_add_in(typed: &str, folders: &[String], home: Option<&Path>) -> Option<Str
         .into_owned();
     let there = |existing: &String| Path::new(&folder) == Path::new(existing);
     (!folders.iter().any(there)).then_some(folder)
+}
+
+/// Where browsing for a folder starts: what is typed, taken as a folder,
+/// and the home folder while nothing is typed. A path whose folders are
+/// listed: it ends in a separator.
+pub fn browse_from(typed: &str) -> String {
+    browse_from_in(typed, home().as_deref())
+}
+
+/// [`browse_from`], with `home` as the home folder. Without one, the root.
+fn browse_from_in(typed: &str, home: Option<&Path>) -> String {
+    match (typed.trim(), home) {
+        ("", Some(home)) => inside_in(&home.display().to_string(), None),
+        ("", None) => MAIN_SEPARATOR.to_string(),
+        (typed, home) => inside_in(typed, home),
+    }
+}
+
+/// `folder` as a path whose folders are listed: with a separator at its
+/// end, a `~` it starts with written out as the home folder.
+pub fn inside(folder: &str) -> String {
+    inside_in(folder, home().as_deref())
+}
+
+/// [`inside`], with `home` as the home folder.
+fn inside_in(folder: &str, home: Option<&Path>) -> String {
+    let mut inside = written_out(folder, home);
+    if !inside.ends_with(is_separator) {
+        inside.push(MAIN_SEPARATOR);
+    }
+    inside
+}
+
+/// The folder above the one `inside` names, as a path whose folders are
+/// listed. Nothing above a root, nor above a folder named without one.
+pub fn above(inside: &str) -> Option<String> {
+    above_in(inside, home().as_deref())
+}
+
+/// [`above`], with `home` as the home folder.
+fn above_in(inside: &str, home: Option<&Path>) -> Option<String> {
+    let written = written_out(inside, home);
+    let parent = Path::new(&written).parent()?.to_str()?;
+    (!parent.is_empty()).then(|| inside_in(parent, None))
+}
+
+/// The home folder of the user, if there is one.
+fn home() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf())
 }
 
 /// `typed`, with a `~` it starts with as the home folder written out.
@@ -323,6 +375,65 @@ mod tests {
                 "{typed:?}"
             );
         }
+    }
+
+    #[test]
+    fn browsing_starts_in_what_is_typed_and_else_at_home() {
+        let home = Path::new("/home/alice");
+        assert_eq!(browse_from_in("", Some(home)), "/home/alice/");
+        assert_eq!(browse_from_in("  ", Some(home)), "/home/alice/");
+        assert_eq!(browse_from_in("", None), "/");
+        assert_eq!(browse_from_in("/srv/videos", Some(home)), "/srv/videos/");
+        assert_eq!(browse_from_in("/srv/videos/", Some(home)), "/srv/videos/");
+        assert_eq!(browse_from_in(" /srv/videos ", Some(home)), "/srv/videos/");
+        assert_eq!(
+            browse_from_in("~/Videos", Some(home)),
+            "/home/alice/Videos/"
+        );
+    }
+
+    #[test]
+    fn inside_a_folder_ends_in_a_separator_once() {
+        let home = Path::new("/home/alice");
+        assert_eq!(inside_in("/srv/videos", None), "/srv/videos/");
+        let once = inside_in("/srv/videos", None);
+        assert_eq!(inside_in(&once, None), once);
+        assert_eq!(inside_in("/", None), "/");
+        assert_eq!(inside_in("~", Some(home)), "/home/alice/");
+        assert_eq!(inside_in("~/Videos", Some(home)), "/home/alice/Videos/");
+    }
+
+    #[test]
+    fn above_a_folder_is_the_one_that_holds_it_and_nothing_above_a_root() {
+        let home = Path::new("/home/alice");
+        assert_eq!(above_in("/srv/videos/", None).as_deref(), Some("/srv/"));
+        assert_eq!(above_in("/srv/videos", None).as_deref(), Some("/srv/"));
+        assert_eq!(above_in("/srv/", None).as_deref(), Some("/"));
+        assert_eq!(above_in("/", None), None);
+        assert_eq!(above_in("videos/", None), None);
+        assert_eq!(
+            above_in("~/Videos/", Some(home)).as_deref(),
+            Some("/home/alice/")
+        );
+    }
+
+    #[test]
+    fn the_folders_inside_a_folder_are_listed_and_above_it_those_beside_it() {
+        let root = folder(&["videos/anime", "videos/films", "music"]);
+        let base = path(&root);
+        let videos = inside(&format!("{base}/videos"));
+        assert_eq!(
+            paths(fitting_in(&videos, None)),
+            [
+                format!("{base}/videos/anime"),
+                format!("{base}/videos/films")
+            ]
+        );
+        let beside = above(&videos).expect("a folder above");
+        assert_eq!(
+            paths(fitting_in(&beside, None)),
+            [format!("{base}/music"), format!("{base}/videos")]
+        );
     }
 
     #[tokio::test]
