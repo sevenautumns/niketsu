@@ -3,6 +3,7 @@
 // theme may.
 #![deny(clippy::disallowed_types, clippy::disallowed_methods)]
 
+mod command;
 mod config;
 mod handler;
 mod keymap;

@@ -283,7 +283,9 @@ impl ViewModel {
             | Action::FocusNext
             | Action::FocusPrevious
             | Action::Open
-            | Action::Confirm => return Err(Unsupported),
+            | Action::Confirm
+            | Action::Complete
+            | Action::EarlierLines => return Err(Unsupported),
             Action::Back => match place {
                 Place::Window => {}
                 Place::Settings => self.settings_widget_state.close(),

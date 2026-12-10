@@ -30,6 +30,28 @@ where
     }
 }
 
+/// The entries that fit `query` best, best first, as many as a front end
+/// shows: a search that answers at once, for a list short enough to be
+/// searched while a key is pressed. Entries that fit as well as each other
+/// keep their order, so with nothing typed the first entries are left. The
+/// case of a letter does not count.
+pub fn best<E: FuzzyEntry>(
+    entries: impl IntoIterator<Item = E>,
+    query: &str,
+) -> Vec<FuzzyResult<E>> {
+    let matcher = SkimMatcherV2::default().ignore_case();
+    let mut found: Vec<_> = entries
+        .into_iter()
+        .filter_map(|entry| {
+            let (score, hits) = matcher.fuzzy_indices(entry.key(), query)?;
+            Some(FuzzyResult { score, hits, entry })
+        })
+        .collect();
+    found.sort_by_key(|result| std::cmp::Reverse(result.score));
+    found.truncate(LISTED_AT_MOST);
+    found
+}
+
 #[derive(Debug)]
 pub struct FuzzySearch<E>
 where
@@ -182,5 +204,33 @@ mod tests {
         let last = format!("video {:04}", more - 1);
         let best = FuzzySearch::new(last.clone(), store).await;
         assert_eq!(best[0].entry.file_name(), last);
+    }
+
+    #[test]
+    fn the_best_fit_comes_first_and_the_rest_keep_their_order() {
+        let entry = |name: &str| FileEntry::new(name.to_string(), "".into(), None);
+        let names = ["video1", "video2", "video21", "video12", "video101"];
+        let found = |query: &str| -> Vec<String> {
+            let found = best(names.map(entry), query);
+            found
+                .iter()
+                .map(|r| r.entry.file_name().to_string())
+                .collect()
+        };
+        assert_eq!(found("")[..], names.map(String::from)[..]);
+        assert_eq!(found("video2")[0], "video2");
+        assert_eq!(found("vdo2").len(), 3);
+        assert_eq!(found("x"), Vec::<String>::new());
+        // in any case, and the characters that fit are counted
+        let hits = best([entry("Harbour Lights")], "hl");
+        assert_eq!(hits[0].hits, [0, 8]);
+        assert_eq!(best([entry("Harbour Lights")], "HARB").len(), 1);
+    }
+
+    #[test]
+    fn the_best_are_as_many_as_a_front_end_shows() {
+        let file = |number: usize| FileEntry::new(format!("video {number:04}"), "".into(), None);
+        let all = best((0..LISTED_AT_MOST + 5).map(file), "video");
+        assert_eq!(all.len(), LISTED_AT_MOST);
     }
 }

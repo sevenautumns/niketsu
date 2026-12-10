@@ -132,6 +132,11 @@ where
         self.store.as_ref().map(|store| store.fuzzy_search(query))
     }
 
+    /// Puts `text` into the field, as if it was typed.
+    pub fn fill(&mut self, text: &str) {
+        self.input_field = TextAreaWrapper::filled(text);
+    }
+
     pub fn input(&mut self, event: impl Into<Input>) {
         self.input_field.input(event);
     }

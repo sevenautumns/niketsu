@@ -59,6 +59,13 @@ impl RecentlyWidgetState {
         self.update_database()
     }
 
+    /// Shows the videos of `timespan`.
+    pub fn set_timespan(&mut self, timespan: Timespan) {
+        self.timespan = timespan;
+        self.nav_state.reset_offset();
+        self.update_database()
+    }
+
     pub fn set_file_database(&mut self, file_database: FileStore) {
         self.file_database = file_database;
         self.update_database()

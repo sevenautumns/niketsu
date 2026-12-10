@@ -18,7 +18,7 @@ use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::ui::{
-    ChatLine, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface, UserRow,
+    Action, ChatLine, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface, UserRow,
 };
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::CrosstermBackend;
@@ -27,6 +27,7 @@ use tokio::task::JoinHandle;
 use tracing::warn;
 
 use super::widget::playlist::PlaylistWidget;
+use crate::command::{self, Fits, Names, Typing};
 use crate::config::{RatatuiConfig, ThemeSaver};
 use crate::handler::login::Login;
 use crate::handler::{OverlayState, RenderHandler, State};
@@ -140,6 +141,8 @@ pub struct App {
     pub settings_widget_state: SettingsWidgetState,
     pub current_browser_search: Option<FuzzySearch<FileEntry>>,
     pub current_playlist_search: Option<FuzzySearch<Video>>,
+    /// The search of the library for what the command line offers.
+    pub current_completion_search: Option<FuzzySearch<FileEntry>>,
     pub clipboard: Option<Clipboard>,
     state: State,
     mode: Mode,
@@ -196,6 +199,7 @@ impl App {
             },
             current_browser_search: None,
             current_playlist_search: None,
+            current_completion_search: None,
             clipboard,
             theme_config,
             save_theme,
@@ -380,6 +384,11 @@ impl RatatuiView {
                     self.app.current_playlist_search = None;
                     needs_update = true;
                 }
+                Some(found) = OptionFuture::from(self.app.current_completion_search.as_mut()) => {
+                    self.app.command_input_widget_state.answer(found);
+                    self.app.current_completion_search = None;
+                    needs_update = true;
+                }
                Some(result) = OptionFuture::from(playlist_browser_handle.as_mut()) => {
                     match result {
                         Ok(playlist_browser) => {
@@ -505,6 +514,38 @@ impl RatatuiView {
             let config = self.model.config.get_inner();
             self.app.settings_widget_state.follow(&config);
             self.app.media_widget_state.set_paths(config.media_dirs);
+        }
+    }
+
+    /// Lists above the command line what fits what is typed into it: the
+    /// actions, or what the action typed can be done to, as the TUI has
+    /// them now. The videos of the library are searched for first.
+    pub(crate) fn offer_completions(&mut self) {
+        let line = self.app.command_input_widget_state.get_input();
+        let playlist = self.model.playlist.get_inner_arc();
+        let config = self.model.config.get_inner_arc();
+        let names = Names {
+            playlist: &playlist,
+            folders: &config.media_dirs,
+        };
+        let title = match command::typing(&line) {
+            Typing::Action { .. } => Action::OpenCommandLine.label(),
+            Typing::Argument { action, .. } => action.label(),
+        };
+        self.app.current_completion_search = None;
+        let state = &mut self.app.command_input_widget_state;
+        match command::fits(&line, names) {
+            Fits::These(candidates) => state.offer(title, candidates),
+            Fits::Nothing => state.offer_nothing(),
+            Fits::Library {
+                before,
+                from,
+                query,
+            } => {
+                state.wait(title, before, from);
+                let library = self.model.file_database.get_inner();
+                self.app.current_completion_search = Some(library.fuzzy_search(query));
+            }
         }
     }
 

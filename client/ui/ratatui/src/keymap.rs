@@ -6,12 +6,16 @@
 //!
 //! This follows `client/ui/DESIGN.md` §2, rules 9 and 10.
 
+use std::sync::LazyLock;
+
 use Action as A;
 use Context as C;
 use Key as K;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use niketsu_core::ui::{Action, Pane};
 use strum::{EnumIter, IntoEnumIterator};
+
+use crate::command;
 
 /// A key, or a key held with Ctrl.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -386,8 +390,11 @@ pub const KEYMAP: &[Binding] = &[
     show(C::SavedPlaylists, &[K::Esc], A::Back),
     // a name shown in full: left by Esc and by the key that opened it
     show(C::VideoName, &[K::Esc, K::Char('f')], A::Back),
-    // the command line: every other key is typed
+    // the command line: every other key is typed, and so is every action
+    // that is no way of moving around (`TYPED`)
     show(C::CommandLine, &[K::Enter], A::Confirm),
+    step(C::CommandLine, &[K::ShiftTab], &[K::Tab], A::Complete),
+    step(C::CommandLine, &[K::Up], &[K::Down], A::EarlierLines),
     show(C::CommandLine, &[K::Esc], A::Back),
     // the help: left by Esc and by the key that opened it
     show(C::Help, &[K::Left, K::ShiftTab], A::FocusPrevious),
@@ -433,50 +440,22 @@ pub fn command_line_prompt() -> String {
     key.map(|key| key.name()).unwrap_or_default()
 }
 
+/// The actions typed into the command line, each as a text field of it:
+/// typed, not triggered by a key.
+static TYPED: LazyLock<Vec<Binding>> = LazyLock::new(|| {
+    let typed = command::commands().map(|action| field(Context::CommandLine, action));
+    typed.collect()
+});
+
 /// The bindings the help lists under `tab`: its own and those of its parts,
-/// in the order of the keymap.
+/// in the order of the keymap. The command line's are followed by every
+/// action that can be typed into it.
 pub fn listed(tab: Context) -> impl Iterator<Item = &'static Binding> {
+    let typed = TYPED.iter().filter(move |_| tab == Context::CommandLine);
     KEYMAP
         .iter()
         .filter(move |binding| binding.context.has(tab))
-}
-
-/// The action a line of the command line starts with, and what follows it.
-///
-/// An action is typed as its label reads, in any case. Of two labels that
-/// fit, the longer one is meant: "remove folder" is not "remove" of a video
-/// called "folder".
-pub fn typed(line: &str) -> Option<(Action, &str)> {
-    let line = line.trim();
-    let named = |action: &Action| {
-        let label = action.label();
-        let head = line.get(..label.len())?;
-        let rest = &line[label.len()..];
-        let ends = rest.is_empty() || rest.starts_with(char::is_whitespace);
-        (head.eq_ignore_ascii_case(label) && ends).then_some((*action, rest.trim_start()))
-    };
-    Action::ALL
-        .iter()
-        .filter_map(named)
-        .max_by_key(|(action, _)| action.label().len())
-}
-
-/// The words that follow a typed action, where each is something of its
-/// own: a room, a password. Words are parted by spaces, and one that is
-/// written in double quotes may hold spaces itself: `"movie night" secret`
-/// is two. Nothing, if a quote is opened and not closed.
-pub fn words(rest: &str) -> Option<Vec<String>> {
-    let mut words = Vec::new();
-    let mut rest = rest.trim_start();
-    while !rest.is_empty() {
-        let (word, after) = match rest.strip_prefix('"') {
-            Some(quoted) => quoted.split_once('"')?,
-            None => rest.split_once(char::is_whitespace).unwrap_or((rest, "")),
-        };
-        words.push(word.to_string());
-        rest = after.trim_start();
-    }
-    Some(words)
+        .chain(typed)
 }
 
 #[cfg(test)]
@@ -606,57 +585,5 @@ mod tests {
         );
         // typed into the relay or the port
         assert_eq!(lookup(Context::Settings, Key::Space), None);
-    }
-
-    #[test]
-    fn an_action_is_typed_as_its_label_reads() {
-        for action in Action::ALL {
-            assert_eq!(typed(action.label()), Some((*action, "")), "{action:?}");
-        }
-        assert_eq!(typed("rescan library"), Some((Action::RescanLibrary, "")));
-        assert_eq!(typed("  Stop Scan  "), Some((Action::StopScan, "")));
-        assert_eq!(typed("rescan"), None);
-        assert_eq!(typed(""), None);
-    }
-
-    #[test]
-    fn a_word_in_quotes_may_hold_spaces() {
-        let words = |rest| words(rest).map(|words| words.join("|"));
-        assert_eq!(words("matinee"), Some("matinee".into()));
-        assert_eq!(words("  matinee   secret "), Some("matinee|secret".into()));
-        assert_eq!(words(r#""movie night""#), Some("movie night".into()));
-        assert_eq!(
-            words(r#""movie night" "open sesame""#),
-            Some("movie night|open sesame".into())
-        );
-        assert_eq!(
-            words(r#"matinee "open sesame""#),
-            Some("matinee|open sesame".into())
-        );
-        // a room may be called nothing, and so may its password
-        assert_eq!(words(r#""" """#), Some("|".into()));
-        assert_eq!(words(""), Some(String::new()));
-        // a quote that is not closed is no word
-        assert_eq!(words(r#""movie night"#), None);
-    }
-
-    #[test]
-    fn what_follows_a_typed_action_is_kept_as_typed() {
-        assert_eq!(
-            typed("send message hello  big world"),
-            Some((Action::SendMessage, "hello  big world"))
-        );
-        assert_eq!(
-            typed("remove Señorita Ōkami - 01.mkv"),
-            Some((Action::Remove, "Señorita Ōkami - 01.mkv"))
-        );
-        // the longer label wins
-        assert_eq!(
-            typed("remove folder"),
-            Some((Action::RemoveLibraryFolder, ""))
-        );
-        // a label is a word, not the start of one
-        assert_eq!(typed("removed"), None);
-        assert_eq!(typed("Señ"), None);
     }
 }

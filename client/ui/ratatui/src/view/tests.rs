@@ -35,8 +35,8 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    Action, FileDatabaseChange, FileShareChange, Join, LISTED_AT_MOST, Listed, MessageLevel,
-    MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange, PlaylistStep,
+    Action, FileDatabaseChange, FileShareChange, Join, LISTED_AT_MOST, LineError, Listed,
+    MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange, PlaylistStep,
     RestoreDefaults, RoomChange, RoomStatus, SettingsChange, UserChange, UserInterface,
     UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note, nothing_listed, port_note,
     sharing_note,
@@ -149,6 +149,9 @@ impl Tui {
         if let Some(search) = app.current_playlist_search.take() {
             app.playlist_search_widget_state.set_result(search.await);
         }
+        if let Some(search) = app.current_completion_search.take() {
+            app.command_input_widget_state.answer(search.await);
+        }
     }
 
     fn press(&mut self, key: impl Into<KeyEvent>) -> &mut Self {
@@ -238,8 +241,8 @@ impl Tui {
         }
     }
 
-    /// Where the open overlay lies on `screen`, unless it is the command
-    /// line.
+    /// Where the open overlay lies on `screen`: for the command line,
+    /// where what fits is listed, if anything is.
     fn overlay_area(&self, screen: Rect) -> Option<Rect> {
         let app = &self.view.app;
         let overlay = app.current_overlay_state.as_ref().expect("an open overlay");
@@ -253,7 +256,8 @@ impl Tui {
             OverlayState::PlaylistBrowser(_) => app.playlist_browser_widget_state.area(screen),
             OverlayState::VideoName(_) => app.video_name_widget_state.area(screen),
             OverlayState::Help(_) => app.help_widget_state.area(screen),
-            OverlayState::Command(_) => return None,
+            // what fits what is typed, above the line
+            OverlayState::Command(_) => return app.command_input_widget_state.list_area(screen),
         };
         Some(area)
     }
@@ -1043,13 +1047,222 @@ async fn a_typed_action_takes_what_it_is_done_to() {
     );
 }
 
+/// The last line of the chat, and whether it is an error.
+fn last_chat_line(tui: &Tui) -> (String, bool) {
+    let messages = tui.view.model.messages.get_inner_arc();
+    let last = messages.get(messages.len() - 1).expect("a chat line");
+    (last.message.clone(), last.level == MessageLevel::Error)
+}
+
 #[tokio::test]
-async fn a_line_that_names_no_action_does_nothing() {
+async fn an_empty_line_does_nothing() {
     let mut tui = Tui::in_room().await;
-    tui.command("rescan");
+    let chat = tui.view.model.messages.get_inner_arc().len();
     tui.command("");
+    tui.command("   ");
     assert_eq!(tui.asked(), []);
     assert_eq!(tui.context(), Context::Panes);
+    assert_eq!(tui.view.model.messages.get_inner_arc().len(), chat);
+}
+
+#[tokio::test]
+async fn a_line_that_names_no_action_says_so() {
+    let mut tui = Tui::in_room().await;
+    tui.command("rescan");
+    assert_eq!(tui.asked(), []);
+    assert_eq!(tui.context(), Context::Panes);
+    let error = LineError::NoAction("rescan".to_string()).sentence();
+    assert_eq!(last_chat_line(&tui), (error, true));
+
+    // moving around is not typed
+    tui.command("back");
+    let error = LineError::NoAction("back".to_string()).sentence();
+    assert_eq!(last_chat_line(&tui), (error, true));
+}
+
+#[tokio::test]
+async fn a_line_that_names_nothing_its_action_is_done_to_says_so() {
+    let mut tui = Tui::in_room().await;
+    let errors = [
+        (
+            "play Lost Episode.mkv",
+            LineError::NoVideo("Lost Episode.mkv".into()),
+        ),
+        (
+            "remove Lost Episode.mkv",
+            LineError::NoVideo("Lost Episode.mkv".into()),
+        ),
+        (
+            "go to video Lost Episode.mkv",
+            LineError::NoVideo("Lost Episode.mkv".into()),
+        ),
+        (
+            "move Lost Episode.mkv 2",
+            LineError::NoVideo("Lost Episode.mkv".into()),
+        ),
+        (
+            "remove folder /nowhere",
+            LineError::NoFolder("/nowhere".into()),
+        ),
+        ("theme Mauve", LineError::NoTheme("Mauve".into())),
+        (
+            "time span fortnight",
+            LineError::NoTimespan("fortnight".into()),
+        ),
+        ("port 77x", LineError::NoPort("77x".into())),
+    ];
+    for (line, error) in errors {
+        tui.command(line);
+        assert_eq!(last_chat_line(&tui), (error.sentence(), true), "{line:?}");
+    }
+    assert_eq!(tui.asked(), []);
+    assert_eq!(saved_themes(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn every_action_that_is_about_something_takes_it_on_the_line() {
+    let mut tui = Tui::in_room().await;
+    let config = config();
+
+    tui.command(&format!("play {THIRD}"));
+    assert_eq!(
+        tui.view.model.playing_video.get_inner(),
+        Some(Video::from(THIRD))
+    );
+    tui.asked();
+
+    let at = |tui: &Tui| tui.view.app.playlist_widget_state.selected();
+    tui.command(&format!("go to video {ACCENTED}"));
+    assert_eq!(at(&tui), playlist().find(&Video::from(ACCENTED)));
+
+    tui.command("relay relay.example.org");
+    tui.command("port 7000");
+    assert_eq!(
+        tui.asked(),
+        [
+            settings(&config, |s| s.relay = "relay.example.org".into()),
+            settings(&config, |s| s.port = 7000),
+        ]
+    );
+
+    let folders = |folders: &[&str]| -> UserInterfaceEvent {
+        FileDatabaseChange::ChangePaths(folders.iter().map(PathBuf::from).collect()).into()
+    };
+    tui.command("add folder /videos/new");
+    tui.command("remove folder /videos/films");
+    // one that is there already is not added twice
+    tui.command("add folder /videos/shows");
+    assert_eq!(
+        tui.asked(),
+        [
+            folders(&["/videos/shows", "/videos/films", "/videos/new"]),
+            folders(&["/videos/shows"]),
+        ]
+    );
+
+    tui.command("theme tokyo night");
+    assert_eq!(saved_themes(), ["Tokyo Night"]);
+
+    tui.command("time span past day");
+    assert!(tui.pane(|panes| panes.recently).contains("Past day"));
+
+    tui.command("search library harbour");
+    assert_eq!(tui.context(), Context::SearchLibrary);
+    assert_eq!(
+        tui.view.app.browser_search_widget_state.get_input(),
+        "harbour"
+    );
+    tui.press(KeyCode::Esc);
+    tui.command("search playlist okami");
+    assert_eq!(tui.context(), Context::SearchPlaylist);
+    assert_eq!(
+        tui.view.app.playlist_search_widget_state.get_input(),
+        "okami"
+    );
+}
+
+/// The line of the command line as it is typed.
+fn line(tui: &Tui) -> String {
+    tui.view.app.command_input_widget_state.get_input()
+}
+
+#[tokio::test]
+async fn tab_completes_the_line_with_what_fits_and_enter_does_it() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(':'))
+        .type_text("resc")
+        .press(KeyCode::Tab);
+    assert_eq!(line(&tui), Action::RescanLibrary.label());
+    tui.press(KeyCode::Enter);
+    assert_eq!(tui.asked(), [FileDatabaseChange::StartUpdate.into()]);
+
+    // what an action is done to is completed the same way, and Shift+Tab
+    // goes the other way round
+    tui.press(KeyCode::Char(':')).type_text("play kami");
+    tui.press(KeyCode::Tab);
+    assert_eq!(line(&tui), format!("play {ACCENTED}"));
+    tui.press(KeyCode::Tab).press(KeyCode::BackTab);
+    assert_eq!(line(&tui), format!("play {ACCENTED}"));
+    tui.press(KeyCode::Enter);
+    assert_eq!(
+        tui.view.model.playing_video.get_inner(),
+        Some(Video::from(ACCENTED))
+    );
+}
+
+#[tokio::test]
+async fn a_video_of_the_library_is_offered_once_it_is_searched_for() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(':'))
+        .type_text("add to playlist wint");
+    tui.searched().await;
+    tui.press(KeyCode::Tab);
+    assert_eq!(line(&tui), "add to playlist Winter Garden.mkv");
+}
+
+#[tokio::test]
+async fn earlier_lines_come_back_with_up_and_down() {
+    let mut tui = Tui::in_room().await;
+    tui.command("ready");
+    tui.command("rescan library");
+    tui.asked();
+    tui.press(KeyCode::Char(':')).type_text("sto");
+    tui.press(KeyCode::Up).press(KeyCode::Up);
+    assert_eq!(line(&tui), "ready");
+    tui.press(KeyCode::Down).press(KeyCode::Down);
+    assert_eq!(line(&tui), "sto");
+    tui.press(KeyCode::Up)
+        .press(KeyCode::Up)
+        .press(KeyCode::Enter);
+    assert!(matches!(
+        tui.asked()[..],
+        [UserInterfaceEvent::UserChange(_)]
+    ));
+}
+
+#[tokio::test]
+async fn overlay_command_line_lists_what_fits() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(':'));
+    assert_screen("overlay_command_line_actions", tui.overlay());
+    tui.type_text("re");
+    assert_screen("overlay_command_line_re", tui.overlay());
+    tui.type_text("move ");
+    assert_screen("overlay_command_line_videos", tui.overlay());
+    tui.press(KeyCode::Tab).press(KeyCode::Tab);
+    assert_screen("overlay_command_line_taken", tui.overlay());
+    tui.press(KeyCode::Esc);
+
+    tui.press(KeyCode::Char(':')).type_text("xyzzy");
+    assert_screen("overlay_command_line_nothing", tui.overlay());
+    tui.press(KeyCode::Esc);
+
+    // on a small terminal it stays above the line
+    tui.press(KeyCode::Char(':'));
+    assert_screen(
+        "small_overlay_command_line_actions",
+        tui.overlay_on(SMALL_SCREEN),
+    );
 }
 
 #[tokio::test]

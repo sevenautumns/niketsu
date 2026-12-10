@@ -135,6 +135,13 @@ it besides its button: a key, a double click, a drag.
 In the terminal the bottom row lists the keys of the pane you are in. `?`
 opens the help, which lists every action and its key; `Space` opens the menu.
 
+`:` opens the command line, where an action is typed as its label reads, and
+what it is done to follows: `rescan library`, `play Harbour Lights - 01.mkv`,
+`join room "movie night" secret`. Above the line are the actions that fit what
+you typed, or the videos, folders, themes or time spans the action takes;
+`Tab` fills in the next of them, `Shift+Tab` the one before. `Up` and `Down`
+bring back the lines you typed before.
+
 ## When something does not work
 
 What niketsu could not do, it says in the chat. For more detail start it with

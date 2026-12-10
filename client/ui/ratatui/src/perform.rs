@@ -5,9 +5,10 @@
 use crossterm::event::KeyEvent;
 use niketsu_core::playlist::Video;
 use niketsu_core::room::RoomName;
-use niketsu_core::ui::{Action, RoomChange, SettingsChange};
+use niketsu_core::ui::{Action, LineError, RoomChange, SettingsChange, typed_port};
 use tracing::warn;
 
+use crate::command;
 use crate::handler::command::Command;
 use crate::handler::help::Help;
 use crate::handler::login::Login;
@@ -57,7 +58,10 @@ impl RatatuiView {
             | Context::SettingsKeepSharing
             | Context::SettingsTheme => {}
             Context::ChatInput => app.chat_input_widget_state.input(event),
-            Context::CommandLine => app.command_input_widget_state.input(event),
+            Context::CommandLine => {
+                app.command_input_widget_state.input(event);
+                self.offer_completions();
+            }
             Context::JoinRoom => app.login_widget_state.input(event),
             Context::Settings => app.settings_widget_state.input(event),
             Context::LibraryFolders => app.media_widget_state.input(event),
@@ -289,6 +293,18 @@ impl RatatuiView {
             Action::OpenCommandLine => {
                 self.app.open(OverlayState::from(Command {}));
                 self.app.command_input_widget_state.set_active(true);
+                self.offer_completions();
+            }
+            Action::Complete => {
+                if context == C::CommandLine {
+                    self.app.command_input_widget_state.step(step);
+                }
+            }
+            Action::EarlierLines => {
+                if context == C::CommandLine {
+                    self.app.command_input_widget_state.recall(step);
+                    self.offer_completions();
+                }
             }
             Action::CopyVideos => {
                 if context == C::Playlist {
@@ -397,8 +413,8 @@ impl RatatuiView {
             Action::Confirm => match context {
                 C::CommandLine => {
                     self.app.reset_overlay();
-                    let line = self.app.command_input_widget_state.get_input();
-                    self.app.command_input_widget_state.reset();
+                    self.app.current_completion_search = None;
+                    let line = self.app.command_input_widget_state.confirm();
                     self.run_command(&line);
                 }
                 C::Settings
@@ -414,6 +430,7 @@ impl RatatuiView {
                 }
                 C::CommandLine => {
                     self.app.reset_overlay();
+                    self.app.current_completion_search = None;
                     self.app.command_input_widget_state.reset();
                 }
                 C::LibraryFolders => {
@@ -438,41 +455,132 @@ impl RatatuiView {
         }
     }
 
-    /// Runs a line of the command line: an action by its label, and for
-    /// some of them what to do it to.
-    ///
-    /// `send message <text>`, `join room <room> [<password>]`,
-    /// `remove <video>`, `move <video> <position>` and
-    /// `add to playlist <video>` take what follows the label. A room or a
-    /// password with a space in it is written in double quotes: `join room
-    /// "movie night"`. Every other line, and these without anything after
-    /// the label, does what the key of the action does.
+    /// Runs a line of the command line: an action by its label, and what
+    /// to do it to after it (`command::takes`). A room or a password with
+    /// a space in it is written in double quotes: `join room "movie
+    /// night"`. An action without anything after its label, and one that
+    /// takes nothing, does what its key does. A line that names no action,
+    /// or nothing the action can be done to, is said to be so in the chat.
     pub(crate) fn run_command(&mut self, line: &str) {
-        let Some((action, rest)) = keymap::typed(line) else {
+        if line.trim().is_empty() {
             return;
+        }
+        let done = match command::typed(line) {
+            None => Err(LineError::NoAction(line.trim().to_string())),
+            Some((action, "")) => {
+                self.perform(action, Step::Forward);
+                Ok(())
+            }
+            Some((action, rest)) => self.do_to(action, rest),
         };
-        let words: Vec<&str> = rest.split_whitespace().collect();
-        // a room and its password are words of their own, in quotes or not
-        let named = keymap::words(rest).unwrap_or_default();
-        match (action, words.as_slice()) {
-            (Action::SendMessage, [_, ..]) => self.model.send_message(rest.to_string()),
-            (Action::JoinRoom, [_, ..]) => match named.as_slice() {
+        if let Err(error) = done {
+            self.model.report(error);
+        }
+        self.app.set_footer();
+    }
+
+    /// Does `action` to `rest`, what was typed after its label.
+    fn do_to(&mut self, action: Action, rest: &str) -> Result<(), LineError> {
+        match action {
+            Action::SendMessage => self.model.send_message(rest.to_string()),
+            Action::JoinRoom => match command::words(rest).unwrap_or_default().as_slice() {
                 [room] => self.change_room(room, ""),
                 [room, password] => self.change_room(room, password),
                 _ => self.perform(action, Step::Forward),
             },
-            (Action::Remove, [_, ..]) => self.model.remove_each(&[Video::from(rest)]),
-            (Action::Move, [_, .., position]) => {
+            Action::Play => {
+                let video = self.in_playlist(rest)?;
+                self.model.play(video);
+            }
+            Action::Remove => {
+                let video = self.in_playlist(rest)?;
+                self.model.remove_each(&[video]);
+            }
+            Action::GoToVideo => {
+                let video = self.in_playlist(rest)?;
+                self.app.playlist_widget_state.jump_to_video(&video);
+            }
+            Action::Move => {
                 // the name is all but the last word, with its spaces
-                let name = rest[..rest.len() - position.len()].trim_end();
-                if let Ok(position) = position.parse() {
-                    self.move_to(&Video::from(name), position);
+                let (name, position) = rest.rsplit_once(char::is_whitespace).unwrap_or(("", rest));
+                match position.parse() {
+                    Ok(position) => {
+                        let video = self.in_playlist(name.trim_end())?;
+                        self.move_to(&video, position);
+                    }
+                    // without a place, all of it is the name, and it is
+                    // moved where the key moves it
+                    Err(_) => {
+                        self.in_playlist(rest)?;
+                        self.perform(action, Step::Forward);
+                    }
                 }
             }
-            (Action::AddToPlaylist, [_, ..]) => self.add_below_cursor(vec![Video::from(rest)]),
+            Action::AddToPlaylist => self.add_below_cursor(vec![Video::from(rest)]),
+            Action::AddLibraryFolder => {
+                let mut folders = self.model.config.get_inner().media_dirs;
+                if !folders.iter().any(|folder| folder == rest) {
+                    folders.push(rest.to_string());
+                    self.model
+                        .change_db_paths(folders.iter().map(Into::into).collect());
+                }
+            }
+            Action::RemoveLibraryFolder => {
+                let mut folders = self.model.config.get_inner().media_dirs;
+                let Some(at) = folders.iter().position(|folder| folder == rest) else {
+                    return Err(LineError::NoFolder(rest.to_string()));
+                };
+                folders.remove(at);
+                self.model
+                    .change_db_paths(folders.iter().map(Into::into).collect());
+            }
+            Action::SetRelay => {
+                let relay = rest.to_string();
+                self.change_settings(SettingsChange {
+                    relay,
+                    ..self.saved_settings()
+                });
+            }
+            Action::SetPort => {
+                let port = typed_port(rest).ok_or(LineError::NoPort(rest.to_string()))?;
+                self.change_settings(SettingsChange {
+                    port,
+                    ..self.saved_settings()
+                });
+            }
+            Action::ChooseTheme => {
+                let theme = command::theme(rest).ok_or(LineError::NoTheme(rest.to_string()))?;
+                self.set_theme(theme);
+            }
+            Action::ChooseTimespan => {
+                let timespan =
+                    command::timespan(rest).ok_or(LineError::NoTimespan(rest.to_string()))?;
+                self.app.recently_widget_state.set_timespan(timespan);
+            }
+            Action::SearchLibrary => {
+                self.perform(action, Step::Forward);
+                self.app.browser_search_widget_state.fill(rest);
+                self.app.search_browser(rest.to_string());
+            }
+            Action::SearchPlaylist => {
+                self.perform(action, Step::Forward);
+                self.app.playlist_search_widget_state.fill(rest);
+                self.app.search_playlist(rest.to_string());
+            }
+            // what follows an action that takes nothing is not looked at
             _ => self.perform(action, Step::Forward),
         }
-        self.app.set_footer();
+        Ok(())
+    }
+
+    /// The video of the playlist called `name`.
+    fn in_playlist(&self, name: &str) -> Result<Video, LineError> {
+        let video = Video::from(name);
+        let playlist = self.model.playlist.get_inner_arc();
+        match playlist.find(&video) {
+            Some(_) => Ok(video),
+            None => Err(LineError::NoVideo(name.to_string())),
+        }
     }
 
     fn change_room(&mut self, room: &str, password: &str) {
@@ -529,15 +637,19 @@ impl RatatuiView {
 
     /// Asks core for `settings`, unless they are the ones it has.
     fn change_settings(&mut self, settings: SettingsChange) {
+        if settings != self.saved_settings() {
+            self.model.change_settings(settings);
+        }
+    }
+
+    /// The settings core has.
+    fn saved_settings(&self) -> SettingsChange {
         let config = self.model.config.get_inner();
-        let saved = SettingsChange {
+        SettingsChange {
             relay: config.relay,
             port: config.port,
             auto_connect: config.auto_connect,
             auto_share: config.auto_share,
-        };
-        if settings != saved {
-            self.model.change_settings(settings);
         }
     }
 

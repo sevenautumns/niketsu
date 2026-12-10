@@ -1,0 +1,22 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Remove──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  Remove folder  Stop scanning this folder.                                                             │
+│> Harbour Lights - 01.mkv                                                                               │
+│  Harbour Lights - 02.mkv                                                                               │
+│  Harbour Lights - 03.mkv                                                                               │
+│  Señorita Ōkami - 01.mkv                                                                               │
+│  The Extraordinarily Long Title of a Video That Does Not Fit Into One Row of the Playlist Pane - 01.mkv│
+│  https://example.org/watch?v=harbour                                                                   │
+│  Lost Reel.mkv                                                                                         │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────(8)┘
+:Remove Harbour Lights - 01.mkv
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..7 fg:Magenta BOLD | 7..106 fg:Magenta
+    1  0..1 fg:Magenta | 3..10 UNDERLINED | 18..44 fg:DarkGray | 105..106 fg:Magenta
+    2  0..1 fg:Magenta | 1..105 fg:Magenta BOLD | 105..106 fg:Magenta
+  3-8  0..1 fg:Magenta | 105..106 fg:Magenta
+    9  0..102 fg:Magenta | 102..105 fg:DarkGray | 105..106 fg:Magenta
+   10  31..32 fg:Magenta REVERSED

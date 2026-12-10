@@ -6,6 +6,8 @@
 
 use strum::VariantArray;
 
+use crate::fuzzy::FuzzyEntry;
+
 /// Something a user can do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
 pub enum Action {
@@ -78,6 +80,9 @@ pub enum Action {
     Open,
     Confirm,
     Back,
+    // in a field that offers what fits what is typed
+    Complete,
+    EarlierLines,
 }
 
 /// Who has to offer an [`Action`].
@@ -88,8 +93,9 @@ pub enum Scope {
     CoreSet,
     /// An extra of the TUI. It uses core's words like any other.
     Ratatui,
-    /// Moving the cursor or the focus. Every front end has its own way to
-    /// do that, and the TUI names its keys for it with these words.
+    /// Moving the cursor or the focus, or through what a field offers.
+    /// Every front end has its own way to do that, and the TUI names its
+    /// keys for it with these words.
     Movement,
 }
 
@@ -155,6 +161,8 @@ impl Action {
             Action::Open => "Open",
             Action::Confirm => "Confirm",
             Action::Back => "Back",
+            Action::Complete => "Complete",
+            Action::EarlierLines => "Earlier lines",
         }
     }
 
@@ -232,6 +240,8 @@ impl Action {
             Action::Open => "Go into the pane to act on what it holds.",
             Action::Confirm => "Take over what you typed.",
             Action::Back => "Leave where you are and drop what you typed.",
+            Action::Complete => "Fill in the next of the actions or names that fit what is typed.",
+            Action::EarlierLines => "Bring back a line typed before.",
         }
     }
 
@@ -292,8 +302,17 @@ impl Action {
             | Action::FocusPrevious
             | Action::Open
             | Action::Confirm
-            | Action::Back => Scope::Movement,
+            | Action::Back
+            | Action::Complete
+            | Action::EarlierLines => Scope::Movement,
         }
+    }
+}
+
+/// An action is searched for by its label.
+impl FuzzyEntry for Action {
+    fn key(&self) -> &str {
+        self.label()
     }
 }
 

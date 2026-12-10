@@ -445,11 +445,53 @@ pub fn typed_port(typed: &str) -> Option<u16> {
     typed.parse::<u16>().ok().filter(|port| *port != 0)
 }
 
+/// What is said of a port that is not one.
+const NOT_A_PORT: &str = "The port is a number from 1 to 65535.";
+
 /// What a front end says while the port typed into the settings is not a
 /// port, and the tone to say it in. Nothing while it is one.
 pub fn port_note(typed: &str) -> Option<(&'static str, Tone)> {
-    let note = "The port is a number from 1 to 65535.";
-    typed_port(typed).is_none().then_some((note, Tone::Warning))
+    typed_port(typed)
+        .is_none()
+        .then_some((NOT_A_PORT, Tone::Warning))
+}
+
+/// Why a line typed into the TUI's command line was not done. Each holds
+/// what was typed where something else was expected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LineError {
+    /// The line does not start with the label of an action.
+    NoAction(String),
+    /// No video of the playlist has this name.
+    NoVideo(String),
+    /// No library folder has this name.
+    NoFolder(String),
+    /// No theme has this name.
+    NoTheme(String),
+    /// No time span has this name.
+    NoTimespan(String),
+    /// This is not a port.
+    NoPort(String),
+}
+
+impl LineError {
+    /// The error as the chat says it.
+    pub fn sentence(&self) -> String {
+        match self {
+            LineError::NoAction(typed) => format!("There is no action called \"{typed}\"."),
+            LineError::NoVideo(typed) => {
+                format!("There is no video called \"{typed}\" in the playlist.")
+            }
+            LineError::NoFolder(typed) => {
+                format!("There is no library folder called \"{typed}\".")
+            }
+            LineError::NoTheme(typed) => format!("There is no theme called \"{typed}\"."),
+            LineError::NoTimespan(typed) => {
+                format!("There is no time span called \"{typed}\".")
+            }
+            LineError::NoPort(_) => NOT_A_PORT.to_string(),
+        }
+    }
 }
 
 /// What a front end says at a list of `shown` entries that core cut off
@@ -717,6 +759,27 @@ mod tests {
             Tone::Muted,
         );
         assert_eq!(cut_off_note(LISTED_AT_MOST), Some(cut_off));
+    }
+
+    #[test]
+    fn a_line_that_was_not_done_says_why_in_a_sentence() {
+        let typed = || "frobnicate".to_string();
+        let errors = [
+            LineError::NoAction(typed()),
+            LineError::NoVideo(typed()),
+            LineError::NoFolder(typed()),
+            LineError::NoTheme(typed()),
+            LineError::NoTimespan(typed()),
+        ];
+        for error in errors {
+            let sentence = error.sentence();
+            assert!(sentence.starts_with(char::is_uppercase), "{sentence}");
+            assert!(sentence.ends_with('.'), "{sentence}");
+            // it says what was typed, as it was typed
+            assert!(sentence.contains("\"frobnicate\""), "{sentence}");
+        }
+        let port = LineError::NoPort("77x".to_string()).sentence();
+        assert_eq!(Some(port.as_str()), port_note("77x").map(|(note, _)| note));
     }
 
     #[test]

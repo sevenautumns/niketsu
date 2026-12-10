@@ -1,0 +1,47 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Command line──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  Join room                            Enter a room with a username, a room name and a password.                      █
+│  Ready                                Tell the room whether you are ready to watch.                                  █
+│  Send message                         Send what you wrote to the chat.                                               █
+│  Share this video                     Offer your copy of the playing video to the room.                              █
+│  Stop sharing                         Stop offering your copy of the playing video.                                  █
+│  Stream from another user             Watch the playing video from a copy someone in the room shares.                │
+│  Play                                 Play this video for the room.                                                  │
+│  Remove                               Take the videos off the playlist.                                              │
+│  Move                                 Move the videos to another place in the playlist.                              │
+│  Add to playlist                      Add the videos to the playlist, below the current one or at the end.           │
+│  Add from clipboard                   Add the name or URL in the clipboard to the playlist.                          │
+│  Extend selection                     Move to another video, and take it and those on the way into the selection.    │
+│  Search playlist                      Find videos in the playlist by a part of their name.                           │
+│  Go to playing video                  Move to the video that is playing.                                             │
+│  Go to video                          Move to the video the search found.                                            │
+│  Undo                                 Set the playlist back to how it was before its last change, for the whole room.│
+│  Redo                                 Make the playlist change that was undone again, for the whole room.            │
+│  Library folders                      Choose the folders your library is scanned from.                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────(42)┘
+: Name of an action
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 13..120 fg:Magenta
+    1  0..1 fg:Magenta | 40..97 fg:DarkGray | 119..120 fg:Magenta
+    2  0..1 fg:Magenta | 40..85 fg:DarkGray | 119..120 fg:Magenta
+    3  0..1 fg:Magenta | 40..72 fg:DarkGray | 119..120 fg:Magenta
+    4  0..1 fg:Magenta | 40..89 fg:DarkGray | 119..120 fg:Magenta
+    5  0..1 fg:Magenta | 40..85 fg:DarkGray | 119..120 fg:Magenta
+    6  0..1 fg:Magenta | 40..103 fg:DarkGray | 119..120 fg:Magenta
+    7  0..1 fg:Magenta | 40..69 fg:DarkGray | 119..120 fg:Magenta
+    8  0..1 fg:Magenta | 40..73 fg:DarkGray | 119..120 fg:Magenta
+    9  0..1 fg:Magenta | 40..89 fg:DarkGray | 119..120 fg:Magenta
+   10  0..1 fg:Magenta | 40..108 fg:DarkGray | 119..120 fg:Magenta
+   11  0..1 fg:Magenta | 40..93 fg:DarkGray | 119..120 fg:Magenta
+   12  0..1 fg:Magenta | 40..115 fg:DarkGray | 119..120 fg:Magenta
+   13  0..1 fg:Magenta | 40..92 fg:DarkGray | 119..120 fg:Magenta
+   14  0..1 fg:Magenta | 40..74 fg:DarkGray | 119..120 fg:Magenta
+   15  0..1 fg:Magenta | 40..75 fg:DarkGray | 119..120 fg:Magenta
+   16  0..1 fg:Magenta | 40..119 fg:DarkGray | 119..120 fg:Magenta
+   17  0..1 fg:Magenta | 40..107 fg:DarkGray | 119..120 fg:Magenta
+   18  0..1 fg:Magenta | 40..88 fg:DarkGray | 119..120 fg:Magenta
+   19  0..115 fg:Magenta | 115..119 fg:DarkGray | 119..120 fg:Magenta
+   20  1..2 fg:Magenta REVERSED | 2..150 fg:DarkGray

@@ -5,21 +5,21 @@ source: client/ui/ratatui/src/view/tests.rs
 │Take over what you typed.                                                │
 │                                                                         │
 │Command line────────────────────────────────────────────────────────15/16│
-│ > Enter  Confirm                                                        │
-│   Esc    Back                                                           │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
-│                                                                         │
+│ > Enter           Confirm                                               │
+│   Shift+Tab, Tab  Complete                                              │
+│   Up, Down        Earlier lines                                         │
+│   Esc             Back                                                  │
+│                   Join room                                             │
+│                   Ready                                                 │
+│                   Send message                                          │
+│                   Share this video                                      │
+│                   Stop sharing                                          │
+│                   Stream from another user                              │
+│                   Play                                                  │
+│                   Remove                                                │
+│                   Move                                                  │
+│                   Add to playlist                                       │
+│                   Add from clipboard                                    │
 └─────────────────────────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, Esc/?: Back
 

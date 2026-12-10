@@ -68,6 +68,7 @@ pub(crate) enum Anchor {
     #[default]
     Middle,
     LowerRight,
+    LowerLeft,
 }
 
 /// What of `screen` an overlay may cover: all but the footer.
@@ -86,6 +87,7 @@ pub(crate) fn place(size: Size, anchor: Anchor, screen: Rect) -> Rect {
     let (left, above) = match anchor {
         Anchor::Middle => ((room.width - width) / 2, (room.height - height) / 2),
         Anchor::LowerRight => (room.width - width, room.height - height),
+        Anchor::LowerLeft => (0, room.height - height),
     };
     Rect::new(room.x + left, room.y + above, width, height)
 }
@@ -241,7 +243,7 @@ mod tests {
 
     #[test]
     fn an_overlay_larger_than_the_screen_is_the_screen_above_the_footer() {
-        for anchor in [Anchor::Middle, Anchor::LowerRight] {
+        for anchor in [Anchor::Middle, Anchor::LowerRight, Anchor::LowerLeft] {
             let area = place(Size::new(300, 100), anchor, SMALL);
             assert_eq!(area, Rect::new(0, 0, 80, 23));
         }

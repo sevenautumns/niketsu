@@ -1,0 +1,29 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Command line──────────────────────────────────────────────────────────────┐
+│  Join room                            Enter a room with a username, a roo█
+│  Ready                                Tell the room whether you are ready█
+│  Send message                         Send what you wrote to the chat.   █
+│  Share this video                     Offer your copy of the playing vide│
+│  Stop sharing                         Stop offering your copy of the play│
+│  Stream from another user             Watch the playing video from a copy│
+│  Play                                 Play this video for the room.      │
+│  Remove                               Take the videos off the playlist.  │
+│  Move                                 Move the videos to another place in│
+│  Add to playlist                      Add the videos to the playlist, bel│
+│  Add from clipboard                   Add the name or URL in the clipboar│
+│  Extend selection                     Move to another video, and take it │
+└──────────────────────────────────────────────────────────────────────(42)┘
+: Name of an action
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 13..76 fg:Magenta
+  1-2  0..1 fg:Magenta | 40..75 fg:DarkGray | 75..76 fg:Magenta
+    3  0..1 fg:Magenta | 40..72 fg:DarkGray | 75..76 fg:Magenta
+  4-6  0..1 fg:Magenta | 40..75 fg:DarkGray | 75..76 fg:Magenta
+    7  0..1 fg:Magenta | 40..69 fg:DarkGray | 75..76 fg:Magenta
+    8  0..1 fg:Magenta | 40..73 fg:DarkGray | 75..76 fg:Magenta
+ 9-12  0..1 fg:Magenta | 40..75 fg:DarkGray | 75..76 fg:Magenta
+   13  0..71 fg:Magenta | 71..75 fg:DarkGray | 75..76 fg:Magenta
+   14  1..2 fg:Magenta REVERSED | 2..80 fg:DarkGray

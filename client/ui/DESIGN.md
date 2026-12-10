@@ -319,7 +319,8 @@ says it once it has answered, not while it looks.
   to 24 rows) for the library folders and the help, `TALL` (four fifths,
   20 to 48) where something is searched. No overlay is larger than the
   screen, and none covers the footer, which says its keys. All lie in the
-  middle but the menu, which is at the lower right.
+  middle but the menu, which is at the lower right, and what the command
+  line offers, at the lower left above it.
 - A form is a row for each field, its label and then its value, with a free
   row between two fields and free cells around them all. No field has a
   frame of its own. On a terminal too short for that, the free rows go
@@ -350,9 +351,21 @@ says it once it has answered, not while it looks.
 - An action that steps through choices (theme, time span) has a key to step
   on and one to step back, bound as one action.
 - On the command line an action is typed as its label reads
-  (`rescan library`); nothing else is a command. What it is done to
-  follows the label, and a room or a password with a space in it is
-  written in double quotes (`join room "movie night"`).
+  (`rescan library`); nothing else is a command, and neither is a way of
+  moving around. What it is done to follows the label, and a room or a
+  password with a space in it is written in double quotes (`join room
+  "movie night"`). Every action that is about something takes it there:
+  a video of the playlist, of the library, a library folder, the relay,
+  the port, a theme, a time span, the words of a search.
+- Above the command line, at its left, is a list of what fits what is
+  typed, found as the searches find, in any case: the actions with what
+  each does, and once an action and a space are typed, what it can be done
+  to (a video, a folder, a theme, a time span; nothing for what is the
+  user's own, like a message or a room). Labels that go on as the line
+  does come first. Tab fills in the next of them and Shift+Tab the one
+  before; Up and Down bring back the lines typed before, for the run. A
+  line that names no action, or nothing its action can be done to, says
+  so in the chat as an error.
 
 ## 8. Copy
 

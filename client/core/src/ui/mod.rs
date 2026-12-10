@@ -29,9 +29,9 @@ pub mod selection;
 
 pub use action::{Action, Scope};
 pub use present::{
-    ChatLine, LISTED_AT_MOST, LibraryStatus, Listed, Pane, PlaylistRow, RoomStatus, TextField,
-    Timespan, Tone, UserRow, can_share_video, can_stream_from_user, cut_off_note, nothing_listed,
-    port_note, recently_added, sharing_note, switch, typed_port, video_count,
+    ChatLine, LISTED_AT_MOST, LibraryStatus, LineError, Listed, Pane, PlaylistRow, RoomStatus,
+    TextField, Timespan, Tone, UserRow, can_share_video, can_stream_from_user, cut_off_note,
+    nothing_listed, port_note, recently_added, sharing_note, switch, typed_port, video_count,
 };
 pub use selection::Selection;
 
@@ -696,6 +696,18 @@ impl UiModel {
         crate::log_err!(res)
     }
 
+    /// Tells this user in the chat why a line they typed was not done.
+    /// Nobody else hears of it.
+    pub fn report(&self, error: LineError) {
+        trace!(?error, "line not done");
+        let message = PlayerMessage::error(error.sentence());
+        self.messages.rcu(|msgs| {
+            let mut msgs = RingBuffer::clone(msgs);
+            msgs.push(message.clone());
+            msgs
+        });
+    }
+
     pub fn change_db_paths(&self, paths: Vec<PathBuf>) {
         trace!("change db paths");
         let res = self
@@ -877,6 +889,18 @@ mod tests {
 
     fn videos<const N: usize>(names: [&str; N]) -> Vec<Video> {
         names.into_iter().map(Video::from).collect()
+    }
+
+    #[test]
+    fn a_line_that_was_not_done_is_an_error_of_the_chat_and_asks_for_nothing() {
+        let (model, mut events) = model(&Config::default());
+        model.report(LineError::NoAction("rescan".to_string()));
+        let messages = model.messages.get_inner_arc();
+        let last = messages.get(messages.len() - 1).expect("a line");
+        assert_eq!(last.message, "There is no action called \"rescan\".");
+        assert_eq!(last.level, MessageLevel::Error);
+        assert_eq!(last.source, MessageSource::Internal);
+        assert!(events.try_recv().is_err(), "nobody else hears of it");
     }
 
     #[test]
