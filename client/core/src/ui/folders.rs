@@ -4,7 +4,8 @@
 //!
 //! What is typed is a folder and the start of a name in it: `/srv/vi` is
 //! the folders of `/srv` whose names fit `vi`, found as the searches find,
-//! in any case. A path that starts with `~` is of the home folder, which
+//! in any case; those whose names start with it first, in the order of
+//! their names. A path that starts with `~` is of the home folder, which
 //! is written out in what is offered, so that the folder that is added is
 //! one the library can be scanned from. A folder whose name starts with a
 //! dot is offered once a dot is typed. Nothing typed fits nothing.
@@ -17,6 +18,7 @@ use std::task::{Context, Poll};
 use tokio::task::JoinHandle;
 
 use crate::fuzzy::{self, FuzzyEntry};
+use crate::ui::LISTED_AT_MOST;
 
 /// A folder that fits a typed path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,8 +30,9 @@ pub struct FittingFolder {
     pub hits: Vec<usize>,
 }
 
-/// The folders `typed` may go on to, those that fit best first, as many
-/// as a front end shows. It reads the file system: a front end asks for
+/// The folders `typed` may go on to, those whose names start with what
+/// is typed first, then those that fit best, as many as a front end
+/// shows. It reads the file system: a front end asks for
 /// them through [`FolderSearch`], which does not wait where it is asked.
 pub fn fitting_folders(typed: &str) -> Vec<FittingFolder> {
     let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
@@ -64,11 +67,23 @@ fn fitting_in(typed: &str, home: Option<&Path>) -> Vec<FittingFolder> {
         .collect();
     names.sort_by_key(|name| name.0.to_lowercase());
     let before = folder.chars().count();
-    let fitting = |found: crate::util::FuzzyResult<Name>| FittingFolder {
-        path: format!("{folder}{}", found.entry.0),
-        hits: found.hits.into_iter().map(|hit| before + hit).collect(),
-    };
-    fuzzy::best(names, start).into_iter().map(fitting).collect()
+    // those whose names start with what is typed first, in name order
+    let lower = start.to_lowercase();
+    let (first, rest): (Vec<Name>, Vec<Name>) = names
+        .into_iter()
+        .partition(|name| name.0.to_lowercase().starts_with(&lower));
+    let typed_hits: Vec<usize> = (before..before + start.chars().count()).collect();
+    let first = first.into_iter().map(|name| FittingFolder {
+        path: format!("{folder}{}", name.0),
+        hits: typed_hits.clone(),
+    });
+    let rest = fuzzy::best(rest, start)
+        .into_iter()
+        .map(|found| FittingFolder {
+            path: format!("{folder}{}", found.entry.0),
+            hits: found.hits.into_iter().map(|hit| before + hit).collect(),
+        });
+    first.chain(rest).take(LISTED_AT_MOST).collect()
 }
 
 /// `typed`, with a `~` it starts with as the home folder written out.
@@ -132,7 +147,6 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::ui::LISTED_AT_MOST;
 
     /// A folder of its own, holding the folders `names` and a file.
     fn folder(names: &[&str]) -> TempDir {
@@ -180,6 +194,30 @@ mod tests {
         // the hits are counted in the whole path
         let before = base.chars().count() + 1;
         assert_eq!(found[0].hits, [before, before + 1, before + 2]);
+    }
+
+    #[test]
+    fn names_that_start_with_what_is_typed_come_first() {
+        // the matcher alone puts `v_id` before `Vids`
+        let root = folder(&["My Videos", "videos", "Vids", "archive-vid", "v_id"]);
+        let base = path(&root);
+        let found = fitting_in(&format!("{base}/vid"), None);
+        assert_eq!(
+            paths(found[..2].to_vec()),
+            [format!("{base}/videos"), format!("{base}/Vids")]
+        );
+        let mut others = paths(found[2..].to_vec());
+        others.sort();
+        assert_eq!(
+            others,
+            [
+                format!("{base}/My Videos"),
+                format!("{base}/archive-vid"),
+                format!("{base}/v_id")
+            ]
+        );
+        let before = base.chars().count() + 1;
+        assert_eq!(found[1].hits, [before, before + 1, before + 2]);
     }
 
     #[test]

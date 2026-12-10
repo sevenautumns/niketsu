@@ -52,7 +52,8 @@ command line); niketsu scans it at once. **Rescan
 library** scans again after you have added or moved videos.
 
 While you type a folder, the folders it can go on to are listed below the
-field: `~/vid` lists the folders of your home folder whose names fit `vid`.
+field: `~/vid` lists the folders of your home folder whose names fit `vid`,
+those that start with it first.
 `Tab` fills in the next of them; in the window a click fills one in as well,
 and in the terminal `Shift+Tab` fills in the one before. A folder whose name
 starts with a dot is listed once you type the dot.

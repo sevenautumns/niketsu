@@ -198,7 +198,8 @@ video lands below the cursor.
 typed may go on to** (`niketsu_core::ui::fitting_folders`), in both front
 ends and on the TUI's command line: of the folder the path names, the
 folders whose names fit what follows its last separator, found as the
-searches find, in any case. A `~` the path starts with is the home folder,
+searches find, in any case; those whose names start with it come first,
+in the order of their names. A `~` the path starts with is the home folder,
 written out in what is offered, so that the folder added is one the library
 can be scanned from. A folder whose name starts with a dot is offered once a
 dot is typed. Nothing typed fits nothing; where nothing fits, nothing is
@@ -217,7 +218,7 @@ to show:
 | Search playlist | the videos that match best; with nothing typed, the first of the playlist |
 | Saved playlists | the playlists that match best |
 | Recently added videos | the newest of the picked time span, a month until another is picked |
-| Folders that fit a path | the folders that fit best |
+| Folders that fit a path | the folders whose names start with what is typed, then those that fit best |
 
 The playlist itself, the users and the chat are not such lists and are
 shown whole. A front end shows all it is given and cuts nothing off
