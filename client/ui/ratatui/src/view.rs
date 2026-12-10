@@ -426,6 +426,10 @@ impl RatatuiView {
                         needs_update = true;
                 },
                 _ = tick_rate.tick() => {
+                    // what the footer said of a line is over
+                    if self.app.footer_widget_state.expire(std::time::Instant::now()) {
+                        needs_update = true;
+                    }
                     if needs_update {
                         terminal.draw(|f| Self::render(f, &mut self.app))?;
                         needs_update = false;
@@ -564,21 +568,13 @@ impl RatatuiView {
         match command::fits(&line, names) {
             Fits::These(candidates) => state.offer(title, about, candidates),
             Fits::Nothing => state.offer_nothing(title, about),
-            Fits::Library {
-                before,
-                from,
-                query,
-            } => {
-                state.wait(title, about, before, from);
+            Fits::Library { from, query } => {
+                state.wait(title, about, from);
                 let library = self.model.file_database.get_inner();
                 self.app.current_completion_search = Some(library.fuzzy_search(query));
             }
-            Fits::Folders {
-                before,
-                from,
-                typed,
-            } => {
-                state.wait(title, about, before, from);
+            Fits::Folders { from, typed } => {
+                state.wait(title, about, from);
                 self.app.current_completion_folders = Some(FolderSearch::new(typed));
             }
         }

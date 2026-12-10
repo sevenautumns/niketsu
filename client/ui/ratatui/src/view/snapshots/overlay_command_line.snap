@@ -2,14 +2,14 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Send message────────────────────┐
-│Send message <message>          │
+│say <message>                   │
 │Send what you wrote to the chat.│
 └────────────────────────────────┘
-:send message hello
+:say hello
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 13..34 fg:Magenta
-    1  0..1 fg:Magenta | 14..23 fg:Magenta BOLD | 33..34 fg:Magenta
+    1  0..1 fg:Magenta | 5..14 fg:Magenta BOLD | 33..34 fg:Magenta
     2  0..1 fg:Magenta | 1..33 fg:DarkGray | 33..34 fg:Magenta
     3  0..34 fg:Magenta
-    4  19..20 fg:Magenta REVERSED
+    4  10..11 fg:Magenta REVERSED

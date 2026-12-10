@@ -4,7 +4,7 @@ source: client/ui/ratatui/src/view/tests.rs
 ┌Help─────────────────────────────────────────────────────────────────────┐
 │Send what you wrote to the chat.                                         │
 │                                                                         │
-│ Part of an action, a key or what it does                                │
+│ / Part of a name or a key                                               │
 │Message──────────────────────────────────────────────────────────────4/16│
 │ > Enter      Send message                                               │
 │   Tab        Next                                                       │
@@ -26,7 +26,7 @@ source: client/ui/ratatui/src/view/tests.rs
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta
   1-2  0..1 fg:Magenta | 74..75 fg:Magenta
-    3  0..1 fg:Magenta | 2..74 fg:DarkGray | 74..75 fg:Magenta
+    3  0..1 fg:Magenta | 1..74 fg:DarkGray | 74..75 fg:Magenta
     4  0..1 fg:Magenta | 70..74 fg:DarkGray | 74..75 fg:Magenta
     5  0..1 fg:Magenta | 2..74 fg:Magenta BOLD | 74..75 fg:Magenta
  6-18  0..1 fg:Magenta | 74..75 fg:Magenta

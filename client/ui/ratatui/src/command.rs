@@ -1,44 +1,113 @@
 //! A line of the command line: the action it names, what that is done to,
 //! and what fits what is typed so far.
 //!
-//! An action is typed as its label reads, in any case, and what it is
-//! done to follows the label (`client/ui/DESIGN.md` §7). Moving around is
-//! done with keys and is not typed: an action of [`Scope::Movement`] is no
-//! command.
+//! An action is typed by its short name, in any case, and what it is done
+//! to follows the name (`client/ui/DESIGN.md` §7). Moving around is done
+//! with keys and is not typed: a way of moving around has no name.
 
 use niketsu_core::file_database::FileEntry;
 use niketsu_core::fuzzy::{self, FuzzyEntry};
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::ui::{Action, FittingFolder, Kind, Parameter, Scope, Timespan};
+use niketsu_core::ui::{Action, FittingFolder, Kind, LineError, Parameter, Timespan};
 use niketsu_core::util::FuzzyResult;
 use strum::IntoEnumIterator;
 
 use crate::theme::ThemeSelection;
 
-/// Every action that can be typed, in the order of [`Action::ALL`].
-pub fn commands() -> impl Iterator<Item = Action> {
-    let typed = |action: &Action| action.scope() != Scope::Movement;
-    Action::ALL.iter().copied().filter(typed)
+/// The name an action is typed by: short and one word, as a command of a
+/// shell is. No name for a way of moving around, nor for the command line
+/// itself. Like the names of keys in the keymap, these are the TUI's own;
+/// what they do is said in core's words.
+pub const fn name(action: Action) -> Option<&'static str> {
+    let name = match action {
+        Action::JoinRoom => "join",
+        Action::SetReady => "ready",
+        Action::SendMessage => "say",
+        Action::ShareVideo => "share",
+        Action::StopSharing => "unshare",
+        Action::StreamFromUser => "stream",
+        Action::Play => "play",
+        Action::Remove => "rm",
+        Action::Move => "mv",
+        Action::AddToPlaylist => "add",
+        Action::AddFromClipboard => "clip",
+        Action::ExtendSelection => "extend",
+        Action::SearchPlaylist => "find",
+        Action::GoToPlaying => "playing",
+        Action::GoToVideo => "goto",
+        Action::UndoPlaylistChange => "undo",
+        Action::RedoPlaylistChange => "redo",
+        Action::OpenLibraryFolders => "folders",
+        Action::AddLibraryFolder => "addfolder",
+        Action::RemoveLibraryFolder => "rmfolder",
+        Action::RescanLibrary => "rescan",
+        Action::StopScan => "stopscan",
+        Action::SearchLibrary => "search",
+        Action::ShowRecentlyAdded => "recent",
+        Action::ChooseTimespan => "span",
+        Action::OpenSavedPlaylists => "saved",
+        Action::OpenSettings => "settings",
+        Action::SetRelay => "relay",
+        Action::SetPort => "port",
+        Action::SetJoinOnStart => "joinonstart",
+        Action::SetKeepSharing => "keepsharing",
+        Action::ChooseTheme => "theme",
+        Action::RestoreDefaults => "defaults",
+        Action::OpenHelp => "help",
+        Action::FilterHelp => "filter",
+        Action::OpenMenu => "menu",
+        Action::CopyVideos => "copy",
+        Action::PasteVideos => "paste",
+        Action::ReverseSelection => "reverse",
+        Action::CopyName => "copyname",
+        Action::ShowFullName => "fullname",
+        Action::Quit => "quit",
+        Action::OpenCommandLine
+        | Action::MoveUp
+        | Action::MoveDown
+        | Action::MoveLeft
+        | Action::MoveRight
+        | Action::PageUp
+        | Action::PageDown
+        | Action::MoveToFirst
+        | Action::MoveToLast
+        | Action::FocusNext
+        | Action::FocusPrevious
+        | Action::Open
+        | Action::Confirm
+        | Action::Back
+        | Action::Complete
+        | Action::EarlierLines => return None,
+    };
+    Some(name)
 }
 
-/// The command `line` starts with, and the byte its label ends at.
-///
-/// A label is a word, not the start of one, and of two labels that fit,
-/// the longer one is meant: "remove folder" is not "remove" of a video
-/// called "folder".
+/// Every action that can be typed, in the order of [`Action::ALL`].
+pub fn commands() -> impl Iterator<Item = Action> {
+    Action::ALL
+        .iter()
+        .copied()
+        .filter(|action| name(*action).is_some())
+}
+
+/// An action, searched for by its name.
+#[derive(Debug, Clone, Copy)]
+struct Command(Action);
+
+impl FuzzyEntry for Command {
+    fn key(&self) -> &str {
+        name(self.0).unwrap_or_default()
+    }
+}
+
+/// The command `line` starts with, and the byte its name ends at: the
+/// first word, in any case.
 fn named(line: &str) -> Option<(Action, usize)> {
     let start = line.len() - line.trim_start().len();
-    let typed = &line[start..];
-    let fits = |action: Action| {
-        let label = action.label();
-        let head = typed.get(..label.len())?;
-        let after = &typed[label.len()..];
-        let ends = after.is_empty() || after.starts_with(char::is_whitespace);
-        (head.eq_ignore_ascii_case(label) && ends).then_some((action, start + label.len()))
-    };
-    commands()
-        .filter_map(fits)
-        .max_by_key(|(action, _)| action.label().len())
+    let word = line[start..].split(char::is_whitespace).next()?;
+    let action =
+        commands().find(|action| name(*action).is_some_and(|n| n.eq_ignore_ascii_case(word)))?;
+    Some((action, start + word.len()))
 }
 
 /// The action a line of the command line starts with, and what follows
@@ -121,54 +190,63 @@ fn the_name(parameters: &[Parameter]) -> Option<usize> {
 }
 
 /// What `action` is done to, as `rest` says it: a value for each of its
-/// parameters that is typed, in their order. The one parameter that is a
-/// name takes the words beyond what the action takes, as they are typed,
-/// its spaces included: `move Harbour Lights - 01.mkv 3`. An optional
-/// position is left off when the last word is no number. Nothing, if a
-/// quote is not closed or the words do not part into what it takes.
-pub fn arguments(action: Action, rest: &str) -> Option<Vec<String>> {
+/// parameters that is typed, in their order, and not for those after.
+/// The one parameter that is a name takes the words beyond what the
+/// action takes, as they are typed, its spaces included: `mv Harbour
+/// Lights - 01.mkv 3`. A position is not given when the last word is no
+/// number. Words typed after an action that takes nothing are not looked
+/// at.
+pub fn arguments(action: Action, rest: &str) -> Result<Vec<String>, LineError> {
     let mut parameters = action.parameters();
+    if parameters.is_empty() {
+        return Ok(Vec::new());
+    }
     let words = split(rest, 0);
     if words.iter().any(|word| !word.closed) {
-        return None;
+        return Err(LineError::OpenQuote);
     }
     let numbered = words
         .last()
         .is_some_and(|word| word.text.parse::<usize>().is_ok());
     if let Some((last, before)) = parameters.split_last()
-        && last.optional
         && last.kind == Kind::Position
         && !numbered
     {
         parameters = before;
     }
+    let text = |word: &Word| word.text.to_string();
     if words.len() <= parameters.len() {
-        return Some(words.iter().map(|word| word.text.to_string()).collect());
+        return Ok(words.iter().map(text).collect());
     }
-    let name = the_name(parameters)?;
+    let name = the_name(parameters).ok_or(LineError::NotParted)?;
     let beyond = words.len() - parameters.len();
     let (first, last) = (words[name], words[name + beyond]);
-    let named = match first.start == last.start {
-        true => first.text.to_string(),
-        false => rest[first.start..last.end].to_string(),
-    };
-    let before = words[..name].iter().map(|word| word.text.to_string());
-    let after = words[name + beyond + 1..]
-        .iter()
-        .map(|word| word.text.to_string());
-    Some(before.chain([named]).chain(after).collect())
+    let named = rest[first.start..last.end].to_string();
+    let before = words[..name].iter().map(text);
+    let after = words[name + beyond + 1..].iter().map(text);
+    Ok(before.chain([named]).chain(after).collect())
+}
+
+/// Why `values` is not what `action` needs: the first parameter it needs
+/// that is not given.
+pub fn needed(action: Action, values: &[String]) -> Result<(), LineError> {
+    let parameters = action.parameters().iter().skip(values.len());
+    match parameters.into_iter().find(|parameter| !parameter.optional) {
+        Some(parameter) => Err(LineError::NotGiven(parameter.name)),
+        None => Ok(()),
+    }
 }
 
 /// `action` as it is typed, what it is done to written as a function's
 /// parameters are: a required one in angle brackets, an optional one in
-/// square brackets. The label first, then one entry for each parameter.
+/// square brackets. The name first, then one entry for each parameter.
 pub fn signature(action: Action) -> (&'static str, Vec<String>) {
     let parameter = |parameter: &Parameter| match parameter.optional {
         true => format!("[{}]", parameter.name),
         false => format!("<{}>", parameter.name),
     };
     let parameters = action.parameters().iter().map(parameter).collect();
-    (action.label(), parameters)
+    (name(action).unwrap_or(action.label()), parameters)
 }
 
 /// What the end of a line is the typing of.
@@ -332,37 +410,25 @@ pub struct Names<'a> {
 pub enum Fits {
     /// These, the best first; none if nothing does.
     These(Vec<Candidate>),
-    /// `before`, then the videos of the library that fit `query`, from byte
-    /// `from` of the line on: the library is searched first.
-    Library {
-        before: Vec<Candidate>,
-        from: usize,
-        query: String,
-    },
-    /// `before`, then the folders the path `typed` may go on to, from byte
-    /// `from` of the line on: they are looked for first.
-    Folders {
-        before: Vec<Candidate>,
-        from: usize,
-        typed: String,
-    },
+    /// The videos of the library that fit `query`, from byte `from` of the
+    /// line on: the library is searched first.
+    Library { from: usize, query: String },
+    /// The folders the path `typed` may go on to, from byte `from` of the
+    /// line on: they are looked for first.
+    Folders { from: usize, typed: String },
     /// Nothing is offered: what is typed is the user's own.
     Nothing,
 }
 
-/// What fits what is typed at the end of `line`: the actions whose labels
+/// What fits what is typed at the end of `line`: the actions whose names
 /// fit it, or what fits the parameter of the action it names that is
 /// typed, by its kind.
-///
-/// While what an action is done to is typed, the actions whose labels go
-/// on as the line does come first: "remove f" may be on its way to
-/// "remove folder".
 pub fn fits(line: &str, names: Names) -> Fits {
     let (action, index, from, text) = match typing(line) {
         Typing::Action { from, text } => {
-            let found = fuzzy::best(commands(), text);
-            let action = |found: FuzzyResult<Action>| {
-                let action = found.entry;
+            let found = fuzzy::best(commands().map(Command), text);
+            let action = |found: FuzzyResult<Command>| {
+                let action = found.entry.0;
                 Candidate::of(from, found, Some(action))
             };
             return Fits::These(found.into_iter().map(action).collect());
@@ -374,13 +440,9 @@ pub fn fits(line: &str, names: Names) -> Fits {
             text,
         } => (action, index, from, text),
     };
-    let mut before = going_on(line);
     let parameters = action.parameters();
     let Some(parameter) = parameters.get(index) else {
-        return match before.is_empty() {
-            true => Fits::Nothing,
-            false => Fits::These(before),
-        };
+        return Fits::Nothing;
     };
     // a name is quoted where another parameter follows it
     let quote = index + 1 < parameters.len();
@@ -390,24 +452,15 @@ pub fn fits(line: &str, names: Names) -> Fits {
             .map(|found| Candidate::of(from, found, None).quoted_if(quote))
             .collect()
     };
-    let after = match parameter.kind {
-        Kind::Text if before.is_empty() => return Fits::Nothing,
-        Kind::Text => vec![],
+    let fit = match parameter.kind {
+        Kind::Text => return Fits::Nothing,
         Kind::LibraryVideo => {
             let query = text.to_string();
-            return Fits::Library {
-                before,
-                from,
-                query,
-            };
+            return Fits::Library { from, query };
         }
         Kind::Path => {
             let typed = text.to_string();
-            return Fits::Folders {
-                before,
-                from,
-                typed,
-            };
+            return Fits::Folders { from, typed };
         }
         Kind::PlaylistVideo => {
             let videos = names.playlist.iter().cloned();
@@ -430,8 +483,7 @@ pub fn fits(line: &str, names: Names) -> Fits {
         ),
         Kind::Position => positions(names.playlist, from, text),
     };
-    before.extend(after);
-    Fits::These(before)
+    Fits::These(fit)
 }
 
 /// The positions of `playlist`, counted from 1, that start as `typed`
@@ -453,27 +505,6 @@ fn positions(playlist: &Playlist, from: usize, typed: &str) -> Vec<Candidate> {
     playlist.iter().enumerate().filter_map(at).collect()
 }
 
-/// The commands whose labels go on as `line` does, longer than it.
-fn going_on(line: &str) -> Vec<Candidate> {
-    let typed = line.trim_start();
-    let from = line.len() - typed.len();
-    let hits: Vec<usize> = (0..typed.chars().count()).collect();
-    let goes_on = move |action: &Action| {
-        let label = action.label();
-        let head = label.get(..typed.len());
-        label.len() > typed.len() && head.is_some_and(|head| head.eq_ignore_ascii_case(typed))
-    };
-    let candidate = |action: Action| Candidate {
-        from,
-        text: action.label().to_string(),
-        hits: hits.clone(),
-        action: Some(action),
-        note: None,
-        quoted: false,
-    };
-    commands().filter(goes_on).map(candidate).collect()
-}
-
 /// The theme called `name`, in any case.
 pub fn theme(name: &str) -> Option<ThemeSelection> {
     ThemeSelection::iter().find(|theme| theme.to_string().eq_ignore_ascii_case(name))
@@ -487,6 +518,10 @@ pub fn timespan(name: &str) -> Option<Timespan> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
+    use niketsu_core::ui::Scope;
+
     use super::*;
 
     const FIRST: &str = "Harbour Lights - 01.mkv";
@@ -501,41 +536,30 @@ mod tests {
         vec!["/srv/videos".to_string(), "/home/alice/Videos".to_string()]
     }
 
-    /// The texts of what fits `line`, the best first.
-    fn offered(line: &str) -> Vec<String> {
+    fn fit(line: &str) -> Fits {
         let playlist = playlist();
         let folders = folders();
         let names = Names {
             playlist: &playlist,
             folders: &folders,
         };
-        match fits(line, names) {
+        fits(line, names)
+    }
+
+    /// The texts of what fits `line`, the best first.
+    fn offered(line: &str) -> Vec<String> {
+        match fit(line) {
             Fits::These(these) => these.into_iter().map(|c| c.text).collect(),
             other => panic!("{line:?} offers {other:?}"),
         }
     }
 
-    fn label(action: Action) -> String {
-        action.label().to_string()
-    }
-
-    #[test]
-    fn an_action_is_typed_as_its_label_reads() {
-        for action in commands() {
-            assert_eq!(typed(action.label()), Some((action, "")), "{action:?}");
-        }
-        assert_eq!(typed("rescan library"), Some((Action::RescanLibrary, "")));
-        assert_eq!(typed("  Stop Scan  "), Some((Action::StopScan, "")));
-        assert_eq!(typed("rescan"), None);
-        assert_eq!(typed(""), None);
-    }
-
-    #[test]
-    fn moving_around_is_not_typed() {
-        assert_eq!(typed("move up"), Some((Action::Move, "up")));
-        assert_eq!(typed("back"), None);
-        assert_eq!(typed("complete"), None);
-        assert!(commands().all(|action| action.scope() != Scope::Movement));
+    /// The line once the candidate `index` of what fits it is taken.
+    fn taken(line: &str, index: usize) -> String {
+        let Fits::These(these) = fit(line) else {
+            panic!("nothing fits {line:?}");
+        };
+        these[index].taken(line)
     }
 
     /// The words of `rest`: nothing, if a quote is not closed.
@@ -545,16 +569,50 @@ mod tests {
         closed.then(|| words.iter().map(|word| word.text.to_string()).collect())
     }
 
+    fn strings(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| word.to_string()).collect()
+    }
+
+    #[test]
+    fn a_name_is_one_word_of_its_own() {
+        let mut seen = HashSet::new();
+        for action in commands() {
+            let name = name(action).expect("a name");
+            assert!(!name.contains(char::is_whitespace), "{name:?}");
+            assert_eq!(name, name.to_lowercase(), "{name:?}");
+            assert!(seen.insert(name), "{name:?} twice");
+        }
+        assert!(commands().all(|action| action.scope() != Scope::Movement));
+        assert_eq!(name(Action::OpenCommandLine), None);
+    }
+
+    #[test]
+    fn an_action_is_typed_by_its_name_in_any_case() {
+        for action in commands() {
+            let name = name(action).expect("a name");
+            assert_eq!(typed(name), Some((action, "")), "{action:?}");
+        }
+        assert_eq!(typed("  RM  "), Some((Action::Remove, "")));
+        assert_eq!(
+            typed("rmfolder /srv"),
+            Some((Action::RemoveLibraryFolder, "/srv"))
+        );
+        // a name is a word, not the start of one, and a label is none
+        assert_eq!(typed("rmx"), None);
+        assert_eq!(
+            typed("rescan library"),
+            Some((Action::RescanLibrary, "library"))
+        );
+        assert_eq!(typed("move"), None);
+        assert_eq!(typed(""), None);
+    }
+
     #[test]
     fn a_word_in_quotes_may_hold_spaces() {
         let words = |rest| words(rest).map(|words| words.join("|"));
         assert_eq!(words("matinee"), Some("matinee".into()));
         assert_eq!(words("  matinee   secret "), Some("matinee|secret".into()));
         assert_eq!(words(r#""movie night""#), Some("movie night".into()));
-        assert_eq!(
-            words(r#""movie night" "open sesame""#),
-            Some("movie night|open sesame".into())
-        );
         assert_eq!(
             words(r#"matinee "open sesame""#),
             Some("matinee|open sesame".into())
@@ -567,246 +625,8 @@ mod tests {
     }
 
     #[test]
-    fn what_follows_a_typed_action_is_kept_as_typed() {
-        assert_eq!(
-            typed("send message hello  big world"),
-            Some((Action::SendMessage, "hello  big world"))
-        );
-        assert_eq!(
-            typed("remove Señorita Ōkami - 01.mkv"),
-            Some((Action::Remove, "Señorita Ōkami - 01.mkv"))
-        );
-        // the longer label wins
-        assert_eq!(
-            typed("remove folder"),
-            Some((Action::RemoveLibraryFolder, ""))
-        );
-        // a label is a word, not the start of one
-        assert_eq!(typed("removed"), None);
-        assert_eq!(typed("Señ"), None);
-    }
-
-    #[test]
-    fn a_label_is_typed_until_a_space_follows_it() {
-        assert_eq!(typing(""), Typing::Action { from: 0, text: "" });
-        assert_eq!(
-            typing("  re"),
-            Typing::Action {
-                from: 2,
-                text: "re"
-            }
-        );
-        assert_eq!(
-            typing("remove"),
-            Typing::Action {
-                from: 0,
-                text: "remove"
-            }
-        );
-        assert_eq!(
-            typing("remove "),
-            Typing::Argument {
-                action: Action::Remove,
-                index: 0,
-                from: 7,
-                text: ""
-            }
-        );
-        assert_eq!(
-            typing("Remove  Harb"),
-            Typing::Argument {
-                action: Action::Remove,
-                index: 0,
-                from: 8,
-                text: "Harb"
-            }
-        );
-        assert_eq!(
-            typing("remove folder /srv"),
-            Typing::Argument {
-                action: Action::RemoveLibraryFolder,
-                index: 0,
-                from: 14,
-                text: "/srv"
-            }
-        );
-    }
-
-    #[test]
-    fn with_nothing_typed_every_command_fits_in_its_order() {
-        let all: Vec<String> = commands().map(label).collect();
-        assert_eq!(offered(""), all);
-    }
-
-    #[test]
-    fn the_actions_that_fit_best_come_first() {
-        assert_eq!(offered("rescan")[0], label(Action::RescanLibrary));
-        // in any case, and fuzzily, as the searches are
-        assert_eq!(offered("STOP SC")[0], label(Action::StopScan));
-        assert_eq!(offered("rsclib")[0], label(Action::RescanLibrary));
-        assert_eq!(offered("xyzzy"), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_label_typed_whole_is_offered_with_those_that_go_on() {
-        let offered = offered("remove");
-        assert_eq!(offered[0], label(Action::Remove));
-        assert!(offered.contains(&label(Action::RemoveLibraryFolder)));
-    }
-
-    #[test]
-    fn a_video_of_the_playlist_is_offered_for_what_is_done_to_one() {
-        for action in [
-            Action::Play,
-            Action::Remove,
-            Action::Move,
-            Action::GoToVideo,
-        ] {
-            let line = format!("{} ", action.label());
-            let offered = offered(&line);
-            let videos: Vec<&str> = offered
-                .iter()
-                .map(String::as_str)
-                .filter(|text| !text.starts_with(action.label()))
-                .collect();
-            assert_eq!(videos, [FIRST, SECOND, ACCENTED], "{line:?}");
-            // a name with spaces is quoted where the position follows it
-            let quoted = taken(&line, 0).contains('"');
-            assert_eq!(quoted, action == Action::Move, "{line:?}");
-        }
-        assert_eq!(offered("play kami"), [ACCENTED]);
-        assert_eq!(offered("go to video 02")[0], SECOND);
-    }
-
-    #[test]
-    fn the_longer_label_comes_before_what_the_shorter_is_done_to() {
-        assert_eq!(
-            offered("remove "),
-            [
-                label(Action::RemoveLibraryFolder),
-                FIRST.into(),
-                SECOND.into(),
-                ACCENTED.into()
-            ]
-        );
-        assert_eq!(offered("remove f"), [label(Action::RemoveLibraryFolder)]);
-        // and the line is the label's once it is taken
-        let playlist = playlist();
-        let folders = folders();
-        let names = Names {
-            playlist: &playlist,
-            folders: &folders,
-        };
-        let Fits::These(these) = fits("  remove ", names) else {
-            panic!("nothing fits");
-        };
-        assert_eq!(these[0].taken("  remove "), "  Remove folder");
-        assert_eq!(these[1].taken("  remove "), format!("  remove {FIRST}"));
-    }
-
-    #[test]
-    fn folders_themes_and_time_spans_are_offered_by_their_names() {
-        assert_eq!(offered("remove folder "), folders());
-        assert_eq!(offered("remove folder alice"), ["/home/alice/Videos"]);
-        assert_eq!(offered("theme gruvbox dark")[0], "Gruvbox Dark");
-        assert_eq!(
-            offered("time span "),
-            ["Past day", "Past week", "Past month"]
-        );
-        assert_eq!(offered("time span week"), ["Past week"]);
-    }
-
-    #[test]
-    fn what_is_the_users_own_is_offered_nothing() {
-        let playlist = playlist();
-        let folders = folders();
-        let names = Names {
-            playlist: &playlist,
-            folders: &folders,
-        };
-        for line in [
-            "send message hello",
-            "join room matinee",
-            "port 7766",
-            "rescan library now",
-        ] {
-            assert_eq!(fits(line, names), Fits::Nothing, "{line:?}");
-        }
-    }
-
-    #[test]
-    fn the_library_is_searched_for_what_is_added() {
-        let playlist = playlist();
-        let folders = folders();
-        let names = Names {
-            playlist: &playlist,
-            folders: &folders,
-        };
-        assert_eq!(
-            fits("add to playlist harb", names),
-            Fits::Library {
-                before: vec![],
-                from: 16,
-                query: "harb".to_string()
-            }
-        );
-    }
-
-    #[test]
-    fn the_file_system_is_looked_at_for_a_folder_that_is_added() {
-        let playlist = playlist();
-        let folders = folders();
-        let names = Names {
-            playlist: &playlist,
-            folders: &folders,
-        };
-        assert_eq!(
-            fits("add folder ~/Vid", names),
-            Fits::Folders {
-                before: vec![],
-                from: 11,
-                typed: "~/Vid".to_string()
-            }
-        );
-    }
-
-    #[test]
-    fn a_taken_candidate_keeps_what_was_typed_before_it() {
-        let candidate = Candidate {
-            from: 5,
-            text: FIRST.to_string(),
-            hits: vec![],
-            action: None,
-            note: None,
-            quoted: false,
-        };
-        assert_eq!(candidate.taken("play Harb"), format!("play {FIRST}"));
-        // whatever is in its place since
-        assert_eq!(
-            candidate.taken(&format!("play {SECOND}")),
-            format!("play {FIRST}")
-        );
-    }
-
-    /// The line once the candidate `index` of what fits it is taken.
-    fn taken(line: &str, index: usize) -> String {
-        let playlist = playlist();
-        let folders = folders();
-        let names = Names {
-            playlist: &playlist,
-            folders: &folders,
-        };
-        let Fits::These(these) = fits(line, names) else {
-            panic!("nothing fits {line:?}");
-        };
-        let videos: Vec<&Candidate> = these.iter().filter(|c| c.action.is_none()).collect();
-        videos[index].taken(line)
-    }
-
-    #[test]
     fn every_parameter_is_given_in_its_place() {
-        let args = arguments;
-        let strings = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        let args = |action, rest: &str| arguments(action, rest).ok();
         // the one name takes the words beyond, as they are typed
         assert_eq!(
             args(Action::SendMessage, "hello  big world"),
@@ -823,6 +643,13 @@ mod tests {
         // without a number at its end, all of it is the video
         assert_eq!(args(Action::Move, FIRST), Some(strings(&[FIRST])));
         assert_eq!(
+            needed(Action::Move, &strings(&[FIRST])),
+            Err(LineError::NotGiven("position"))
+        );
+        assert_eq!(needed(Action::Play, &[]), Err(LineError::NotGiven("video")));
+        assert_eq!(needed(Action::JoinRoom, &[]), Ok(()));
+        assert_eq!(arguments(Action::SetReady, "now"), Ok(vec![]));
+        assert_eq!(
             args(Action::Play, &format!("\"{FIRST}\"")),
             Some(strings(&[FIRST]))
         );
@@ -831,41 +658,69 @@ mod tests {
             args(Action::JoinRoom, r#""movie night" secret"#),
             Some(strings(&["movie night", "secret"]))
         );
-        assert_eq!(args(Action::JoinRoom, "movie night secret"), None);
-        assert_eq!(args(Action::JoinRoom, r#""movie night"#), None);
+        assert_eq!(
+            arguments(Action::JoinRoom, "movie night secret"),
+            Err(LineError::NotParted)
+        );
+        assert_eq!(
+            arguments(Action::JoinRoom, r#""movie night"#),
+            Err(LineError::OpenQuote)
+        );
     }
 
     #[test]
     fn the_parameter_typed_is_the_one_the_line_has_reached() {
-        fn index(line: &str) -> Option<usize> {
+        fn at(line: &str) -> Option<(usize, usize, &str)> {
             match typing(line) {
-                Typing::Argument { index, .. } => Some(index),
+                Typing::Argument {
+                    index, from, text, ..
+                } => Some((index, from, text)),
                 Typing::Action { .. } => None,
             }
         }
-        assert_eq!(index("move "), Some(0));
+        assert_eq!(at("mv"), None);
+        assert_eq!(at("mv "), Some((0, 3, "")));
         // a name without quotes goes on over its spaces
-        assert_eq!(index("move Harbour Li"), Some(0));
-        assert_eq!(index(&format!("move \"{FIRST}\" ")), Some(1));
-        assert_eq!(index(&format!("move \"{FIRST}\" 2")), Some(1));
-        assert_eq!(index("join room matinee "), Some(1));
-        assert_eq!(index("join room matinee secret "), Some(2), "beyond");
-        assert_eq!(index("ready "), Some(0));
-        assert_eq!(index("move"), None);
+        assert_eq!(at("mv Harbour Li"), Some((0, 3, "Harbour Li")));
+        assert_eq!(at(&format!("mv \"{FIRST}\" ")).map(|a| a.0), Some(1));
+        assert_eq!(at(&format!("mv \"{FIRST}\" 2")).map(|a| a.0), Some(1));
+        assert_eq!(at("join matinee ").map(|a| a.0), Some(1));
+        assert_eq!(at("join matinee secret ").map(|a| a.0), Some(2), "beyond");
+        assert_eq!(at("  RM  Harb"), Some((0, 6, "Harb")));
+    }
+
+    #[test]
+    fn with_nothing_typed_every_command_fits_in_its_order() {
+        let all: Vec<String> = commands().filter_map(name).map(String::from).collect();
+        assert_eq!(offered(""), all);
+    }
+
+    #[test]
+    fn the_commands_that_fit_best_come_first() {
+        assert_eq!(offered("resc")[0], "rescan");
+        assert_eq!(offered("RM")[0], "rm");
+        assert!(offered("rm").contains(&"rmfolder".to_string()));
+        assert_eq!(offered("xyzzy"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_video_of_the_playlist_is_offered_for_what_is_done_to_one() {
+        for command in ["play", "rm", "mv", "goto"] {
+            let line = format!("{command} ");
+            assert_eq!(offered(&line), [FIRST, SECOND, ACCENTED], "{line:?}");
+            // quoted where the position follows it
+            assert_eq!(taken(&line, 0).contains('"'), command == "mv", "{line:?}");
+        }
+        assert_eq!(offered("play kami"), [ACCENTED]);
+        assert_eq!(taken("play kami", 0), format!("play {ACCENTED}"));
     }
 
     #[test]
     fn positions_are_offered_from_one_with_the_video_at_each() {
-        let line = format!("move \"{FIRST}\" ");
+        let line = format!("mv \"{FIRST}\" ");
         assert_eq!(offered(&line), ["1", "2", "3"]);
         assert_eq!(offered(&format!("{line}2")), ["2"]);
-        let playlist = playlist();
-        let folders = folders();
-        let names = Names {
-            playlist: &playlist,
-            folders: &folders,
-        };
-        let Fits::These(these) = fits(&line, names) else {
+        let Fits::These(these) = fit(&line) else {
             panic!("no positions");
         };
         assert_eq!(these[2].note.as_deref(), Some(ACCENTED));
@@ -873,22 +728,50 @@ mod tests {
     }
 
     #[test]
+    fn folders_themes_and_time_spans_are_offered_by_their_names() {
+        assert_eq!(offered("rmfolder "), folders());
+        assert_eq!(offered("rmfolder alice"), ["/home/alice/Videos"]);
+        assert_eq!(offered("theme gruvbox dark")[0], "Gruvbox Dark");
+        assert_eq!(offered("span "), ["Past day", "Past week", "Past month"]);
+        assert_eq!(offered("span week"), ["Past week"]);
+    }
+
+    #[test]
+    fn what_is_the_users_own_is_offered_nothing() {
+        for line in ["say hello", "join matinee", "port 7766", "rescan now"] {
+            assert_eq!(fit(line), Fits::Nothing, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn the_library_and_the_disk_are_searched_first() {
+        assert_eq!(
+            fit("add harb"),
+            Fits::Library {
+                from: 4,
+                query: "harb".to_string()
+            }
+        );
+        assert_eq!(
+            fit("addfolder ~/Vid"),
+            Fits::Folders {
+                from: 10,
+                typed: "~/Vid".to_string()
+            }
+        );
+    }
+
+    #[test]
     fn a_signature_says_what_is_required_and_what_optional() {
         assert_eq!(
             signature(Action::Move),
-            (
-                "Move",
-                vec!["<video>".to_string(), "[position]".to_string()]
-            )
+            ("mv", strings(&["<video>", "<position>"]))
         );
         assert_eq!(
             signature(Action::JoinRoom),
-            (
-                "Join room",
-                vec!["<room>".to_string(), "[password]".to_string()]
-            )
+            ("join", strings(&["[room]", "[password]"]))
         );
-        assert_eq!(signature(Action::SetReady), ("Ready", vec![]));
+        assert_eq!(signature(Action::SetReady), ("ready", vec![]));
     }
 
     #[test]

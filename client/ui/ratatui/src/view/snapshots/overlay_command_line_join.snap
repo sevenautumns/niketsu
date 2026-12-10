@@ -2,14 +2,14 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Join room────────────────────────────────────────────────┐
-│Join room <room> [password]                              │
+│join [room] [password]                                   │
 │Enter a room with a username, a room name and a password.│
 └─────────────────────────────────────────────────────────┘
-:join room matinee
+:join matinee
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..10 fg:Magenta BOLD | 10..59 fg:Magenta
-    1  0..1 fg:Magenta | 18..28 fg:Magenta BOLD | 58..59 fg:Magenta
+    1  0..1 fg:Magenta | 13..23 fg:Magenta BOLD | 58..59 fg:Magenta
     2  0..1 fg:Magenta | 1..58 fg:DarkGray | 58..59 fg:Magenta
     3  0..59 fg:Magenta
-    4  19..20 fg:Magenta REVERSED
+    4  14..15 fg:Magenta REVERSED

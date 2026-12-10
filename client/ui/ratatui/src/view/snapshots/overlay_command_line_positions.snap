@@ -2,7 +2,7 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Move───────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│Move <video> [position]                                                                                    │
+│mv <video> <position>                                                                                      │
 │Move the videos to another place in the playlist.                                                          │
 │───────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │  1  Harbour Lights - 01.mkv                                                                               │
@@ -13,11 +13,11 @@ source: client/ui/ratatui/src/view/tests.rs
 │  6  https://example.org/watch?v=harbour                                                                   │
 │  7  Lost Reel.mkv                                                                                         │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────(7)┘
-:move "Harbour Lights - 03.mkv"
+:mv "Harbour Lights - 03.mkv"
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..109 fg:Magenta
-    1  0..1 fg:Magenta | 14..24 fg:Magenta BOLD | 108..109 fg:Magenta
+    1  0..1 fg:Magenta | 12..22 fg:Magenta BOLD | 108..109 fg:Magenta
     2  0..1 fg:Magenta | 1..108 fg:DarkGray | 108..109 fg:Magenta
     3  0..1 fg:Magenta | 108..109 fg:Magenta
   4-7  0..1 fg:Magenta | 6..29 fg:DarkGray | 108..109 fg:Magenta
@@ -25,4 +25,4 @@ styles, by row and columns
     9  0..1 fg:Magenta | 6..41 fg:DarkGray | 108..109 fg:Magenta
    10  0..1 fg:Magenta | 6..19 fg:DarkGray | 108..109 fg:Magenta
    11  0..105 fg:Magenta | 105..108 fg:DarkGray | 108..109 fg:Magenta
-   12  32..33 fg:Magenta REVERSED
+   12  30..31 fg:Magenta REVERSED

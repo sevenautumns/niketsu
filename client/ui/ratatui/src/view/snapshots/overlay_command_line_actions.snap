@@ -2,20 +2,15 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Command line──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│Join room                            Ready             Send message            Share this video     Stop sharing      │
-│Stream from another user             Play              Remove                  Move                 Add to playlist   │
-│Add from clipboard                   Extend selection  Search playlist         Go to playing video  Go to video       │
-│Undo                                 Redo              Choose library folders  Add folder           Remove folder     │
-│Rescan library                       Stop scan         Search library          Show recently added  Time span         │
-│Open saved playlist                  Settings          Relay                   Port                 Join on start     │
-│Keep sharing when the video changes  Theme             Restore defaults        Help                 Filter            │
-│Menu                                 Command line      Copy                    Paste                Reverse selection │
-│Copy name                            Show full name    Quit                                                           │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────(43)┘
+│join  ready    say       share     unshare   stream       play         rm        mv        add       clip    extend   │
+│find  playing  goto      undo      redo      folders      addfolder    rmfolder  rescan    stopscan  search  recent   │
+│span  saved    settings  relay     port      joinonstart  keepsharing  theme     defaults  help      filter  menu     │
+│copy  paste    reverse   copyname  fullname  quit                                                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────(42)┘
 : Name of an action
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 13..120 fg:Magenta
-  1-9  0..1 fg:Magenta | 119..120 fg:Magenta
-   10  0..115 fg:Magenta | 115..119 fg:DarkGray | 119..120 fg:Magenta
-   11  1..2 fg:Magenta REVERSED | 2..150 fg:DarkGray
+  1-4  0..1 fg:Magenta | 119..120 fg:Magenta
+    5  0..115 fg:Magenta | 115..119 fg:DarkGray | 119..120 fg:Magenta
+    6  1..2 fg:Magenta REVERSED | 2..150 fg:DarkGray

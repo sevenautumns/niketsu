@@ -187,19 +187,17 @@ impl OverlayWidgetState for HelpWidgetState {
     }
 }
 
-/// What the help calls the action of `binding`: its label, or for an
-/// action typed on the command line, the label and what it takes.
-fn name(binding: &Binding) -> String {
+/// What triggers `binding`, as the help writes it: its keys, or for an
+/// action typed on the command line, how it is typed, its name and what
+/// it takes.
+fn keys(binding: &Binding) -> String {
     let typed = binding.context == Context::CommandLine && binding.keys.is_empty();
-    match typed {
-        true => {
-            let (label, parameters) = command::signature(binding.action);
-            std::iter::once(label.to_string())
-                .chain(parameters)
-                .collect::<Vec<_>>()
-                .join(" ")
-        }
-        false => binding.action.label().to_string(),
+    match command::signature(binding.action) {
+        (name, parameters) if typed => std::iter::once(name.to_string())
+            .chain(parameters)
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => binding.key_names(KEYS),
     }
 }
 
@@ -210,7 +208,7 @@ fn tabs() -> impl Iterator<Item = Vec<&'static Binding>> {
 
 /// The cells a tab takes for the keys of its bindings: those of the widest.
 fn keys_width(bindings: &[&Binding]) -> u16 {
-    let keys = bindings.iter().map(|binding| binding.key_names(KEYS));
+    let keys = bindings.iter().map(|binding| keys(binding));
     keys.map(|keys| size::width(&keys)).max().unwrap_or(0)
 }
 
@@ -218,7 +216,9 @@ fn keys_width(bindings: &[&Binding]) -> u16 {
 /// action of a binding.
 fn widest_row() -> u16 {
     let row = |tab: Vec<&Binding>| {
-        let actions = tab.iter().map(|binding| size::width(&name(binding)));
+        let actions = tab
+            .iter()
+            .map(|binding| size::width(binding.action.label()));
         INDENT + size::width(CURSOR) + keys_width(&tab) + COLUMN_GAP + actions.max().unwrap_or(0)
     };
     tabs().map(row).max().unwrap_or(0)
@@ -264,7 +264,7 @@ impl StatefulWidget for HelpWidget {
         let filtered = state.filtered().is_some();
         // found by the filter, a binding says the tab it is listed on
         let rows = bindings.iter().map(|binding| {
-            let mut cells = vec![Line::raw(binding.key_names(KEYS)), Line::raw(name(binding))];
+            let mut cells = vec![Line::raw(keys(binding)), Line::raw(binding.action.label())];
             if filtered {
                 let tab = binding.context.listed_on().title();
                 cells.push(Line::styled(tab, theme.tone(Tone::Muted)));
@@ -305,9 +305,21 @@ impl StatefulWidget for HelpWidget {
         help_block.render(area, buf);
         description.render(said_area, buf);
         let filtering = state.filtering;
-        state
-            .filter
-            .render(filter_area, buf, theme, TextField::HelpFilter, filtering);
+        match filtering || state.filtered().is_some() {
+            true => state
+                .filter
+                .render(filter_area, buf, theme, TextField::HelpFilter, filtering),
+            // the key that types into it, before what to type
+            false => {
+                let key = keymap::bindings(Context::Help)
+                    .find(|binding| binding.action == Action::FilterHelp)
+                    .map(|binding| binding.key_names(KEYS))
+                    .unwrap_or_default();
+                let placeholder = TextField::HelpFilter.placeholder();
+                Line::styled(format!(" {key} {placeholder}"), theme.tone(Tone::Muted))
+                    .render(filter_area, buf);
+            }
+        }
         if bindings.is_empty() {
             let (note, tone) = nothing_listed(Listed::Found);
             let inside = block.inner(listed);

@@ -145,7 +145,7 @@ In the window, **Help** (`F1`) lists every action, what it does, and what
 triggers it besides its button: a key, a double click, a drag. Each part of
 the window is a tab on its left. What you type into its filter shows the
 actions of every part that fit: by a part of their name, a key, or words of
-what they do. Resting the pointer on a button says what it does and its key.
+what they do. Resting the pointer on a button says its key.
 
 Every button of the window has a key that works while you type in a field:
 
@@ -158,7 +158,7 @@ Every button of the window has a key that works while you type in a field:
 | `Ctrl+G` | Go to playing video |
 | `Ctrl+R` | Show recently added |
 | `Ctrl+O` | Open saved playlist |
-| `F5` | Rescan library |
+| `F5` | Rescan library, or stop the scan |
 | `Ctrl+Space` | Ready |
 | `Ctrl+Shift+S` | Share this video, or stop sharing |
 | `Ctrl+Shift+X` | Stream from another user |
@@ -170,16 +170,17 @@ opens the help, which lists every action and its key; `/` in it filters them
 as the window's does, `Enter` keeps the filter and `Esc` drops it. `Space`
 opens the menu.
 
-`:` opens the command line, where an action is typed as its label reads, and
-what it is done to follows: `rescan library`, `play Harbour Lights - 01.mkv`,
-`join room "movie night" secret`, `move "Harbour Lights - 01.mkv" 3`. A word
-with a space in it goes in double quotes where something follows it. Above the
-line is a table of the actions that fit what you typed. Once you have chosen
-one, it shows what the action takes, like `Move <video> [position]`, what it
-does, and below the videos, folders, themes, time spans or positions that fit
-what you are typing; positions count from 1. `Tab` fills in the next of them,
-`Shift+Tab` the one before. `Up` and `Down` bring back the lines you typed
-before.
+`:` opens the command line, where an action is typed by its short name and
+what it is done to follows: `rescan`, `play Harbour Lights - 01.mkv`, `join
+"movie night" secret`, `mv "Harbour Lights - 01.mkv" 3`. The help's tab of
+the command line lists every command as it is typed. A word with a space in
+it goes in double quotes where something follows it; positions count from 1.
+Above the line is a table of the commands that fit what you typed. Once you
+have chosen one, it shows what the command takes, like `mv <video>
+<position>`, what it does, and below what fits what you are typing. `Tab`
+fills in the next of them, `Shift+Tab` the one before; `Up` and `Down` bring
+back the lines you typed before. Once you press `Enter`, the bottom row shows
+briefly that the command ran, or why it did not.
 
 ## When something does not work
 

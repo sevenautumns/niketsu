@@ -127,7 +127,7 @@ impl TextField {
             TextField::LibrarySearch | TextField::PlaylistSearch => "Part of a name",
             TextField::SavedPlaylistSearch => "Part of a room or playlist name",
             TextField::CommandLine => "Name of an action",
-            TextField::HelpFilter => "Part of an action, a key or what it does",
+            TextField::HelpFilter => "Part of a name or a key",
         }
     }
 }
@@ -466,8 +466,15 @@ pub fn port_note(typed: &str) -> Option<(&'static str, Tone)> {
 /// what was typed where something else was expected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LineError {
-    /// The line does not start with the label of an action.
+    /// The line does not start with the name of a command.
     NoAction(String),
+    /// What the parameter of this name stands for is not given.
+    NotGiven(&'static str),
+    /// A quote is opened and not closed.
+    OpenQuote,
+    /// The words do not part into what the action takes: two names, one
+    /// with a space, and no quotes.
+    NotParted,
     /// No video of the playlist has this name.
     NoVideo(String),
     /// No library folder has this name.
@@ -487,7 +494,10 @@ impl LineError {
     /// The error as the chat says it.
     pub fn sentence(&self) -> String {
         match self {
-            LineError::NoAction(typed) => format!("There is no action called \"{typed}\"."),
+            LineError::NoAction(typed) => format!("There is no command called \"{typed}\"."),
+            LineError::NotGiven(parameter) => format!("The {parameter} is not given."),
+            LineError::OpenQuote => "A quote is not closed.".to_string(),
+            LineError::NotParted => "Put a name with a space in double quotes.".to_string(),
             LineError::NoVideo(typed) => {
                 format!("There is no video called \"{typed}\" in the playlist.")
             }
