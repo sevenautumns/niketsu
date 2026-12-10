@@ -3,7 +3,8 @@ use std::ffi::OsStr;
 use std::fs::FileType;
 use std::path::{Path, PathBuf};
 
-use chrono::Local;
+use chrono::{Local, NaiveDateTime};
+use futures::future::BoxFuture;
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
 use once_cell::sync::Lazy;
@@ -21,7 +22,10 @@ use crate::util::FuzzyResult;
 static PLAYLIST_FOLDER: Lazy<Option<PathBuf>> =
     Lazy::new(|| PROJECT_DIRS.as_ref().map(|p| p.data_dir().join("playlist")));
 
-static TIMESTAMP: Lazy<String> = Lazy::new(|| Local::now().format("%Y-%m-%d_%H%M%S").to_string());
+/// How the name of a saved playlist's file says when it was saved.
+const STAMP: &str = "%Y-%m-%d_%H%M%S";
+
+static TIMESTAMP: Lazy<String> = Lazy::new(|| Local::now().format(STAMP).to_string());
 
 static SAVE_PERMIT: Semaphore = Semaphore::const_new(1);
 
@@ -32,7 +36,16 @@ pub struct PlaylistBrowser {
     playlist_map: BTreeMap<RoomName, Vec<NamedPlaylist>>,
 }
 
+/// Where the saved playlists are read from: [`PlaylistBrowser::read`],
+/// but in a test, which says its own.
+pub type SavedReader = fn() -> BoxFuture<'static, PlaylistBrowser>;
+
 impl PlaylistBrowser {
+    /// The saved playlists of every room, read from the data folder.
+    pub fn read() -> BoxFuture<'static, PlaylistBrowser> {
+        Box::pin(Self::get_all())
+    }
+
     pub fn playlist_map(&self) -> &BTreeMap<RoomName, Vec<NamedPlaylist>> {
         &self.playlist_map
     }
@@ -244,10 +257,20 @@ pub struct NamedPlaylist {
 
 impl NamedPlaylist {
     /// What a list of saved playlists calls this one: the room it is
-    /// from, then its name. A search looks through this, and what it
-    /// matched ([`FuzzyResult::hits`]) are places in it.
+    /// from, then when it was saved (`lounge, 8 Nov 2026 20:00`), or the
+    /// name of its file without its ending where that is no such time. A
+    /// search looks through this, and what it matched
+    /// ([`FuzzyResult::hits`]) are places in it.
     pub fn title(&self) -> String {
-        format!("{}/{}", self.room, self.name)
+        let stem = self
+            .name
+            .strip_suffix(EXTENSION)
+            .and_then(|name| name.strip_suffix('.'))
+            .unwrap_or(&self.name);
+        match NaiveDateTime::parse_from_str(stem, STAMP) {
+            Ok(saved) => format!("{}, {}", self.room, saved.format("%-d %b %Y %H:%M")),
+            Err(_) => format!("{}, {stem}", self.room),
+        }
     }
 
     /// The videos of the playlist, in their order.
@@ -269,7 +292,7 @@ mod tests {
             room: arcstr::literal!("lounge"),
             playlist: PlaylistHandler::new(videos, None),
         };
-        assert_eq!(saved.title(), "lounge/evening");
+        assert_eq!(saved.title(), "lounge, evening");
         assert_eq!(saved.videos(), ["a.mkv", "b.mkv"].map(Video::from));
 
         // what a search matched are places in the title
@@ -278,6 +301,24 @@ mod tests {
         let title: Vec<char> = saved.title().chars().collect();
         let matched: String = found[0].hits.iter().map(|hit| title[*hit]).collect();
         assert_eq!(matched, "eve");
+    }
+
+    #[test]
+    fn a_saved_playlist_reads_as_its_room_and_when_it_was_saved() {
+        let saved = |name: &str| NamedPlaylist {
+            name: name.to_string(),
+            room: arcstr::literal!("lounge"),
+            playlist: PlaylistHandler::default(),
+        };
+        let dated = saved("2026-11-08_200000.yaml");
+        assert_eq!(dated.title(), "lounge, 8 Nov 2026 20:00");
+        // a file the user named reads as it is, without its ending
+        assert_eq!(saved("evening.yaml").title(), "lounge, evening");
+
+        let browser = PlaylistBrowser::from_iter([dated, saved("evening.yaml")]);
+        let found = browser.fuzzy_search("nov");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].entry.title(), "lounge, 8 Nov 2026 20:00");
     }
 
     #[test]

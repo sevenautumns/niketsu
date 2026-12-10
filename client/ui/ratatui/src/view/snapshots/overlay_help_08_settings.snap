@@ -11,7 +11,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                  Relay                                                  │
 │                  Port                                                   │
 │   Space          Join on start                                          │
-│   Space          Keep sharing when the video changes                    │
+│   Space          Keep sharing                                           │
 │   Left, Right    Theme                                                  │
 │   Enter          Confirm                                                │
 │   Ctrl+D         Restore defaults                                       │
@@ -28,6 +28,6 @@ styles, by row and columns
   1-2  0..1 fg:Magenta | 74..75 fg:Magenta
     3  0..1 fg:Magenta | 1..74 fg:DarkGray | 74..75 fg:Magenta
     4  0..1 fg:Magenta | 70..74 fg:DarkGray | 74..75 fg:Magenta
-    5  0..1 fg:Magenta | 2..74 fg:Magenta BOLD | 74..75 fg:Magenta
+    5  0..1 fg:Magenta | 2..74 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
  6-18  0..1 fg:Magenta | 74..75 fg:Magenta
    19  0..75 fg:Magenta

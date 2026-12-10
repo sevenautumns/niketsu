@@ -52,7 +52,8 @@ command line); niketsu scans it at once. **Rescan
 library** scans again after you have added or moved videos.
 
 While you type a folder, the folders it can go on to are listed below the
-field: `~/vid` lists the folders of your home folder whose names fit `vid`.
+field: `~/vid` lists the folders of your home folder whose names fit `vid`,
+those that start with it first.
 `Tab` fills in the next of them; in the window a click fills one in as well,
 and in the terminal `Shift+Tab` fills in the one before. A folder whose name
 starts with a dot is listed once you type the dot.
@@ -73,7 +74,7 @@ playing video.
   the past day, week or month, the newest first, to add them to the playlist.
   Of more than a thousand it lists the newest.
 - **Open saved playlist** lists the playlists niketsu saved from your rooms, each
-  by its room and its name, with the videos it holds. **Add to playlist**
+  by its room and when it was saved, with the videos it holds. **Add to playlist**
   adds all videos of the one you chose.
 - A name or a URL in the clipboard is added by pasting it. A URL is played by
   mpv directly, so it needs no file.
@@ -111,13 +112,14 @@ buffer pauses the room until it has caught up.
 A user who does not have it chooses **Stream from another user** and watches
 your copy as it plays. **Stop sharing** ends the offer.
 
-Sharing ends when the room plays another video, unless **Keep sharing when the
-video changes** is on.
+Sharing ends when the room plays another video, unless **Keep sharing** is
+on.
 
 ## Settings
 
 A setting takes effect when you change it and is saved at the same time; what
-you type as Relay or Port, when you press `Enter`. There is nothing to apply
+you type as Relay or Port, when you press `Enter`, or **Confirm** in the
+window. There is nothing to apply
 and no file to edit, but the file is there:
 `~/.config/niketsu/config.toml` on Linux, and the place your system keeps
 configuration in elsewhere.
@@ -130,7 +132,7 @@ configuration in elsewhere.
 | Relay | `relay` | The address of the relay that rooms are found through. `autumnal.de` unless you change it. |
 | Port | `port` | The port of the relay. `7766` unless you change it. |
 | Join on start | `auto_connect` | Join the last room when niketsu starts. |
-| Keep sharing when the video changes | `auto_share` | Go on sharing with each new playing video that is in your library. |
+| Keep sharing | `auto_share` | Go on sharing with each new playing video that is in your library. |
 | Library folders | `media_dirs` | The folders your library is scanned from. |
 
 **Restore defaults** sets the relay, the port and the two switches back. Your
@@ -163,7 +165,7 @@ Every button of the window has a key that works while you type in a field:
 | `Ctrl+Shift+S` | Share this video, or stop sharing |
 | `Ctrl+Shift+X` | Stream from another user |
 
-On macOS it is `Cmd` in place of `Ctrl`.
+On macOS it is `Cmd` in place of `Ctrl`, and **Ready** is `Space` alone.
 
 In the terminal the bottom row lists the keys of the pane you are in. `?`
 opens the help, which lists every action and its key; `/` in it filters them

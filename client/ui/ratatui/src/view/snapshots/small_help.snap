@@ -1,27 +1,27 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
-┌Help──────────────────────────────────────────────────────────┐
-│Move up by one.                                               │
-│                                                              │
-│ / Part of a name or a key                                    │
-│Panes─────────────────────────────────────────────────────1/16│
-│ > Up         Move up                                         │
-│   Down       Move down                                       │
-│   Left       Move left                                       │
-│   Right      Move right                                      │
-│   Tab        Next                                            │
-│   Shift+Tab  Previous                                        │
-│   Enter      Open                                            │
-│   Space      Menu                                            │
-└──────────────────────────────────────────────────────────────┘
+┌Help──────────────────────────────────────────────────────┐
+│Move up by one.                                           │
+│                                                          │
+│ / Part of a name or a key                                │
+│Panes─────────────────────────────────────────────────1/16│
+│ > Up         Move up                                     │
+│   Down       Move down                                   │
+│   Left       Move left                                   │
+│   Right      Move right                                  │
+│   Tab        Next                                        │
+│   Shift+Tab  Previous                                    │
+│   Enter      Open                                        │
+│   Space      Menu                                        │
+└──────────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
 
 styles, by row and columns
-    0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..64 fg:Magenta
-  1-2  0..1 fg:Magenta | 63..64 fg:Magenta
-    3  0..1 fg:Magenta | 1..63 fg:DarkGray | 63..64 fg:Magenta
-    4  0..1 fg:Magenta | 59..63 fg:DarkGray | 63..64 fg:Magenta
-    5  0..1 fg:Magenta | 2..63 fg:Magenta BOLD | 63..64 fg:Magenta
- 6-12  0..1 fg:Magenta | 63..64 fg:Magenta
-   13  0..64 fg:Magenta
+    0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..60 fg:Magenta
+  1-2  0..1 fg:Magenta | 59..60 fg:Magenta
+    3  0..1 fg:Magenta | 1..59 fg:DarkGray | 59..60 fg:Magenta
+    4  0..1 fg:Magenta | 55..59 fg:DarkGray | 59..60 fg:Magenta
+    5  0..1 fg:Magenta | 2..59 fg:Magenta bg:237 BOLD | 59..60 fg:Magenta
+ 6-12  0..1 fg:Magenta | 59..60 fg:Magenta
+   13  0..60 fg:Magenta

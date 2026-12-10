@@ -125,7 +125,7 @@ One word per thing. The left column is the only word the user ever reads.
 | Stream from another user | request, file request | watching a copy someone shares |
 | not in your library | unavailable, missing | a playlist video you have no file for |
 | Join on start | auto connect, auto login | config `auto_connect` |
-| Keep sharing when the video changes | auto share | config `auto_share` |
+| Keep sharing | auto share | config `auto_share`: sharing goes on when the room plays another video |
 | Settings | options, configuration | relay, port, the two switches, theme, library folders |
 
 The TUI's `space` menu is called **Menu**. The window's list of searches is
@@ -184,7 +184,9 @@ and saved playlists. Only a drag puts a video where it is dropped.
 the search of the library and the saved playlists, in both front ends.
 The recently added videos stay, to add more of them. **A search opens anew**,
 in both front ends: nothing typed, the cursor on its first row; only the
-time span of the recently added videos stays as it was picked.
+time span of the recently added videos stays as it was picked. The saved
+playlists are read again as their list opens, so one saved in this run is
+among them.
 
 **A selection is a cursor and the rows next to it that were taken in as
 well**: in both front ends the one value `niketsu_core::ui::Selection`. Its
@@ -198,14 +200,18 @@ video lands below the cursor.
 typed may go on to** (`niketsu_core::ui::fitting_folders`), in both front
 ends and on the TUI's command line: of the folder the path names, the
 folders whose names fit what follows its last separator, found as the
-searches find, in any case. A `~` the path starts with is the home folder,
+searches find, in any case; those whose names start with it come first,
+in the order of their names. A `~` the path starts with is the home folder,
 written out in what is offered, so that the folder added is one the library
 can be scanned from. A folder whose name starts with a dot is offered once a
 dot is typed. Nothing typed fits nothing; where nothing fits, nothing is
 listed and nothing says so: what is typed may be the folder itself. The
 file system is read away from the front end, so that a share that does not
 answer holds up nothing. Filling one in does not look again: the list
-stays until something is typed.
+stays until something is typed. What is added for what was typed is
+decided once (`niketsu_core::ui::folder_to_add`): the path without the
+spaces around it and a separator at its end, its `~` written out;
+nothing for an empty line or a folder that is there already.
 
 **How long a list is, is core's to say, and it is one number: 1,000**
 (`ui::LISTED_AT_MOST`). It holds for every list core makes for a front end
@@ -217,7 +223,7 @@ to show:
 | Search playlist | the videos that match best; with nothing typed, the first of the playlist |
 | Saved playlists | the playlists that match best |
 | Recently added videos | the newest of the picked time span, a month until another is picked |
-| Folders that fit a path | the folders that fit best |
+| Folders that fit a path | the folders whose names start with what is typed, then those that fit best |
 
 The playlist itself, the users and the chat are not such lists and are
 shown whole. A front end shows all it is given and cuts nothing off
@@ -302,11 +308,10 @@ says it once it has answered, not while it looks.
   pick from; its button is "Add to playlist", which leaves it open. They
   are those of the library as it is while they are shown.
 - The saved playlists are that modal as well, opened from the list of
-  searches. A found row is a playlist, by its room and its
-  name, and beside the list stand the videos of the one under the cursor
+  searches. A found row is a playlist, by its room and when it was
+  saved, and beside the list stand the videos of the one under the cursor
   and how many they are. One playlist is selected; "Add to playlist" adds
-  its videos and closes the modal. They are those niketsu found when it
-  started.
+  its videos and closes the modal.
 - The help is a modal, opened by the button "Help". The parts of the
   window are its tabs, down its left side, and the one picked lists each
   action offered there: its label, what it does, and at the end of the row
@@ -328,16 +333,19 @@ says it once it has answered, not while it looks.
   to, as rows of a list; the one filled in last is picked. Tab in the field
   fills in the next of them, and a click on one fills it in.
 - A switch and the theme take effect as they change. The relay and the
-  port are typed, and Enter in either field takes over both, unless the
-  port is not a port; the modal stays open. Back drops what was typed and
-  not taken over.
+  port are typed, and Enter in either field, or "Confirm" beside them,
+  takes over both, unless the port is not a port; the modal stays open.
+  "Confirm" is enabled while something typed waits. Back and Esc drop
+  what was typed and not taken over.
 - A control sends its `Action`. Keys are extra, and each is a row of the
   table of shortcuts, which the help and the hovers are written from. Every
   button of the main window has a key held with Ctrl (Cmd on macOS), or a
   function key, so that it holds while a field has the keyboard: F1 the
   help, Ctrl+P the settings, Ctrl+F, Ctrl+Shift+F, Ctrl+G, Ctrl+R and
   Ctrl+O what the list of searches holds, F5 rescans and stops a scan,
-  Ctrl+Space sets ready, Ctrl+Shift+S shares and stops sharing, whichever its button shows,
+  Ctrl+Space sets ready (on macOS, where Cmd with Space is the system's,
+  Ready has Space alone, and a field types a space: the switch is its
+  control then), Ctrl+Shift+S shares and stops sharing, whichever its button shows,
   Ctrl+Shift+X streams. No key of the window writes a character, as Ctrl
   with a comma does, which a field would type. A key is what is held and
   what is pressed (`shortcuts::Key`): its name is written from that, and a
@@ -381,7 +389,8 @@ says it once it has answered, not while it looks.
 - The help is the same size on every tab. A name shown in full is as wide
   as the name, and wrapped where the screen is not.
 - The row under a cursor has `>` in front, in a list and in a form. In a
-  list it is `Accent` and bold, and so are the rows of a selection. The chat
+  list it is `Accent` and bold, on a ground of its own that is not the
+  background in any theme, and so are the rows of a selection. The chat
   and the users show their cursor only while entered, so the newest chat
   line keeps its tone. A list that has rows has a cursor: a pane that is
   entered is entered on a row, and the first key moves from it.
@@ -402,7 +411,8 @@ says it once it has answered, not while it looks.
   what the action under the cursor does. `/` types into its filter, which
   says so while nothing is typed, and lists the bindings of every tab that
   fit what is typed, each with its tab, as core decides it; Enter keeps
-  the filter and Esc drops it. Its tab of the command line writes each
+  the filter and Esc drops it, and Up and Down move again once it is
+  kept. Its tab of the command line writes each
   command as it is typed, `mv <video> <position>`, where a key stands.
 - Keys are written as their name (`Enter`, `Esc`, `Ctrl+D`), once, no glyph.
 - An action that steps through choices (theme, time span) has a key to step

@@ -328,6 +328,15 @@ const PASTE: Input = I::Key(Key::PASTE);
 const UNDO: Input = I::Key(Key::UNDO);
 const REDO: Input = I::Key(Key::REDO);
 
+/// What sets ready: Space, and Space held with Ctrl, which holds while a
+/// field has the keyboard. Not on macOS, where Cmd with Space is the
+/// system's: there the switch is the control while a field is typed into.
+const READY: &[Input] = if cfg!(target_os = "macos") {
+    &[SPACE]
+} else {
+    &[SPACE, I::Key(Key::CTRL_SPACE)]
+};
+
 /// Every binding. Rows of a section are in the order the help lists them.
 pub const BINDINGS: &[Binding] = &[
     // the settings: Enter is the action of the field it is pressed in
@@ -335,6 +344,7 @@ pub const BINDINGS: &[Binding] = &[
     also(S::Settings, &[I::Submit], A::JoinRoom),
     also(S::Settings, &[I::Submit], A::SetRelay),
     also(S::Settings, &[I::Submit], A::SetPort),
+    control(S::Settings, A::Confirm),
     control(S::Settings, A::SetJoinOnStart),
     control(S::Settings, A::SetKeepSharing),
     control(S::Settings, A::ChooseTheme),
@@ -384,7 +394,7 @@ pub const BINDINGS: &[Binding] = &[
     also(S::SavedPlaylists, &[DOWN], A::MoveDown),
     also(S::SavedPlaylists, &[ESC], A::Back),
     // the users
-    also(S::Users, &[SPACE, I::Key(Key::CTRL_SPACE)], A::SetReady),
+    also(S::Users, READY, A::SetReady),
     // the playlist, and below it what is done about the playing video
     also(S::Playlist, &[I::DoubleClick], A::Play),
     also(S::Playlist, &[DEL], A::Remove),
@@ -546,6 +556,19 @@ mod tests {
             Some(Action::OpenSettings)
         );
         assert_eq!(lookup(Place::Settings, Key::CTRL_P, all), None);
+    }
+
+    #[test]
+    fn ready_has_no_key_of_the_system_on_macos() {
+        let keys = if cfg!(target_os = "macos") {
+            "Space"
+        } else {
+            "Space, Ctrl+Space"
+        };
+        assert_eq!(
+            keys_in(Action::SetReady, Place::Window).as_deref(),
+            Some(keys)
+        );
     }
 
     /// A key's name is written from what is held and pressed: what the

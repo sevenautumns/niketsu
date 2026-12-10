@@ -20,7 +20,7 @@ use crate::view::ViewModel;
 use crate::widget::operation::reveal;
 use crate::widget::playlist::message::AddVideo;
 use crate::widget::search::Search;
-use crate::widget::search::message::search;
+use crate::widget::search::message::{SavedPlaylistsRead, search};
 use crate::widget::{help, playlist, settings};
 
 /// The answer to an action the window does not offer: an extra of the TUI,
@@ -305,8 +305,12 @@ impl ViewModel {
             | Action::FocusNext
             | Action::FocusPrevious
             | Action::Open
-            | Action::Confirm
             | Action::EarlierLines => return Err(Unsupported),
+            // the button beside the relay and the port, as Enter in either
+            Action::Confirm => match place {
+                Place::Settings => self.take_over_reached(),
+                _ => return Err(Unsupported),
+            },
             // in the field of the folders, which the key asks for
             Action::Complete => {
                 if place == Place::Settings {
@@ -331,7 +335,13 @@ impl ViewModel {
         let found = search(of, self);
         let field = of.query().map(iced::widget::Id::new);
         let focus = field.map(iced::widget::operation::focus);
-        Task::batch([found].into_iter().chain(focus))
+        // the saved playlists are read again: one saved in this run is there
+        let read = (of == Search::Saved).then(|| {
+            Task::perform((self.read_saved)(), |saved| {
+                SavedPlaylistsRead(saved).into()
+            })
+        });
+        Task::batch([found].into_iter().chain(focus).chain(read))
     }
 
     /// Opens the settings, with the join form as core has it: what was

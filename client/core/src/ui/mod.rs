@@ -29,7 +29,7 @@ pub mod present;
 pub mod selection;
 
 pub use action::{Action, Kind, Parameter, Scope};
-pub use folders::{FittingFolder, FolderSearch, fitting_folders};
+pub use folders::{FittingFolder, FolderSearch, fitting_folders, folder_to_add};
 pub use present::{
     ChatLine, LISTED_AT_MOST, LibraryStatus, LineError, Listed, Pane, PlaylistRow, RoomStatus,
     TextField, Timespan, Tone, UserRow, can_share_video, can_stream_from_user, cut_off_note,

@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -384,9 +384,10 @@ struct FakeDatabase {
 }
 
 impl FakeDatabase {
-    fn new(files: &[&str]) -> Self {
+    fn new(files: &[impl AsRef<str>]) -> Self {
         let entries: Vec<_> = files
             .iter()
+            .map(AsRef::as_ref)
             .map(|name| FileEntry::new(name.to_string(), format!("/{name}").into(), None))
             .collect();
         let store = FileStore::from_iter(entries.clone());
@@ -396,16 +397,6 @@ impl FakeDatabase {
 
 #[async_trait]
 impl FileDatabaseTrait for FakeDatabase {
-    /// The file at `path` is one the database knows from now on.
-    fn add_path(&mut self, path: PathBuf) {
-        let name = path.file_name().unwrap().to_str().unwrap().to_string();
-        self.entries.push(FileEntry::new(name, path, None));
-        self.store = FileStore::from_iter(self.entries.clone());
-    }
-
-    fn del_path(&mut self, _path: &Path) {}
-    fn clear_paths(&mut self) {}
-
     fn get_paths(&self) -> Vec<PathBuf> {
         vec![]
     }
@@ -598,9 +589,13 @@ impl Peer {
         self.model.state.playlist.clone()
     }
 
-    /// The peer's file database finds the file `name`.
+    /// The peer's file database finds the file `name`: a fake that knows
+    /// the files it knew and that one takes its place.
     pub fn find_file(&mut self, name: &str) {
-        self.model.database.add_path(format!("/{name}").into());
+        let known = self.model.database.all_files().iter();
+        let mut names: Vec<String> = known.map(|file| file.file_name().into()).collect();
+        names.push(name.into());
+        self.model.database = Box::new(FakeDatabase::new(&names));
         self.act(UpdateComplete { scanned: true });
     }
 

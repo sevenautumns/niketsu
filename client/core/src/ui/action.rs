@@ -195,7 +195,7 @@ impl Action {
             Action::SetRelay => "Relay",
             Action::SetPort => "Port",
             Action::SetJoinOnStart => "Join on start",
-            Action::SetKeepSharing => "Keep sharing when the video changes",
+            Action::SetKeepSharing => "Keep sharing",
             Action::ChooseTheme => "Theme",
             Action::RestoreDefaults => "Restore defaults",
             Action::OpenHelp => "Help",
@@ -535,10 +535,7 @@ mod tests {
             (Action::StopSharing, "Stop sharing"),
             (Action::StreamFromUser, "Stream from another user"),
             (Action::SetJoinOnStart, "Join on start"),
-            (
-                Action::SetKeepSharing,
-                "Keep sharing when the video changes",
-            ),
+            (Action::SetKeepSharing, "Keep sharing"),
             (Action::OpenSettings, "Settings"),
             (Action::OpenMenu, "Menu"),
         ];

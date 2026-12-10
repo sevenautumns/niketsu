@@ -420,8 +420,6 @@ pub const KEYMAP: &[Binding] = &[
     // the filter of the help: what is typed goes into it, Enter keeps it and
     // Esc drops it, and either goes back to the tabs
     field(C::HelpFilter, A::FilterHelp),
-    bind(C::HelpFilter, &[K::Up], A::MoveUp),
-    bind(C::HelpFilter, &[K::Down], A::MoveDown),
     show(C::HelpFilter, &[K::Enter], A::Confirm),
     show(C::HelpFilter, &[K::Esc], A::Back),
 ];

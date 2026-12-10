@@ -3,15 +3,15 @@ source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Settings──────────────────────────────────────────────────┐
 │                                                          │
-│ > Relay                                autumnal.de       │
+│ > Relay          autumnal.de                             │
 │                                                          │
-│   Port                                 7766              │
+│   Port           7766                                    │
 │                                                          │
-│   Join on start                        Off               │
+│   Join on start  Off                                     │
 │                                                          │
-│   Keep sharing when the video changes  Off               │
+│   Keep sharing   Off                                     │
 │                                                          │
-│   Theme                                Niketsu           │
+│   Theme          Niketsu                                 │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
  Enter: Confirm, Ctrl+D: Restore defaults, Esc: Back
@@ -19,6 +19,6 @@ source: client/ui/ratatui/src/view/tests.rs
 styles, by row and columns
     0  0..1 fg:Magenta | 1..9 fg:Magenta BOLD | 9..60 fg:Magenta
     1  0..1 fg:Magenta | 59..60 fg:Magenta
-    2  0..1 fg:Magenta | 2..41 fg:Magenta BOLD | 52..53 fg:Magenta REVERSED | 59..60 fg:Magenta
+    2  0..1 fg:Magenta | 2..19 fg:Magenta BOLD | 30..31 fg:Magenta REVERSED | 59..60 fg:Magenta
  3-11  0..1 fg:Magenta | 59..60 fg:Magenta
    12  0..60 fg:Magenta

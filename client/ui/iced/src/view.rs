@@ -9,7 +9,7 @@ use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
 use niketsu_core::config::Config;
 use niketsu_core::log_err;
 use niketsu_core::playlist::Video;
-use niketsu_core::playlist::file::PlaylistBrowser;
+use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
 use niketsu_core::room::HistorySteps;
 use niketsu_core::ui::{
     ChatLine, LibraryStatus, NAME, PlaylistRow, UiModel, UserInterface, UserRow, can_share_video,
@@ -54,9 +54,12 @@ pub struct ViewModel {
     pub playlist_search_widget_state: SearchState,
     pub recently_added_widget_state: SearchState,
     pub saved_playlists_widget_state: SearchState,
-    /// The playlists saved from the user's rooms, as they were when niketsu
-    /// started: none until they are read.
+    /// The playlists saved from the user's rooms, as they were when they
+    /// were last read: none until they are.
     pub saved_playlists: PlaylistBrowser,
+    /// Where the saved playlists are read from, as they start and as
+    /// their list opens.
+    pub read_saved: SavedReader,
     /// Whether the help lies on the window.
     pub help: HelpState,
     pub panes: pane_grid::State<PaneKind>,
@@ -95,6 +98,7 @@ impl ViewModel {
             recently_added_widget_state: Default::default(),
             saved_playlists_widget_state: Default::default(),
             saved_playlists: Default::default(),
+            read_saved: flags.read_saved,
             help: HelpState::default(),
             panes,
             selects_several: false,
@@ -289,6 +293,8 @@ pub struct Flags {
     /// Where the window's own config goes when it changes.
     pub save_iced_config: IcedConfigSaver,
     pub ui_model: UiModel,
+    /// Where the saved playlists are read from.
+    pub read_saved: SavedReader,
 }
 
 pub struct View {
@@ -307,14 +313,15 @@ impl View {
             iced_config: IcedConfig::load_or_default(),
             save_iced_config: IcedConfig::save,
             ui_model: ui.model().clone(),
+            read_saved: PlaylistBrowser::read,
         };
         let view = Box::pin(async {
             iced::application(
                 move || {
                     let view_model = ViewModel::new(flags.clone());
-                    // the saved playlists are read once, as the TUI reads
-                    // them: those of this run are not among them
-                    let saved = Task::perform(PlaylistBrowser::get_all(), |saved| {
+                    // the saved playlists are read as niketsu starts, and
+                    // again as their list opens
+                    let saved = Task::perform((flags.read_saved)(), |saved| {
                         SavedPlaylistsRead(saved).into()
                     });
                     (View { view_model }, saved)

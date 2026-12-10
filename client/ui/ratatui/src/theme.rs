@@ -49,7 +49,10 @@ impl Theme {
         good: Color::Green,
         warning: Color::Yellow,
         error: Color::Red,
-        cursor_bg: Color::Reset,
+        // a dark grey of the terminal's 256 colours: of its own sixteen none
+        // is sure to show beside its background and to leave the accent
+        // readable on it (its bright black is the brightest of greys in some)
+        cursor_bg: Color::Indexed(237),
     };
 
     pub const DRACULA: Self = Self {
@@ -93,7 +96,7 @@ impl Theme {
         good: rgb(158, 206, 106),
         warning: rgb(224, 175, 104),
         error: rgb(247, 118, 142),
-        cursor_bg: rgb(22, 22, 30),
+        cursor_bg: rgb(41, 46, 66),
     };
 
     pub const NORD: Self = Self {
@@ -421,6 +424,14 @@ mod tests {
         }
         assert_eq!(theme.next(), ThemeSelection::default());
         assert_eq!(ThemeSelection::default().previous(), theme);
+    }
+
+    #[test]
+    fn the_ground_behind_the_cursor_is_not_the_background() {
+        for selection in ThemeSelection::iter() {
+            let theme = selection.theme();
+            assert_ne!(theme.cursor_bg, theme.bg, "{selection}");
+        }
     }
 
     #[test]

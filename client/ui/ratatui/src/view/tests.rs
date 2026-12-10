@@ -27,6 +27,7 @@ use std::time::{Duration, SystemTime};
 use chrono::{Local, TimeZone};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use futures::FutureExt;
+use futures::future::BoxFuture;
 use niketsu_core::chunk::SharedFile;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
@@ -97,7 +98,14 @@ impl Tui {
     fn started(config: Config) -> Self {
         let core = UserInterface::new(&config);
         SAVED_THEMES.with_borrow_mut(Vec::clear);
-        let app = App::with(config, RatatuiConfig::default(), save_theme, None);
+        SAVED_PLAYLISTS.set(saved_playlists());
+        let app = App::with(
+            config,
+            RatatuiConfig::default(),
+            save_theme,
+            None,
+            read_saved,
+        );
         let view = RatatuiView::new(app, core.model().clone());
         let mut tui = Self { view, core };
         tui.core
@@ -158,6 +166,19 @@ impl Tui {
         if let Some(search) = app.current_folder_search.take() {
             app.media_widget_state.set_fitting(search.await);
         }
+    }
+
+    /// Waits for the read of the saved playlists and shows them, as the
+    /// event loop does.
+    async fn saved_read(&mut self) {
+        let app = &mut self.view.app;
+        let read = app
+            .saved_read
+            .take()
+            .expect("a read of the saved playlists");
+        let saved = read.await.expect("the saved playlists");
+        app.playlist_browser_widget_state
+            .set_playlist_browser(saved);
     }
 
     fn press(&mut self, key: impl Into<KeyEvent>) -> &mut Self {
@@ -294,6 +315,19 @@ fn save_theme(config: &RatatuiConfig) -> anyhow::Result<()> {
 
 fn saved_themes() -> Vec<String> {
     SAVED_THEMES.with_borrow(Vec::clone)
+}
+
+thread_local! {
+    /// The saved playlists the TUI of this test reads, in place of the
+    /// user's data folder.
+    static SAVED_PLAYLISTS: RefCell<PlaylistBrowser> = RefCell::default();
+}
+
+/// Reads the saved playlists of this test. It is called on the test's
+/// thread, and what it answers is read there.
+fn read_saved() -> BoxFuture<'static, PlaylistBrowser> {
+    let saved = SAVED_PLAYLISTS.with_borrow(Clone::clone);
+    Box::pin(async move { saved })
 }
 
 /// The room of the tests, hosted by their user or not.
@@ -838,6 +872,31 @@ async fn overlay_saved_playlists() {
     assert_screen("overlay_saved_playlists", tui.overlay());
 }
 
+/// A playlist saved while niketsu runs is listed when the list opens
+/// again: the saved playlists are read anew as it opens.
+#[tokio::test]
+async fn a_playlist_saved_meanwhile_is_listed_when_the_list_opens_again() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('b'));
+    let later = NamedPlaylist {
+        name: "2026-02-01_210000.yaml".to_string(),
+        room: ROOM.into(),
+        playlist: PlaylistHandler::new(Playlist::from_iter([LONG]), None),
+    };
+    let title = later.title();
+    assert!(!tui.overlay().contains(&title));
+
+    SAVED_PLAYLISTS.with_borrow_mut(|saved| {
+        let all = saved.playlist_map().values().flatten().cloned();
+        *saved = all.chain([later]).collect();
+    });
+    tui.press(KeyCode::Esc)
+        .press(KeyCode::Char(' '))
+        .press(KeyCode::Char('b'));
+    tui.saved_read().await;
+    assert!(tui.overlay().contains(&title));
+}
+
 #[tokio::test]
 async fn overlay_video_name() {
     let mut tui = Tui::in_room().await;
@@ -958,7 +1017,8 @@ async fn overlay_help() {
 }
 
 /// `/` in the help types into its filter: the bindings of every tab that
-/// fit what is typed, each with its tab. Enter keeps the filter, `?` then
+/// fit what is typed, each with its tab. Up and Down are the filter's
+/// while it is typed into, and move again once Enter keeps it; `?` then
 /// leaves the help; Esc in the filter drops it.
 #[tokio::test]
 async fn overlay_help_filtered() {
@@ -968,12 +1028,18 @@ async fn overlay_help_filtered() {
         .type_text("undo");
     assert_eq!(tui.context(), Context::HelpFilter);
     assert_screen("overlay_help_filtered", tui.overlay());
+    let typed = tui.overlay();
+    tui.press(KeyCode::Down);
+    assert_eq!(tui.overlay(), typed, "the cursor stays while typing");
 
     // a `?` typed into the filter is text, and leaves nothing
     tui.press(KeyCode::Char('?'));
     assert_eq!(tui.context(), Context::HelpFilter);
     tui.press(KeyCode::Backspace).press(KeyCode::Enter);
     assert_eq!(tui.context(), Context::Help);
+    let kept = tui.overlay();
+    tui.press(KeyCode::Down);
+    assert_ne!(tui.overlay(), kept, "the cursor moves once it is kept");
     tui.press(KeyCode::Char('/')).type_text("qqq");
     assert_screen("overlay_help_filtered_nothing", tui.overlay());
 
@@ -1292,7 +1358,7 @@ async fn every_action_that_is_about_something_takes_it_on_the_line() {
     tui.command("addfolder /videos/new");
     tui.command("rmfolder /videos/films");
     // one that is there already is not added twice
-    tui.command("addfolder /videos/shows");
+    tui.command("addfolder /videos/shows/");
     assert_eq!(
         tui.asked(),
         [
@@ -1871,11 +1937,16 @@ async fn library_folders_are_saved_by_core_as_they_change() {
         FileDatabaseChange::ChangePaths(folders.iter().map(PathBuf::from).collect()).into()
     };
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
-    tui.type_text("/videos/new").press(KeyCode::Enter);
+    // an empty line adds nothing
+    tui.press(KeyCode::Enter);
+    assert_eq!(tui.asked(), []);
+    // what is added is what was typed, cleaned as core says
+    tui.type_text(" /videos/new/ ").press(KeyCode::Enter);
     assert_eq!(
         tui.asked(),
         [folders(&["/videos/shows", "/videos/films", "/videos/new"])]
     );
+    assert_eq!(tui.view.app.media_widget_state.get_input(), "");
 
     // the folder under the cursor, the first one
     tui.press_ctrl('d');

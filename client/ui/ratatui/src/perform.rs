@@ -5,7 +5,7 @@
 use crossterm::event::KeyEvent;
 use niketsu_core::playlist::Video;
 use niketsu_core::room::RoomName;
-use niketsu_core::ui::{Action, LineError, RoomChange, SettingsChange, typed_port};
+use niketsu_core::ui::{Action, LineError, RoomChange, SettingsChange, folder_to_add, typed_port};
 use tracing::warn;
 
 use crate::command;
@@ -232,9 +232,11 @@ impl RatatuiView {
             Action::OpenLibraryFolders => self.app.open(OverlayState::from(MediaDir {})),
             Action::AddLibraryFolder => match context {
                 C::LibraryFolders => {
-                    self.app.media_widget_state.push_path();
+                    let added = self.app.media_widget_state.push_path();
                     self.app.current_folder_search = None;
-                    self.library_folders_changed();
+                    if added {
+                        self.library_folders_changed();
+                    }
                 }
                 _ => self.app.open(OverlayState::from(MediaDir {})),
             },
@@ -253,6 +255,7 @@ impl RatatuiView {
             Action::ShowRecentlyAdded => self.transition_enter(State::Recently),
             Action::ChooseTimespan => self.app.recently_widget_state.step_timespan(step),
             Action::OpenSavedPlaylists => {
+                self.app.read_saved();
                 self.app.open(OverlayState::from(PlaylistBrowserOverlay {}))
             }
 
@@ -542,8 +545,8 @@ impl RatatuiView {
             Action::AddToPlaylist => self.add_below_cursor(vec![Video::from(value.as_str())]),
             Action::AddLibraryFolder => {
                 let mut folders = self.model.config.get_inner().media_dirs;
-                if !folders.contains(&value) {
-                    folders.push(value);
+                if let Some(folder) = folder_to_add(&value, &folders) {
+                    folders.push(folder);
                     self.model
                         .change_db_paths(folders.iter().map(Into::into).collect());
                 }
@@ -765,9 +768,10 @@ impl RatatuiView {
             Context::SearchLibrary => app.browser_search_widget_state.nav(),
             Context::SearchPlaylist => app.playlist_search_widget_state.nav(),
             Context::SavedPlaylists => app.playlist_browser_widget_state.nav(),
-            Context::Help | Context::HelpFilter => &mut app.help_widget_state,
+            Context::Help => &mut app.help_widget_state,
             Context::Panes
             | Context::ChatInput
+            | Context::HelpFilter
             | Context::Menu
             | Context::JoinRoom
             | Context::Settings

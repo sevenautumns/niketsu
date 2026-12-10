@@ -50,7 +50,11 @@ impl PlaylistBrowserWidgetState {
         widget
     }
 
+    /// Shows `playlist_browser`, looked through for what is typed: the
+    /// read may answer after the user has typed. The cursor stays on its
+    /// playlist where that is still listed.
     pub fn set_playlist_browser(&mut self, playlist_browser: PlaylistBrowser) {
+        let under_cursor = self.selected_title();
         self.playlist_browser = playlist_browser;
         self.num_files = Some(
             self.playlist_browser
@@ -59,10 +63,21 @@ impl PlaylistBrowserWidgetState {
                 .map(|p| p.len())
                 .sum(),
         );
-        self.fuzzy_result = self.playlist_browser.fuzzy_search("");
+        self.fuzzy_result = self.playlist_browser.fuzzy_search(&self.get_input());
         self.nav_state
             .set_list_len(self.num_files.unwrap_or_default());
-        self.select(Some(0));
+        let kept = under_cursor.and_then(|title| {
+            self.fuzzy_result
+                .iter()
+                .position(|found| found.entry.title() == title)
+        });
+        self.select(Some(kept.unwrap_or(0)));
+    }
+
+    /// The title of the playlist under the cursor.
+    fn selected_title(&self) -> Option<String> {
+        let found = self.fuzzy_result.get(self.selected()?)?;
+        Some(found.entry.title())
     }
 
     pub fn get_input(&self) -> String {

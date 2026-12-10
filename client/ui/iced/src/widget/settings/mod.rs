@@ -5,7 +5,9 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length, Theme};
 use niketsu_core::config::Config;
-use niketsu_core::ui::{Action, FittingFolder, TextField, cut_off_note, port_note, typed_port};
+use niketsu_core::ui::{
+    Action, FittingFolder, TextField, cut_off_note, folder_to_add, port_note, typed_port,
+};
 
 use self::message::{
     FolderInput, PasswordInput, PickFolder, PortInput, RelayInput, RemoveFolder, RoomInput,
@@ -112,17 +114,21 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
     ]
     .spacing(gap::M);
 
-    // while the port is not a port, Enter takes nothing over: core says why,
-    // below the field
+    // while the port is not a port, Enter and Confirm take nothing over:
+    // core says why, below the field
+    let typed_port = typed_field(
+        TextField::Port,
+        PORT,
+        &state.reached.port,
+        |port| PortInput(port).into(),
+        Action::SetPort,
+    );
+    let confirm = control(Action::Confirm, Place::Settings).enabled(state.waits());
     let mut port = column![field(
         TextField::Port.label(),
-        typed_field(
-            TextField::Port,
-            PORT,
-            &state.reached.port,
-            |port| PortInput(port).into(),
-            Action::SetPort,
-        ),
+        row![typed_port, confirm]
+            .spacing(gap::S)
+            .align_y(Alignment::Center),
     )]
     .spacing(gap::XS);
     if let Some((note, tone)) = port_note(&state.reached.port) {
@@ -416,13 +422,13 @@ impl SettingsWidgetState {
         }
     }
 
-    /// The folder that was typed, if any, which leaves the field empty.
+    /// The folder to add for what was typed, as core decides it
+    /// ([`folder_to_add`]), if any. The field is left empty either way.
     pub fn take_folder(&mut self) -> Option<String> {
         self.fitting.clear();
         self.stepped = None;
-        let folder = std::mem::take(&mut self.folder);
-        let folder = folder.trim();
-        (!folder.is_empty()).then(|| folder.to_string())
+        let typed = std::mem::take(&mut self.folder);
+        folder_to_add(&typed, &self.config.media_dirs)
     }
 
     /// Turns "Join on start" around.
@@ -430,7 +436,7 @@ impl SettingsWidgetState {
         self.config.auto_connect = !self.config.auto_connect;
     }
 
-    /// Turns "Keep sharing when the video changes" around.
+    /// Turns "Keep sharing" around.
     pub fn toggle_keep_sharing(&mut self) {
         self.config.auto_share = !self.config.auto_share;
     }
@@ -441,10 +447,21 @@ impl SettingsWidgetState {
         let Some(port) = typed_port(&self.reached.port) else {
             return false;
         };
-        let changed = self.reached.relay != self.config.relay || port != self.config.port;
+        let changed = self.differs(port);
         self.config.relay = self.reached.relay.clone();
         self.config.port = port;
         changed
+    }
+
+    /// Whether a relay or a port that was typed waits to be taken over:
+    /// the port is a port, and one of the two is not what is kept.
+    pub fn waits(&self) -> bool {
+        typed_port(&self.reached.port).is_some_and(|port| self.differs(port))
+    }
+
+    /// Whether the relay typed, or `port`, is not what is kept.
+    fn differs(&self, port: u16) -> bool {
+        self.reached.relay != self.config.relay || port != self.config.port
     }
 
     /// Drops what was typed as the relay and the port and not taken over.
