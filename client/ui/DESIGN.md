@@ -184,7 +184,9 @@ and saved playlists. Only a drag puts a video where it is dropped.
 the search of the library and the saved playlists, in both front ends.
 The recently added videos stay, to add more of them. **A search opens anew**,
 in both front ends: nothing typed, the cursor on its first row; only the
-time span of the recently added videos stays as it was picked.
+time span of the recently added videos stays as it was picked. The saved
+playlists are read again as their list opens, so one saved in this run is
+among them.
 
 **A selection is a cursor and the rows next to it that were taken in as
 well**: in both front ends the one value `niketsu_core::ui::Selection`. Its
@@ -309,8 +311,7 @@ says it once it has answered, not while it looks.
   searches. A found row is a playlist, by its room and when it was
   saved, and beside the list stand the videos of the one under the cursor
   and how many they are. One playlist is selected; "Add to playlist" adds
-  its videos and closes the modal. They are those niketsu found when it
-  started.
+  its videos and closes the modal.
 - The help is a modal, opened by the button "Help". The parts of the
   window are its tabs, down its left side, and the one picked lists each
   action offered there: its label, what it does, and at the end of the row

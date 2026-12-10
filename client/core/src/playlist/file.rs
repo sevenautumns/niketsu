@@ -4,6 +4,7 @@ use std::fs::FileType;
 use std::path::{Path, PathBuf};
 
 use chrono::{Local, NaiveDateTime};
+use futures::future::BoxFuture;
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
 use once_cell::sync::Lazy;
@@ -35,7 +36,16 @@ pub struct PlaylistBrowser {
     playlist_map: BTreeMap<RoomName, Vec<NamedPlaylist>>,
 }
 
+/// Where the saved playlists are read from: [`PlaylistBrowser::read`],
+/// but in a test, which says its own.
+pub type SavedReader = fn() -> BoxFuture<'static, PlaylistBrowser>;
+
 impl PlaylistBrowser {
+    /// The saved playlists of every room, read from the data folder.
+    pub fn read() -> BoxFuture<'static, PlaylistBrowser> {
+        Box::pin(Self::get_all())
+    }
+
     pub fn playlist_map(&self) -> &BTreeMap<RoomName, Vec<NamedPlaylist>> {
         &self.playlist_map
     }

@@ -23,6 +23,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
+use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
 use iced::advanced::renderer::Headless;
 use iced::advanced::widget::Operation;
@@ -88,6 +89,19 @@ thread_local! {
     /// What the window of this test wrote down as its own, in order. A
     /// test runs on a thread of its own.
     static SAVED: RefCell<Vec<IcedConfig>> = const { RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// The saved playlists the window of this test reads, in place of the
+    /// user's data folder.
+    static SAVED_PLAYLISTS: RefCell<PlaylistBrowser> = RefCell::default();
+}
+
+/// Reads the saved playlists of this test. It is called on the test's
+/// thread, and what it answers is read there.
+fn read_saved() -> BoxFuture<'static, PlaylistBrowser> {
+    let saved = SAVED_PLAYLISTS.with_borrow(Clone::clone);
+    Box::pin(async move { saved })
 }
 
 /// Keeps the window's own config where the test can read it, in place of
@@ -249,6 +263,7 @@ impl Window {
     /// The window as it starts with `config`.
     fn started(config: Config) -> Self {
         SAVED.with_borrow_mut(Vec::clear);
+        SAVED_PLAYLISTS.take();
         let core = UserInterface::new(&config);
         let renderer = iced::Renderer::new(Font::DEFAULT, text_size::BODY.into(), None);
         let renderer = futures::executor::block_on(renderer).expect("a renderer without a window");
@@ -256,6 +271,7 @@ impl Window {
             iced_config: IcedConfig::default(),
             save_iced_config: save,
             ui_model: core.model().clone(),
+            read_saved,
         });
         Self {
             view_model,
@@ -310,6 +326,7 @@ impl Window {
     /// playlists, as it does when it starts.
     async fn with_saved() -> Self {
         let mut window = Self::in_room().await;
+        SAVED_PLAYLISTS.set(saved_playlists());
         window.send(SavedPlaylistsRead(saved_playlists())).await;
         window
     }
@@ -2347,14 +2364,18 @@ async fn the_saved_playlists_are_searched_by_their_room_and_when_they_were_saved
     assert_eq!(window.place(), Place::Window);
 }
 
+/// The saved playlists are read again as their list opens: one saved
+/// while niketsu runs is there.
 #[tokio::test]
-async fn saved_playlists_that_are_read_while_the_search_is_open_are_shown() {
+async fn a_playlist_saved_meanwhile_is_there_when_the_list_opens_again() {
     let search = Search::Saved;
     let mut window = Window::in_room().await;
     window.pick_search(Action::OpenSavedPlaylists).await;
-    assert!(window.found_in(search).is_empty(), "none is read yet");
+    assert!(window.found_in(search).is_empty(), "none is saved yet");
+    window.press(Named::Escape).await;
 
-    window.send(SavedPlaylistsRead(saved_playlists())).await;
+    SAVED_PLAYLISTS.set(saved_playlists());
+    window.pick_search(Action::OpenSavedPlaylists).await;
     assert_eq!(window.found_in(search), [FIRST, PLAYING]);
 }
 
@@ -2363,7 +2384,7 @@ async fn more_saved_playlists_than_there_may_be_are_cut_off_with_a_note() {
     let mut window = Window::in_room().await;
     let many =
         (0..=LISTED_AT_MOST).map(|playlist| saved_as(LOUNGE, &format!("{playlist:04}"), &[]));
-    window.send(SavedPlaylistsRead(many.collect())).await;
+    SAVED_PLAYLISTS.set(many.collect());
     let (cut_off, _) = cut_off_note(LISTED_AT_MOST).expect("a note");
     assert!(!window.shows(&cut_off));
 

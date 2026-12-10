@@ -27,6 +27,7 @@ use std::time::{Duration, SystemTime};
 use chrono::{Local, TimeZone};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use futures::FutureExt;
+use futures::future::BoxFuture;
 use niketsu_core::chunk::SharedFile;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
@@ -97,7 +98,14 @@ impl Tui {
     fn started(config: Config) -> Self {
         let core = UserInterface::new(&config);
         SAVED_THEMES.with_borrow_mut(Vec::clear);
-        let app = App::with(config, RatatuiConfig::default(), save_theme, None);
+        SAVED_PLAYLISTS.set(saved_playlists());
+        let app = App::with(
+            config,
+            RatatuiConfig::default(),
+            save_theme,
+            None,
+            read_saved,
+        );
         let view = RatatuiView::new(app, core.model().clone());
         let mut tui = Self { view, core };
         tui.core
@@ -158,6 +166,19 @@ impl Tui {
         if let Some(search) = app.current_folder_search.take() {
             app.media_widget_state.set_fitting(search.await);
         }
+    }
+
+    /// Waits for the read of the saved playlists and shows them, as the
+    /// event loop does.
+    async fn saved_read(&mut self) {
+        let app = &mut self.view.app;
+        let read = app
+            .saved_read
+            .take()
+            .expect("a read of the saved playlists");
+        let saved = read.await.expect("the saved playlists");
+        app.playlist_browser_widget_state
+            .set_playlist_browser(saved);
     }
 
     fn press(&mut self, key: impl Into<KeyEvent>) -> &mut Self {
@@ -294,6 +315,19 @@ fn save_theme(config: &RatatuiConfig) -> anyhow::Result<()> {
 
 fn saved_themes() -> Vec<String> {
     SAVED_THEMES.with_borrow(Vec::clone)
+}
+
+thread_local! {
+    /// The saved playlists the TUI of this test reads, in place of the
+    /// user's data folder.
+    static SAVED_PLAYLISTS: RefCell<PlaylistBrowser> = RefCell::default();
+}
+
+/// Reads the saved playlists of this test. It is called on the test's
+/// thread, and what it answers is read there.
+fn read_saved() -> BoxFuture<'static, PlaylistBrowser> {
+    let saved = SAVED_PLAYLISTS.with_borrow(Clone::clone);
+    Box::pin(async move { saved })
 }
 
 /// The room of the tests, hosted by their user or not.
@@ -836,6 +870,31 @@ async fn overlay_saved_playlists() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('b'));
     assert_screen("overlay_saved_playlists", tui.overlay());
+}
+
+/// A playlist saved while niketsu runs is listed when the list opens
+/// again: the saved playlists are read anew as it opens.
+#[tokio::test]
+async fn a_playlist_saved_meanwhile_is_listed_when_the_list_opens_again() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('b'));
+    let later = NamedPlaylist {
+        name: "2026-02-01_210000.yaml".to_string(),
+        room: ROOM.into(),
+        playlist: PlaylistHandler::new(Playlist::from_iter([LONG]), None),
+    };
+    let title = later.title();
+    assert!(!tui.overlay().contains(&title));
+
+    SAVED_PLAYLISTS.with_borrow_mut(|saved| {
+        let all = saved.playlist_map().values().flatten().cloned();
+        *saved = all.chain([later]).collect();
+    });
+    tui.press(KeyCode::Esc)
+        .press(KeyCode::Char(' '))
+        .press(KeyCode::Char('b'));
+    tui.saved_read().await;
+    assert!(tui.overlay().contains(&title));
 }
 
 #[tokio::test]

@@ -255,6 +255,7 @@ impl RatatuiView {
             Action::ShowRecentlyAdded => self.transition_enter(State::Recently),
             Action::ChooseTimespan => self.app.recently_widget_state.step_timespan(step),
             Action::OpenSavedPlaylists => {
+                self.app.read_saved();
                 self.app.open(OverlayState::from(PlaylistBrowserOverlay {}))
             }
 

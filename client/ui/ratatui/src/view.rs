@@ -16,7 +16,7 @@ use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
-use niketsu_core::playlist::file::PlaylistBrowser;
+use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
 use niketsu_core::ui::{
     Action, ChatLine, FolderSearch, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface,
     UserRow,
@@ -149,6 +149,10 @@ pub struct App {
     /// The look for the folders the path typed as a library folder may go
     /// on to.
     pub current_folder_search: Option<FolderSearch>,
+    /// Where the saved playlists are read from.
+    read_saved: SavedReader,
+    /// The read of the saved playlists, while it runs.
+    pub saved_read: Option<JoinHandle<PlaylistBrowser>>,
     pub clipboard: Option<Clipboard>,
     state: State,
     mode: Mode,
@@ -162,6 +166,7 @@ impl App {
             RatatuiConfig::load_or_default(),
             RatatuiConfig::save,
             Clipboard::new().ok(),
+            PlaylistBrowser::read,
         )
     }
 
@@ -172,6 +177,7 @@ impl App {
         theme_config: RatatuiConfig,
         save_theme: ThemeSaver,
         clipboard: Option<Clipboard>,
+        read_saved: SavedReader,
     ) -> App {
         let theme = theme_config.theme_selection.theme();
         let joins_on_start = config.joins_on_start();
@@ -208,6 +214,8 @@ impl App {
             current_completion_search: None,
             current_completion_folders: None,
             current_folder_search: None,
+            read_saved,
+            saved_read: None,
             clipboard,
             theme_config,
             save_theme,
@@ -220,6 +228,12 @@ impl App {
             app.open(OverlayState::from(Login {}));
         }
         app
+    }
+
+    /// Reads the saved playlists again, away from the front end: a
+    /// playlist saved in this run is among them once the read answers.
+    pub fn read_saved(&mut self) {
+        self.saved_read = Some(tokio::task::spawn((self.read_saved)()));
     }
 
     pub fn set_current_state(&mut self, state: State) {
@@ -374,10 +388,7 @@ impl RatatuiView {
 
         let mut needs_update = false;
         terminal.draw(|f| Self::render(f, &mut self.app))?;
-        let mut playlist_browser_handle: Option<JoinHandle<PlaylistBrowser>> =
-            Some(tokio::task::spawn(async move {
-                PlaylistBrowser::get_all().await
-            }));
+        self.app.read_saved();
 
         while self.running {
             tokio::select! {
@@ -410,7 +421,7 @@ impl RatatuiView {
                     self.app.current_folder_search = None;
                     needs_update = true;
                 }
-               Some(result) = OptionFuture::from(playlist_browser_handle.as_mut()) => {
+                Some(result) = OptionFuture::from(self.app.saved_read.as_mut()) => {
                     match result {
                         Ok(playlist_browser) => {
                             self.app.playlist_browser_widget_state.set_playlist_browser(playlist_browser);
@@ -419,7 +430,8 @@ impl RatatuiView {
                             warn!(?e, "Failed to retrieve playlists");
                         }
                     }
-                    playlist_browser_handle = None;
+                    self.app.saved_read = None;
+                    needs_update = true;
                 },
                 _ = notify.notified() => {
                     self.handle_notify();

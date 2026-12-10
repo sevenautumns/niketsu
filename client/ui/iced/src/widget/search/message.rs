@@ -150,8 +150,8 @@ impl MessageHandler for SearchFinished {
     }
 }
 
-/// The saved playlists were read: niketsu looks for them once, when it
-/// starts. A search of them that is open looks through them.
+/// The saved playlists were read: niketsu reads them as it starts and as
+/// their list opens. A search of them that is open looks through them.
 #[derive(Debug, Clone)]
 pub struct SavedPlaylistsRead(pub PlaylistBrowser);
 
