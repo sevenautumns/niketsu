@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use iced::advanced::widget::Operation;
 use iced::mouse::Cursor;
 use iced::widget::text::Wrapping;
-use iced::widget::{Column, Container, Id, button, row, text};
+use iced::widget::{Column, Container, Id, row, text};
 use iced::{Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::ui::{Action, PlaylistRow, Selection, Tone, video_count};
@@ -13,8 +13,9 @@ use tracing::trace;
 
 use self::message::*;
 use crate::message::Message;
+use crate::perform::Place;
 use crate::styling::{self, space as gap, text_size, width};
-use crate::widget::hinted;
+use crate::widget::control::{control, row as row_button};
 use crate::widget::operation::List;
 
 pub mod message;
@@ -59,24 +60,17 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
         Some(video) => text(video.as_str()),
         None => text(video_count(state.picked_videos().len())),
     };
-    let wide = |action: Action| button(text(action.label()).width(Length::Fill).center());
-    let play_button = wide(Action::Play)
+    let place = Place::VideoMenu;
+    let play_button = control(Action::Play, place)
+        .wide()
         .style(styling::primary)
-        .on_press_maybe(only.map(|_| Action::Play.into()))
-        .width(Length::Fill);
-    let remove_button = wide(Action::Remove)
-        .style(styling::destructive)
-        .on_press(Action::Remove.into())
-        .width(Length::Fill);
-    let close_button = button(Action::Back.label())
-        .style(styling::plain)
-        .on_press(Action::Back.into());
-    let top_row = row!(
-        about.width(Length::Fill),
-        hinted(close_button, Action::Back)
-    )
-    .spacing(gap::S)
-    .align_y(Alignment::Center);
+        .enabled(only.is_some());
+    let remove_button = control(Action::Remove, place)
+        .wide()
+        .style(styling::destructive);
+    let top_row = row!(about.width(Length::Fill), control(Action::Back, place))
+        .spacing(gap::S)
+        .align_y(Alignment::Center);
     let base = Column::new()
         .push(top_row)
         .push(play_button)
@@ -117,7 +111,7 @@ fn video<'a>(row: &'a PlaylistRow, picked: bool, reached: bool) -> Element<'a, M
                 .style(styling::tone(tone)),
         );
     }
-    let video = button(line)
+    let video = row_button(line)
         .clip(true)
         .padding(gap::XS)
         .width(Length::Fill)

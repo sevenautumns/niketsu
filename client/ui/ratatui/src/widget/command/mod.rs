@@ -53,8 +53,8 @@ struct Listing {
     /// nothing is.
     offers: bool,
     /// Where the videos of a search of the library go once it has
-    /// answered, and what comes before them; nothing while none runs.
-    waiting: Option<(usize, Vec<Candidate>)>,
+    /// answered; nothing while none runs.
+    waiting: Option<usize>,
     /// The candidate taken last by stepping through them, as the cursor.
     list: ListState,
 }
@@ -226,24 +226,17 @@ impl CommandInputWidgetState {
         });
     }
 
-    /// Lists `before` and the videos of the library, or the folders, from
-    /// byte `from` on once their search has answered, under `title`. Until
-    /// then the list shows what it showed if it was of the same, and
-    /// nothing else.
-    pub fn wait(
-        &mut self,
-        title: &'static str,
-        about: Option<About>,
-        before: Vec<Candidate>,
-        from: usize,
-    ) {
+    /// Lists the videos of the library, or the folders, from byte `from`
+    /// on once their search has answered, under `title`. Until then the
+    /// list shows what it showed if it was of the same, and nothing else.
+    pub fn wait(&mut self, title: &'static str, about: Option<About>, from: usize) {
         let mut listing = match self.listing.take() {
             Some(listing) if listing.title == title => listing,
             _ => Listing::new(title, about, Vec::new()),
         };
         listing.about = about;
         listing.list.select(None);
-        listing.waiting = Some((from, before));
+        listing.waiting = Some(from);
         self.listing = Some(listing);
     }
 
@@ -269,11 +262,10 @@ impl CommandInputWidgetState {
         let Some(listing) = self.listing.as_mut() else {
             return;
         };
-        let Some((from, mut candidates)) = listing.waiting.take() else {
+        let Some(from) = listing.waiting.take() else {
             return;
         };
-        candidates.extend(found(from));
-        *listing = Listing::new(listing.title, listing.about, candidates);
+        *listing = Listing::new(listing.title, listing.about, found(from));
     }
 
     /// Whether a search of the library is waited for.
@@ -669,7 +661,7 @@ mod tests {
     fn the_list_waits_for_the_library_without_losing_what_it_showed() {
         let mut state = typed("add to playlist h");
         state.offer("Add to playlist", None, vec![candidate("Harbour.mkv")]);
-        state.wait("Add to playlist", None, vec![], 16);
+        state.wait("Add to playlist", None, 16);
         let screen = Rect::new(0, 0, 150, 42);
         assert!(state.waits());
         assert!(state.list_area(screen).is_some(), "what it showed stays");
@@ -681,7 +673,7 @@ mod tests {
         // of something else, it shows nothing until the search answers
         let mut state = typed("add to playlist ");
         state.offer("Command line", None, vec![candidate("Ready")]);
-        state.wait("Add to playlist", None, vec![], 16);
+        state.wait("Add to playlist", None, 16);
         assert_eq!(state.list_area(screen), None);
     }
 

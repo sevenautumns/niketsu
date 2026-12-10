@@ -93,8 +93,8 @@ pub struct Parameter {
     /// What the help and the command line call it.
     pub name: &'static str,
     pub kind: Kind,
-    /// Whether it may be left off. Every parameter of an action may be
-    /// left off together: the action then does what its key does.
+    /// Whether it may be left off. An action whose parameters are all left
+    /// off, and may be, does what its key does.
     pub optional: bool,
 }
 
@@ -231,7 +231,7 @@ impl Action {
     pub const fn parameters(self) -> &'static [Parameter] {
         const MESSAGE: &[Parameter] = &[required("message", Kind::Text)];
         const ROOM: &[Parameter] = &[
-            required("room", Kind::Text),
+            optional("room", Kind::Text),
             optional("password", Kind::Text),
         ];
         const ADDRESS: &[Parameter] = &[required("address", Kind::Text)];
@@ -242,11 +242,11 @@ impl Action {
         const VIDEO: &[Parameter] = &[required("video", Kind::PlaylistVideo)];
         const MOVE: &[Parameter] = &[
             required("video", Kind::PlaylistVideo),
-            optional("position", Kind::Position),
+            required("position", Kind::Position),
         ];
         const ADD: &[Parameter] = &[required("video", Kind::LibraryVideo)];
-        const THEME: &[Parameter] = &[required("theme", Kind::Theme)];
-        const TIMESPAN: &[Parameter] = &[required("time span", Kind::Timespan)];
+        const THEME: &[Parameter] = &[optional("theme", Kind::Theme)];
+        const TIMESPAN: &[Parameter] = &[optional("time span", Kind::Timespan)];
         match self {
             Action::SendMessage => MESSAGE,
             Action::JoinRoom => ROOM,

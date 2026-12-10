@@ -28,9 +28,9 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    are produced by `niketsu_core::ui` (`Action::label`, the view models in
    `present`, the label and the placeholder of a `TextField`, the program's
    own name in `NAME`). No word in a UI crate is shown to the user, except
-   the names of keys in the TUI keymap, the names of keys and of what the
-   mouse does in iced's table of shortcuts, and the names of a UI's own
-   themes. What joins two of core's words or stands around a number, a
+   the names of keys in the TUI keymap and of commands of its command
+   line (`command::name`), the names of keys and of what the mouse does in
+   iced's table of shortcuts, and the names of a UI's own themes. What joins two of core's words or stands around a number, a
    space, a comma, a colon, brackets, is drawing.
 2. **Every action is an `Action`.** A UI binds an `Action` to a key or a
    control; it never invents an action of its own. Both UIs match on `Action`
@@ -280,9 +280,14 @@ says it once it has answered, not while it looks.
   to step to. When the room starts playing another video the playlist
   scrolls to it, and leaves its cursor where it was; told of the same video
   again, it stays where the user had it.
-- A hover over a control of the main window, or over the button "Back" of
-  a modal, says what its action does and the keys that trigger it, written
-  from the table of shortcuts, also while the control is disabled.
+- A hover over a control says the keys that trigger its action where it
+  stands, written from the table of shortcuts, and nothing else; also
+  while the control is disabled, and nothing for a control without keys.
+  It shows above the control, below it on the top row of the window. A
+  button is made in `widget/control.rs` alone (`clippy.toml` bans the
+  others): a labelled one is its action's, with that hover; a list row is
+  `control::row`. A test holds that no control of the main window is
+  without a key.
 - A search is one modal, for the library and for the playlist: the field,
   one primary button, and the found videos with what the search matched
   underlined. The button says what the search is for: "Add to playlist"
@@ -331,10 +336,12 @@ says it once it has answered, not while it looks.
   button of the main window has a key held with Ctrl (Cmd on macOS), or a
   function key, so that it holds while a field has the keyboard: F1 the
   help, Ctrl+P the settings, Ctrl+F, Ctrl+Shift+F, Ctrl+G, Ctrl+R and
-  Ctrl+O what the list of searches holds, F5 rescans, Ctrl+Space sets
-  ready, Ctrl+Shift+S shares and stops sharing, whichever its button shows,
+  Ctrl+O what the list of searches holds, F5 rescans and stops a scan,
+  Ctrl+Space sets ready, Ctrl+Shift+S shares and stops sharing, whichever its button shows,
   Ctrl+Shift+X streams. No key of the window writes a character, as Ctrl
-  with a comma does, which a field would type. Esc leaves a modal,
+  with a comma does, which a field would type. A key is what is held and
+  what is pressed (`shortcuts::Key`): its name is written from that, and a
+  press is matched by it, so no name differs from the key that works. Esc leaves a modal,
   Space sets ready, Up and Down move the cursor of the playlist and of a
   search, Enter does what the button of a search does, Shift with Down
   takes the next row into the selection, of the playlist, of the library's
@@ -393,41 +400,44 @@ says it once it has answered, not while it looks.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says
   what the action under the cursor does. `/` types into its filter, which
-  lists the bindings of every tab that fit what is typed, each with its
-  tab, as core decides it; Enter keeps the filter and Esc drops it.
+  says so while nothing is typed, and lists the bindings of every tab that
+  fit what is typed, each with its tab, as core decides it; Enter keeps
+  the filter and Esc drops it. Its tab of the command line writes each
+  command as it is typed, `mv <video> <position>`, where a key stands.
 - Keys are written as their name (`Enter`, `Esc`, `Ctrl+D`), once, no glyph.
 - An action that steps through choices (theme, time span) has a key to step
   on and one to step back, bound as one action.
-- On the command line an action is typed as its label reads
-  (`rescan library`); nothing else is a command, and neither is a way of
-  moving around. What it is done to follows the label: its parameters,
-  which core names and orders (`Action::parameters`), each a word, and a
-  word with a space in it in double quotes (`join room "movie night"
-  secret`). The one parameter of an action that is a name, a video or a
-  message, takes the words typed beyond the others without quotes (`move
-  Harbour Lights - 01.mkv 3`). A position counts from 1. Every action that
-  is about something takes it there: a video of the playlist, of the
-  library, a library folder, the relay, the port, a theme, a time span,
-  the words of a search.
+- On the command line an action is typed by its name (`command::name`):
+  short, one word, lower case, as a shell's command is (`rescan`, `rm`,
+  `mv`); nothing else is a command, and neither is a way of moving
+  around. What it is done to follows the name: its parameters, which core
+  names, orders and marks as optional (`Action::parameters`), each a
+  word, and a word with a space in it in double quotes (`join "movie
+  night" secret`). The one parameter of an action that is a name, a video
+  or a message, takes the words typed beyond the others without quotes
+  (`mv Harbour Lights - 01.mkv 3`). A position counts from 1. A command all
+  of whose parameters may be left off, and are, does what its key does.
 - Above the command line, at its left, is what fits what is typed, found
-  as the searches find, in any case. While no action is named it is a
-  table of the labels that fit, row by row, the best first, each column as
-  wide as its widest label. Once an action is named, or is the one that
-  fits, or is stepped onto, the list says it as it is typed, what it is
-  done to written as a function's parameters are, `<required>` and
-  `[optional]`, the parameter typed in the bold accent, and below what it
-  does. Under a rule follows what fits the parameter typed, by its kind: a
-  video, a folder, a theme, a time span, a position with the video at it;
-  nothing for what is the user's own, like a message or a room. A name is
-  filled in in quotes where another parameter follows it, so that the next
-  word typed is that parameter.
-  The folder to add is a path, and what is offered for it is what the
-  field of the library folders offers. Labels that go on as the line does
-  come first. Tab fills in the next of them and Shift+Tab the one before;
-  Up and Down bring back the lines typed before, for the run. A line that
-  names no action, or nothing its action can be done to, says so in the
-  chat as an error. The help's tab of the command line writes each action
-  with its parameters.
+  as the searches find, in any case. While no command is named it is a
+  table of the names that fit, row by row, the best first, each column as
+  wide as its widest name. Once one is named, or is the one that fits, or
+  is stepped onto, the list says it as it is typed, what it is done to
+  written as a function's parameters are, `<required>` and `[optional]`,
+  the parameter typed in the bold accent, and below what it does. Under a
+  rule follows what fits the parameter typed, by its kind: a video, a
+  folder, a theme, a time span, a position with the video at it; nothing
+  for what is the user's own, like a message or a room. A name is filled
+  in in quotes where another parameter follows it, so that the next word
+  typed is that parameter. The folder to add is a path, and what is
+  offered for it is what the field of the library folders offers. Tab
+  fills in the next of them and Shift+Tab the one before; Up and Down
+  bring back the lines typed before, for the run.
+- Once a line is confirmed the footer says briefly how it went, in place
+  of the keys, as one tile of the prompt and what it says: in the tone
+  `Good` with the line, for less than a second; or in `Warning` with why
+  it did not run, for two seconds, in core's words (`LineError`): no command of that name, a
+  parameter not given, a quote not closed, or what it names not there.
+  The chat is not told.
 
 ## 8. Copy
 

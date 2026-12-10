@@ -1,12 +1,14 @@
 use iced::widget::scrollable::RelativeOffset;
 use iced::widget::text::Span;
-use iced::widget::{Button, Column, Id, Row, Scrollable, Text, TextInput, rich_text, span};
+use iced::widget::{Column, Id, Row, Scrollable, Text, TextInput, rich_text, span};
 use iced::{Element, Length, Task};
 use niketsu_core::ui::{Action, ChatLine, Pane, TextField, Tone};
 
 use self::message::{MessageInput, ScrollMessages};
-use super::{Heading, hinted, pane};
+use super::control::control;
+use super::{Heading, pane};
 use crate::message::Message;
+use crate::perform::Place;
 use crate::styling::{self, space as gap};
 
 pub mod message;
@@ -37,12 +39,7 @@ pub fn view(state: &ChatWidgetState) -> Element<'_, Message> {
                 .on_input(|i| MessageInput(i).into())
                 .on_submit(Action::SendMessage.into()),
         )
-        .push(hinted(
-            Button::new(Action::SendMessage.label())
-                .style(styling::plain)
-                .on_press(Action::SendMessage.into()),
-            Action::SendMessage,
-        ))
+        .push(control(Action::SendMessage, Place::Window))
         .spacing(gap::S);
 
     Column::new()

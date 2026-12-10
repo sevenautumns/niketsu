@@ -2,7 +2,8 @@
 # (client/ui/DESIGN.md §5, §7): a view takes its colours and its three button
 # roles from styling.rs.
 #
-# lib.rs denies both lints and allows them in styling.rs alone.
+# lib.rs denies both lints and allows them in styling.rs, and the button ban
+# in widget/control.rs, the one place a button is made.
 
 disallowed-types = [
     { path = "iced::Color", reason = "take the colour of a tone from styling.rs" },
@@ -12,4 +13,6 @@ disallowed-methods = [
     { path = "iced::widget::button::success", reason = "use a button role of styling.rs" },
     { path = "iced::widget::button::danger", reason = "use a button role of styling.rs" },
     { path = "iced::widget::button::secondary", reason = "use a button role of styling.rs" },
+    { path = "iced::widget::button", reason = "make a button with widget::control: its label and its hover come from its action" },
+    { path = "iced::widget::Button::new", reason = "make a button with widget::control: its label and its hover come from its action" },
 ]

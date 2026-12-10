@@ -37,7 +37,7 @@ use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, FittingFolder, Join, LISTED_AT_MOST, LineError,
     Listed, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange,
-    PlaylistStep, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, UserChange,
+    PlaylistStep, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, Tone, UserChange,
     UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note, nothing_listed,
     port_note, sharing_note,
 };
@@ -721,13 +721,13 @@ async fn the_command_line_fills_in_a_folder_to_add() {
     let (_root, base) = disk(&["videos", "music"]);
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(':'))
-        .type_text(&format!("add folder {base}/mu"));
+        .type_text(&format!("addfolder {base}/mu"));
     tui.searched().await;
     assert!(tui.overlay().contains(&format!("{base}/music")));
     tui.press(KeyCode::Tab);
     assert_eq!(
         tui.view.app.command_input_widget_state.get_input(),
-        format!("add folder {base}/music")
+        format!("addfolder {base}/music")
     );
 
     // of a path nothing fits nothing is listed, and nothing is said to
@@ -942,8 +942,7 @@ async fn an_overlay_is_no_smaller_on_a_larger_terminal() {
 #[tokio::test]
 async fn overlay_command_line() {
     let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Char(':'))
-        .type_text("send message hello");
+    tui.press(KeyCode::Char(':')).type_text("say hello");
     assert_screen("overlay_command_line", tui.overlay());
 }
 
@@ -988,7 +987,7 @@ async fn overlay_help_filtered() {
 async fn command_line_writes_a_message_with_its_spaces() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(':'))
-        .type_text("send message hello big world")
+        .type_text("say hello big world")
         .press(KeyCode::Enter);
     let messages = tui.view.model.messages.get_inner_arc();
     let last = messages.get(messages.len() - 1).expect("a message");
@@ -1131,7 +1130,7 @@ async fn an_action_typed_does_what_its_key_does() {
     assert_ne!(typed, by_key);
     assert_eq!(tui.context(), Context::Panes);
 
-    tui.command("search library");
+    tui.command("search");
     assert_eq!(tui.context(), Context::SearchLibrary);
 }
 
@@ -1139,8 +1138,8 @@ async fn an_action_typed_does_what_its_key_does() {
 async fn a_typed_action_takes_what_it_is_done_to() {
     let mut tui = Tui::in_room().await;
 
-    tui.command("join room matinee");
-    tui.command("join room matinee secret");
+    tui.command("join matinee");
+    tui.command("join matinee secret");
     let room = |password: &str| RoomChange {
         room: "matinee".into(),
         password: password.to_string(),
@@ -1148,8 +1147,8 @@ async fn a_typed_action_takes_what_it_is_done_to() {
     assert_eq!(tui.asked(), [room("").into(), room("secret").into()]);
 
     // a room with a space in its name, and a password with one
-    tui.command(r#"join room "movie night""#);
-    tui.command(r#"join room "movie night" "open sesame""#);
+    tui.command(r#"join "movie night""#);
+    tui.command(r#"join "movie night" "open sesame""#);
     let named = |password: &str| RoomChange {
         room: "movie night".into(),
         password: password.to_string(),
@@ -1157,23 +1156,23 @@ async fn a_typed_action_takes_what_it_is_done_to() {
     assert_eq!(tui.asked(), [named("").into(), named("open sesame").into()]);
 
     // a name with spaces in it
-    tui.command(&format!("remove {FIRST}"));
+    tui.command(&format!("rm {FIRST}"));
     assert_eq!(
         tui.asked_playlist(),
         [PLAYING, THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
     );
 
     // a position counts from 1; there is none before the first
-    tui.command(&format!("move {THIRD} 0"));
+    tui.command(&format!("mv {THIRD} 0"));
     assert_eq!(tui.asked(), []);
-    tui.command(&format!("move \"{THIRD}\" 1"));
+    tui.command(&format!("mv \"{THIRD}\" 1"));
     assert_eq!(
         tui.asked_playlist(),
         [THIRD, PLAYING, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
     );
 
     // below the cursor of the playlist, which is on its first video
-    tui.command("add to playlist Winter Garden.mkv");
+    tui.command("add Winter Garden.mkv");
     assert_eq!(
         tui.asked_playlist(),
         [
@@ -1188,11 +1187,12 @@ async fn a_typed_action_takes_what_it_is_done_to() {
     );
 }
 
-/// The last line of the chat, and whether it is an error.
-fn last_chat_line(tui: &Tui) -> (String, bool) {
-    let messages = tui.view.model.messages.get_inner_arc();
-    let last = messages.get(messages.len() - 1).expect("a chat line");
-    (last.message.clone(), last.level == MessageLevel::Error)
+/// What the footer says of the last line of the command line, and
+/// whether it ran.
+fn said(tui: &Tui) -> (String, bool) {
+    let feedback = tui.view.app.footer_widget_state.feedback();
+    let feedback = feedback.expect("the footer says how the line went");
+    (feedback.text().to_string(), feedback.tone() == Tone::Good)
 }
 
 #[tokio::test]
@@ -1209,52 +1209,52 @@ async fn an_empty_line_does_nothing() {
 #[tokio::test]
 async fn a_line_that_names_no_action_says_so() {
     let mut tui = Tui::in_room().await;
-    tui.command("rescan");
+    let chat = tui.view.model.messages.get_inner_arc().len();
+    tui.command("rescan library now");
+    assert_eq!(tui.asked(), [FileDatabaseChange::StartUpdate.into()]);
+    assert_eq!(said(&tui), ("rescan library now".to_string(), true));
+
+    tui.command("frobnicate now");
     assert_eq!(tui.asked(), []);
     assert_eq!(tui.context(), Context::Panes);
-    let error = LineError::NoAction("rescan".to_string()).sentence();
-    assert_eq!(last_chat_line(&tui), (error, true));
+    let error = LineError::NoAction("frobnicate".to_string()).sentence();
+    assert_eq!(said(&tui), (error, false));
 
     // moving around is not typed
     tui.command("back");
     let error = LineError::NoAction("back".to_string()).sentence();
-    assert_eq!(last_chat_line(&tui), (error, true));
+    assert_eq!(said(&tui), (error, false));
+    // nor is the chat told
+    assert_eq!(tui.view.model.messages.get_inner_arc().len(), chat);
 }
 
 #[tokio::test]
 async fn a_line_that_names_nothing_its_action_is_done_to_says_so() {
     let mut tui = Tui::in_room().await;
+    let lost = || LineError::NoVideo("Lost Episode.mkv".into());
     let errors = [
-        (
-            "play Lost Episode.mkv",
-            LineError::NoVideo("Lost Episode.mkv".into()),
-        ),
-        (
-            "remove Lost Episode.mkv",
-            LineError::NoVideo("Lost Episode.mkv".into()),
-        ),
-        (
-            "go to video Lost Episode.mkv",
-            LineError::NoVideo("Lost Episode.mkv".into()),
-        ),
-        (
-            "move Lost Episode.mkv 2",
-            LineError::NoVideo("Lost Episode.mkv".into()),
-        ),
-        (
-            "remove folder /nowhere",
-            LineError::NoFolder("/nowhere".into()),
-        ),
+        ("play Lost Episode.mkv", lost()),
+        ("rm Lost Episode.mkv", lost()),
+        ("goto Lost Episode.mkv", lost()),
+        ("mv Lost Episode.mkv 2", lost()),
+        ("rmfolder /nowhere", LineError::NoFolder("/nowhere".into())),
         ("theme Mauve", LineError::NoTheme("Mauve".into())),
-        (
-            "time span fortnight",
-            LineError::NoTimespan("fortnight".into()),
-        ),
+        ("span fortnight", LineError::NoTimespan("fortnight".into())),
         ("port 77x", LineError::NoPort("77x".into())),
+        // what is needed and not given, and what does not part
+        ("play", LineError::NotGiven("video")),
+        (&format!("mv {THIRD}"), LineError::NotGiven("position")),
+        (
+            &format!("mv \"{THIRD}\" 9"),
+            LineError::NoPosition("9".into()),
+        ),
+        ("say", LineError::NotGiven("message")),
+        (r#"join "movie night"#, LineError::OpenQuote),
+        ("join movie night secret", LineError::NotParted),
     ];
     for (line, error) in errors {
         tui.command(line);
-        assert_eq!(last_chat_line(&tui), (error.sentence(), true), "{line:?}");
+        assert_eq!(said(&tui), (error.sentence(), false), "{line:?}");
     }
     assert_eq!(tui.asked(), []);
     assert_eq!(saved_themes(), Vec::<String>::new());
@@ -1273,7 +1273,7 @@ async fn every_action_that_is_about_something_takes_it_on_the_line() {
     tui.asked();
 
     let at = |tui: &Tui| tui.view.app.playlist_widget_state.selected();
-    tui.command(&format!("go to video {ACCENTED}"));
+    tui.command(&format!("goto {ACCENTED}"));
     assert_eq!(at(&tui), playlist().find(&Video::from(ACCENTED)));
 
     tui.command("relay relay.example.org");
@@ -1289,10 +1289,10 @@ async fn every_action_that_is_about_something_takes_it_on_the_line() {
     let folders = |folders: &[&str]| -> UserInterfaceEvent {
         FileDatabaseChange::ChangePaths(folders.iter().map(PathBuf::from).collect()).into()
     };
-    tui.command("add folder /videos/new");
-    tui.command("remove folder /videos/films");
+    tui.command("addfolder /videos/new");
+    tui.command("rmfolder /videos/films");
     // one that is there already is not added twice
-    tui.command("add folder /videos/shows");
+    tui.command("addfolder /videos/shows");
     assert_eq!(
         tui.asked(),
         [
@@ -1304,17 +1304,17 @@ async fn every_action_that_is_about_something_takes_it_on_the_line() {
     tui.command("theme tokyo night");
     assert_eq!(saved_themes(), ["Tokyo Night"]);
 
-    tui.command("time span past day");
+    tui.command("span past day");
     assert!(tui.pane(|panes| panes.recently).contains("Past day"));
 
-    tui.command("search library harbour");
+    tui.command("search harbour");
     assert_eq!(tui.context(), Context::SearchLibrary);
     assert_eq!(
         tui.view.app.browser_search_widget_state.get_input(),
         "harbour"
     );
     tui.press(KeyCode::Esc);
-    tui.command("search playlist okami");
+    tui.command("find okami");
     assert_eq!(tui.context(), Context::SearchPlaylist);
     assert_eq!(
         tui.view.app.playlist_search_widget_state.get_input(),
@@ -1333,7 +1333,7 @@ async fn tab_completes_the_line_with_what_fits_and_enter_does_it() {
     tui.press(KeyCode::Char(':'))
         .type_text("resc")
         .press(KeyCode::Tab);
-    assert_eq!(line(&tui), Action::RescanLibrary.label());
+    assert_eq!(line(&tui), "rescan");
     tui.press(KeyCode::Enter);
     assert_eq!(tui.asked(), [FileDatabaseChange::StartUpdate.into()]);
 
@@ -1354,18 +1354,17 @@ async fn tab_completes_the_line_with_what_fits_and_enter_does_it() {
 #[tokio::test]
 async fn a_video_of_the_library_is_offered_once_it_is_searched_for() {
     let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Char(':'))
-        .type_text("add to playlist wint");
+    tui.press(KeyCode::Char(':')).type_text("add wint");
     tui.searched().await;
     tui.press(KeyCode::Tab);
-    assert_eq!(line(&tui), "add to playlist Winter Garden.mkv");
+    assert_eq!(line(&tui), "add Winter Garden.mkv");
 }
 
 #[tokio::test]
 async fn earlier_lines_come_back_with_up_and_down() {
     let mut tui = Tui::in_room().await;
     tui.command("ready");
-    tui.command("rescan library");
+    tui.command("rescan");
     tui.asked();
     tui.press(KeyCode::Char(':')).type_text("sto");
     tui.press(KeyCode::Up).press(KeyCode::Up);
@@ -1388,26 +1387,26 @@ async fn overlay_command_line_lists_what_fits() {
     assert_screen("overlay_command_line_actions", tui.overlay());
     tui.type_text("re");
     assert_screen("overlay_command_line_re", tui.overlay());
-    tui.type_text("move ");
+    tui.press(KeyCode::Esc);
+    tui.press(KeyCode::Char(':')).type_text("rm ");
     assert_screen("overlay_command_line_videos", tui.overlay());
     tui.press(KeyCode::Tab).press(KeyCode::Tab);
     assert_screen("overlay_command_line_taken", tui.overlay());
     tui.press(KeyCode::Esc);
 
     // the one action that fits says what it takes and does
-    tui.press(KeyCode::Char(':')).type_text("rescan l");
+    tui.press(KeyCode::Char(':')).type_text("resc");
     assert_screen("overlay_command_line_one", tui.overlay());
     tui.press(KeyCode::Esc);
 
     // a position, from 1, with the video at it
     tui.press(KeyCode::Char(':'))
-        .type_text(&format!("move \"{THIRD}\" "));
+        .type_text(&format!("mv \"{THIRD}\" "));
     assert_screen("overlay_command_line_positions", tui.overlay());
     tui.press(KeyCode::Esc);
 
     // the parameter typed stands out, and nothing is offered for a password
-    tui.press(KeyCode::Char(':'))
-        .type_text("join room matinee ");
+    tui.press(KeyCode::Char(':')).type_text("join matinee ");
     assert_screen("overlay_command_line_join", tui.overlay());
     tui.press(KeyCode::Esc);
 
@@ -1585,7 +1584,7 @@ async fn a_video_is_added_at_the_end_of_a_playlist_without_a_cursor() {
     tui.published().await;
     tui.view.app.playlist_widget_state.select(None);
 
-    tui.command("add to playlist Winter Garden.mkv");
+    tui.command("add Winter Garden.mkv");
     assert_eq!(tui.asked_playlist(), ["Winter Garden.mkv"]);
 }
 

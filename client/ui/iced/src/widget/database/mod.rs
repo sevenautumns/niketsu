@@ -1,12 +1,13 @@
 use std::ops::RangeInclusive;
 
-use iced::widget::{Button, Container, ProgressBar, Row, Text, space};
+use iced::widget::{Container, ProgressBar, Row, Text, space};
 use iced::{Alignment, Element, Length, Padding};
 use niketsu_core::ui::{Action, LibraryStatus, Pane};
 
 use crate::message::Message;
+use crate::perform::Place;
 use crate::styling::{self, space as gap, text_size};
-use crate::widget::hinted;
+use crate::widget::control::control;
 
 /// A scan is counted in percent.
 const PERCENT: RangeInclusive<f32> = 0.0..=100.0;
@@ -32,11 +33,10 @@ pub fn view(state: &DatabaseWidgetState) -> Element<'_, Message> {
             (row.push(space().width(Length::Fill)), Action::RescanLibrary)
         }
     };
-    let button = Button::new(action.label())
-        .style(styling::plain)
-        .on_press(action.into());
+    // at the top of the window: its hover shows below it
+    let button = control(action, Place::Window).below();
 
-    Container::new(row.push(hinted(button, action)))
+    Container::new(row.push(button))
         .padding(Padding::ZERO.left(gap::S + styling::BORDER))
         .width(Length::Fill)
         .into()
@@ -59,5 +59,11 @@ impl DatabaseWidgetState {
     /// Shows the library as core describes it.
     pub fn set_status(&mut self, status: LibraryStatus) {
         self.status = status;
+    }
+
+    /// Whether the library is being scanned: the button stops the scan,
+    /// and its key with it.
+    pub fn scanning(&self) -> bool {
+        matches!(self.status, LibraryStatus::Scanning(_))
     }
 }

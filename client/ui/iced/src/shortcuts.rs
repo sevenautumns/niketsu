@@ -21,144 +21,143 @@ use niketsu_core::ui::{Action, Pane};
 use crate::perform::Place;
 use crate::widget::search::Search;
 
-/// A key the window answers to, wherever in a place the user is.
+/// A key the window answers to, wherever in a place the user is: a key
+/// of the keyboard and what is held with it. Its name is written from the
+/// same value a press is matched by, so the help and a hover cannot name
+/// another key than the one that works.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Key {
+pub struct Key {
+    /// Held with Ctrl, or with Cmd on macOS: so held, a key is left to the
+    /// window by a field that has the keyboard, unless it writes a
+    /// character, as Ctrl with a comma or a space does.
+    command: bool,
+    shift: bool,
+    code: Code,
+}
+
+/// A key of the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Code {
     Up,
     Down,
-    /// Down, held with Shift.
-    ShiftDown,
     Enter,
     Esc,
     Space,
     Tab,
     Del,
-    /// The key the system pastes with: V, held with Ctrl or with Cmd.
-    Paste,
-    /// The key the system undoes with: Z, held with Ctrl or with Cmd.
-    Undo,
-    /// The key the system redoes with: Z, held with Shift and with Ctrl or
-    /// Cmd.
-    Redo,
     F1,
     F5,
-    /// The keys below are held with Ctrl, or with Cmd on macOS, so that a
-    /// field that has the keyboard leaves them to the window. A field types
-    /// what a key held with Ctrl writes as a character, so none of them is
-    /// a comma or a space but Ctrl+Space, which writes none.
-    CtrlP,
-    CtrlSpace,
-    CtrlF,
-    CtrlShiftF,
-    CtrlG,
-    CtrlO,
-    CtrlR,
-    CtrlShiftS,
-    CtrlShiftX,
+    /// A letter, in lower case.
+    Letter(char),
 }
 
 impl Key {
-    /// Every key the table can name.
-    pub const ALL: &'static [Key] = &[
-        Key::Up,
-        Key::Down,
-        Key::ShiftDown,
-        Key::Enter,
-        Key::Esc,
-        Key::Space,
-        Key::Tab,
-        Key::Del,
-        Key::Paste,
-        Key::Undo,
-        Key::Redo,
-        Key::F1,
-        Key::F5,
-        Key::CtrlP,
-        Key::CtrlSpace,
-        Key::CtrlF,
-        Key::CtrlShiftF,
-        Key::CtrlG,
-        Key::CtrlO,
-        Key::CtrlR,
-        Key::CtrlShiftS,
-        Key::CtrlShiftX,
-    ];
-
-    /// The key of a press the window was told of, if the table can name it.
-    pub fn of(key: &keyboard::Key, modifiers: Modifiers) -> Option<Key> {
-        let command = modifiers.command();
-        let shift = modifiers.shift();
-        let key = match key.as_ref() {
-            keyboard::Key::Named(Named::ArrowUp) => Key::Up,
-            keyboard::Key::Named(Named::ArrowDown) if shift => Key::ShiftDown,
-            keyboard::Key::Named(Named::ArrowDown) => Key::Down,
-            keyboard::Key::Named(Named::Enter) => Key::Enter,
-            keyboard::Key::Named(Named::Escape) => Key::Esc,
-            keyboard::Key::Named(Named::Space) if command => Key::CtrlSpace,
-            keyboard::Key::Named(Named::Space) => Key::Space,
-            keyboard::Key::Named(Named::Tab) if modifiers.is_empty() => Key::Tab,
-            keyboard::Key::Named(Named::Delete) if modifiers.is_empty() => Key::Del,
-            keyboard::Key::Named(Named::F1) if modifiers.is_empty() => Key::F1,
-            keyboard::Key::Named(Named::F5) if modifiers.is_empty() => Key::F5,
-            // with Shift held a letter may come as its capital
-            keyboard::Key::Character(c) if command => match (c.to_lowercase().as_str(), shift) {
-                ("v", false) => Key::Paste,
-                ("z", false) => Key::Undo,
-                ("z", true) => Key::Redo,
-                ("p", false) => Key::CtrlP,
-                ("f", false) => Key::CtrlF,
-                ("f", true) => Key::CtrlShiftF,
-                ("g", false) => Key::CtrlG,
-                ("o", false) => Key::CtrlO,
-                ("r", false) => Key::CtrlR,
-                ("s", true) => Key::CtrlShiftS,
-                ("x", true) => Key::CtrlShiftX,
-                _ => return None,
-            },
-            _ => return None,
-        };
-        Some(key)
+    const fn plain(code: Code) -> Self {
+        Self {
+            command: false,
+            shift: false,
+            code,
+        }
     }
 
-    /// The key as the help writes it.
-    pub const fn name(self) -> &'static str {
-        const MAC: bool = cfg!(target_os = "macos");
-        match self {
-            Key::Up => "Up",
-            Key::Down => "Down",
-            Key::ShiftDown => "Shift+Down",
-            Key::Enter => "Enter",
-            Key::Esc => "Esc",
-            Key::Space => "Space",
-            Key::Tab => "Tab",
-            Key::Del => "Del",
-            Key::F1 => "F1",
-            Key::F5 => "F5",
-            Key::Paste if MAC => "Cmd+V",
-            Key::Paste => "Ctrl+V",
-            Key::Undo if MAC => "Cmd+Z",
-            Key::Undo => "Ctrl+Z",
-            Key::Redo if MAC => "Cmd+Shift+Z",
-            Key::Redo => "Ctrl+Shift+Z",
-            Key::CtrlP if MAC => "Cmd+P",
-            Key::CtrlP => "Ctrl+P",
-            Key::CtrlSpace if MAC => "Cmd+Space",
-            Key::CtrlSpace => "Ctrl+Space",
-            Key::CtrlF if MAC => "Cmd+F",
-            Key::CtrlF => "Ctrl+F",
-            Key::CtrlShiftF if MAC => "Cmd+Shift+F",
-            Key::CtrlShiftF => "Ctrl+Shift+F",
-            Key::CtrlG if MAC => "Cmd+G",
-            Key::CtrlG => "Ctrl+G",
-            Key::CtrlO if MAC => "Cmd+O",
-            Key::CtrlO => "Ctrl+O",
-            Key::CtrlR if MAC => "Cmd+R",
-            Key::CtrlR => "Ctrl+R",
-            Key::CtrlShiftS if MAC => "Cmd+Shift+S",
-            Key::CtrlShiftS => "Ctrl+Shift+S",
-            Key::CtrlShiftX if MAC => "Cmd+Shift+X",
-            Key::CtrlShiftX => "Ctrl+Shift+X",
+    const fn ctrl(code: Code) -> Self {
+        Self {
+            command: true,
+            ..Self::plain(code)
         }
+    }
+
+    const fn shift(self) -> Self {
+        Self {
+            shift: true,
+            ..self
+        }
+    }
+
+    pub const UP: Key = Key::plain(Code::Up);
+    pub const DOWN: Key = Key::plain(Code::Down);
+    pub const SHIFT_DOWN: Key = Key::plain(Code::Down).shift();
+    pub const ENTER: Key = Key::plain(Code::Enter);
+    pub const ESC: Key = Key::plain(Code::Esc);
+    pub const SPACE: Key = Key::plain(Code::Space);
+    pub const TAB: Key = Key::plain(Code::Tab);
+    pub const DEL: Key = Key::plain(Code::Del);
+    pub const F1: Key = Key::plain(Code::F1);
+    pub const F5: Key = Key::plain(Code::F5);
+    /// The key the system pastes with.
+    pub const PASTE: Key = Key::ctrl(Code::Letter('v'));
+    /// The key the system undoes with.
+    pub const UNDO: Key = Key::ctrl(Code::Letter('z'));
+    /// The key the system redoes with.
+    pub const REDO: Key = Key::ctrl(Code::Letter('z')).shift();
+    pub const CTRL_SPACE: Key = Key::ctrl(Code::Space);
+    pub const CTRL_F: Key = Key::ctrl(Code::Letter('f'));
+    pub const CTRL_SHIFT_F: Key = Key::ctrl(Code::Letter('f')).shift();
+    pub const CTRL_G: Key = Key::ctrl(Code::Letter('g'));
+    pub const CTRL_O: Key = Key::ctrl(Code::Letter('o'));
+    pub const CTRL_P: Key = Key::ctrl(Code::Letter('p'));
+    pub const CTRL_R: Key = Key::ctrl(Code::Letter('r'));
+    pub const CTRL_SHIFT_S: Key = Key::ctrl(Code::Letter('s')).shift();
+    pub const CTRL_SHIFT_X: Key = Key::ctrl(Code::Letter('x')).shift();
+
+    /// The key of a press the window was told of, if the table can name
+    /// such a key. Held with Alt, or with a letter not of the alphabet,
+    /// it is none.
+    pub fn of(key: &keyboard::Key, modifiers: Modifiers) -> Option<Key> {
+        if modifiers.alt() {
+            return None;
+        }
+        let code = match key.as_ref() {
+            keyboard::Key::Named(Named::ArrowUp) => Code::Up,
+            keyboard::Key::Named(Named::ArrowDown) => Code::Down,
+            keyboard::Key::Named(Named::Enter) => Code::Enter,
+            keyboard::Key::Named(Named::Escape) => Code::Esc,
+            keyboard::Key::Named(Named::Space) => Code::Space,
+            keyboard::Key::Named(Named::Tab) => Code::Tab,
+            keyboard::Key::Named(Named::Delete) => Code::Del,
+            keyboard::Key::Named(Named::F1) => Code::F1,
+            keyboard::Key::Named(Named::F5) => Code::F5,
+            // with Shift held a letter may come as its capital
+            keyboard::Key::Character(c) => {
+                let mut letters = c.chars().flat_map(char::to_lowercase);
+                match (letters.next(), letters.next()) {
+                    (Some(letter), None) if letter.is_ascii_alphabetic() => Code::Letter(letter),
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        Some(Key {
+            command: modifiers.command(),
+            shift: modifiers.shift(),
+            code,
+        })
+    }
+
+    /// The key as the help and a hover write it.
+    pub fn name(self) -> String {
+        let command = match cfg!(target_os = "macos") {
+            true => "Cmd",
+            false => "Ctrl",
+        };
+        let code = match self.code {
+            Code::Up => "Up".to_string(),
+            Code::Down => "Down".to_string(),
+            Code::Enter => "Enter".to_string(),
+            Code::Esc => "Esc".to_string(),
+            Code::Space => "Space".to_string(),
+            Code::Tab => "Tab".to_string(),
+            Code::Del => "Del".to_string(),
+            Code::F1 => "F1".to_string(),
+            Code::F5 => "F5".to_string(),
+            Code::Letter(letter) => letter.to_ascii_uppercase().to_string(),
+        };
+        let held = [(self.command, command), (self.shift, "Shift")];
+        let held = held
+            .into_iter()
+            .filter(|(held, _)| *held)
+            .map(|(_, name)| name);
+        held.chain([code.as_str()]).collect::<Vec<_>>().join("+")
     }
 }
 
@@ -180,13 +179,13 @@ pub enum Input {
 
 impl Input {
     /// The input as the help writes it.
-    pub const fn name(self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
             Input::Key(key) => key.name(),
-            Input::Submit => Key::Enter.name(),
-            Input::DoubleClick => "Double click",
-            Input::ShiftClick => "Shift+Click",
-            Input::Drag => "Drag",
+            Input::Submit => Key::ENTER.name(),
+            Input::DoubleClick => "Double click".to_string(),
+            Input::ShiftClick => "Shift+Click".to_string(),
+            Input::Drag => "Drag".to_string(),
         }
     }
 }
@@ -275,7 +274,7 @@ pub struct Binding {
 impl Binding {
     /// Its inputs as the help writes them.
     pub fn input_names(&self, separator: &str) -> String {
-        let names: Vec<&str> = self.inputs.iter().map(|input| input.name()).collect();
+        let names: Vec<String> = self.inputs.iter().map(|input| input.name()).collect();
         names.join(separator)
     }
 
@@ -289,13 +288,13 @@ impl Binding {
     }
 }
 
-/// The keys that trigger `action` from its control's place, as a hover
-/// over the control says them: none for an action only its control or the
-/// mouse triggers.
-pub fn keys_of(action: Action) -> Option<String> {
-    let names: Vec<&str> = BINDINGS
+/// The keys that trigger `action` in `place`, where its control is, as a
+/// hover over the control says them: none for an action only its control
+/// or the mouse triggers.
+pub fn keys_in(action: Action, place: Place) -> Option<String> {
+    let names: Vec<String> = BINDINGS
         .iter()
-        .filter(|binding| binding.action == action)
+        .filter(|binding| binding.action == action && binding.place() == place)
         .flat_map(|binding| binding.inputs)
         .filter(|input| matches!(input, Input::Key(_) | Input::Submit))
         .map(|input| input.name())
@@ -317,22 +316,22 @@ const fn also(section: Section, inputs: &'static [Input], action: Action) -> Bin
     }
 }
 
-const UP: Input = I::Key(Key::Up);
-const DOWN: Input = I::Key(Key::Down);
-const SHIFT_DOWN: Input = I::Key(Key::ShiftDown);
-const ENTER: Input = I::Key(Key::Enter);
-const ESC: Input = I::Key(Key::Esc);
-const SPACE: Input = I::Key(Key::Space);
-const TAB: Input = I::Key(Key::Tab);
-const DEL: Input = I::Key(Key::Del);
-const PASTE: Input = I::Key(Key::Paste);
-const UNDO: Input = I::Key(Key::Undo);
-const REDO: Input = I::Key(Key::Redo);
+const UP: Input = I::Key(Key::UP);
+const DOWN: Input = I::Key(Key::DOWN);
+const SHIFT_DOWN: Input = I::Key(Key::SHIFT_DOWN);
+const ENTER: Input = I::Key(Key::ENTER);
+const ESC: Input = I::Key(Key::ESC);
+const SPACE: Input = I::Key(Key::SPACE);
+const TAB: Input = I::Key(Key::TAB);
+const DEL: Input = I::Key(Key::DEL);
+const PASTE: Input = I::Key(Key::PASTE);
+const UNDO: Input = I::Key(Key::UNDO);
+const REDO: Input = I::Key(Key::REDO);
 
 /// Every binding. Rows of a section are in the order the help lists them.
 pub const BINDINGS: &[Binding] = &[
     // the settings: Enter is the action of the field it is pressed in
-    also(S::Settings, &[I::Key(Key::CtrlP)], A::OpenSettings),
+    also(S::Settings, &[I::Key(Key::CTRL_P)], A::OpenSettings),
     also(S::Settings, &[I::Submit], A::JoinRoom),
     also(S::Settings, &[I::Submit], A::SetRelay),
     also(S::Settings, &[I::Submit], A::SetPort),
@@ -350,10 +349,10 @@ pub const BINDINGS: &[Binding] = &[
     also(S::Chat, &[I::Submit], A::SendMessage),
     // the library
     also(S::Library, &[I::Key(Key::F5)], A::RescanLibrary),
-    control(S::Library, A::StopScan),
-    also(S::Library, &[I::Key(Key::CtrlF)], A::SearchLibrary),
-    also(S::Library, &[I::Key(Key::CtrlR)], A::ShowRecentlyAdded),
-    also(S::Library, &[I::Key(Key::CtrlO)], A::OpenSavedPlaylists),
+    also(S::Library, &[I::Key(Key::F5)], A::StopScan),
+    also(S::Library, &[I::Key(Key::CTRL_F)], A::SearchLibrary),
+    also(S::Library, &[I::Key(Key::CTRL_R)], A::ShowRecentlyAdded),
+    also(S::Library, &[I::Key(Key::CTRL_O)], A::OpenSavedPlaylists),
     // searching the library
     also(S::SearchLibrary, &[ENTER, I::DoubleClick], A::AddToPlaylist),
     also(
@@ -385,7 +384,7 @@ pub const BINDINGS: &[Binding] = &[
     also(S::SavedPlaylists, &[DOWN], A::MoveDown),
     also(S::SavedPlaylists, &[ESC], A::Back),
     // the users
-    also(S::Users, &[SPACE, I::Key(Key::CtrlSpace)], A::SetReady),
+    also(S::Users, &[SPACE, I::Key(Key::CTRL_SPACE)], A::SetReady),
     // the playlist, and below it what is done about the playing video
     also(S::Playlist, &[I::DoubleClick], A::Play),
     also(S::Playlist, &[DEL], A::Remove),
@@ -398,13 +397,13 @@ pub const BINDINGS: &[Binding] = &[
     also(S::Playlist, &[PASTE], A::AddFromClipboard),
     also(S::Playlist, &[UP], A::MoveUp),
     also(S::Playlist, &[DOWN], A::MoveDown),
-    also(S::Playlist, &[I::Key(Key::CtrlShiftF)], A::SearchPlaylist),
-    also(S::Playlist, &[I::Key(Key::CtrlG)], A::GoToPlaying),
+    also(S::Playlist, &[I::Key(Key::CTRL_SHIFT_F)], A::SearchPlaylist),
+    also(S::Playlist, &[I::Key(Key::CTRL_G)], A::GoToPlaying),
     also(S::Playlist, &[UNDO], A::UndoPlaylistChange),
     also(S::Playlist, &[REDO], A::RedoPlaylistChange),
-    also(S::Playlist, &[I::Key(Key::CtrlShiftS)], A::ShareVideo),
-    also(S::Playlist, &[I::Key(Key::CtrlShiftS)], A::StopSharing),
-    also(S::Playlist, &[I::Key(Key::CtrlShiftX)], A::StreamFromUser),
+    also(S::Playlist, &[I::Key(Key::CTRL_SHIFT_S)], A::ShareVideo),
+    also(S::Playlist, &[I::Key(Key::CTRL_SHIFT_S)], A::StopSharing),
+    also(S::Playlist, &[I::Key(Key::CTRL_SHIFT_X)], A::StreamFromUser),
     // searching the playlist: it goes to one video
     also(S::SearchPlaylist, &[ENTER, I::DoubleClick], A::GoToVideo),
     also(S::SearchPlaylist, &[UP], A::MoveUp),
@@ -449,7 +448,10 @@ mod tests {
 
     /// Actions that share a key, of which the window offers one at a time
     /// (`ViewModel::offers`): its control shows the one there is.
-    const ONE_AT_A_TIME: &[[Action; 2]] = &[[A::ShareVideo, A::StopSharing]];
+    const ONE_AT_A_TIME: &[[Action; 2]] = &[
+        [A::ShareVideo, A::StopSharing],
+        [A::RescanLibrary, A::StopScan],
+    ];
 
     /// Every action offered: the key of two that share one is the first's.
     fn all(_: Action) -> bool {
@@ -460,10 +462,11 @@ mod tests {
     fn z_held_with_ctrl_undoes_and_with_shift_as_well_redoes() {
         let z = |c: &str, modifiers| Key::of(&keyboard::Key::Character(c.into()), modifiers);
         let ctrl = Modifiers::COMMAND;
-        assert_eq!(z("z", ctrl), Some(Key::Undo));
-        assert_eq!(z("Z", ctrl | Modifiers::SHIFT), Some(Key::Redo));
-        assert_eq!(z("z", ctrl | Modifiers::SHIFT), Some(Key::Redo));
-        assert_eq!(z("z", Modifiers::empty()), None, "a z typed");
+        assert_eq!(z("z", ctrl), Some(Key::UNDO));
+        assert_eq!(z("Z", ctrl | Modifiers::SHIFT), Some(Key::REDO));
+        assert_eq!(z("z", ctrl | Modifiers::SHIFT), Some(Key::REDO));
+        let typed = z("z", Modifiers::empty()).expect("a letter");
+        assert_eq!(lookup(Place::Window, typed, all), None, "a z typed");
     }
 
     #[test]
@@ -486,8 +489,11 @@ mod tests {
     #[test]
     fn actions_offered_one_at_a_time_share_their_keys() {
         for [first, second] in ONE_AT_A_TIME {
-            assert!(keys_of(*first).is_some(), "{first:?}");
-            assert_eq!(keys_of(*first), keys_of(*second));
+            assert!(keys_in(*first, Place::Window).is_some(), "{first:?}");
+            assert_eq!(
+                keys_in(*first, Place::Window),
+                keys_in(*second, Place::Window)
+            );
         }
         let sharing = |sharing: bool| {
             move |action| match action {
@@ -496,7 +502,7 @@ mod tests {
                 _ => true,
             }
         };
-        let key = Key::CtrlShiftS;
+        let key = Key::CTRL_SHIFT_S;
         assert_eq!(
             lookup(Place::Window, key, sharing(false)),
             Some(Action::ShareVideo)
@@ -529,14 +535,37 @@ mod tests {
             Action::SendMessage,
         ];
         for action in buttons {
-            assert!(keys_of(action).is_some(), "{action:?} has no key");
+            assert!(
+                keys_in(action, Place::Window).is_some(),
+                "{action:?} has no key"
+            );
         }
         assert_eq!(lookup(Place::Window, Key::F1, all), Some(Action::OpenHelp));
         assert_eq!(
-            lookup(Place::Window, Key::CtrlP, all),
+            lookup(Place::Window, Key::CTRL_P, all),
             Some(Action::OpenSettings)
         );
-        assert_eq!(lookup(Place::Settings, Key::CtrlP, all), None);
+        assert_eq!(lookup(Place::Settings, Key::CTRL_P, all), None);
+    }
+
+    /// A key's name is written from what is held and pressed: what the
+    /// help and a hover say is the key that works.
+    #[test]
+    fn a_key_is_named_by_what_is_held_and_pressed() {
+        let ctrl = if cfg!(target_os = "macos") {
+            "Cmd"
+        } else {
+            "Ctrl"
+        };
+        assert_eq!(Key::CTRL_SHIFT_F.name(), format!("{ctrl}+Shift+F"));
+        assert_eq!(Key::CTRL_P.name(), format!("{ctrl}+P"));
+        assert_eq!(Key::SHIFT_DOWN.name(), "Shift+Down");
+        assert_eq!(Key::F5.name(), "F5");
+        let pressed = Key::of(
+            &keyboard::Key::Character("F".into()),
+            Modifiers::COMMAND | Modifiers::SHIFT,
+        );
+        assert_eq!(pressed.map(Key::name), Some(Key::CTRL_SHIFT_F.name()));
     }
 
     #[test]
@@ -544,17 +573,39 @@ mod tests {
         let c = |c: &str, modifiers| Key::of(&keyboard::Key::Character(c.into()), modifiers);
         let ctrl = Modifiers::COMMAND;
         let shift = Modifiers::SHIFT;
-        assert_eq!(c("f", ctrl), Some(Key::CtrlF));
-        assert_eq!(c("F", ctrl | shift), Some(Key::CtrlShiftF));
-        assert_eq!(c("p", ctrl), Some(Key::CtrlP));
+        assert_eq!(c("f", ctrl), Some(Key::CTRL_F));
+        assert_eq!(c("F", ctrl | shift), Some(Key::CTRL_SHIFT_F));
+        assert_eq!(c("p", ctrl), Some(Key::CTRL_P));
         assert_eq!(c(",", ctrl), None, "a field types it");
-        assert_eq!(c("S", ctrl | shift), Some(Key::CtrlShiftS));
-        assert_eq!(c("s", ctrl), None, "nothing saves");
-        assert_eq!(c("f", Modifiers::empty()), None, "an f typed");
+        assert_eq!(c("S", ctrl | shift), Some(Key::CTRL_SHIFT_S));
+        let unbound = |key: Option<Key>| lookup(Place::Window, key.expect("a key"), all);
+        assert_eq!(unbound(c("s", ctrl)), None, "nothing saves");
+        assert_eq!(unbound(c("f", Modifiers::empty())), None, "an f typed");
         let named = |key: Named, modifiers| Key::of(&keyboard::Key::Named(key), modifiers);
-        assert_eq!(named(Named::Space, ctrl), Some(Key::CtrlSpace));
+        assert_eq!(named(Named::Space, ctrl), Some(Key::CTRL_SPACE));
         assert_eq!(named(Named::F1, Modifiers::empty()), Some(Key::F1));
         assert_eq!(named(Named::F5, Modifiers::empty()), Some(Key::F5));
+    }
+
+    /// A control of the main window has a key, which its hover says: no
+    /// row of the window's sections is triggered by its control alone.
+    /// The modals have Esc, and their controls are pressed with the mouse.
+    #[test]
+    fn nothing_in_the_window_is_triggered_by_its_control_alone() {
+        for binding in BINDINGS.iter().filter(|b| b.place() == Place::Window) {
+            assert!(!binding.inputs.is_empty(), "{binding:?} has no key");
+        }
+    }
+
+    /// A hover over Back in a modal names its key once.
+    #[test]
+    fn a_hover_names_the_keys_of_its_place() {
+        let esc = Key::ESC.name();
+        for place in PLACES.into_iter().filter(|place| *place != Place::Window) {
+            if let Some(keys) = keys_in(Action::Back, place) {
+                assert_eq!(keys, esc, "{place:?}");
+            }
+        }
     }
 
     #[test]
@@ -596,7 +647,7 @@ mod tests {
     fn what_lies_on_the_window_is_left_by_esc() {
         for section in Section::ALL {
             let place = section.place();
-            let leaves = lookup(place, Key::Esc, all) == Some(Action::Back);
+            let leaves = lookup(place, Key::ESC, all) == Some(Action::Back);
             assert_eq!(leaves, place != Place::Window, "{section:?}");
         }
     }
@@ -616,63 +667,57 @@ mod tests {
             let own = names.insert(name) || input == Input::Submit || input == ENTER;
             assert!(own, "{input:?} shares its name");
         }
-        for key in Key::ALL {
-            let bound = BINDINGS
-                .iter()
-                .any(|binding| binding.inputs.contains(&Input::Key(*key)));
-            assert!(bound, "{key:?} is bound nowhere");
-        }
     }
 
     #[test]
     fn a_key_of_the_window_is_the_key_of_the_table() {
         let named = |key: Named, modifiers| Key::of(&keyboard::Key::Named(key), modifiers);
         let none = Modifiers::empty();
-        assert_eq!(named(Named::ArrowUp, none), Some(Key::Up));
-        assert_eq!(named(Named::ArrowDown, none), Some(Key::Down));
+        assert_eq!(named(Named::ArrowUp, none), Some(Key::UP));
+        assert_eq!(named(Named::ArrowDown, none), Some(Key::DOWN));
         assert_eq!(
             named(Named::ArrowDown, Modifiers::SHIFT),
-            Some(Key::ShiftDown)
+            Some(Key::SHIFT_DOWN)
         );
-        assert_eq!(named(Named::Enter, none), Some(Key::Enter));
-        assert_eq!(named(Named::Escape, none), Some(Key::Esc));
-        assert_eq!(named(Named::Space, none), Some(Key::Space));
-        assert_eq!(named(Named::Delete, none), Some(Key::Del));
+        assert_eq!(named(Named::Enter, none), Some(Key::ENTER));
+        assert_eq!(named(Named::Escape, none), Some(Key::ESC));
+        assert_eq!(named(Named::Space, none), Some(Key::SPACE));
+        assert_eq!(named(Named::Delete, none), Some(Key::DEL));
         // with a modifier it is another key, and no row removes by it
-        assert_eq!(named(Named::Delete, Modifiers::SHIFT), None);
-        assert_eq!(named(Named::Tab, none), Some(Key::Tab));
-        assert_eq!(named(Named::Tab, Modifiers::SHIFT), None);
+        assert_ne!(named(Named::Delete, Modifiers::SHIFT), Some(Key::DEL));
+        assert_eq!(named(Named::Tab, none), Some(Key::TAB));
+        assert_ne!(named(Named::Tab, Modifiers::SHIFT), Some(Key::TAB));
 
         let v = keyboard::Key::Character("v".into());
-        assert_eq!(Key::of(&v, Modifiers::COMMAND), Some(Key::Paste));
-        assert_eq!(Key::of(&v, none), None);
+        assert_eq!(Key::of(&v, Modifiers::COMMAND), Some(Key::PASTE));
+        assert_ne!(Key::of(&v, none), Some(Key::PASTE));
     }
 
     #[test]
     fn a_key_means_what_its_place_binds_it_to() {
         assert_eq!(
-            lookup(Place::Window, Key::Space, all),
+            lookup(Place::Window, Key::SPACE, all),
             Some(Action::SetReady)
         );
-        assert_eq!(lookup(Place::Window, Key::Del, all), Some(Action::Remove));
-        assert_eq!(lookup(Place::Settings, Key::Space, all), None);
+        assert_eq!(lookup(Place::Window, Key::DEL, all), Some(Action::Remove));
+        assert_eq!(lookup(Place::Settings, Key::SPACE, all), None);
         // Enter in the settings is the action of a field, not of the place
-        assert_eq!(lookup(Place::Settings, Key::Enter, all), None);
+        assert_eq!(lookup(Place::Settings, Key::ENTER, all), None);
         assert_eq!(
-            lookup(Place::Search(Search::Playlist), Key::Enter, all),
+            lookup(Place::Search(Search::Playlist), Key::ENTER, all),
             Some(Action::GoToVideo)
         );
         // the playlist goes to one video, and one saved playlist is added
         assert_eq!(
-            lookup(Place::Search(Search::Playlist), Key::ShiftDown, all),
+            lookup(Place::Search(Search::Playlist), Key::SHIFT_DOWN, all),
             None
         );
         assert_eq!(
-            lookup(Place::Search(Search::Saved), Key::ShiftDown, all),
+            lookup(Place::Search(Search::Saved), Key::SHIFT_DOWN, all),
             None
         );
         assert_eq!(
-            lookup(Place::Search(Search::Recent), Key::ShiftDown, all),
+            lookup(Place::Search(Search::Recent), Key::SHIFT_DOWN, all),
             Some(Action::ExtendSelection)
         );
     }

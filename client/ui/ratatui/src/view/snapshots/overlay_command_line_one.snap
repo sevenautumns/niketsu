@@ -2,18 +2,18 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Command line────────────────────┐
-│Rescan library                  │
+│rescan                          │
 │Scan your library folders again.│
 │────────────────────────────────│
-│Rescan library                  │
+│rescan                          │
 └─────────────────────────────(1)┘
-:rescan l
+:resc
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 13..34 fg:Magenta
     1  0..1 fg:Magenta | 33..34 fg:Magenta
     2  0..1 fg:Magenta | 1..33 fg:DarkGray | 33..34 fg:Magenta
     3  0..1 fg:Magenta | 33..34 fg:Magenta
-    4  0..1 fg:Magenta | 1..9 UNDERLINED | 33..34 fg:Magenta
+    4  0..1 fg:Magenta | 1..5 UNDERLINED | 33..34 fg:Magenta
     5  0..30 fg:Magenta | 30..33 fg:DarkGray | 33..34 fg:Magenta
-    6  9..10 fg:Magenta REVERSED
+    6  5..6 fg:Magenta REVERSED

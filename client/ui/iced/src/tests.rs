@@ -1132,7 +1132,7 @@ async fn space_sets_ready_in_the_window_and_escape_leaves_a_modal() {
     assert_eq!(window.asked(), [ready.into()]);
 
     // a space typed into a field is text
-    window.type_key(Key::Space).await;
+    window.type_key(Key::SPACE).await;
     assert_eq!(window.asked(), []);
 
     let lie_on_the_window = [
@@ -1300,7 +1300,7 @@ async fn shift_and_down_take_the_next_video_in() {
 
     // not while the key is typed into a field, and not below a modal
     window.pick(FIRST).await;
-    window.type_key(Key::ShiftDown).await;
+    window.type_key(Key::SHIFT_DOWN).await;
     window.click(Action::OpenSettings.label()).await;
     window.press_with_shift(Named::ArrowDown).await;
     window.press(Named::Escape).await;
@@ -1514,7 +1514,7 @@ async fn del_removes_the_picked_videos_and_the_key_to_paste_adds_from_the_clipbo
     window.published();
     window.pick(FIRST).await;
     window.clipboard = Some("Pasted.mkv".into());
-    let (key, captured) = (Key::Paste, false);
+    let (key, captured) = (Key::PASTE, false);
     window.send(KeyPress { key, captured }).await;
     assert_eq!(
         window.asked_playlist(),
@@ -1523,8 +1523,8 @@ async fn del_removes_the_picked_videos_and_the_key_to_paste_adds_from_the_clipbo
 
     // both are a field's while it has the keyboard, and neither reaches
     // the playlist below what lies on the window
-    window.type_key(Key::Del).await;
-    window.type_key(Key::Paste).await;
+    window.type_key(Key::DEL).await;
+    window.type_key(Key::PASTE).await;
     window.click(Action::OpenSettings.label()).await;
     window.press(Named::Delete).await;
     window.send(KeyPress { key, captured }).await;
@@ -2382,7 +2382,7 @@ async fn the_help_lists_every_binding_in_the_words_of_core() {
             expected.push(binding.action.label().into());
             expected.push(binding.action.description().into());
             // nothing, for an action that its control alone triggers
-            let inputs: Vec<&str> = binding.inputs.iter().map(|input| input.name()).collect();
+            let inputs: Vec<String> = binding.inputs.iter().map(|input| input.name()).collect();
             expected.push(inputs.join(", "));
         }
 
@@ -2462,12 +2462,12 @@ fn help_texts(window: &Window) -> Vec<String> {
 async fn the_buttons_of_the_window_have_keys() {
     let mut window = Window::in_room().await;
     let opens = [
-        (Key::CtrlP, Place::Settings),
+        (Key::CTRL_P, Place::Settings),
         (Key::F1, Place::Help),
-        (Key::CtrlF, Place::Search(Search::Library)),
-        (Key::CtrlShiftF, Place::Search(Search::Playlist)),
-        (Key::CtrlR, Place::Search(Search::Recent)),
-        (Key::CtrlO, Place::Search(Search::Saved)),
+        (Key::CTRL_F, Place::Search(Search::Library)),
+        (Key::CTRL_SHIFT_F, Place::Search(Search::Playlist)),
+        (Key::CTRL_R, Place::Search(Search::Recent)),
+        (Key::CTRL_O, Place::Search(Search::Saved)),
     ];
     for (key, place) in opens {
         window
@@ -2482,7 +2482,7 @@ async fn the_buttons_of_the_window_have_keys() {
 
     window
         .send(KeyPress {
-            key: Key::CtrlSpace,
+            key: Key::CTRL_SPACE,
             captured: false,
         })
         .await;
@@ -2501,7 +2501,7 @@ async fn the_buttons_of_the_window_have_keys() {
     // sharing is started and stopped by the same key
     window
         .send(KeyPress {
-            key: Key::CtrlShiftS,
+            key: Key::CTRL_SHIFT_S,
             captured: false,
         })
         .await;
@@ -2510,7 +2510,7 @@ async fn the_buttons_of_the_window_have_keys() {
     window.published();
     window
         .send(KeyPress {
-            key: Key::CtrlShiftS,
+            key: Key::CTRL_SHIFT_S,
             captured: false,
         })
         .await;
@@ -2647,13 +2647,13 @@ async fn ctrl_z_undoes_only_while_no_field_has_the_keyboard() {
     let captured = false;
     window
         .send(KeyPress {
-            key: Key::Undo,
+            key: Key::UNDO,
             captured,
         })
         .await;
     window
         .send(KeyPress {
-            key: Key::Redo,
+            key: Key::REDO,
             captured,
         })
         .await;
@@ -2667,7 +2667,7 @@ async fn ctrl_z_undoes_only_while_no_field_has_the_keyboard() {
     window.focus(chat::MESSAGE).await;
     window
         .send(KeyPress {
-            key: Key::Undo,
+            key: Key::UNDO,
             captured,
         })
         .await;

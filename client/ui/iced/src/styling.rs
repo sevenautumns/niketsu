@@ -37,8 +37,6 @@ pub mod width {
     pub const MENU: f32 = 250.0;
     /// A modal with a form in it, at most.
     pub const FORM: f32 = 600.0;
-    /// What a hover over a control says of it, at most.
-    pub const HINT: f32 = 300.0;
 }
 
 /// The width of a frame, and of a line drawn as a mark.

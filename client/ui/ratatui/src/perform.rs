@@ -23,6 +23,7 @@ use crate::handler::{OverlayState, State};
 use crate::keymap::{self, Context, Key, Step};
 use crate::theme::ThemeSelection;
 use crate::view::{Mode, RatatuiView};
+use crate::widget::footer::Feedback;
 use crate::widget::login::LoginWidgetState;
 use crate::widget::nav::Navigate;
 use crate::widget::settings::Field;
@@ -476,48 +477,45 @@ impl RatatuiView {
         }
     }
 
-    /// Runs a line of the command line: an action by its label, and what
-    /// to do it to after it (`command::arguments`). A room or a password with
-    /// a space in it is written in double quotes: `join room "movie
-    /// night"`. An action without anything after its label, and one that
-    /// takes nothing, does what its key does. A line that names no action,
-    /// or nothing the action can be done to, is said to be so in the chat.
+    /// Runs a line of the command line: an action by its name, and what
+    /// to do it to after it (`command::arguments`). A name with a space in
+    /// it is written in double quotes where another follows it: `join
+    /// "movie night" secret`. What an action needs and is not given, or
+    /// cannot be done to, is an error. The footer says briefly that the
+    /// line ran, or why not.
     pub(crate) fn run_command(&mut self, line: &str) {
         if line.trim().is_empty() {
             return;
         }
         let done = match command::typed(line) {
-            None => Err(LineError::NoAction(line.trim().to_string())),
-            Some((action, "")) => {
-                self.perform(action, Step::Forward);
-                Ok(())
+            None => {
+                let word = line.split_whitespace().next().unwrap_or_default();
+                Err(LineError::NoAction(word.to_string()))
             }
             Some((action, rest)) => self.do_to(action, rest),
         };
-        if let Err(error) = done {
-            self.model.report(error);
-        }
         self.app.set_footer();
+        let feedback = match done {
+            Ok(()) => Feedback::ran(line.trim()),
+            Err(error) => Feedback::failed(error.sentence()),
+        };
+        self.app.footer_widget_state.show(feedback);
     }
 
-    /// Does `action` to `rest`, what was typed after its label: a value
-    /// for each of its parameters (`command::arguments`). What follows an
-    /// action that takes nothing is not looked at.
+    /// Does `action` to `rest`, what was typed after its name: a value for
+    /// each of its parameters. An action all of whose parameters may be
+    /// left off, and are, does what its key does.
     fn do_to(&mut self, action: Action, rest: &str) -> Result<(), LineError> {
-        let given = command::arguments(action, rest);
-        // the one value of an action that takes one; as typed, if its quote
-        // is not closed
-        let value = given
-            .as_ref()
-            .and_then(|values| values.first().cloned())
-            .unwrap_or_else(|| rest.to_string());
+        let given = command::arguments(action, rest)?;
+        command::needed(action, &given)?;
+        let [value, second] = [0, 1].map(|at| given.get(at).cloned().unwrap_or_default());
+        if given.is_empty() {
+            self.perform(action, Step::Forward);
+            return Ok(());
+        }
         match action {
             Action::SendMessage => self.model.send_message(value),
-            Action::JoinRoom => match given.as_deref() {
-                Some([room]) => self.change_room(room, ""),
-                Some([room, password]) => self.change_room(room, password),
-                _ => self.perform(action, Step::Forward),
-            },
+            Action::JoinRoom => self.change_room(&value, &second),
             Action::Play => {
                 let video = self.in_playlist(&value)?;
                 self.model.play(video);
@@ -530,25 +528,17 @@ impl RatatuiView {
                 let video = self.in_playlist(&value)?;
                 self.app.playlist_widget_state.jump_to_video(&video);
             }
-            Action::Move => match given.as_deref() {
-                // a position counts from 1
-                Some([name, position]) => {
-                    let video = self.in_playlist(name)?;
-                    let count = self.model.playlist.get_inner_arc().len();
-                    let to = position
-                        .parse::<usize>()
-                        .ok()
-                        .filter(|to| (1..=count).contains(to))
-                        .ok_or(LineError::NoPosition(position.clone()))?;
-                    self.move_to(&video, to - 1);
-                }
-                // without a position, the video is moved where the key
-                // moves it
-                _ => {
-                    self.in_playlist(&value)?;
-                    self.perform(action, Step::Forward);
-                }
-            },
+            // a position counts from 1
+            Action::Move => {
+                let video = self.in_playlist(&value)?;
+                let count = self.model.playlist.get_inner_arc().len();
+                let to = second
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|to| (1..=count).contains(to))
+                    .ok_or(LineError::NoPosition(second.clone()))?;
+                self.move_to(&video, to - 1);
+            }
             Action::AddToPlaylist => self.add_below_cursor(vec![Video::from(value.as_str())]),
             Action::AddLibraryFolder => {
                 let mut folders = self.model.config.get_inner().media_dirs;
