@@ -261,7 +261,9 @@ says it once it has answered, not while it looks.
 - Buttons: `primary` for the one main action of a view, at most one; `plain`
   for the rest; `destructive` for removal only. A button's colour never shows
   state.
-- A label is text, not a disabled button. Ready is a switch. Sharing and
+- A label is text, not a disabled button. Ready is a switch, `Good` while
+  it is on, as "Ready" is in the users; every other switch that is on is
+  the accent's. Sharing and
   streaming are buttons named by what they do, each disabled unless core
   says there is something to share (`can_share_video`) or to stream
   (`can_stream_from_user`); sharing can always be stopped.

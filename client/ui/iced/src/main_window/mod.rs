@@ -9,7 +9,7 @@ use super::widget::playlist::{self, PlaylistWidget};
 use super::widget::{Heading, chat, database, help, pane, rooms, search, settings};
 use crate::message::PaneResized;
 use crate::perform::Place;
-use crate::styling::space as gap;
+use crate::styling::{self, space as gap};
 
 /// Extra grabbable space around the pane split, in pixels.
 const RESIZE_LEEWAY: f32 = gap::M;
@@ -60,7 +60,8 @@ fn chat_pane(view_model: &ViewModel) -> Element<'_, Message> {
 fn controls(view_model: &ViewModel) -> Element<'_, Message> {
     let ready = toggler(view_model.user().ready)
         .label(Action::SetReady.label())
-        .on_toggle(|_| Action::SetReady.into());
+        .on_toggle(|_| Action::SetReady.into())
+        .style(styling::ready);
 
     // sharing can always be stopped
     let (share_action, offered) = match view_model.is_sharing() {

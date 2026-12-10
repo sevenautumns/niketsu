@@ -4,7 +4,7 @@
 //! size and no colour of its own; clippy holds it to that (`clippy.toml`).
 
 use iced::theme::palette::{Pair, darken, is_dark, lighten, mix};
-use iced::widget::{button, container, pick_list, progress_bar, text};
+use iced::widget::{button, container, pick_list, progress_bar, text, toggler};
 use iced::{Background, Border, Color, Font, Theme, border, font};
 use niketsu_core::ui::Tone;
 
@@ -308,6 +308,27 @@ pub fn insert_hint(theme: &Theme) -> Color {
     legible(theme.palette().background, theme.palette().primary)
 }
 
+/// How much of the knob of a switch that is on shows while the pointer is
+/// over it, as iced has it.
+const KNOB_POINTED: f32 = 0.5;
+
+/// The switch "Ready": on, it is `Good`, as "Ready" is in the users; off,
+/// it is as any other switch, whose on is the accent's.
+pub fn ready(theme: &Theme, status: toggler::Status) -> toggler::Style {
+    let style = toggler::default(theme, status);
+    let good = theme.extended_palette().success.base;
+    let knob = match status {
+        toggler::Status::Active { is_toggled: true } => good.text,
+        toggler::Status::Hovered { is_toggled: true } => good.text.scale_alpha(KNOB_POINTED),
+        _ => return style,
+    };
+    toggler::Style {
+        background: Background::Color(good.color),
+        foreground: Background::Color(knob),
+        ..style
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,6 +459,21 @@ mod tests {
             let ground = theme.palette().background;
             let moved = legible(ground, ground);
             assert!(moved.relative_contrast(ground) >= LEGIBLE, "{theme}");
+        }
+    }
+
+    #[test]
+    fn ready_on_is_good_and_off_as_any_switch() {
+        let on = toggler::Status::Active { is_toggled: true };
+        let off = toggler::Status::Active { is_toggled: false };
+        for theme in Theme::ALL {
+            let good = theme.extended_palette().success.base.color;
+            assert_eq!(
+                ready(theme, on).background,
+                Background::Color(good),
+                "{theme}"
+            );
+            assert_eq!(ready(theme, off), toggler::default(theme, off), "{theme}");
         }
     }
 }
