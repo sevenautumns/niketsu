@@ -20,7 +20,7 @@ styles, by row and columns
     1  0..1 fg:Magenta | 4..11 fg:Magenta BOLD | 105..106 fg:Magenta
     2  0..1 fg:Magenta | 1..105 fg:DarkGray | 105..106 fg:Magenta
   3-4  0..1 fg:Magenta | 105..106 fg:Magenta
-    5  0..1 fg:Magenta | 1..105 fg:Magenta bg:DarkGray BOLD | 105..106 fg:Magenta
+    5  0..1 fg:Magenta | 1..105 fg:Magenta bg:237 BOLD | 105..106 fg:Magenta
  6-10  0..1 fg:Magenta | 105..106 fg:Magenta
    11  0..102 fg:Magenta | 102..105 fg:DarkGray | 105..106 fg:Magenta
    12  27..28 fg:Magenta REVERSED

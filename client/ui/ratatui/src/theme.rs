@@ -49,7 +49,10 @@ impl Theme {
         good: Color::Green,
         warning: Color::Yellow,
         error: Color::Red,
-        cursor_bg: Color::DarkGray,
+        // a dark grey of the terminal's 256 colours: of its own sixteen none
+        // is sure to show beside its background and to leave the accent
+        // readable on it (its bright black is the brightest of greys in some)
+        cursor_bg: Color::Indexed(237),
     };
 
     pub const DRACULA: Self = Self {

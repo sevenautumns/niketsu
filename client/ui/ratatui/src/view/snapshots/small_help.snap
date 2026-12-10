@@ -22,6 +22,6 @@ styles, by row and columns
   1-2  0..1 fg:Magenta | 59..60 fg:Magenta
     3  0..1 fg:Magenta | 1..59 fg:DarkGray | 59..60 fg:Magenta
     4  0..1 fg:Magenta | 55..59 fg:DarkGray | 59..60 fg:Magenta
-    5  0..1 fg:Magenta | 2..59 fg:Magenta bg:DarkGray BOLD | 59..60 fg:Magenta
+    5  0..1 fg:Magenta | 2..59 fg:Magenta bg:237 BOLD | 59..60 fg:Magenta
  6-12  0..1 fg:Magenta | 59..60 fg:Magenta
    13  0..60 fg:Magenta
