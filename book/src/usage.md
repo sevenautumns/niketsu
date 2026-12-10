@@ -164,7 +164,7 @@ Every button of the window has a key that works while you type in a field:
 | `Ctrl+Shift+S` | Share this video, or stop sharing |
 | `Ctrl+Shift+X` | Stream from another user |
 
-On macOS it is `Cmd` in place of `Ctrl`.
+On macOS it is `Cmd` in place of `Ctrl`, and **Ready** is `Space` alone.
 
 In the terminal the bottom row lists the keys of the pane you are in. `?`
 opens the help, which lists every action and its key; `/` in it filters them

@@ -338,7 +338,9 @@ says it once it has answered, not while it looks.
   function key, so that it holds while a field has the keyboard: F1 the
   help, Ctrl+P the settings, Ctrl+F, Ctrl+Shift+F, Ctrl+G, Ctrl+R and
   Ctrl+O what the list of searches holds, F5 rescans and stops a scan,
-  Ctrl+Space sets ready, Ctrl+Shift+S shares and stops sharing, whichever its button shows,
+  Ctrl+Space sets ready (on macOS, where Cmd with Space is the system's,
+  Ready has Space alone, and a field types a space: the switch is its
+  control then), Ctrl+Shift+S shares and stops sharing, whichever its button shows,
   Ctrl+Shift+X streams. No key of the window writes a character, as Ctrl
   with a comma does, which a field would type. A key is what is held and
   what is pressed (`shortcuts::Key`): its name is written from that, and a
