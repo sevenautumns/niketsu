@@ -9,6 +9,7 @@ use multiaddr::PeerId;
 use serde::{Deserialize, Serialize};
 
 use crate::playlist::{Playlist, Video};
+use crate::room::HistorySteps;
 use crate::user::User;
 
 /// A session with the room began, which `host` hosts: this core's own
@@ -54,11 +55,11 @@ pub struct RoomStateMsg {
     /// judged by the offset it keeps.
     pub jumps: u64,
     pub playlist: Option<Playlist>,
-    /// The number of the playlist in the room's history of it. A follower
-    /// keeps the playlists it was sent under their number, so that it can
-    /// tell an undo or a redo from a change.
+    /// Where the playlist is in the room's history of it. None from a host
+    /// that keeps no history, as those of a version before it do: such a
+    /// host cannot read an undo or a redo, so it is not asked for one.
     #[serde(default)]
-    pub history: u64,
+    pub history: Option<PlaylistHistoryMsg>,
     pub video: Option<Video>,
     #[serde(with = "serde_millis")]
     pub position: Duration,
@@ -66,6 +67,19 @@ pub struct RoomStateMsg {
     pub speed: f64,
     /// Every user of the room, the host's own included, by peer id.
     pub users: BTreeMap<PeerId, User>,
+}
+
+/// Where the room's playlist is in its host's history of it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistHistoryMsg {
+    /// The number of the playlist. A follower keeps the playlists it was
+    /// sent under their number, so that it can tell an undo or a redo from
+    /// a change, and go on with the history if it becomes the host.
+    pub number: u64,
+    /// What the host can step to. A follower that joined late keeps a
+    /// shorter history than its host, so it goes by these.
+    pub steps: HistorySteps,
 }
 
 /// What a user wants of the room. The host decides and publishes the

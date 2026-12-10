@@ -16,7 +16,7 @@ use tracing::{debug, warn};
 
 use crate::CoreModel;
 use crate::chunk::SharedFile;
-use crate::communicator::{Intent, RoomStateMsg};
+use crate::communicator::{Intent, PlaylistHistoryMsg, RoomStateMsg};
 use crate::player::Source;
 use crate::player::offset::{ALIGNMENT, Offset};
 use crate::playlist::{Playlist, Video, VideoInner};
@@ -305,6 +305,15 @@ impl CoreModel {
         self.handle_intent(self.me(), intent);
     }
 
+    /// What the room's playlist can step to along its history: for a
+    /// follower, what its host said, whose history may be the longer.
+    pub(crate) fn history_steps(&self) -> HistorySteps {
+        match &self.role {
+            Role::Follower { sync, .. } => sync.steps,
+            Role::Authority(_) => self.state.history.steps(),
+        }
+    }
+
     /// Announces our own status.
     pub fn publish_status(&mut self) {
         let user = self.own_user();
@@ -372,10 +381,20 @@ impl CoreModel {
             sync.playlist = playlist;
         }
         // the history is kept also from a state that is not taken, as the
-        // playlist is
-        match std::mem::replace(&mut sync.seeded, true) {
-            true => self.state.history.follow(msg.history, &sync.playlist),
-            false => self.state.history = History::seeded(msg.history, sync.playlist.clone()),
+        // playlist is; a host that keeps none leaves nothing to step to
+        match msg.history {
+            Some(PlaylistHistoryMsg { number, steps }) => {
+                sync.steps = steps;
+                match std::mem::replace(&mut sync.seeded, true) {
+                    true => self.state.history.follow(number, &sync.playlist),
+                    false => self.state.history = History::seeded(number, sync.playlist.clone()),
+                }
+            }
+            None => {
+                sync.steps = HistorySteps::default();
+                sync.seeded = false;
+                self.state.history = History::new(sync.playlist.clone());
+            }
         }
         if !sync.admits(msg.users.get(&me)) {
             return debug!(
@@ -419,7 +438,7 @@ impl CoreModel {
         if playlist_changed || video_changed {
             self.save_playlist();
         }
-        let steps = self.state.history.steps();
+        let steps = self.history_steps();
         if self.followed.steps != steps {
             self.followed.steps = steps;
             self.ui.playlist_steps(steps);
@@ -563,7 +582,10 @@ impl CoreModel {
         let state = RoomStateMsg {
             jumps: timeline.jumps(),
             playlist: Some(self.state.playlist.clone()),
-            history: self.state.history.number(),
+            history: Some(PlaylistHistoryMsg {
+                number: self.state.history.number(),
+                steps: self.state.history.steps(),
+            }),
             video: self.state.video.clone(),
             position: timeline.position_at(now),
             paused: timeline.paused(),

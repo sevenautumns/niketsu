@@ -10,7 +10,7 @@ use enum_dispatch::enum_dispatch;
 use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver as MpscReceiver, UnboundedSender as MpscSender};
 use tokio::time::Instant;
-use tracing::{Level, trace};
+use tracing::{Level, debug, trace};
 
 use super::communicator::Intent;
 use super::player::Source;
@@ -101,13 +101,21 @@ pub enum PlaylistStep {
     Redo,
 }
 
+/// Asked for only where the history has that step: a host that keeps no
+/// history, one of a version before it, cannot read the intent and would
+/// end the stream of whoever sent it.
 impl EventHandler for PlaylistStep {
     fn handle(self, model: &mut CoreModel) {
         trace!(step = ?self, "playlist step message");
-        model.request(match self {
-            PlaylistStep::Undo => Intent::UndoPlaylist,
-            PlaylistStep::Redo => Intent::RedoPlaylist,
-        });
+        let steps = model.history_steps();
+        let (there, intent) = match self {
+            PlaylistStep::Undo => (steps.undo, Intent::UndoPlaylist),
+            PlaylistStep::Redo => (steps.redo, Intent::RedoPlaylist),
+        };
+        if !there {
+            return debug!(step = ?self, "nothing in the playlist's history to step to");
+        }
+        model.request(intent);
     }
 }
 

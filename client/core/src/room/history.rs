@@ -5,6 +5,8 @@
 
 use std::collections::VecDeque;
 
+use serde::{Deserialize, Serialize};
+
 use crate::playlist::Playlist;
 
 /// How many playlists a history keeps, the current one included. The
@@ -12,7 +14,7 @@ use crate::playlist::Playlist;
 pub const PLAYLIST_CHANGES_KEPT: usize = 500;
 
 /// Where a history is: whether there is a change to undo, and one to redo.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct HistorySteps {
     pub undo: bool,
     pub redo: bool,

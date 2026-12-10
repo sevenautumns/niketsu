@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use niketsu_core::chunk::SharedFile;
 use niketsu_core::communicator::{
-    ConnectedMsg, DisconnectedMsg, Intent, PeerIntentMsg, RoomStateMsg,
+    ConnectedMsg, DisconnectedMsg, Intent, OutgoingMessage, PeerIntentMsg, RoomStateMsg,
 };
 use niketsu_core::player::{
     PlayerPause, PlayerPositionChange, PlayerSpeedChange, PlayerStart, Source,
@@ -2320,6 +2320,50 @@ async fn an_undo_by_a_client_is_the_rooms_and_everyone_can_redo_it() {
     }
 }
 
+/// A host of a version before the playlist's history publishes no history,
+/// and cannot read an undo or a redo: its stream to whoever sent one would
+/// end. Its followers have nothing to step to, and ask for no step.
+#[tokio::test(start_paused = true)]
+async fn a_host_that_keeps_no_history_is_asked_for_no_step() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &["ep1", "ep2"]);
+    let bob = room.join("bob", &["ep1", "ep2"]);
+    room.pump();
+    room.peer(alice).act(ui::PlaylistChange {
+        playlist: Playlist::from_iter(["ep1"]),
+    });
+    room.pump();
+    assert!(room.peer(bob).ui.state().playlist_steps.undo);
+
+    // alice's states reach bob as a host of the version before writes them
+    room.peer(alice).act(ui::PlaylistChange {
+        playlist: Playlist::from_iter(["ep1", "ep2"]),
+    });
+    let as_before = |msg| match msg {
+        OutgoingMessage::RoomState(state) => OutgoingMessage::RoomState(RoomStateMsg {
+            history: None,
+            ..state
+        }),
+        msg => msg,
+    };
+    let held = room.hold(alice).into_iter().map(as_before).collect();
+    room.release(alice, held);
+
+    let peer = room.peer(bob);
+    assert_eq!(peer.playlist(), Playlist::from_iter(["ep1", "ep2"]));
+    assert_eq!(peer.ui.state().playlist_steps, HistorySteps::default());
+    peer.act(ui::PlaylistStep::Undo);
+    peer.act(ui::PlaylistStep::Redo);
+    let sent = room.hold(bob);
+    let step = |msg: &OutgoingMessage| {
+        matches!(
+            msg,
+            OutgoingMessage::Intent(Intent::UndoPlaylist | Intent::RedoPlaylist)
+        )
+    };
+    assert!(!sent.iter().any(step), "{sent:?}");
+}
+
 /// The history of the playlist goes on when another user hosts the room:
 /// the new host undoes what was changed under the old one.
 #[tokio::test(start_paused = true)]
@@ -2340,8 +2384,15 @@ async fn the_history_of_the_playlist_outlives_its_host() {
     room.peer(bob).act(ui::PlaylistStep::Undo);
     room.pump();
 
+    // alice's own copy began with bob's first state, so she goes by what
+    // bob can step to
+    let both = HistorySteps {
+        undo: true,
+        redo: true,
+    };
     for who in [alice, bob] {
         assert_eq!(room.peer(who).playlist(), Playlist::from_iter(["ep1"]));
+        assert_eq!(room.peer(who).ui.state().playlist_steps, both);
     }
     room.peer(alice).act(ui::PlaylistStep::Redo);
     room.pump();

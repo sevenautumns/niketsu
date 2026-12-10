@@ -9,6 +9,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use crate::playlist::Playlist;
+use crate::room::HistorySteps;
 use crate::user::User;
 
 /// Number of round-trip samples the delay estimate is taken over. The
@@ -61,6 +62,9 @@ pub struct ClientSync {
     /// Whether this session's history of the playlist began: it begins
     /// with the first playlist the host sends.
     pub seeded: bool,
+    /// What the host can step to in the playlist's history, as it sent it
+    /// last: nothing, from a host that keeps no history.
+    pub steps: HistorySteps,
 }
 
 impl ClientSync {
