@@ -116,6 +116,8 @@ pub enum Context {
     VideoName,
     CommandLine,
     Help,
+    /// The filter of the help, while it is typed into.
+    HelpFilter,
 }
 
 impl Context {
@@ -129,10 +131,16 @@ impl Context {
         }
     }
 
-    /// Whether the bindings of `other` hold here: it is this context, or
-    /// the one this is a part of.
-    fn has(self, other: Context) -> bool {
-        self == other || self.within() == Some(other)
+    /// The tab of the help this context is listed on: its own, or that of
+    /// the context it is a part of, or for the filter of the help the
+    /// help's own. The filter is no part of the help: the keys of the help
+    /// do not hold while it is typed into.
+    pub const fn listed_on(self) -> Context {
+        match (self, self.within()) {
+            (Context::HelpFilter, _) => Context::Help,
+            (_, Some(whole)) => whole,
+            (context, None) => context,
+        }
     }
 
     /// What the help calls the context: the title of the pane, or the
@@ -151,20 +159,21 @@ impl Context {
             | Context::SettingsJoinOnStart
             | Context::SettingsKeepSharing
             | Context::SettingsTheme => Action::OpenSettings.label(),
-            Context::LibraryFolders => Action::OpenLibraryFolders.label(),
+            Context::LibraryFolders => Action::OpenLibraryFolders.title(),
             Context::SearchLibrary => Action::SearchLibrary.label(),
             Context::SearchPlaylist => Action::SearchPlaylist.label(),
-            Context::SavedPlaylists => Action::OpenSavedPlaylists.label(),
+            Context::SavedPlaylists => Action::OpenSavedPlaylists.title(),
             Context::VideoName => Action::ShowFullName.label(),
             Context::CommandLine => Action::OpenCommandLine.label(),
             Context::Help => Action::OpenHelp.label(),
+            Context::HelpFilter => Action::FilterHelp.label(),
         }
     }
 
     /// The contexts the help has a tab for: every one that is not a part
     /// of another.
     pub fn tabs() -> impl Iterator<Item = Context> {
-        Context::iter().filter(|context| context.within().is_none())
+        Context::iter().filter(|context| context.listed_on() == *context)
     }
 }
 
@@ -406,7 +415,15 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Help, &[K::PageDown], A::PageDown),
     bind(C::Help, &[K::Home], A::MoveToFirst),
     bind(C::Help, &[K::End], A::MoveToLast),
+    show(C::Help, &[K::Char('/')], A::FilterHelp),
     show(C::Help, &[K::Esc, K::Char('?')], A::Back),
+    // the filter of the help: what is typed goes into it, Enter keeps it and
+    // Esc drops it, and either goes back to the tabs
+    field(C::HelpFilter, A::FilterHelp),
+    bind(C::HelpFilter, &[K::Up], A::MoveUp),
+    bind(C::HelpFilter, &[K::Down], A::MoveDown),
+    show(C::HelpFilter, &[K::Enter], A::Confirm),
+    show(C::HelpFilter, &[K::Esc], A::Back),
 ];
 
 /// What `key` triggers in `context`, and which way it steps.
@@ -455,7 +472,7 @@ pub fn listed(tab: Context) -> impl Iterator<Item = &'static Binding> {
     let typed = TYPED.iter().filter(move |_| tab == Context::CommandLine);
     KEYMAP
         .iter()
-        .filter(move |binding| binding.context.has(tab))
+        .filter(move |binding| binding.context.listed_on() == tab)
         .chain(typed)
 }
 
@@ -505,7 +522,9 @@ mod tests {
     #[test]
     fn every_context_is_listed_under_a_tab_of_the_help() {
         for context in Context::iter() {
-            let tabs = Context::tabs().filter(|tab| context.has(*tab)).count();
+            let tabs = Context::tabs()
+                .filter(|tab| context.listed_on() == *tab)
+                .count();
             assert_eq!(tabs, 1, "{context:?}");
         }
     }

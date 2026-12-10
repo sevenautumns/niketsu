@@ -267,6 +267,9 @@ impl App {
                     Field::Theme => Context::SettingsTheme,
                 }
             }
+            (Mode::Overlay, Some(OverlayState::Help(_))) if self.help_widget_state.filtering() => {
+                Context::HelpFilter
+            }
             (Mode::Overlay, Some(overlay)) => overlay.context(),
             (Mode::Entered, _) => self.state.context(),
             (Mode::Normal, _) | (Mode::Overlay, None) => Context::Panes,

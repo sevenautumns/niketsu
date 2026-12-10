@@ -19,8 +19,8 @@ source: client/ui/ratatui/src/view/tests.rs
 │  Go to video                          Move to the video the search found.                                            │
 │  Undo                                 Set the playlist back to how it was before its last change, for the whole room.│
 │  Redo                                 Make the playlist change that was undone again, for the whole room.            │
-│  Library folders                      Choose the folders your library is scanned from.                               │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────(42)┘
+│  Choose library folders               Choose the folders your library is scanned from.                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────(43)┘
 : Name of an action
 
 styles, by row and columns

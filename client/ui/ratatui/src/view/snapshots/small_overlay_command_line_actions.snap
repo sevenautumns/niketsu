@@ -14,7 +14,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │  Add to playlist                      Add the videos to the playlist, bel│
 │  Add from clipboard                   Add the name or URL in the clipboar│
 │  Extend selection                     Move to another video, and take it │
-└──────────────────────────────────────────────────────────────────────(42)┘
+└──────────────────────────────────────────────────────────────────────(43)┘
 : Name of an action
 
 styles, by row and columns

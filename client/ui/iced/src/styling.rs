@@ -4,7 +4,7 @@
 //! size and no colour of its own; clippy holds it to that (`clippy.toml`).
 
 use iced::theme::palette::{darken, is_dark, lighten};
-use iced::widget::{button, container, progress_bar, text};
+use iced::widget::{button, container, pick_list, progress_bar, text};
 use iced::{Background, Border, Color, Font, Theme, border, font};
 use niketsu_core::ui::Tone;
 
@@ -37,6 +37,8 @@ pub mod width {
     pub const MENU: f32 = 250.0;
     /// A modal with a form in it, at most.
     pub const FORM: f32 = 600.0;
+    /// What a hover over a control says of it, at most.
+    pub const HINT: f32 = 300.0;
 }
 
 /// The width of a frame, and of a line drawn as a mark.
@@ -116,6 +118,26 @@ pub fn plain(theme: &Theme, status: button::Status) -> button::Style {
 /// A removal, and nothing else.
 pub fn destructive(theme: &Theme, status: button::Status) -> button::Style {
     rounded(button::danger(theme, status))
+}
+
+/// A list to pick an action from, closed: it looks like the plain button
+/// it is, and says what it holds where a list shows what is picked.
+pub fn action_list(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
+    let hovered = match status {
+        pick_list::Status::Active => button::Status::Active,
+        pick_list::Status::Hovered | pick_list::Status::Opened { .. } => button::Status::Hovered,
+    };
+    let button = plain(theme, hovered);
+    let background = button
+        .background
+        .unwrap_or(Background::Color(theme.palette().background));
+    pick_list::Style {
+        text_color: button.text_color,
+        placeholder_color: button.text_color,
+        handle_color: button.text_color,
+        background,
+        border: button.border,
+    }
 }
 
 fn rounded(style: button::Style) -> button::Style {

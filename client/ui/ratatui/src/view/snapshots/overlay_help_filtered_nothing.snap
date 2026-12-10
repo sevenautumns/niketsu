@@ -1,0 +1,33 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│                                                                         │
+│                                                                         │
+│undoqqq                                                                  │
+│Filter──────────────────────────────────────────────────────────────────0│
+│ Nothing found                                                           │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ Enter: Confirm, Esc: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta
+  1-2  0..1 fg:Magenta | 74..75 fg:Magenta
+    3  0..1 fg:Magenta | 8..9 fg:Magenta REVERSED | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 73..74 fg:DarkGray | 74..75 fg:Magenta
+    5  0..1 fg:Magenta | 2..74 fg:DarkGray | 74..75 fg:Magenta
+ 6-18  0..1 fg:Magenta | 74..75 fg:Magenta
+   19  0..75 fg:Magenta

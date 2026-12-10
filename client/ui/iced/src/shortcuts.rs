@@ -40,25 +40,81 @@ pub enum Key {
     /// The key the system redoes with: Z, held with Shift and with Ctrl or
     /// Cmd.
     Redo,
+    F1,
+    F5,
+    /// The keys below are held with Ctrl, or with Cmd on macOS, so that a
+    /// field that has the keyboard leaves them to the window. A field types
+    /// what a key held with Ctrl writes as a character, so none of them is
+    /// a comma or a space but Ctrl+Space, which writes none.
+    CtrlP,
+    CtrlSpace,
+    CtrlF,
+    CtrlShiftF,
+    CtrlG,
+    CtrlO,
+    CtrlR,
+    CtrlShiftS,
+    CtrlShiftX,
 }
 
 impl Key {
+    /// Every key the table can name.
+    pub const ALL: &'static [Key] = &[
+        Key::Up,
+        Key::Down,
+        Key::ShiftDown,
+        Key::Enter,
+        Key::Esc,
+        Key::Space,
+        Key::Tab,
+        Key::Del,
+        Key::Paste,
+        Key::Undo,
+        Key::Redo,
+        Key::F1,
+        Key::F5,
+        Key::CtrlP,
+        Key::CtrlSpace,
+        Key::CtrlF,
+        Key::CtrlShiftF,
+        Key::CtrlG,
+        Key::CtrlO,
+        Key::CtrlR,
+        Key::CtrlShiftS,
+        Key::CtrlShiftX,
+    ];
+
     /// The key of a press the window was told of, if the table can name it.
     pub fn of(key: &keyboard::Key, modifiers: Modifiers) -> Option<Key> {
+        let command = modifiers.command();
+        let shift = modifiers.shift();
         let key = match key.as_ref() {
             keyboard::Key::Named(Named::ArrowUp) => Key::Up,
-            keyboard::Key::Named(Named::ArrowDown) if modifiers.shift() => Key::ShiftDown,
+            keyboard::Key::Named(Named::ArrowDown) if shift => Key::ShiftDown,
             keyboard::Key::Named(Named::ArrowDown) => Key::Down,
             keyboard::Key::Named(Named::Enter) => Key::Enter,
             keyboard::Key::Named(Named::Escape) => Key::Esc,
+            keyboard::Key::Named(Named::Space) if command => Key::CtrlSpace,
             keyboard::Key::Named(Named::Space) => Key::Space,
             keyboard::Key::Named(Named::Tab) if modifiers.is_empty() => Key::Tab,
             keyboard::Key::Named(Named::Delete) if modifiers.is_empty() => Key::Del,
-            keyboard::Key::Character("v") if modifiers.command() => Key::Paste,
-            keyboard::Key::Character("z" | "Z") if modifiers.command() && modifiers.shift() => {
-                Key::Redo
-            }
-            keyboard::Key::Character("z") if modifiers.command() => Key::Undo,
+            keyboard::Key::Named(Named::F1) if modifiers.is_empty() => Key::F1,
+            keyboard::Key::Named(Named::F5) if modifiers.is_empty() => Key::F5,
+            // with Shift held a letter may come as its capital
+            keyboard::Key::Character(c) if command => match (c.to_lowercase().as_str(), shift) {
+                ("v", false) => Key::Paste,
+                ("z", false) => Key::Undo,
+                ("z", true) => Key::Redo,
+                ("p", false) => Key::CtrlP,
+                ("f", false) => Key::CtrlF,
+                ("f", true) => Key::CtrlShiftF,
+                ("g", false) => Key::CtrlG,
+                ("o", false) => Key::CtrlO,
+                ("r", false) => Key::CtrlR,
+                ("s", true) => Key::CtrlShiftS,
+                ("x", true) => Key::CtrlShiftX,
+                _ => return None,
+            },
             _ => return None,
         };
         Some(key)
@@ -66,6 +122,7 @@ impl Key {
 
     /// The key as the help writes it.
     pub const fn name(self) -> &'static str {
+        const MAC: bool = cfg!(target_os = "macos");
         match self {
             Key::Up => "Up",
             Key::Down => "Down",
@@ -75,12 +132,32 @@ impl Key {
             Key::Space => "Space",
             Key::Tab => "Tab",
             Key::Del => "Del",
-            Key::Paste if cfg!(target_os = "macos") => "Cmd+V",
+            Key::F1 => "F1",
+            Key::F5 => "F5",
+            Key::Paste if MAC => "Cmd+V",
             Key::Paste => "Ctrl+V",
-            Key::Undo if cfg!(target_os = "macos") => "Cmd+Z",
+            Key::Undo if MAC => "Cmd+Z",
             Key::Undo => "Ctrl+Z",
-            Key::Redo if cfg!(target_os = "macos") => "Cmd+Shift+Z",
+            Key::Redo if MAC => "Cmd+Shift+Z",
             Key::Redo => "Ctrl+Shift+Z",
+            Key::CtrlP if MAC => "Cmd+P",
+            Key::CtrlP => "Ctrl+P",
+            Key::CtrlSpace if MAC => "Cmd+Space",
+            Key::CtrlSpace => "Ctrl+Space",
+            Key::CtrlF if MAC => "Cmd+F",
+            Key::CtrlF => "Ctrl+F",
+            Key::CtrlShiftF if MAC => "Cmd+Shift+F",
+            Key::CtrlShiftF => "Ctrl+Shift+F",
+            Key::CtrlG if MAC => "Cmd+G",
+            Key::CtrlG => "Ctrl+G",
+            Key::CtrlO if MAC => "Cmd+O",
+            Key::CtrlO => "Ctrl+O",
+            Key::CtrlR if MAC => "Cmd+R",
+            Key::CtrlR => "Ctrl+R",
+            Key::CtrlShiftS if MAC => "Cmd+Shift+S",
+            Key::CtrlShiftS => "Ctrl+Shift+S",
+            Key::CtrlShiftX if MAC => "Cmd+Shift+X",
+            Key::CtrlShiftX => "Ctrl+Shift+X",
         }
     }
 }
@@ -149,16 +226,16 @@ impl Section {
     /// action that opens it.
     pub const fn title(self) -> &'static str {
         match self {
-            Section::Settings => Action::OpenSettings.label(),
+            Section::Settings => Action::OpenSettings.title(),
             Section::Chat => Pane::Chat.title(),
             Section::Library => Pane::Library.title(),
-            Section::SearchLibrary => Search::Library.opens().label(),
-            Section::RecentlyAdded => Search::Recent.opens().label(),
-            Section::SavedPlaylists => Search::Saved.opens().label(),
+            Section::SearchLibrary => Search::Library.opens().title(),
+            Section::RecentlyAdded => Search::Recent.opens().title(),
+            Section::SavedPlaylists => Search::Saved.opens().title(),
             Section::Users => Pane::Users.title(),
             Section::Playlist => Pane::Playlist.title(),
-            Section::SearchPlaylist => Search::Playlist.opens().label(),
-            Section::Help => Action::OpenHelp.label(),
+            Section::SearchPlaylist => Search::Playlist.opens().title(),
+            Section::Help => Action::OpenHelp.title(),
         }
     }
 
@@ -201,6 +278,29 @@ impl Binding {
         let names: Vec<&str> = self.inputs.iter().map(|input| input.name()).collect();
         names.join(separator)
     }
+
+    /// Where its keys hold: where the section is, but for an action that
+    /// opens the section, which is pressed from the window.
+    pub const fn place(&self) -> Place {
+        match self.action {
+            A::OpenSettings | A::OpenHelp => Place::Window,
+            _ => self.section.place(),
+        }
+    }
+}
+
+/// The keys that trigger `action` from its control's place, as a hover
+/// over the control says them: none for an action only its control or the
+/// mouse triggers.
+pub fn keys_of(action: Action) -> Option<String> {
+    let names: Vec<&str> = BINDINGS
+        .iter()
+        .filter(|binding| binding.action == action)
+        .flat_map(|binding| binding.inputs)
+        .filter(|input| matches!(input, Input::Key(_) | Input::Submit))
+        .map(|input| input.name())
+        .collect();
+    (!names.is_empty()).then(|| names.join(", "))
 }
 
 /// An action that its control triggers, and nothing else.
@@ -232,7 +332,7 @@ const REDO: Input = I::Key(Key::Redo);
 /// Every binding. Rows of a section are in the order the help lists them.
 pub const BINDINGS: &[Binding] = &[
     // the settings: Enter is the action of the field it is pressed in
-    control(S::Settings, A::OpenSettings),
+    also(S::Settings, &[I::Key(Key::CtrlP)], A::OpenSettings),
     also(S::Settings, &[I::Submit], A::JoinRoom),
     also(S::Settings, &[I::Submit], A::SetRelay),
     also(S::Settings, &[I::Submit], A::SetPort),
@@ -249,11 +349,11 @@ pub const BINDINGS: &[Binding] = &[
     // the chat
     also(S::Chat, &[I::Submit], A::SendMessage),
     // the library
-    control(S::Library, A::RescanLibrary),
+    also(S::Library, &[I::Key(Key::F5)], A::RescanLibrary),
     control(S::Library, A::StopScan),
-    control(S::Library, A::SearchLibrary),
-    control(S::Library, A::ShowRecentlyAdded),
-    control(S::Library, A::OpenSavedPlaylists),
+    also(S::Library, &[I::Key(Key::CtrlF)], A::SearchLibrary),
+    also(S::Library, &[I::Key(Key::CtrlR)], A::ShowRecentlyAdded),
+    also(S::Library, &[I::Key(Key::CtrlO)], A::OpenSavedPlaylists),
     // searching the library
     also(S::SearchLibrary, &[ENTER, I::DoubleClick], A::AddToPlaylist),
     also(
@@ -285,7 +385,7 @@ pub const BINDINGS: &[Binding] = &[
     also(S::SavedPlaylists, &[DOWN], A::MoveDown),
     also(S::SavedPlaylists, &[ESC], A::Back),
     // the users
-    also(S::Users, &[SPACE], A::SetReady),
+    also(S::Users, &[SPACE, I::Key(Key::CtrlSpace)], A::SetReady),
     // the playlist, and below it what is done about the playing video
     also(S::Playlist, &[I::DoubleClick], A::Play),
     also(S::Playlist, &[DEL], A::Remove),
@@ -298,30 +398,34 @@ pub const BINDINGS: &[Binding] = &[
     also(S::Playlist, &[PASTE], A::AddFromClipboard),
     also(S::Playlist, &[UP], A::MoveUp),
     also(S::Playlist, &[DOWN], A::MoveDown),
-    control(S::Playlist, A::SearchPlaylist),
-    control(S::Playlist, A::GoToPlaying),
+    also(S::Playlist, &[I::Key(Key::CtrlShiftF)], A::SearchPlaylist),
+    also(S::Playlist, &[I::Key(Key::CtrlG)], A::GoToPlaying),
     also(S::Playlist, &[UNDO], A::UndoPlaylistChange),
     also(S::Playlist, &[REDO], A::RedoPlaylistChange),
-    control(S::Playlist, A::ShareVideo),
-    control(S::Playlist, A::StopSharing),
-    control(S::Playlist, A::StreamFromUser),
+    also(S::Playlist, &[I::Key(Key::CtrlShiftS)], A::ShareVideo),
+    also(S::Playlist, &[I::Key(Key::CtrlShiftS)], A::StopSharing),
+    also(S::Playlist, &[I::Key(Key::CtrlShiftX)], A::StreamFromUser),
     // searching the playlist: it goes to one video
     also(S::SearchPlaylist, &[ENTER, I::DoubleClick], A::GoToVideo),
     also(S::SearchPlaylist, &[UP], A::MoveUp),
     also(S::SearchPlaylist, &[DOWN], A::MoveDown),
     also(S::SearchPlaylist, &[ESC], A::Back),
     // the help
-    control(S::Help, A::OpenHelp),
+    also(S::Help, &[I::Key(Key::F1)], A::OpenHelp),
+    // a field, which has the keyboard while the help is open
+    control(S::Help, A::FilterHelp),
     also(S::Help, &[ESC], A::Back),
 ];
 
-/// What `key` triggers in `place`.
-pub fn lookup(place: Place, key: Key) -> Option<Action> {
+/// What `key` triggers in `place`, of the actions the window `offers`
+/// there: of two that share a key, the one its control shows.
+pub fn lookup(place: Place, key: Key, offers: impl Fn(Action) -> bool) -> Option<Action> {
     BINDINGS
         .iter()
-        .filter(|binding| binding.section.place() == place)
-        .find(|binding| binding.inputs.contains(&Input::Key(key)))
+        .filter(|binding| binding.place() == place)
+        .filter(|binding| binding.inputs.contains(&Input::Key(key)))
         .map(|binding| binding.action)
+        .find(|action| offers(*action))
 }
 
 #[cfg(test)]
@@ -343,19 +447,14 @@ mod tests {
         Place::Help,
     ];
 
-    const KEYS: [Key; 11] = [
-        Key::Up,
-        Key::Down,
-        Key::ShiftDown,
-        Key::Enter,
-        Key::Esc,
-        Key::Space,
-        Key::Tab,
-        Key::Del,
-        Key::Paste,
-        Key::Undo,
-        Key::Redo,
-    ];
+    /// Actions that share a key, of which the window offers one at a time
+    /// (`ViewModel::offers`): its control shows the one there is.
+    const ONE_AT_A_TIME: &[[Action; 2]] = &[[A::ShareVideo, A::StopSharing]];
+
+    /// Every action offered: the key of two that share one is the first's.
+    fn all(_: Action) -> bool {
+        true
+    }
 
     #[test]
     fn z_held_with_ctrl_undoes_and_with_shift_as_well_redoes() {
@@ -369,17 +468,93 @@ mod tests {
 
     #[test]
     fn no_key_is_bound_twice_in_a_place() {
+        // of two actions offered one at a time, the second's key is the first's
+        let second = |action: Action| ONE_AT_A_TIME.iter().any(|pair| pair[1] == action);
         for place in PLACES {
             let mut bound = HashSet::new();
             let bindings = BINDINGS
                 .iter()
-                .filter(|binding| binding.section.place() == place);
+                .filter(|binding| binding.place() == place && !second(binding.action));
             for input in bindings.flat_map(|binding| binding.inputs) {
                 if let Input::Key(key) = input {
                     assert!(bound.insert(key), "{key:?} is bound twice in {place:?}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn actions_offered_one_at_a_time_share_their_keys() {
+        for [first, second] in ONE_AT_A_TIME {
+            assert!(keys_of(*first).is_some(), "{first:?}");
+            assert_eq!(keys_of(*first), keys_of(*second));
+        }
+        let sharing = |sharing: bool| {
+            move |action| match action {
+                Action::ShareVideo => !sharing,
+                Action::StopSharing => sharing,
+                _ => true,
+            }
+        };
+        let key = Key::CtrlShiftS;
+        assert_eq!(
+            lookup(Place::Window, key, sharing(false)),
+            Some(Action::ShareVideo)
+        );
+        assert_eq!(
+            lookup(Place::Window, key, sharing(true)),
+            Some(Action::StopSharing)
+        );
+    }
+
+    /// Every button of the main window has a key, and the keys that open
+    /// the settings and the help are pressed from the window.
+    #[test]
+    fn every_button_of_the_window_has_a_key() {
+        let buttons = [
+            Action::OpenSettings,
+            Action::OpenHelp,
+            Action::SearchLibrary,
+            Action::SearchPlaylist,
+            Action::ShowRecentlyAdded,
+            Action::OpenSavedPlaylists,
+            Action::GoToPlaying,
+            Action::RescanLibrary,
+            Action::SetReady,
+            Action::ShareVideo,
+            Action::StopSharing,
+            Action::StreamFromUser,
+            Action::UndoPlaylistChange,
+            Action::RedoPlaylistChange,
+            Action::SendMessage,
+        ];
+        for action in buttons {
+            assert!(keys_of(action).is_some(), "{action:?} has no key");
+        }
+        assert_eq!(lookup(Place::Window, Key::F1, all), Some(Action::OpenHelp));
+        assert_eq!(
+            lookup(Place::Window, Key::CtrlP, all),
+            Some(Action::OpenSettings)
+        );
+        assert_eq!(lookup(Place::Settings, Key::CtrlP, all), None);
+    }
+
+    #[test]
+    fn a_key_held_with_ctrl_is_the_key_of_the_table() {
+        let c = |c: &str, modifiers| Key::of(&keyboard::Key::Character(c.into()), modifiers);
+        let ctrl = Modifiers::COMMAND;
+        let shift = Modifiers::SHIFT;
+        assert_eq!(c("f", ctrl), Some(Key::CtrlF));
+        assert_eq!(c("F", ctrl | shift), Some(Key::CtrlShiftF));
+        assert_eq!(c("p", ctrl), Some(Key::CtrlP));
+        assert_eq!(c(",", ctrl), None, "a field types it");
+        assert_eq!(c("S", ctrl | shift), Some(Key::CtrlShiftS));
+        assert_eq!(c("s", ctrl), None, "nothing saves");
+        assert_eq!(c("f", Modifiers::empty()), None, "an f typed");
+        let named = |key: Named, modifiers| Key::of(&keyboard::Key::Named(key), modifiers);
+        assert_eq!(named(Named::Space, ctrl), Some(Key::CtrlSpace));
+        assert_eq!(named(Named::F1, Modifiers::empty()), Some(Key::F1));
+        assert_eq!(named(Named::F5, Modifiers::empty()), Some(Key::F5));
     }
 
     #[test]
@@ -421,7 +596,7 @@ mod tests {
     fn what_lies_on_the_window_is_left_by_esc() {
         for section in Section::ALL {
             let place = section.place();
-            let leaves = lookup(place, Key::Esc) == Some(Action::Back);
+            let leaves = lookup(place, Key::Esc, all) == Some(Action::Back);
             assert_eq!(leaves, place != Place::Window, "{section:?}");
         }
     }
@@ -441,10 +616,10 @@ mod tests {
             let own = names.insert(name) || input == Input::Submit || input == ENTER;
             assert!(own, "{input:?} shares its name");
         }
-        for key in KEYS {
+        for key in Key::ALL {
             let bound = BINDINGS
                 .iter()
-                .any(|binding| binding.inputs.contains(&Input::Key(key)));
+                .any(|binding| binding.inputs.contains(&Input::Key(*key)));
             assert!(bound, "{key:?} is bound nowhere");
         }
     }
@@ -475,23 +650,29 @@ mod tests {
 
     #[test]
     fn a_key_means_what_its_place_binds_it_to() {
-        assert_eq!(lookup(Place::Window, Key::Space), Some(Action::SetReady));
-        assert_eq!(lookup(Place::Window, Key::Del), Some(Action::Remove));
-        assert_eq!(lookup(Place::Settings, Key::Space), None);
-        // Enter in the settings is the action of a field, not of the place
-        assert_eq!(lookup(Place::Settings, Key::Enter), None);
         assert_eq!(
-            lookup(Place::Search(Search::Playlist), Key::Enter),
+            lookup(Place::Window, Key::Space, all),
+            Some(Action::SetReady)
+        );
+        assert_eq!(lookup(Place::Window, Key::Del, all), Some(Action::Remove));
+        assert_eq!(lookup(Place::Settings, Key::Space, all), None);
+        // Enter in the settings is the action of a field, not of the place
+        assert_eq!(lookup(Place::Settings, Key::Enter, all), None);
+        assert_eq!(
+            lookup(Place::Search(Search::Playlist), Key::Enter, all),
             Some(Action::GoToVideo)
         );
         // the playlist goes to one video, and one saved playlist is added
         assert_eq!(
-            lookup(Place::Search(Search::Playlist), Key::ShiftDown),
+            lookup(Place::Search(Search::Playlist), Key::ShiftDown, all),
             None
         );
-        assert_eq!(lookup(Place::Search(Search::Saved), Key::ShiftDown), None);
         assert_eq!(
-            lookup(Place::Search(Search::Recent), Key::ShiftDown),
+            lookup(Place::Search(Search::Saved), Key::ShiftDown, all),
+            None
+        );
+        assert_eq!(
+            lookup(Place::Search(Search::Recent), Key::ShiftDown, all),
             Some(Action::ExtendSelection)
         );
     }

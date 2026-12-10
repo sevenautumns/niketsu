@@ -94,7 +94,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Recently added videos | yes | yes |
 | Saved playlists: browse, load | yes | yes |
 | Choose a theme | yes | yes |
-| Help: every action and how to trigger it | yes | yes |
+| Help: every action and how to trigger it, filtered by what is typed | yes | yes |
 
 Not in the core set, and free to exist in one UI only: drag and drop, dropping
 files from the desktop, resizing panes, the context menu (iced); the command
@@ -128,7 +128,13 @@ One word per thing. The left column is the only word the user ever reads.
 | Keep sharing when the video changes | auto share | config `auto_share` |
 | Settings | options, configuration | relay, port, the two switches, theme, library folders |
 
-The TUI's `space` menu is called **Menu**.
+The TUI's `space` menu is called **Menu**. The window's list of searches is
+called **Search** (`ui::SEARCHES`).
+
+An action that opens something is named by a verb, and what it opened by a
+noun (`Action::title`): **Choose library folders** opens the **Library
+folders**, **Show recently added** the **Recently added videos**, **Open saved
+playlist** the **Saved playlists**. Every other action's title is its label.
 
 ## 5. Tone
 
@@ -230,7 +236,8 @@ says it once it has answered, not while it looks.
 - Spacing: `XS 2`, `S 5`, `M 10`, `L 20`. Text: `BODY 14`, `HEADING 18`,
   `TITLE 24`. Border `1`, radius `5`. Widths that are not left to the
   content: `LABEL 150` for the labels of a form, `MENU 250` for the menu of
-  a playlist video, `FORM 600` for a modal with a form, at most.
+  a playlist video, `FORM 600` for a modal with a form, at most, `HINT 300`
+  for what a hover over a control says, at most.
 - All of these, the colour of a tone, the button roles and the frames are in
   `styling.rs`, and nowhere else. A tone is a colour of the theme's palette,
   moved away from the background until it reads as text; `Muted` is the
@@ -264,11 +271,18 @@ says it once it has answered, not while it looks.
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to
   play only one.
-- Above the videos of the playlist are the two buttons that find one in
-  it, "Search playlist" and "Go to playing video", and the two that step
-  along its changes, "Undo" and "Redo". "Go to playing video" is disabled
-  unless a video of the playlist plays, "Undo" and "Redo" unless core says
-  there is a change to step to.
+- At the top left are "Settings", the list "Search" and "Help". The list
+  holds what opens a search or finds a video: "Search library", "Search
+  playlist", "Go to playing video" while a video of the playlist plays,
+  "Show recently added" and "Open saved playlist", each with its key.
+- Above the videos of the playlist are the two buttons that step along its
+  changes, "Undo" and "Redo", disabled unless core says there is a change
+  to step to. When the room starts playing another video the playlist
+  scrolls to it, and leaves its cursor where it was; told of the same video
+  again, it stays where the user had it.
+- A hover over a control of the main window, or over the button "Back" of
+  a modal, says what its action does and the keys that trigger it, written
+  from the table of shortcuts, also while the control is disabled.
 - A search is one modal, for the library and for the playlist: the field,
   one primary button, and the found videos with what the search matched
   underlined. The button says what the search is for: "Add to playlist"
@@ -277,21 +291,24 @@ says it once it has answered, not while it looks.
   found video do the same. The search of the playlist selects one video. A search
   looks again through what it searches when that changes, the library or
   the playlist, as the TUI's do.
-- The recently added videos are that modal too, opened by the button next
-  to "Search library". In place of the field it says what it shows and how
+- The recently added videos are that modal too, opened from the list of
+  searches. In place of the field it says what it shows and how
   many, like the heading of a pane, and at the right has the time spans to
   pick from; its button is "Add to playlist", which leaves it open. They
   are those of the library as it is while they are shown.
-- The saved playlists are that modal as well, opened by the button next to
-  "Recently added videos". A found row is a playlist, by its room and its
+- The saved playlists are that modal as well, opened from the list of
+  searches. A found row is a playlist, by its room and its
   name, and beside the list stand the videos of the one under the cursor
   and how many they are. One playlist is selected; "Add to playlist" adds
   its videos and closes the modal. They are those niketsu found when it
   started.
-- The help is a modal, opened by the button "Help" next to that. It lists
-  every part of the window, and under it each action offered there: its
-  label, what it does, and at the end of the row what triggers it besides
-  its control.
+- The help is a modal, opened by the button "Help". The parts of the
+  window are its tabs, down its left side, and the one picked lists each
+  action offered there: its label, what it does, and at the end of the row
+  what triggers it besides its control. It opens on the part it showed
+  last, with the keyboard in its filter: what is typed shows the actions of
+  every part that fit it, under the title of their part, as core decides it
+  (`ui::help_fits`); a tab shows its part whole again.
 - A list scrolls to the row a key moved its cursor to, took into the
   selection or went to: just far enough to show the row in full, and not
   at all when it shows already.
@@ -310,7 +327,14 @@ says it once it has answered, not while it looks.
   port is not a port; the modal stays open. Back drops what was typed and
   not taken over.
 - A control sends its `Action`. Keys are extra, and each is a row of the
-  table of shortcuts, which the help is written from: Esc leaves a modal,
+  table of shortcuts, which the help and the hovers are written from. Every
+  button of the main window has a key held with Ctrl (Cmd on macOS), or a
+  function key, so that it holds while a field has the keyboard: F1 the
+  help, Ctrl+P the settings, Ctrl+F, Ctrl+Shift+F, Ctrl+G, Ctrl+R and
+  Ctrl+O what the list of searches holds, F5 rescans, Ctrl+Space sets
+  ready, Ctrl+Shift+S shares and stops sharing, whichever its button shows,
+  Ctrl+Shift+X streams. No key of the window writes a character, as Ctrl
+  with a comma does, which a field would type. Esc leaves a modal,
   Space sets ready, Up and Down move the cursor of the playlist and of a
   search, Enter does what the button of a search does, Shift with Down
   takes the next row into the selection, of the playlist, of the library's
@@ -368,7 +392,9 @@ says it once it has answered, not while it looks.
 - A scrollbar is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says
-  what the action under the cursor does.
+  what the action under the cursor does. `/` types into its filter, which
+  lists the bindings of every tab that fit what is typed, each with its
+  tab, as core decides it; Enter keeps the filter and Esc drops it.
 - Keys are written as their name (`Enter`, `Esc`, `Ctrl+D`), once, no glyph.
 - An action that steps through choices (theme, time span) has a key to step
   on and one to step back, bound as one action.

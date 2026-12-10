@@ -4,6 +4,7 @@ source: client/ui/ratatui/src/view/tests.rs
 ┌Help─────────────────────────────────────────────────────────────────────┐
 │Move back to the previous pane, field or tab.                            │
 │                                                                         │
+│ Part of an action, a key or what it does                                │
 │Join room────────────────────────────────────────────────────────────8/16│
 │ > Up, Shift+Tab  Previous                                               │
 │   Down, Tab      Next                                                   │
@@ -19,14 +20,14 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 │                                                                         │
-│                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
- Left/Shift+Tab: Previous, Right/Tab: Next, Esc/?: Back
+ Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta
   1-2  0..1 fg:Magenta | 74..75 fg:Magenta
-    3  0..1 fg:Magenta | 70..74 fg:DarkGray | 74..75 fg:Magenta
-    4  0..1 fg:Magenta | 2..74 fg:Magenta BOLD | 74..75 fg:Magenta
- 5-18  0..1 fg:Magenta | 74..75 fg:Magenta
+    3  0..1 fg:Magenta | 2..74 fg:DarkGray | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 70..74 fg:DarkGray | 74..75 fg:Magenta
+    5  0..1 fg:Magenta | 2..74 fg:Magenta BOLD | 74..75 fg:Magenta
+ 6-18  0..1 fg:Magenta | 74..75 fg:Magenta
    19  0..75 fg:Magenta

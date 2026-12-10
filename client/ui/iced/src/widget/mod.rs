@@ -1,9 +1,12 @@
-use iced::widget::{Column, Container, Row, Text, center, mouse_area, opaque, space, stack};
+use iced::widget::{
+    Column, Container, Row, Text, center, mouse_area, opaque, space, stack, tooltip,
+};
 use iced::{Alignment, Element, Length};
 use niketsu_core::ui::{Action, Tone};
 
 use crate::message::Message;
-use crate::styling::{self, space as gap, text_size};
+use crate::shortcuts;
+use crate::styling::{self, space as gap, text_size, width};
 
 pub mod chat;
 pub mod database;
@@ -13,6 +16,26 @@ pub mod playlist;
 pub mod rooms;
 pub mod search;
 pub mod settings;
+
+/// `control`, and while the pointer rests on it, what its action does and
+/// the keys that trigger it, from the table of shortcuts. Shown as well
+/// while the control is disabled, so that a user learns what it is for.
+pub fn hinted<'a>(
+    control: impl Into<Element<'a, Message>>,
+    action: Action,
+) -> Element<'a, Message> {
+    let mut hint = Column::new()
+        .push(Text::new(action.description()))
+        .spacing(gap::XS)
+        .max_width(width::HINT);
+    if let Some(keys) = shortcuts::keys_of(action) {
+        hint = hint.push(Text::new(keys).style(styling::tone(Tone::Muted)));
+    }
+    let hint = Container::new(hint).padding(gap::S).style(styling::modal);
+    tooltip(control, hint, tooltip::Position::Bottom)
+        .gap(gap::XS)
+        .into()
+}
 
 /// Lays an optional modal centered on top of `base`, blocking
 /// interaction with `base`. A click next to the modal leaves it, as its

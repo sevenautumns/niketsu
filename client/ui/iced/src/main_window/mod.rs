@@ -5,8 +5,7 @@ use niketsu_core::ui::{Action, Pane, sharing_note};
 use super::message::Message;
 use super::view::ViewModel;
 use super::widget::playlist::{self, PlaylistWidget};
-use super::widget::search::{self, Search};
-use super::widget::{Heading, chat, database, help, pane, rooms, settings};
+use super::widget::{Heading, chat, database, help, hinted, pane, rooms, search, settings};
 use crate::message::PaneResized;
 use crate::styling::{self, space as gap};
 
@@ -40,9 +39,7 @@ fn chat_pane(view_model: &ViewModel) -> Element<'_, Message> {
         .push(
             Row::new()
                 .push(settings::open_button())
-                .push(search::open_button(Search::Library))
-                .push(search::open_button(Search::Recent))
-                .push(search::open_button(Search::Saved))
+                .push(search::searches(view_model.playlist_widget_state.plays()))
                 .push(help::open_button())
                 .spacing(gap::S)
                 .wrap(),
@@ -64,13 +61,13 @@ fn controls(view_model: &ViewModel) -> Element<'_, Message> {
         .on_toggle(|_| Action::SetReady.into());
 
     // sharing can always be stopped
-    let (share, offered) = match view_model.is_sharing() {
+    let (share_action, offered) = match view_model.is_sharing() {
         true => (Action::StopSharing, true),
         false => (Action::ShareVideo, view_model.can_share()),
     };
-    let share = Button::new(share.label())
+    let share = Button::new(share_action.label())
         .style(styling::plain)
-        .on_press_maybe(offered.then(|| share.into()));
+        .on_press_maybe(offered.then(|| share_action.into()));
 
     let stream = view_model
         .can_stream()
@@ -80,9 +77,9 @@ fn controls(view_model: &ViewModel) -> Element<'_, Message> {
         .on_press_maybe(stream);
 
     Row::new()
-        .push(ready)
-        .push(share)
-        .push(stream)
+        .push(hinted(ready, Action::SetReady))
+        .push(hinted(share, share_action))
+        .push(hinted(stream, Action::StreamFromUser))
         .spacing(gap::M)
         .align_y(Alignment::Center)
         .wrap()
@@ -94,20 +91,16 @@ fn controls_pane(view_model: &ViewModel) -> Element<'_, Message> {
     let heading = Heading::new(Pane::Playlist.title())
         .count(playlist.rows().len())
         .note(sharing_note(view_model.is_sharing()));
-    // a playlist is long: what finds a video in it stands above it
-    let go_to_playing = playlist.plays().then(|| Action::GoToPlaying.into());
-    let go_to_playing = Button::new(Action::GoToPlaying.label())
-        .style(styling::plain)
-        .on_press_maybe(go_to_playing);
+    // the steps along the playlist's history stand above it; what finds a
+    // video in it is among the searches
     let steps = view_model.playlist_steps();
     let step = |action: Action, offered: bool| {
-        Button::new(action.label())
+        let button = Button::new(action.label())
             .style(styling::plain)
-            .on_press_maybe(offered.then(|| action.into()))
+            .on_press_maybe(offered.then(|| action.into()));
+        hinted(button, action)
     };
     let find = Row::new()
-        .push(search::open_button(Search::Playlist))
-        .push(go_to_playing)
         .push(step(Action::UndoPlaylistChange, steps.undo))
         .push(step(Action::RedoPlaylistChange, steps.redo))
         .spacing(gap::S)

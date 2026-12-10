@@ -47,7 +47,8 @@ enter the same room whenever it starts, without being asked.
 ## Library
 
 Your library is the videos niketsu found in your library folders. Add a folder
-under **Library folders** in the settings; niketsu scans it at once. **Rescan
+under **Library folders** in the settings (**Choose library folders** on the
+command line); niketsu scans it at once. **Rescan
 library** scans again after you have added or moved videos.
 
 While you type a folder, the folders it can go on to are listed below the
@@ -61,14 +62,17 @@ has a file of that name in their library, whatever folder it is in.
 
 ## Playlist
 
-The room has one playlist, and every user can change it.
+The room has one playlist, and every user can change it. In the window the
+searches are in the list **Search** at the top: of the library and of the
+playlist, the recently added videos, the saved playlists, and the way to the
+playing video.
 
 - **Search library** finds a video by a part of its name and adds it to the
   playlist.
-- **Recently added videos** lists the videos that came into your library in
+- **Show recently added** lists the videos that came into your library in
   the past day, week or month, the newest first, to add them to the playlist.
   Of more than a thousand it lists the newest.
-- **Saved playlists** lists the playlists niketsu saved from your rooms, each
+- **Open saved playlist** lists the playlists niketsu saved from your rooms, each
   by its room and its name, with the videos it holds. **Add to playlist**
   adds all videos of the one you chose.
 - A name or a URL in the clipboard is added by pasting it. A URL is played by
@@ -76,7 +80,8 @@ The room has one playlist, and every user can change it.
 - **Play** plays a video for the room, **Remove** takes it off the playlist.
 - **Search playlist** finds a video of the playlist by a part of its name,
   and **Go to video** moves to it. **Go to playing video** moves to the one
-  the room plays.
+  the room plays. In the window the playlist also scrolls to a video when
+  the room starts playing it.
 - Several videos are selected to remove, move or add them together: in the
   window by a click with `Shift` held, in the terminal by **Extend
   selection**.
@@ -136,11 +141,34 @@ terminal in `ratatui.toml`, next to `config.toml`.
 
 ## Help
 
-In the window, **Help** lists every action, what it does, and what triggers
-it besides its button: a key, a double click, a drag.
+In the window, **Help** (`F1`) lists every action, what it does, and what
+triggers it besides its button: a key, a double click, a drag. Each part of
+the window is a tab on its left. What you type into its filter shows the
+actions of every part that fit: by a part of their name, a key, or words of
+what they do. Resting the pointer on a button says what it does and its key.
+
+Every button of the window has a key that works while you type in a field:
+
+| Key | Does |
+|---|---|
+| `F1` | Help |
+| `Ctrl+P` | Settings |
+| `Ctrl+F` | Search library |
+| `Ctrl+Shift+F` | Search playlist |
+| `Ctrl+G` | Go to playing video |
+| `Ctrl+R` | Show recently added |
+| `Ctrl+O` | Open saved playlist |
+| `F5` | Rescan library |
+| `Ctrl+Space` | Ready |
+| `Ctrl+Shift+S` | Share this video, or stop sharing |
+| `Ctrl+Shift+X` | Stream from another user |
+
+On macOS it is `Cmd` in place of `Ctrl`.
 
 In the terminal the bottom row lists the keys of the pane you are in. `?`
-opens the help, which lists every action and its key; `Space` opens the menu.
+opens the help, which lists every action and its key; `/` in it filters them
+as the window's does, `Enter` keeps the filter and `Esc` drops it. `Space`
+opens the menu.
 
 `:` opens the command line, where an action is typed as its label reads, and
 what it is done to follows: `rescan library`, `play Harbour Lights - 01.mkv`,

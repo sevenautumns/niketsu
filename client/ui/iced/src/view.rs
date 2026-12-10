@@ -8,6 +8,7 @@ use iced::widget::pane_grid;
 use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
 use niketsu_core::config::Config;
 use niketsu_core::log_err;
+use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::room::HistorySteps;
 use niketsu_core::ui::{
@@ -30,6 +31,8 @@ use crate::message::{KeyPress, MessageHandler, ModelChanged, ShiftHeld};
 use crate::perform::Place;
 use crate::shortcuts::Key;
 use crate::styling::text_size;
+use crate::widget::help::HelpState;
+use crate::widget::operation::reveal;
 use crate::widget::search::message::{SavedPlaylistsRead, search as search_for};
 use crate::widget::search::{self, Search, SearchState};
 use crate::widget::{help, modal, settings};
@@ -55,11 +58,13 @@ pub struct ViewModel {
     /// started: none until they are read.
     pub saved_playlists: PlaylistBrowser,
     /// Whether the help lies on the window.
-    pub help_open: bool,
+    pub help: HelpState,
     pub panes: pane_grid::State<PaneKind>,
     /// Whether a click on a row of a list selects up to that row, where it
     /// picks the row alone otherwise: while Shift is held.
     pub selects_several: bool,
+    /// The playing video the playlist was last scrolled to.
+    playing_followed: Option<Video>,
 }
 
 impl ViewModel {
@@ -90,9 +95,10 @@ impl ViewModel {
             recently_added_widget_state: Default::default(),
             saved_playlists_widget_state: Default::default(),
             saved_playlists: Default::default(),
-            help_open: false,
+            help: HelpState::default(),
             panes,
             selects_several: false,
+            playing_followed: None,
         };
         // what the model holds from the start is shown from the start
         view_model.show_library();
@@ -112,7 +118,7 @@ impl ViewModel {
             )),
             Place::Search(of) => Some(search::view(of, self.search(of))),
             Place::VideoMenu => Some(playlist::context_view(&self.playlist_widget_state)),
-            Place::Help => Some(help::view()),
+            Place::Help => Some(help::view(&self.help)),
         };
         modal(base, overlay)
     }
@@ -178,6 +184,10 @@ impl ViewModel {
         if playlist || playing || library {
             self.show_playlist();
         }
+        let follow_playing = match playing {
+            true => self.follow_playing(),
+            false => Task::none(),
+        };
         if config {
             let config = self.model.config.get_inner_arc();
             self.settings_widget_state.follow(&config);
@@ -192,7 +202,25 @@ impl ViewModel {
             .filter(|(of, changed)| *changed && self.search(*of).is_active())
             .map(|(of, _)| of)
             .collect();
-        Task::batch(anew.into_iter().map(|of| search_for(of, self)))
+        let searches = anew.into_iter().map(|of| search_for(of, self));
+        Task::batch(searches.chain([follow_playing]))
+    }
+
+    /// Scrolls the playlist to the playing video when the room moves on to
+    /// another one, so that the playlist shows what plays. Core tells the
+    /// window of the playing video again after the user's own changes; the
+    /// same video again scrolls nothing, so the playlist stays where the
+    /// user had it.
+    fn follow_playing(&mut self) -> Task<Message> {
+        let playing = self.model.playing_video.get_inner();
+        if playing == self.playing_followed {
+            return Task::none();
+        }
+        self.playing_followed = playing.clone();
+        match playing {
+            Some(_) => reveal(self.playlist_widget_state.playing_list()),
+            None => Task::none(),
+        }
     }
 
     fn show_playlist(&mut self) {

@@ -55,6 +55,7 @@ pub enum Action {
     RestoreDefaults,
 
     OpenHelp,
+    FilterHelp,
 
     // what only the TUI offers
     OpenMenu,
@@ -123,15 +124,15 @@ impl Action {
             Action::GoToVideo => "Go to video",
             Action::UndoPlaylistChange => "Undo",
             Action::RedoPlaylistChange => "Redo",
-            Action::OpenLibraryFolders => "Library folders",
+            Action::OpenLibraryFolders => "Choose library folders",
             Action::AddLibraryFolder => "Add folder",
             Action::RemoveLibraryFolder => "Remove folder",
             Action::RescanLibrary => "Rescan library",
             Action::StopScan => "Stop scan",
             Action::SearchLibrary => "Search library",
-            Action::ShowRecentlyAdded => "Recently added videos",
+            Action::ShowRecentlyAdded => "Show recently added",
             Action::ChooseTimespan => "Time span",
-            Action::OpenSavedPlaylists => "Saved playlists",
+            Action::OpenSavedPlaylists => "Open saved playlist",
             Action::OpenSettings => "Settings",
             Action::SetRelay => "Relay",
             Action::SetPort => "Port",
@@ -140,6 +141,7 @@ impl Action {
             Action::ChooseTheme => "Theme",
             Action::RestoreDefaults => "Restore defaults",
             Action::OpenHelp => "Help",
+            Action::FilterHelp => "Filter",
             Action::OpenMenu => "Menu",
             Action::OpenCommandLine => "Command line",
             Action::CopyVideos => "Copy",
@@ -163,6 +165,18 @@ impl Action {
             Action::Back => "Back",
             Action::Complete => "Complete",
             Action::EarlierLines => "Earlier lines",
+        }
+    }
+
+    /// What an action that opens something calls what it opened: a noun,
+    /// as a title says it, where its label is a verb. Any other action is
+    /// called by its label.
+    pub const fn title(self) -> &'static str {
+        match self {
+            Action::OpenLibraryFolders => "Library folders",
+            Action::ShowRecentlyAdded => "Recently added videos",
+            Action::OpenSavedPlaylists => "Saved playlists",
+            action => action.label(),
         }
     }
 
@@ -219,6 +233,9 @@ impl Action {
                 "Set the settings back to what niketsu starts with; your library folders stay."
             }
             Action::OpenHelp => "Show every action and how to trigger it.",
+            Action::FilterHelp => {
+                "Show only the actions that fit what you type: a part of a name, a key or what it does."
+            }
             Action::OpenMenu => "Show the actions that belong to no pane.",
             Action::OpenCommandLine => "Type an action instead of pressing its key.",
             Action::CopyVideos => "Copy the videos to paste them elsewhere in the playlist.",
@@ -281,7 +298,8 @@ impl Action {
             | Action::SetKeepSharing
             | Action::ChooseTheme
             | Action::RestoreDefaults
-            | Action::OpenHelp => Scope::CoreSet,
+            | Action::OpenHelp
+            | Action::FilterHelp => Scope::CoreSet,
             Action::OpenMenu
             | Action::OpenCommandLine
             | Action::CopyVideos
@@ -428,8 +446,34 @@ mod tests {
             (Action::OpenSettings, "Settings"),
             (Action::OpenMenu, "Menu"),
         ];
-        for (action, label) in said {
-            assert_eq!(action.label(), label);
+        for (action, title) in said {
+            assert_eq!(action.title(), title);
+        }
+    }
+
+    /// An action that opens something is named by a verb, and what it
+    /// opened by a noun (`client/ui/DESIGN.md` §2 rule 7).
+    #[test]
+    fn what_opens_is_a_verb_and_what_it_opened_a_noun() {
+        let opens = [
+            (
+                Action::OpenLibraryFolders,
+                "Choose library folders",
+                "Library folders",
+            ),
+            (
+                Action::ShowRecentlyAdded,
+                "Show recently added",
+                "Recently added videos",
+            ),
+            (
+                Action::OpenSavedPlaylists,
+                "Open saved playlist",
+                "Saved playlists",
+            ),
+        ];
+        for (action, label, title) in opens {
+            assert_eq!((action.label(), action.title()), (label, title));
         }
     }
 

@@ -5,7 +5,7 @@ use iced::{Element, Length, Task};
 use niketsu_core::ui::{Action, ChatLine, Pane, TextField, Tone};
 
 use self::message::{MessageInput, ScrollMessages};
-use super::{Heading, pane};
+use super::{Heading, hinted, pane};
 use crate::message::Message;
 use crate::styling::{self, space as gap};
 
@@ -37,11 +37,12 @@ pub fn view(state: &ChatWidgetState) -> Element<'_, Message> {
                 .on_input(|i| MessageInput(i).into())
                 .on_submit(Action::SendMessage.into()),
         )
-        .push(
+        .push(hinted(
             Button::new(Action::SendMessage.label())
                 .style(styling::plain)
                 .on_press(Action::SendMessage.into()),
-        )
+            Action::SendMessage,
+        ))
         .spacing(gap::S);
 
     Column::new()

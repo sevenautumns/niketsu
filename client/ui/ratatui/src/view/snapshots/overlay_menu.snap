@@ -8,9 +8,9 @@ source: client/ui/ratatui/src/view/tests.rs
 │ u          Stop sharing             │
 │ x          Stream from another user │
 │ /          Search library           │
-│ a          Recently added videos    │
-│ b          Saved playlists          │
-│ m          Library folders          │
+│ a          Show recently added      │
+│ b          Open saved playlist      │
+│ m          Choose library folders   │
 │ s          Rescan library           │
 │ p          Stop scan                │
 │ c          Settings                 │

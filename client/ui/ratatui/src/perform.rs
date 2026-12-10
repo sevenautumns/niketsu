@@ -58,6 +58,7 @@ impl RatatuiView {
             | Context::SettingsKeepSharing
             | Context::SettingsTheme => {}
             Context::ChatInput => app.chat_input_widget_state.input(event),
+            Context::HelpFilter => app.help_widget_state.input(event),
             Context::CommandLine => {
                 app.command_input_widget_state.input(event);
                 self.offer_completions();
@@ -293,6 +294,15 @@ impl RatatuiView {
                 self.app.help_widget_state.show(context);
                 self.app.open(OverlayState::from(Help {}));
             }
+            // from anywhere but the help it opens the help, on the tab of
+            // where the user was, with the filter to type into
+            Action::FilterHelp => {
+                if !matches!(context, C::Help | C::HelpFilter) {
+                    self.app.help_widget_state.show(context);
+                    self.app.open(OverlayState::from(Help {}));
+                }
+                self.app.help_widget_state.start_filter();
+            }
             Action::OpenMenu => self.app.open(OverlayState::from(Options {})),
             Action::OpenCommandLine => {
                 self.app.open(OverlayState::from(Command {}));
@@ -388,7 +398,8 @@ impl RatatuiView {
                 | C::SearchPlaylist
                 | C::SavedPlaylists
                 | C::VideoName
-                | C::CommandLine => {}
+                | C::CommandLine
+                | C::HelpFilter => {}
             },
             Action::FocusPrevious => match context {
                 C::Panes => self.focus(Some(self.app.current_state().previous())),
@@ -407,7 +418,8 @@ impl RatatuiView {
                 | C::SearchPlaylist
                 | C::SavedPlaylists
                 | C::VideoName
-                | C::CommandLine => {}
+                | C::CommandLine
+                | C::HelpFilter => {}
             },
             Action::Open => {
                 if context == C::Panes {
@@ -426,6 +438,7 @@ impl RatatuiView {
                 | C::SettingsJoinOnStart
                 | C::SettingsKeepSharing
                 | C::SettingsTheme => self.confirm_settings(),
+                C::HelpFilter => self.app.help_widget_state.stop_filter(false),
                 _ => {}
             },
             Action::Back => match context {
@@ -458,6 +471,7 @@ impl RatatuiView {
                 | C::SettingsTheme
                 | C::VideoName
                 | C::Help => self.app.reset_overlay(),
+                C::HelpFilter => self.app.help_widget_state.stop_filter(true),
             },
         }
     }
@@ -751,7 +765,7 @@ impl RatatuiView {
             Context::SearchLibrary => app.browser_search_widget_state.nav(),
             Context::SearchPlaylist => app.playlist_search_widget_state.nav(),
             Context::SavedPlaylists => app.playlist_browser_widget_state.nav(),
-            Context::Help => &mut app.help_widget_state,
+            Context::Help | Context::HelpFilter => &mut app.help_widget_state,
             Context::Panes
             | Context::ChatInput
             | Context::Menu
