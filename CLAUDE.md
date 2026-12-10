@@ -8,7 +8,7 @@ niketsu — mpv-based video sync between peers over libp2p. Cargo workspace: cli
 
 ## Build / dev environment — Nix
 
-**Everything goes through Nix.** Direnv (`.envrc` → `use flake`) drops you into the dev shell automatically; if direnv isn't active, run `nix develop`. The shell provides the rust toolchain (fenix stable + latest rustfmt), mpv, treefmt, nixfmt, cargo-nextest, cargo-watch, mdbook, yt-dlp, and the Windows cross-toolchain.
+**Everything goes through Nix.** Direnv (`.envrc` → `use flake`) drops you into the dev shell automatically; if direnv isn't active, run `nix develop`. The shell provides the rust toolchain (fenix stable + latest rustfmt), mpv, treefmt, nixfmt, cargo-nextest, cargo-watch, mdbook, yt-dlp, jj, and the Windows cross-toolchain.
 
 **Do not suggest `rustup`, `brew install mpv`, `apt install ...`, or any host-level installs.** If a tool is missing, the answer is to add it to the flake's `devShells.default` or to enter the shell.
 

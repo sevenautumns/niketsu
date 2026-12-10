@@ -155,6 +155,7 @@
             nixfmt
             mdbook
             yt-dlp
+            jujutsu
           ];
         };
         checks = {
