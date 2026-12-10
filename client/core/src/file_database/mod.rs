@@ -26,9 +26,6 @@ const MAX_UPDATE_FREQUENCY: Duration = Duration::from_millis(100);
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait FileDatabaseTrait: std::fmt::Debug + Send {
-    fn add_path(&mut self, path: PathBuf);
-    fn del_path(&mut self, path: &Path);
-    fn clear_paths(&mut self);
     fn get_paths(&self) -> Vec<PathBuf>;
     /// The library folders are `paths` from now on. What was found in a
     /// folder that is none of them any more leaves the library at once,
@@ -254,18 +251,6 @@ impl UpdateProgressTracker {
 
 #[async_trait]
 impl FileDatabaseTrait for FileDatabase {
-    fn add_path(&mut self, path: PathBuf) {
-        self.paths.insert(path);
-    }
-
-    fn del_path(&mut self, path: &Path) {
-        self.paths.remove(path);
-    }
-
-    fn clear_paths(&mut self) {
-        self.paths.clear();
-    }
-
     fn get_paths(&self) -> Vec<PathBuf> {
         self.paths.iter().cloned().collect()
     }
@@ -456,70 +441,6 @@ mod tests {
     use super::*;
 
     //TODO more test cases
-    #[test]
-    fn test_add_path() {
-        let mut file_db = FileDatabase {
-            update: Default::default(),
-            progress: Arc::new(UpdateProgressTracker {
-                dirs_queued: AtomicUsize::new(0),
-                dirs_finished: AtomicUsize::new(0),
-            }),
-            store: Default::default(),
-            paths: Default::default(),
-            last_progress_event: Default::default(),
-            stopped: false,
-            adds: false,
-        };
-        let test_path = PathBuf::from("test/path/");
-        file_db.add_path(test_path.clone());
-        let expected = BTreeSet::from([test_path.clone()]);
-        assert_eq!(expected, file_db.paths);
-
-        let another_test_path = PathBuf::from("another/test/path/");
-        file_db.add_path(another_test_path.clone());
-        let expected = BTreeSet::from([test_path.clone(), another_test_path.clone()]);
-        assert_eq!(expected, file_db.paths);
-    }
-
-    #[test]
-    fn test_del_path() {
-        let test_path = PathBuf::from("test/path/");
-        let mut file_db = FileDatabase {
-            update: Default::default(),
-            progress: Arc::new(UpdateProgressTracker {
-                dirs_queued: AtomicUsize::new(0),
-                dirs_finished: AtomicUsize::new(0),
-            }),
-            store: Default::default(),
-            paths: BTreeSet::from([test_path.clone()]),
-            last_progress_event: Default::default(),
-            stopped: false,
-            adds: false,
-        };
-        file_db.del_path(Path::new("test/path"));
-        let expected: BTreeSet<PathBuf> = Default::default();
-        assert_eq!(expected, file_db.paths);
-    }
-
-    #[test]
-    fn test_clear_path() {
-        let mut file_db = FileDatabase {
-            update: Default::default(),
-            progress: Arc::new(UpdateProgressTracker {
-                dirs_queued: AtomicUsize::new(0),
-                dirs_finished: AtomicUsize::new(0),
-            }),
-            store: Default::default(),
-            paths: BTreeSet::from([PathBuf::from("test/path/"), PathBuf::from("test/path2/")]),
-            last_progress_event: Default::default(),
-            stopped: false,
-            adds: false,
-        };
-        file_db.clear_paths();
-        let expected: BTreeSet<PathBuf> = Default::default();
-        assert_eq!(expected, file_db.paths);
-    }
-
     #[test]
     fn test_get_paths() {
         let paths: Vec<PathBuf> = vec!["test/path/".into(), "test/path2/".into()];

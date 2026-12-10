@@ -1,5 +1,5 @@
 use std::net::UdpSocket;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -437,10 +437,6 @@ impl FakeDatabase {
 
 #[async_trait]
 impl FileDatabaseTrait for FakeDatabase {
-    fn add_path(&mut self, _path: PathBuf) {}
-    fn del_path(&mut self, _path: &Path) {}
-    fn clear_paths(&mut self) {}
-
     fn get_paths(&self) -> Vec<PathBuf> {
         vec![]
     }
