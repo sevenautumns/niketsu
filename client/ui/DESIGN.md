@@ -433,9 +433,9 @@ says it once it has answered, not while it looks.
   fills in the next of them and Shift+Tab the one before; Up and Down
   bring back the lines typed before, for the run.
 - Once a line is confirmed the footer says briefly how it went, in place
-  of the keys: the prompt as a tile in the tone `Good` and the line, for
-  less than a second; or the tile in `Warning` and why it did not run, for
-  two seconds, in core's words (`LineError`): no command of that name, a
+  of the keys, as one tile of the prompt and what it says: in the tone
+  `Good` with the line, for less than a second; or in `Warning` with why
+  it did not run, for two seconds, in core's words (`LineError`): no command of that name, a
   parameter not given, a quote not closed, or what it names not there.
   The chat is not told.
 

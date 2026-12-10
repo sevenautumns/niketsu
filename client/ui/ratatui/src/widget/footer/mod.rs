@@ -18,8 +18,8 @@ const RAN: Duration = Duration::from_millis(800);
 const FAILED: Duration = Duration::from_secs(2);
 
 /// What the footer says for a while of a line of the command line that
-/// was confirmed: the prompt as a tile in the tone of how it went, and the
-/// line, or why it did not run.
+/// was confirmed: the prompt and the line, or why it did not run, as one
+/// tile in the tone of how it went, so that it is not missed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Feedback {
     tone: Tone,
@@ -125,10 +125,10 @@ impl StatefulWidget for FooterWidget {
         if let Some(feedback) = state.feedback() {
             let theme = state.theme.inner();
             let tile = theme.tone(feedback.tone).add_modifier(Modifier::REVERSED);
-            let line = Line::from(vec![
-                Span::styled(command_line_prompt(), tile),
-                Span::styled(format!(" {}", feedback.text), theme.base()),
-            ]);
+            let line = Line::from(vec![Span::styled(
+                format!("{} {}", command_line_prompt(), feedback.text),
+                tile,
+            )]);
             line.render(area, buf);
             return;
         }
