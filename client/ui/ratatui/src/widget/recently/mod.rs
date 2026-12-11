@@ -9,6 +9,7 @@ use ratatui::layout::{Rect, Size};
 use ratatui::text::Line;
 use ratatui::widgets::{List, ListItem, StatefulWidget};
 
+use super::cut::{self, behind_cursor};
 use super::nav::ListNavigationState;
 use super::size::Span;
 use super::{
@@ -134,21 +135,21 @@ impl StatefulWidget for RecentlyWidget {
             true => theme.cursor(),
             false => theme.base(),
         };
-        let recently_added: Vec<ListItem> = state
-            .recent_videos
-            .iter()
-            .enumerate()
-            .map(|(index, video)| {
-                ListItem::new(Line::styled(video.as_str().to_string(), style(index)))
-            })
-            .collect();
-
         let timespan = note_line(state.timespan.label(), Tone::Muted, theme);
         let block = overlay(Action::ShowRecentlyAdded.title(), theme)
             .title_top(timespan.right_aligned())
             .title_bottom(cut_off_line(state.len(), theme))
             .title_bottom(count_line(state.len(), theme));
         let rows = block.inner(area);
+        let recently_added: Vec<ListItem> = state
+            .recent_videos
+            .iter()
+            .enumerate()
+            .map(|(index, video)| {
+                let name = Line::styled(video.as_str(), style(index));
+                ListItem::new(cut::fit(name, behind_cursor(rows)))
+            })
+            .collect();
 
         let video_list = List::new(recently_added)
             .block(block)

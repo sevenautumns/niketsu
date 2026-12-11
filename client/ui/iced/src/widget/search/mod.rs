@@ -9,12 +9,8 @@
 
 use std::time::Instant;
 
-use iced::widget::text::{Span, Wrapping};
-use iced::widget::{
-    Column, Container, Id, Row, Scrollable, Text, TextInput, pick_list, rich_text, span,
-};
+use iced::widget::{Column, Container, Id, Row, Scrollable, Text, TextInput, pick_list};
 use iced::{Alignment, Element, Length};
-use itertools::Itertools;
 use niketsu_core::playlist::Video;
 use niketsu_core::ui::{
     Action, Listed, SEARCHES, Selection, TextField, Timespan, Tone, cut_off_note, nothing_listed,
@@ -28,6 +24,7 @@ use crate::shortcuts;
 use crate::styling::{self, space as gap};
 use crate::widget::Heading;
 use crate::widget::control::{control, row as row_button};
+use crate::widget::cut::cut;
 use crate::widget::operation::List;
 use crate::widget::playlist::MAX_DOUBLE_CLICK_INTERVAL;
 
@@ -192,25 +189,15 @@ impl Found {
     }
 }
 
-/// The name of a found row, with what the search matched underlined.
-fn name(found: &Found) -> Vec<Span<'_, String>> {
-    found
-        .name
-        .chars()
-        .enumerate()
-        .chunk_by(|(i, _)| found.hits.contains(i))
-        .into_iter()
-        .map(|(matched, chars)| span(String::from_iter(chars.map(|(_, c)| c))).underline(matched))
-        .collect()
-}
-
 pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
     let list = search.list();
     let mut results = vec![];
     for (index, found) in state.results.iter().enumerate() {
         let picked = state.selection.contains(index);
         // TODO add modified date
-        let row = row_button(rich_text(name(found)).width(Length::Fill))
+        // the name, with what the search matched underlined
+        let name = cut(&found.name, Tone::Normal).underline(&found.hits);
+        let row = row_button(name)
             .padding(gap::XS)
             .width(Length::Fill)
             .on_press(Click { search, index }.into())
@@ -302,11 +289,10 @@ fn videos(found: Option<&Found>) -> Element<'_, Message> {
     let count = Text::new(video_count(videos.len())).style(styling::tone(Tone::Muted));
     let names = videos
         .iter()
-        .map(|video| Text::new(video.as_str()).wrapping(Wrapping::None).into());
+        .map(|video| cut(video.as_str(), Tone::Normal).into());
     let names = Column::with_children(names)
         .spacing(gap::XS)
-        .width(Length::Fill)
-        .clip(true);
+        .width(Length::Fill);
     Column::new()
         .push(count)
         .push(Scrollable::new(names))

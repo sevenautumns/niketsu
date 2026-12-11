@@ -10,6 +10,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, List, ListItem, Padding, StatefulWidget, Widget};
 use tui_textarea::Input;
 
+use super::cut::{self, behind_cursor};
 use super::nav::ListNavigationState;
 use super::size::Span;
 use super::{
@@ -143,18 +144,17 @@ impl StatefulWidget for PlaylistBrowserWidget {
         let [input, found] =
             Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(left);
 
-        let playlists: Vec<ListItem> = state
-            .fuzzy_result
-            .iter()
-            .map(|playlist| mark_playlist_hits(playlist, theme.base()))
-            .collect();
-
         let filtered_files = state.fuzzy_result.len();
         let num_files = state.num_files.unwrap_or_default();
         let rule = rule(format!("{filtered_files}/{num_files}"), theme)
             .title_top(cut_off_line(filtered_files, theme))
             .padding(Padding::left(1));
         let rows = rule.inner(found);
+        let playlists: Vec<ListItem> = state
+            .fuzzy_result
+            .iter()
+            .map(|playlist| mark_playlist_hits(playlist, theme.base(), behind_cursor(rows)))
+            .collect();
         let playlists = List::new(playlists)
             .block(rule)
             .highlight_style(theme.cursor())
@@ -163,18 +163,19 @@ impl StatefulWidget for PlaylistBrowserWidget {
         let under_cursor = state
             .selected()
             .and_then(|position| state.fuzzy_result.get(position));
+        let beside = Block::default()
+            .style(theme.base())
+            .borders(Borders::LEFT)
+            .padding(Padding::left(1));
+        let width = usize::from(beside.inner(right).width);
         let videos: Vec<ListItem> = under_cursor
             .map(|saved| saved.entry.playlist.get_playlist())
             .iter()
             .flat_map(|playlist| playlist.iter())
-            .map(|video| ListItem::new(Line::styled(video.as_str().to_string(), theme.base())))
+            .map(|video| Line::styled(video.as_str().to_string(), theme.base()))
+            .map(|video| ListItem::new(cut::fit(video, width)))
             .collect();
-        let videos = List::new(videos).block(
-            Block::default()
-                .style(theme.base())
-                .borders(Borders::LEFT)
-                .padding(Padding::left(1)),
-        );
+        let videos = List::new(videos).block(beside);
 
         outer_block.render(area, buf);
         state.input_field.render(input, buf, theme, field, true);
@@ -186,6 +187,13 @@ impl StatefulWidget for PlaylistBrowserWidget {
     }
 }
 
-fn mark_playlist_hits(result: &FuzzyResult<NamedPlaylist>, style: Style) -> ListItem<'static> {
-    ListItem::new(mark_hits(&result.entry.title(), &result.hits, style))
+fn mark_playlist_hits(
+    result: &FuzzyResult<NamedPlaylist>,
+    style: Style,
+    width: usize,
+) -> ListItem<'static> {
+    ListItem::new(cut::fit(
+        mark_hits(&result.entry.title(), &result.hits, style),
+        width,
+    ))
 }

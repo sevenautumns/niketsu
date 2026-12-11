@@ -214,6 +214,18 @@ decided once (`niketsu_core::ui::folder_to_add`): the path without the
 spaces around it and a separator at its end, its `~` written out;
 nothing for an empty line or a folder that is there already.
 
+**A name too long for its row is cut, the same way in every list of both
+front ends**: the start of it that fits, without spaces at its end, a
+little room, `…` (`ui::CUT_NAME_END`), and a little room before the end of
+the row or what follows on it. In the TUI that room is a space and a free
+cell, so that the gap is one cell and never two; in iced `gap::XS` on
+either side, measured by `widget/cut.rs`, as iced 0.14 cannot end a text
+in an ellipsis. A name that fits is whole, and what a search matched stays
+underlined. A row of a list is one line: the playlist, the searches, the
+recently added videos, the saved playlists and their videos, the library
+folders and the folders that fit (TUI), and what the command line offers.
+The chat wraps its lines.
+
 **How long a list is, is core's to say, and it is one number: 1,000**
 (`ui::LISTED_AT_MOST`). It holds for every list core makes for a front end
 to show:
@@ -275,11 +287,9 @@ says it once it has answered, not while it looks.
 - A playlist row is `▶` if it plays, the name, and at the end of the row
   `!` for a video that is not in your library, whose name is `Warning`
   then, but the playing video's, which stays `Accent`. The words are said
-  once, beside the heading. A name too long for the row is cut so that the
-  `!` is read: it ends in `…` (`CUT_NAME_END`), `gap::XS` after what is
-  left of the name and `gap::XS` short of its box, which the `!` follows
-  at the row's `gap::S`, so that the `…` never touches it. iced 0.14 has
-  no ellipsis: `widget/cut.rs` measures the name and cuts it.
+  once, beside the heading. A name too long for the row is cut (§7) so
+  that the `!` is read, which follows its box at the row's `gap::S`: the
+  `…` never touches it.
 - The menu of a playlist video is the menu of the picked videos: a right
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to
@@ -421,9 +431,8 @@ says it once it has answered, not while it looks.
 - A playlist row is `▶` if it plays, the name, and `!` at the right edge of
   the row for a video that is not in your library, at least a cell from the
   name; its name is `Warning` then, but the playing video's, which stays
-  `Accent`. A name too long for the row is cut so that the `!` is read, and
-  ends in a space and `…` (`CUT_NAME_END`): one space, never two, and a
-  cell free after the `…`, which is the one before the `!`. Under the
+  `Accent`. A name too long for the row is cut (§7) so that the `!` is
+  read: the cell free after the `…` is the one before the `!`. Under the
   cursor the `!` keeps its `Warning`, on the cursor's ground.
 - A scrollbar is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.

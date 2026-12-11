@@ -1802,6 +1802,29 @@ async fn the_playlist_scrolls_to_a_video_that_starts_playing() {
 // the search of the library
 
 #[tokio::test]
+async fn a_found_name_too_long_for_its_row_ends_in_the_dots() {
+    let mut window = Window::in_room().await;
+    let longest = [LONG, LONG].join(" ");
+    let library = library();
+    let library = library.iter().cloned().chain([file(&longest, HOUR)]);
+    window.core.file_database(FileStore::from_iter(library));
+    window.published();
+    window.pick_search(Action::SearchLibrary).await;
+    window.look_for(Search::Library, "extra").await;
+    assert_eq!(window.found(), [longest.as_str()]);
+    assert!(!window.shows(&longest), "too long for the window");
+    let said = window.texts();
+    let cut = said.iter().find(|shown| shown.ends_with(CUT_NAME_END));
+    let cut = cut
+        .expect("the found name, cut")
+        .trim_end_matches(CUT_NAME_END);
+    assert!(
+        longest.starts_with(cut) && cut.len() > LONG.len(),
+        "{cut:?}"
+    );
+}
+
+#[tokio::test]
 async fn a_found_video_lands_below_the_picked_one_or_at_the_end() {
     let mut window = Window::in_room().await;
     window.pick_search(Action::SearchLibrary).await;

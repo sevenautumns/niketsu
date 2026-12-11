@@ -10,6 +10,7 @@ use ratatui::widgets::{
 };
 use tui_textarea::Input;
 
+use super::cut::{self, behind_cursor};
 use super::size::{self, Anchor, BORDERS, Span};
 use super::{
     TextAreaWrapper, count_line, cut_off_line, mark_hits, overlay, render_nothing_listed,
@@ -550,7 +551,7 @@ fn render_list(listing: &mut Listing, area: Rect, frame: Rect, buf: &mut Buffer,
                 row.push_span(TextSpan::styled(" ".repeat(pad), style));
                 row.push_span(TextSpan::styled(note.clone(), theme.tone(Tone::Muted)));
             }
-            ListItem::new(row)
+            ListItem::new(cut::fit(row, behind_cursor(area)))
         })
         .collect();
     let list = List::new(rows)

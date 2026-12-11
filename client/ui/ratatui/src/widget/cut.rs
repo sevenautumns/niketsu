@@ -4,8 +4,11 @@
 //! [`CUT_NAME_END`].
 
 use niketsu_core::ui::CUT_NAME_END;
+use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
+
+use crate::theme::CURSOR;
 
 /// The cells a cut name leaves free behind its ending where the row ends
 /// after it, so that the dots touch neither the frame nor what follows.
@@ -41,6 +44,12 @@ fn take(line: &Line<'_>, width: usize) -> Vec<Span<'static>> {
         }
     }
     kept
+}
+
+/// The cells a row of a list drawn in `rows` has for a name: those
+/// behind the column of the cursor.
+pub(crate) fn behind_cursor(rows: Rect) -> usize {
+    usize::from(rows.width).saturating_sub(cells(CURSOR))
 }
 
 /// `line`, a name, in at most `width` cells of a row that ends after it:
