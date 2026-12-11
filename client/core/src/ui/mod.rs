@@ -682,14 +682,10 @@ impl UiModel {
         let mut user = self.user.get_inner();
         user.ready = !user.ready;
         self.user.set(user.clone());
-        let res = self
-            .events
-            .send(UserInterfaceEvent::UserChange(UserChange {
-                name: user.name.clone(),
-                ready: user.ready,
-            }))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
+        self.send(UserChange {
+            name: user.name.clone(),
+            ready: user.ready,
+        });
     }
 
     pub fn send_message(&self, msg: String) {
@@ -704,46 +700,22 @@ impl UiModel {
             msgs.push(player_message.clone());
             msgs
         });
-        let res = self
-            .events
-            .send(UserInterfaceEvent::UserMessage(UserMessage {
-                message: msg,
-            }))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
+        self.send(UserMessage { message: msg });
     }
 
     pub fn change_db_paths(&self, paths: Vec<PathBuf>) {
         trace!("change db paths");
-        let res = self
-            .events
-            .send(UserInterfaceEvent::FileDatabaseChange(
-                FileDatabaseChange::ChangePaths(paths),
-            ))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
+        self.send(FileDatabaseChange::ChangePaths(paths));
     }
 
     pub fn start_db_update(&self) {
         trace!("start db update");
-        let res = self
-            .events
-            .send(UserInterfaceEvent::FileDatabaseChange(
-                FileDatabaseChange::StartUpdate,
-            ))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
+        self.send(FileDatabaseChange::StartUpdate);
     }
 
     pub fn stop_db_update(&self) {
         trace!("stop db update");
-        let res = self
-            .events
-            .send(UserInterfaceEvent::FileDatabaseChange(
-                FileDatabaseChange::StopUpdate,
-            ))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
+        self.send(FileDatabaseChange::StopUpdate);
     }
 
     /// Joins `room` under `username`: what a join form asks for when it is
@@ -762,40 +734,22 @@ impl UiModel {
 
     pub fn change_room(&self, request: RoomChange) {
         trace!("change room");
-        let res = self
-            .events
-            .send(UserInterfaceEvent::RoomChange(request))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
+        self.send(request);
     }
 
     pub fn video_share_toggle(&self) {
         trace!("toggle video sharing");
-        let res = self
-            .events
-            .send(UserInterfaceEvent::FileShareChange(FileShareChange {
-                // video_share,
-            }))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
+        self.send(FileShareChange {});
     }
 
     pub fn change_settings(&self, request: SettingsChange) {
-        trace!("reconnecting");
-        let res = self
-            .events
-            .send(UserInterfaceEvent::SettingsChange(request))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
+        trace!("change settings");
+        self.send(request);
     }
 
     pub fn video_file_request(&self) {
         trace!("send video file request");
-        let res = self
-            .events
-            .send(UserInterfaceEvent::FileRequest(FileRequest {}))
-            .map_err(anyhow::Error::from);
-        crate::log_err!(res)
+        self.send(FileRequest {});
     }
 }
 
