@@ -282,8 +282,8 @@ fn surface(theme: &Theme) -> Pair {
     theme.extended_palette().background.weak
 }
 
-/// The style of text in `tone` in a modal: it reads on the modal's
-/// ground.
+/// The style of text in `tone` in a modal, or on the band of a pane's
+/// heading: it reads on their ground, the theme's faintest.
 pub fn modal_tone(tone: Tone) -> impl Fn(&Theme) -> text::Style {
     move |theme| text::Style {
         color: colour(theme, tone, surface(theme)),

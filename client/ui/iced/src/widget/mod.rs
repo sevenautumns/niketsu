@@ -75,12 +75,12 @@ impl<'a> Heading<'a> {
             .spacing(gap::S)
             .align_y(Alignment::Center);
         if let Some(count) = self.count {
-            let count = Text::new(format!("({count})")).style(styling::tone(Tone::Muted));
+            let count = Text::new(format!("({count})")).style(styling::modal_tone(Tone::Muted));
             heading = heading.push(count);
         }
         heading = heading.push(space().width(Length::Fill));
         if let Some((note, tone)) = self.note {
-            heading = heading.push(Text::new(note).style(styling::tone(tone)));
+            heading = heading.push(Text::new(note).style(styling::modal_tone(tone)));
         }
         heading
     }
