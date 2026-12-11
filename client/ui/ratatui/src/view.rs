@@ -133,10 +133,6 @@ pub struct App {
     pub settings_widget_state: SettingsWidgetState,
     pub current_browser_search: Option<FuzzySearch<FileEntry>>,
     pub current_playlist_search: Option<FuzzySearch<Video>>,
-    /// The search of the library for what the command line offers.
-    pub current_completion_search: Option<FuzzySearch<FileEntry>>,
-    /// The look for the folders the command line offers.
-    pub current_completion_folders: Option<FolderSearch>,
     /// The look for the folders the path typed as a library folder may go
     /// on to.
     pub current_folder_search: Option<FolderSearch>,
@@ -202,8 +198,6 @@ impl App {
             },
             current_browser_search: None,
             current_playlist_search: None,
-            current_completion_search: None,
-            current_completion_folders: None,
             current_folder_search: None,
             read_saved,
             saved_read: None,
@@ -394,14 +388,7 @@ impl RatatuiView {
                     self.app.current_playlist_search = None;
                     needs_update = true;
                 }
-                Some(found) = OptionFuture::from(self.app.current_completion_search.as_mut()) => {
-                    self.app.command_input_widget_state.answer(found);
-                    self.app.current_completion_search = None;
-                    needs_update = true;
-                }
-                Some(found) = OptionFuture::from(self.app.current_completion_folders.as_mut()) => {
-                    self.app.command_input_widget_state.answer_folders(found);
-                    self.app.current_completion_folders = None;
+                _ = self.app.command_input_widget_state.answered() => {
                     needs_update = true;
                 }
                 Some(found) = OptionFuture::from(self.app.current_folder_search.as_mut()) => {

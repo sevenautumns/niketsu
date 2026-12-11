@@ -403,8 +403,6 @@ impl RatatuiView {
             Action::Confirm => match context {
                 C::CommandLine => {
                     self.app.reset_overlay();
-                    self.app.current_completion_search = None;
-                    self.app.current_completion_folders = None;
                     let line = self.app.command_input_widget_state.confirm();
                     self.run_command(&line);
                 }
@@ -420,8 +418,6 @@ impl RatatuiView {
                 C::Users | C::Chat | C::ChatInput | C::Playlist => self.leave_widget(),
                 C::CommandLine => {
                     self.app.reset_overlay();
-                    self.app.current_completion_search = None;
-                    self.app.current_completion_folders = None;
                     self.app.command_input_widget_state.reset();
                 }
                 C::LibraryFolders => {

@@ -7,7 +7,7 @@ use niketsu_core::ui::{
     Action, FolderSearch, LineError, RoomChange, SettingsChange, folder_to_add, typed_port,
 };
 
-use super::widget::About;
+use super::widget::{About, Search};
 use super::{Fits, Names, Typing};
 use crate::command;
 use crate::keymap::{Context, Step};
@@ -186,20 +186,26 @@ impl RatatuiView {
                 (action.label(), Some(About { action, typing }))
             }
         };
-        self.app.current_completion_search = None;
-        self.app.current_completion_folders = None;
         let state = &mut self.app.command_input_widget_state;
         match command::fits(&line, names) {
             Fits::These(candidates) => state.offer(title, about, candidates),
             Fits::Nothing => state.offer_nothing(title, about),
             Fits::Library { from, query } => {
-                state.wait(title, about, from);
                 let library = self.model.file_database.get_inner();
-                self.app.current_completion_search = Some(library.fuzzy_search(query));
+                state.wait(
+                    title,
+                    about,
+                    from,
+                    Search::Library(library.fuzzy_search(query)),
+                );
             }
             Fits::Folders { from, typed } => {
-                state.wait(title, about, from);
-                self.app.current_completion_folders = Some(FolderSearch::new(typed));
+                state.wait(
+                    title,
+                    about,
+                    from,
+                    Search::Folders(FolderSearch::new(typed)),
+                );
             }
         }
     }

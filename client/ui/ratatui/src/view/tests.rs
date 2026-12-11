@@ -157,11 +157,8 @@ impl Tui {
         if let Some(search) = app.current_playlist_search.take() {
             app.playlist_search_widget_state.set_result(search.await);
         }
-        if let Some(search) = app.current_completion_search.take() {
-            app.command_input_widget_state.answer(search.await);
-        }
-        if let Some(search) = app.current_completion_folders.take() {
-            app.command_input_widget_state.answer_folders(search.await);
+        if app.command_input_widget_state.waits() {
+            app.command_input_widget_state.answered().await;
         }
         if let Some(search) = app.current_folder_search.take() {
             app.media_widget_state.set_fitting(search.await);

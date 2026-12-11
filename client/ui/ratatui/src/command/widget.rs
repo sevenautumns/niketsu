@@ -1,5 +1,8 @@
 use niketsu_core::file_database::FileEntry;
-use niketsu_core::ui::{Action, FittingFolder, Listed, TextField, Tone, nothing_listed};
+use niketsu_core::fuzzy::FuzzySearch;
+use niketsu_core::ui::{
+    Action, FittingFolder, FolderSearch, Listed, TextField, Tone, nothing_listed,
+};
 use niketsu_core::util::FuzzyResult;
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -56,7 +59,7 @@ pub struct About {
 }
 
 /// What fits what is typed, listed above the line.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 struct Listing {
     /// What the list is of: the command line's actions, or what the action
     /// typed is done to.
@@ -68,9 +71,9 @@ struct Listing {
     /// that nothing fits. Of what is the user's own, a message or a room,
     /// nothing is.
     offers: bool,
-    /// Where the videos of a search of the library go once it has
-    /// answered; nothing while none runs.
-    waiting: Option<usize>,
+    /// The search the list waits for, and where what it finds goes once
+    /// it has answered; nothing while none runs.
+    waiting: Option<(usize, Search)>,
     /// The candidate taken last by stepping through them, as the cursor.
     list: ListState,
 }
@@ -176,7 +179,15 @@ fn said(about: About, cells: u16, theme: Theme) -> Text<'static> {
     text
 }
 
-#[derive(Debug, Clone)]
+/// What the list waits for: a search of the library, or of the folders a
+/// typed path may go on to.
+#[derive(Debug)]
+pub enum Search {
+    Library(FuzzySearch<FileEntry>),
+    Folders(FolderSearch),
+}
+
+#[derive(Debug)]
 pub struct CommandInputWidgetState {
     input_field: TextAreaWrapper,
     active: bool,
@@ -243,29 +254,48 @@ impl CommandInputWidgetState {
     }
 
     /// Lists the videos of the library, or the folders, from byte `from`
-    /// on once their search has answered, under `title`. Until then the
+    /// on once their `search` has answered, under `title`. Until then the
     /// list shows what it showed if it was of the same, and nothing else.
-    pub fn wait(&mut self, title: &'static str, about: Option<About>, from: usize) {
+    pub fn wait(&mut self, title: &'static str, about: Option<About>, from: usize, search: Search) {
         let mut listing = match self.listing.take() {
             Some(listing) if listing.title == title => listing,
             _ => Listing::new(title, about, Vec::new()),
         };
         listing.about = about;
         listing.list.select(None);
-        listing.waiting = Some(from);
+        listing.waiting = Some((from, search));
         self.listing = Some(listing);
+    }
+
+    /// Lists what the search the list waits for found, once it has
+    /// answered. Pending while none runs.
+    pub async fn answered(&mut self) {
+        let waiting = self.listing.as_mut().and_then(|l| l.waiting.as_mut());
+        let Some((_, search)) = waiting else {
+            return std::future::pending().await;
+        };
+        match search {
+            Search::Library(search) => {
+                let found = search.await;
+                self.answer(found);
+            }
+            Search::Folders(search) => {
+                let found = search.await;
+                self.answer_folders(found);
+            }
+        }
     }
 
     /// Lists the videos of the library a search found, below what it
     /// was waiting for them with.
-    pub fn answer(&mut self, found: Vec<FuzzyResult<FileEntry>>) {
+    fn answer(&mut self, found: Vec<FuzzyResult<FileEntry>>) {
         self.answer_with(|from| Candidate::of_library(from, found));
     }
 
     /// Lists the folders a typed path may go on to below what it was
     /// waiting for them with. Of none, and nothing else, nothing is
     /// listed: what is typed may be the folder itself.
-    pub fn answer_folders(&mut self, found: Vec<FittingFolder>) {
+    fn answer_folders(&mut self, found: Vec<FittingFolder>) {
         self.answer_with(|from| Candidate::of_folders(from, found));
         if let Some(listing) = self.listing.as_mut()
             && listing.candidates.is_empty()
@@ -278,7 +308,7 @@ impl CommandInputWidgetState {
         let Some(listing) = self.listing.as_mut() else {
             return;
         };
-        let Some(from) = listing.waiting.take() else {
+        let Some((from, _)) = listing.waiting.take() else {
             return;
         };
         *listing = Listing::new(listing.title, listing.about, found(from));
@@ -673,11 +703,12 @@ mod tests {
         assert_eq!(state.get_input(), "ready");
     }
 
-    #[test]
-    fn the_list_waits_for_the_library_without_losing_what_it_showed() {
+    #[tokio::test]
+    async fn the_list_waits_for_the_library_without_losing_what_it_showed() {
+        let search = || Search::Folders(FolderSearch::new(String::new()));
         let mut state = typed("add to playlist h");
         state.offer("Add to playlist", None, vec![candidate("Harbour.mkv")]);
-        state.wait("Add to playlist", None, 16);
+        state.wait("Add to playlist", None, 16, search());
         let screen = Rect::new(0, 0, 150, 42);
         assert!(state.waits());
         assert!(state.list_area(screen).is_some(), "what it showed stays");
@@ -689,7 +720,7 @@ mod tests {
         // of something else, it shows nothing until the search answers
         let mut state = typed("add to playlist ");
         state.offer("Command line", None, vec![candidate("Ready")]);
-        state.wait("Add to playlist", None, 16);
+        state.wait("Add to playlist", None, 16, search());
         assert_eq!(state.list_area(screen), None);
     }
 
