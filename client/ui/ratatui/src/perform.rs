@@ -395,50 +395,8 @@ impl RatatuiView {
             Action::PageDown => self.in_list(context, |list| list.page_down()),
             Action::MoveToFirst => self.in_list(context, |list| list.first()),
             Action::MoveToLast => self.in_list(context, |list| list.last()),
-            Action::FocusNext => match context {
-                C::Panes => self.focus(Some(self.app.current_state().next())),
-                C::Users | C::Chat | C::ChatInput | C::Playlist => {
-                    self.transition_enter(self.app.current_state().next())
-                }
-                C::JoinRoom => self.app.login_widget_state.next_state(),
-                C::Settings
-                | C::SettingsJoinOnStart
-                | C::SettingsKeepSharing
-                | C::SettingsTheme => self.app.settings_widget_state.next_field(),
-                C::Help => self.app.help_widget_state.next_tab(),
-                C::Menu
-                | C::LibraryFolders
-                | C::FolderBrowser
-                | C::SearchLibrary
-                | C::SearchPlaylist
-                | C::Recently
-                | C::SavedPlaylists
-                | C::FullName
-                | C::CommandLine
-                | C::HelpFilter => {}
-            },
-            Action::FocusPrevious => match context {
-                C::Panes => self.focus(Some(self.app.current_state().previous())),
-                C::Users | C::Chat | C::ChatInput | C::Playlist => {
-                    self.transition_enter(self.app.current_state().previous())
-                }
-                C::JoinRoom => self.app.login_widget_state.previous_state(),
-                C::Settings
-                | C::SettingsJoinOnStart
-                | C::SettingsKeepSharing
-                | C::SettingsTheme => self.app.settings_widget_state.previous_field(),
-                C::Help => self.app.help_widget_state.previous_tab(),
-                C::Menu
-                | C::LibraryFolders
-                | C::FolderBrowser
-                | C::SearchLibrary
-                | C::SearchPlaylist
-                | C::Recently
-                | C::SavedPlaylists
-                | C::FullName
-                | C::CommandLine
-                | C::HelpFilter => {}
-            },
+            Action::FocusNext => self.focus_step(context, Step::Forward),
+            Action::FocusPrevious => self.focus_step(context, Step::Back),
             Action::Open => {
                 if context == C::Panes {
                     self.enter_widget();
@@ -813,6 +771,46 @@ impl RatatuiView {
                 self.app.set_current_overlay_state(Some(*beneath))
             }
             _ => self.app.reset_overlay(),
+        }
+    }
+
+    /// Tab and Shift+Tab: round the screen through the panes, and through
+    /// the fields of a form or the tabs of the help, the way of `step`.
+    fn focus_step(&mut self, context: Context, step: Step) {
+        use Context as C;
+        let forward = step == Step::Forward;
+        let pane = self.app.current_state();
+        let pane = if forward {
+            pane.next()
+        } else {
+            pane.previous()
+        };
+        let app = &mut self.app;
+        match context {
+            C::Panes => self.focus(Some(pane)),
+            C::Users | C::Chat | C::ChatInput | C::Playlist => self.transition_enter(pane),
+            C::JoinRoom if forward => app.login_widget_state.next_state(),
+            C::JoinRoom => app.login_widget_state.previous_state(),
+            C::Settings | C::SettingsJoinOnStart | C::SettingsKeepSharing | C::SettingsTheme
+                if forward =>
+            {
+                app.settings_widget_state.next_field()
+            }
+            C::Settings | C::SettingsJoinOnStart | C::SettingsKeepSharing | C::SettingsTheme => {
+                app.settings_widget_state.previous_field()
+            }
+            C::Help if forward => app.help_widget_state.next_tab(),
+            C::Help => app.help_widget_state.previous_tab(),
+            C::Menu
+            | C::LibraryFolders
+            | C::FolderBrowser
+            | C::SearchLibrary
+            | C::SearchPlaylist
+            | C::Recently
+            | C::SavedPlaylists
+            | C::FullName
+            | C::CommandLine
+            | C::HelpFilter => {}
         }
     }
 
