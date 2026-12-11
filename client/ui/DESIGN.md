@@ -419,7 +419,11 @@ says it once it has answered, not while it looks.
   as the name, and wrapped where the screen is not.
 - The row under a cursor has `>` in front, in a list and in a form. In a
   list it is `Accent` and bold, on a ground of its own that is not the
-  background in any theme, and so are the rows of a selection. The chat
+  background in any theme, and so are the rows of a selection. Where a
+  list has the keyboard beside another list, as while a folder is browsed
+  for beside the library folders, the other keeps its cursor on that
+  ground in the `Normal` tone, not bold, so that the one that moves is
+  plain. The chat
   and the users show their cursor only while entered, so the newest chat
   line keeps its tone. A list that has rows has a cursor: a pane that is
   entered is entered on a row, and the first key moves from it.

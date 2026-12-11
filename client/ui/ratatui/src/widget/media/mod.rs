@@ -264,9 +264,14 @@ impl StatefulWidget for MediaDirWidget {
             .collect();
 
         let count = format!("{}", media_dirs.len());
+        // while a folder is browsed for, the cursor that moves is the other
+        let cursor = match state.browsing {
+            true => theme.resting_cursor(),
+            false => theme.cursor(),
+        };
         let media_path_list = List::new(media_dirs)
             .block(rule(count, theme).padding(Padding::left(1)))
-            .highlight_style(theme.cursor())
+            .highlight_style(cursor)
             .highlight_symbol(CURSOR);
 
         outer_block.render(area, buf);

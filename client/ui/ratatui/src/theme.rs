@@ -239,6 +239,13 @@ impl Theme {
         self.here().bg(self.cursor_bg)
     }
 
+    /// The row under the cursor of a list that does not have the keyboard
+    /// while a list beside it does: on the ground of the cursor, but in
+    /// the tone of text, so that the cursor that moves is the other.
+    pub fn resting_cursor(self) -> Style {
+        self.base().bg(self.cursor_bg)
+    }
+
     /// The cursor of a text field that is typed into.
     pub fn text_cursor(self) -> Style {
         self.tone(Tone::Accent).add_modifier(Modifier::REVERSED)
