@@ -77,6 +77,7 @@ The rules that most often get broken:
 
 - **Decide it once, in core.** Words, what an action does, where an added video lands, what gets saved, how a chat line reads. A UI crate only draws and binds input. No user-visible string literal, no playlist or config edit, in `client/ui/*`.
 - **Both UIs or neither.** A new capability goes into the core-set table (DESIGN.md §3) and is answered in both UIs in the same change, or the table records the gap.
+- **A feature is a module** (DESIGN.md §9). One module of core holds its state, rules, words and tests; each front end has one file that draws it and binds its input; gluing it in is rows of the existing tables and one call. The folder browser is the example (core `ui/folders.rs`, iced `widget/browse.rs`, the TUI's `widget/media`).
 - **Use the vocabulary** (DESIGN.md §4): Library, not database; Join room, not login/connect; and so on.
 - **Colour by `Tone`, sizes by token.** No literal colour and no numeric literal in a view.
 - **Saving is implicit and core's job.** No save button; no UI writes `config.toml`.
