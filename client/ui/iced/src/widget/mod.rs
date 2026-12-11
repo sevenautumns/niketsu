@@ -8,6 +8,7 @@ use crate::styling::{self, space as gap, text_size};
 pub mod chat;
 #[allow(clippy::disallowed_methods)]
 pub mod control;
+pub mod cut;
 pub mod database;
 pub mod help;
 pub mod operation;

@@ -275,11 +275,11 @@ says it once it has answered, not while it looks.
 - A playlist row is `▶` if it plays, the name, and at the end of the row
   `!` for a video that is not in your library, whose name is `Warning`
   then, but the playing video's, which stays `Accent`. The words are said
-  once, beside the heading. A name too long for the row is clipped, `gap::S`
-  short of the `!`, and fades out into the ground of its row over its last
-  `gap::L`: iced 0.14 cannot end a clipped text in an ellipsis, as the
-  TUI's `…` does. A later iced that can takes it in place of the fade,
-  with `gap::XS` before it.
+  once, beside the heading. A name too long for the row is cut so that the
+  `!` is read: it ends in `…` (`CUT_NAME_END`), `gap::XS` after what is
+  left of the name and `gap::XS` short of its box, which the `!` follows
+  at the row's `gap::S`, so that the `…` never touches it. iced 0.14 has
+  no ellipsis: `widget/cut.rs` measures the name and cuts it.
 - The menu of a playlist video is the menu of the picked videos: a right
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to

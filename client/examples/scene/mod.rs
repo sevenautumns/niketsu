@@ -8,6 +8,8 @@
 //!   video not in the library, a chat line of every tone
 //! - `sharing`: the same, sharing the playing video
 //! - `stream`: the playing video is not in the library and carol shares it
+//! - `long`: as `room`, and last in the playlist a long name that is not in
+//!   the library
 //! - `alone`: in no room, the library 42 % scanned
 //! - `start`: as niketsu starts without joining, the join form open
 use std::path::PathBuf;
@@ -34,6 +36,7 @@ const ACCENTED: &str = "Señorita Ōkami - 01.mkv";
 const LONG: &str = "The Extraordinarily Long Title of a Video That Does Not Fit Into One Row of the Playlist Pane - 01.mkv";
 const URL: &str = "https://example.org/watch?v=harbour";
 const NOT_IN_LIBRARY: &str = "Lost Reel.mkv";
+const LONG_NOT_IN_LIBRARY: &str = "The Extraordinarily Long Title of a Video That Nobody in This Room Has in Their Library - 02.mkv";
 
 /// The state `SCENE` asks for.
 pub fn picked() -> String {
@@ -121,7 +124,8 @@ pub fn show(core: &mut impl UserInterfaceTrait, scene: &str) {
     });
     core.file_database_status(1.0);
     let playlist = [FIRST, PLAYING, THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY];
-    core.playlist(Playlist::from_iter(playlist));
+    let long = (scene == "long").then_some(LONG_NOT_IN_LIBRARY);
+    core.playlist(Playlist::from_iter(playlist.into_iter().chain(long)));
     let playing = match scene {
         "stream" => NOT_IN_LIBRARY,
         _ => PLAYING,

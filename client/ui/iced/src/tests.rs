@@ -44,11 +44,11 @@ use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::{HistorySteps, UserList};
 use niketsu_core::ui::{
-    Action, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST, Listed,
-    PlaylistChange, PlaylistRow, PlaylistStep, RestoreDefaults, RoomStatus, Scope, SettingsChange,
-    TextField, Timespan, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait,
-    UserMessage, UserRow, VideoChange, cut_off_note, not_in_library_note, nothing_listed,
-    port_note, sharing_note, video_count,
+    Action, CUT_NAME_END, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST,
+    Listed, PlaylistChange, PlaylistRow, PlaylistStep, RestoreDefaults, RoomStatus, Scope,
+    SettingsChange, TextField, Timespan, UserChange, UserInterface, UserInterfaceEvent,
+    UserInterfaceTrait, UserMessage, UserRow, VideoChange, cut_off_note, not_in_library_note,
+    nothing_listed, port_note, sharing_note, video_count,
 };
 use niketsu_core::user::UserStatus;
 
@@ -80,6 +80,7 @@ const FIRST: &str = "Harbour Lights - 01.mkv";
 const PLAYING: &str = "Harbour Lights - 02.mkv";
 const THIRD: &str = "Harbour Lights - 03.mkv";
 const NOT_IN_LIBRARY: &str = "Lost Reel.mkv";
+const LONG: &str = "The Extraordinarily Long Title of a Video That Does Not Fit Into One Row of the Playlist Pane - 01.mkv";
 const NOT_IN_PLAYLIST: &str = "Winter Garden.mkv";
 /// A video of a saved playlist that is in neither the library nor the
 /// playlist.
@@ -1073,6 +1074,25 @@ async fn the_split_of_the_panes_is_written_down_once_it_rests() {
 }
 
 // the main window
+
+#[tokio::test]
+async fn a_name_too_long_for_its_row_ends_in_the_dots_and_a_short_one_is_whole() {
+    let mut window = Window::in_room().await;
+    window
+        .core
+        .playlist(Playlist::from_iter([FIRST, LONG, NOT_IN_LIBRARY]));
+    window.published();
+    assert!(window.shows(FIRST));
+    assert!(window.shows(NOT_IN_LIBRARY));
+    assert!(!window.shows(LONG), "too long for half of the window");
+    let said = window.texts();
+    let cut = said.iter().find(|shown| shown.ends_with(CUT_NAME_END));
+    let cut = cut
+        .expect("the long name, cut")
+        .trim_end_matches(CUT_NAME_END);
+    assert!(LONG.starts_with(cut) && cut.len() > FIRST.len(), "{cut:?}");
+    assert_eq!(cut, cut.trim_end(), "no space of the name before the dots");
+}
 
 #[tokio::test]
 async fn the_playlist_says_once_how_many_of_its_videos_are_not_in_the_library() {
