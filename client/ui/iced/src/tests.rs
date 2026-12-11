@@ -1195,8 +1195,8 @@ async fn a_name_too_long_for_its_row_ends_in_the_dots_and_a_short_one_is_whole()
     assert_eq!(cut, cut.trim_end(), "no space of the name before the dots");
 }
 
-/// The picked video's name is shown in full by its key, and by its menu
-/// when the menu is about it alone; it is left by Back or the key again.
+/// The picked video's name is shown in full by its key; it is left by the
+/// key again.
 #[tokio::test]
 async fn the_name_of_the_picked_video_is_shown_in_full() {
     let mut window = Window::in_room().await;
@@ -1215,21 +1215,6 @@ async fn the_name_of_the_picked_video_is_shown_in_full() {
     window.press_key(Key::CTRL_I).await;
     assert_eq!(window.place(), Place::Window);
     assert_eq!(window.picked(), [LONG]);
-
-    // the menu of the video closes for it
-    window.open_menu_on(LONG).await;
-    window.click(Action::ShowFullName.label()).await;
-    assert_eq!(window.place(), Place::FullName);
-    assert!(window.shows(LONG));
-    window.click(Action::Back.label()).await;
-    assert_eq!(window.place(), Place::Window);
-
-    // the menu of several offers it for none, as it offers to play none
-    window.pick_up_to(NOT_IN_LIBRARY).await;
-    window.open_menu_on(LONG).await;
-    window.click(Action::ShowFullName.label()).await;
-    assert_eq!(window.place(), Place::VideoMenu);
-    assert_eq!(window.asked(), []);
 }
 
 #[tokio::test]

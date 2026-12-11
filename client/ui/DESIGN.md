@@ -315,7 +315,7 @@ says it once it has answered, not while it looks.
 - The menu of a playlist video is the menu of the picked videos: a right
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to
-  play only one, and to show only one's name in full.
+  play only one.
 - At the top left are "Settings", the list "Search" and "Help". The list
   holds what opens a search or finds a video: "Search library", "Search
   playlist", "Go to playing video" while a video of the playlist plays,

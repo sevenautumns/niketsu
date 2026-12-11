@@ -292,21 +292,13 @@ impl ViewModel {
             | Action::CopyName
             | Action::Quit => return Err(Unsupported),
 
-            // of the row under the cursor of the playlist or of a search,
-            // and of the one video its menu is about
+            // of the row under the cursor of the playlist or of a search
             Action::ShowFullName => {
                 let named = |video: Video| video.as_str().to_string();
                 let name = match place {
                     Place::Window => self.playlist_widget_state.picked_video().map(named),
-                    Place::VideoMenu => {
-                        let only = self.playlist_widget_state.only_picked_video();
-                        if only.is_some() {
-                            self.playlist_widget_state.close_menu();
-                        }
-                        only.map(named)
-                    }
                     Place::Search(of) => self.search(of).name_under_cursor(),
-                    Place::Settings | Place::FullName | Place::Help => None,
+                    Place::Settings | Place::VideoMenu | Place::FullName | Place::Help => None,
                 };
                 if let Some(name) = name {
                     self.full_name = Some(name);

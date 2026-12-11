@@ -102,9 +102,9 @@ playing video.
   from before undo, both stay disabled.
 
 A name too long for its row ends in `…`. **Show full name** shows the
-whole name of the video under the cursor: in the window `Ctrl+I`, or the
-menu of the video; in the terminal `f`, and `Ctrl+F` where you type. It
-works in the searches and the other lists as well.
+whole name of the video under the cursor: in the window `Ctrl+I`; in the
+terminal `f`, and `Ctrl+F` where you type. It works in the searches and
+the other lists as well.
 
 An added video lands below the selected one, or at the end when none is
 selected. A search lists the 1,000 videos that match best and says so when
