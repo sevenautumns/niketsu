@@ -31,6 +31,9 @@ pub struct MediaDirWidgetState {
     stepped: ListState,
     /// Whether they have the keyboard: a folder is browsed for.
     browsing: bool,
+    /// The folder gone up out of while browsing, as [`inside`] writes it:
+    /// the cursor goes onto it once the folder above is listed.
+    left: Option<String>,
     theme: ThemeWrapper,
 }
 
@@ -49,6 +52,7 @@ impl MediaDirWidgetState {
             fitting: Vec::new(),
             stepped: ListState::default(),
             browsing: false,
+            left: None,
             theme: ThemeWrapper::new(theme),
         };
         widget.select(Some(0));
@@ -76,13 +80,18 @@ impl MediaDirWidgetState {
     }
 
     /// Adds the folder to add for what is typed, as core decides it
-    /// ([`folder_to_add`]), and says whether there was one. The field is
-    /// left empty either way.
+    /// ([`folder_to_add`]), and says whether there was one; while browsing,
+    /// the folder under the cursor, or with none the one listed. The field
+    /// is left empty either way.
     pub fn push_path(&mut self) -> bool {
-        let folder = folder_to_add(&self.input_field.get_input(), &self.media_paths);
+        let typed = match self.under_cursor().filter(|_| self.browsing) {
+            Some(found) => found.path.clone(),
+            None => self.input_field.get_input(),
+        };
+        let folder = folder_to_add(&typed, &self.media_paths);
         self.input_field = TextAreaWrapper::default();
         self.set_fitting(Vec::new());
-        self.browsing = false;
+        self.stop_browsing();
         let Some(folder) = folder else {
             return false;
         };
@@ -92,10 +101,25 @@ impl MediaDirWidgetState {
     }
 
     /// Lists `found`, the folders what is typed may go on to, under the
-    /// field.
+    /// field. While browsing, the cursor is on the folder just left, or
+    /// else on the first, as a file manager puts it.
     pub fn set_fitting(&mut self, found: Vec<FittingFolder>) {
         self.fitting = found;
         self.stepped = ListState::default();
+        if !self.browsing || self.fitting.is_empty() {
+            return;
+        }
+        let left = self.left.take();
+        let left = left.and_then(|left| {
+            let mut listed = self.fitting.iter();
+            listed.position(|found| inside(&found.path) == left)
+        });
+        self.stepped.select(Some(left.unwrap_or(0)));
+    }
+
+    /// The folder stepped onto.
+    pub fn under_cursor(&self) -> Option<&FittingFolder> {
+        self.stepped.selected().and_then(|at| self.fitting.get(at))
     }
 
     /// The folders listed under the field.
@@ -105,7 +129,8 @@ impl MediaDirWidgetState {
 
     /// Takes the next of the folders that fit in place of what is typed,
     /// or the one before; from the last on to the first, and the other way
-    /// round. They stay listed until something is typed.
+    /// round. They stay listed until something is typed. While browsing,
+    /// the field keeps the folder listed.
     pub fn step(&mut self, step: Step) {
         let count = self.fitting.len();
         if count == 0 {
@@ -118,16 +143,19 @@ impl MediaDirWidgetState {
             (Some(at), Step::Back) => (at + count - 1) % count,
         };
         self.stepped.select(Some(to));
-        self.input_field = TextAreaWrapper::filled(&self.fitting[to].path);
+        if !self.browsing {
+            self.input_field = TextAreaWrapper::filled(&self.fitting[to].path);
+        }
     }
 
     /// Starts to browse for a folder: the field holds the folder whose
-    /// folders are listed, what is typed or the home folder, and the list
-    /// has the keyboard.
+    /// folders are listed, what is typed or the home folder, as the
+    /// location of a file manager, and the list has the keyboard.
     pub fn browse(&mut self) {
         let from = browse_from(&self.input_field.get_input());
         self.input_field = TextAreaWrapper::filled(&from);
         self.browsing = true;
+        self.left = None;
     }
 
     /// Whether a folder is browsed for.
@@ -135,30 +163,36 @@ impl MediaDirWidgetState {
         self.browsing
     }
 
-    /// Goes back to typing. The field keeps what it holds.
+    /// Goes back to typing. The field keeps what it holds, the folder
+    /// listed, and no folder is under the cursor: Tab starts from the
+    /// first.
     pub fn stop_browsing(&mut self) {
+        self.stepped = ListState::default();
         self.browsing = false;
+        self.left = None;
     }
 
     /// Goes into the folder stepped onto: the field lists its folders.
     /// Says whether there was one.
     pub fn go_in(&mut self) -> bool {
-        let stepped = self.stepped.selected();
-        let Some(found) = stepped.and_then(|at| self.fitting.get(at)) else {
+        let Some(found) = self.under_cursor() else {
             return false;
         };
         self.input_field = TextAreaWrapper::filled(&inside(&found.path));
+        self.left = None;
         true
     }
 
     /// Goes up to the folder above the one listed, which is the field up
-    /// to its last separator. Says whether there is one.
+    /// to its last separator, and remembers the one left. Says whether
+    /// there is one.
     pub fn go_up(&mut self) -> bool {
         let typed = self.input_field.get_input();
         let listed = typed.rfind(is_separator).map_or("", |at| &typed[..=at]);
         let Some(up) = above(listed) else {
             return false;
         };
+        self.left = Some(listed.to_string());
         self.input_field = TextAreaWrapper::filled(&up);
         true
     }
@@ -178,7 +212,7 @@ impl MediaDirWidgetState {
         self.select(Some(0));
         self.input_field = TextAreaWrapper::default();
         self.set_fitting(Vec::new());
-        self.browsing = false;
+        self.stop_browsing();
     }
 
     pub fn input(&mut self, event: impl Into<Input>) {

@@ -397,12 +397,14 @@ says it once it has answered, not while it looks.
   it has room for the keys that are the overlay's own up to "Esc: Back".
 - Ctrl+B in the library folders, and `browse` on the command line, browse
   for a folder: a mode of the overlay, in which the list under the field
-  has the keyboard. The field holds the folder whose folders are listed.
-  Up and Down step through them as Tab does, Right goes into the one
-  under the cursor and Left out of the one listed, as a file manager has
-  the folder above to the left, and Enter adds the folder under the
-  cursor, or with none the one listed. Esc goes back to typing, the path
-  kept, and so does any other key, which then does what it does there.
+  has the keyboard. As in a file manager, the field holds the folder whose
+  folders are listed, and the cursor lands on the first of them; a folder
+  with none lists no row. Up and Down move the cursor, Right goes into the
+  folder under it and Left out of the one listed, the cursor on the folder
+  just left, as a file manager has the folder above to the left. Enter
+  adds the folder under the cursor, or with none the one listed. Esc goes
+  back to typing, the field holding the folder listed and no row under the
+  cursor, and so does any other key, which then does what it does there.
 - The recently added videos are an overlay, as they are a modal in the
   window: opened from the menu and by `recent` on the command line, and
   on a time span typed there (`span past week`). Left and Right step

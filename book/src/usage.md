@@ -61,10 +61,11 @@ starts with a dot is listed once you type the dot.
 **Browse** picks a folder without typing it. In the window it opens your
 system's dialog for a folder. In the terminal it is `Ctrl+B` in the library
 folders, or `browse` on the command line: the folders of the one you typed,
-or of your home folder, are listed below the field. `Up` and `Down` move
-through them, `Right` goes into a folder and `Left` out of it, and `Enter`
-adds the folder under the cursor, or with none the one listed. `Esc` goes back
-to typing.
+or of your home folder, are listed below the field, the cursor on the first.
+`Up` and `Down` move through them, `Right` goes into a folder and `Left` out of
+it, the cursor back on the folder you left. `Enter` adds the folder under the
+cursor, or, in a folder with none in it, that folder. `Esc` goes back to
+typing, with the folder you were in in the field.
 
 A video is known by its file name. Two users watch the same video when each
 has a file of that name in their library, whatever folder it is in.

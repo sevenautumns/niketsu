@@ -738,6 +738,8 @@ async fn ctrl_b_browses_the_folder_typed() {
         listed_folders(&tui),
         [format!("{base}/music"), format!("{base}/videos")]
     );
+    // as a file manager puts it: on the first of them
+    assert_eq!(under_cursor(&tui), Some(format!("{base}/music")));
 }
 
 /// The path in the field of the library folders.
@@ -751,21 +753,42 @@ fn listed_folders(tui: &Tui) -> Vec<String> {
     fitting.iter().map(|found| found.path.clone()).collect()
 }
 
+/// The folder under the cursor of the list under the field.
+fn under_cursor(tui: &Tui) -> Option<String> {
+    let state = &tui.view.app.media_widget_state;
+    state.under_cursor().map(|found| found.path.clone())
+}
+
+/// The library folders asked of core: those of the test's config and
+/// `folder`.
+fn folders_with(folder: &str) -> UserInterfaceEvent {
+    let paths = ["/videos/shows", "/videos/films", folder];
+    FileDatabaseChange::ChangePaths(paths.iter().map(PathBuf::from).collect()).into()
+}
+
+/// The library folders opened, `path` typed, and browsed from.
+async fn browsing(path: &str) -> Tui {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    tui.type_text(path).press_ctrl('b');
+    tui.searched().await;
+    tui
+}
+
 #[tokio::test]
 async fn right_goes_into_a_folder_and_left_out_of_it() {
     let (_root, base) = disk(&["videos/anime", "videos/films", "music"]);
-    let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
-    tui.type_text(&base).press_ctrl('b');
-    tui.searched().await;
+    let mut tui = browsing(&base).await;
 
-    // Up and Down step through the folders as Tab does: into the field
-    tui.press(KeyCode::Down).press(KeyCode::Down);
-    assert_eq!(typed_folder(&tui), format!("{base}/videos"));
-    tui.press(KeyCode::Up);
-    assert_eq!(typed_folder(&tui), format!("{base}/music"));
+    // Up and Down move the cursor; the field keeps the folder listed
     tui.press(KeyCode::Down);
+    assert_eq!(under_cursor(&tui), Some(format!("{base}/videos")));
+    tui.press(KeyCode::Up);
+    assert_eq!(under_cursor(&tui), Some(format!("{base}/music")));
+    tui.press(KeyCode::Down);
+    assert_eq!(typed_folder(&tui), format!("{base}/"));
 
+    // into a folder, the cursor on its first
     tui.press(KeyCode::Right);
     tui.searched().await;
     assert_eq!(typed_folder(&tui), format!("{base}/videos/"));
@@ -776,11 +799,22 @@ async fn right_goes_into_a_folder_and_left_out_of_it() {
             format!("{base}/videos/films")
         ]
     );
-    // with no folder under the cursor, Right goes nowhere
-    tui.press(KeyCode::Right);
-    assert_eq!(typed_folder(&tui), format!("{base}/videos/"));
+    assert_eq!(under_cursor(&tui), Some(format!("{base}/videos/anime")));
 
-    // out of the folder listed, also from a folder under the cursor
+    // a folder with none in it lists no row, and Right goes nowhere
+    tui.press(KeyCode::Right);
+    tui.searched().await;
+    assert_eq!(typed_folder(&tui), format!("{base}/videos/anime/"));
+    assert_eq!(listed_folders(&tui), Vec::<String>::new());
+    assert_eq!(under_cursor(&tui), None);
+    tui.press(KeyCode::Right);
+    assert_eq!(typed_folder(&tui), format!("{base}/videos/anime/"));
+
+    // out of the folder listed, the cursor on the one left
+    tui.press(KeyCode::Left);
+    tui.searched().await;
+    assert_eq!(typed_folder(&tui), format!("{base}/videos/"));
+    assert_eq!(under_cursor(&tui), Some(format!("{base}/videos/anime")));
     tui.press(KeyCode::Down).press(KeyCode::Left);
     tui.searched().await;
     assert_eq!(typed_folder(&tui), format!("{base}/"));
@@ -788,6 +822,7 @@ async fn right_goes_into_a_folder_and_left_out_of_it() {
         listed_folders(&tui),
         [format!("{base}/music"), format!("{base}/videos")]
     );
+    assert_eq!(under_cursor(&tui), Some(format!("{base}/videos")));
     assert_eq!(tui.context(), Context::FolderBrowser);
     assert_eq!(tui.asked(), [], "browsing asks core for nothing");
 }
@@ -795,47 +830,40 @@ async fn right_goes_into_a_folder_and_left_out_of_it() {
 #[tokio::test]
 async fn enter_while_browsing_adds_the_folder_under_the_cursor_or_the_one_listed() {
     let (_root, base) = disk(&["videos/anime", "music"]);
-    let folders = |folder: &str| -> UserInterfaceEvent {
-        let paths = ["/videos/shows", "/videos/films", folder];
-        FileDatabaseChange::ChangePaths(paths.iter().map(PathBuf::from).collect()).into()
-    };
-    let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
-    tui.type_text(&base).press_ctrl('b');
-    tui.searched().await;
+    let mut tui = browsing(&base).await;
     tui.press(KeyCode::Down).press(KeyCode::Enter);
-    assert_eq!(tui.asked(), [folders(&format!("{base}/music"))]);
+    assert_eq!(tui.asked(), [folders_with(&format!("{base}/videos"))]);
     // added, the field is empty and typed into again
     assert_eq!(typed_folder(&tui), "");
     assert_eq!(tui.context(), Context::LibraryFolders);
 
-    let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
-    tui.type_text(&format!("{base}/videos")).press_ctrl('b');
+    // a folder with none in it is the one added
+    let mut tui = browsing(&format!("{base}/videos/anime")).await;
+    tui.press(KeyCode::Enter);
+    assert_eq!(tui.asked(), [folders_with(&format!("{base}/videos/anime"))]);
+
+    // the folder one is in, with Left and Enter
+    let mut tui = browsing(&format!("{base}/videos")).await;
+    tui.press(KeyCode::Left);
     tui.searched().await;
     tui.press(KeyCode::Enter);
-    assert_eq!(tui.asked(), [folders(&format!("{base}/videos"))]);
+    assert_eq!(tui.asked(), [folders_with(&format!("{base}/videos"))]);
 }
 
 #[tokio::test]
 async fn esc_or_a_typed_letter_goes_back_to_typing() {
     let (_root, base) = disk(&["videos", "music"]);
-    let mut tui = Tui::in_room().await;
-    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
-    tui.type_text(&base).press_ctrl('b');
-    tui.searched().await;
+    let mut tui = browsing(&base).await;
     tui.press(KeyCode::Down).press(KeyCode::Esc);
     assert_eq!(tui.context(), Context::LibraryFolders);
-    assert_eq!(typed_folder(&tui), format!("{base}/music"), "the path kept");
+    assert_eq!(typed_folder(&tui), format!("{base}/"), "the folder listed");
+    assert_eq!(under_cursor(&tui), None);
+    // which Enter adds
+    tui.press(KeyCode::Enter);
+    assert_eq!(tui.asked(), [folders_with(&base)]);
 
-    // into the folder in the field, which holds none, and out again; then
     // a letter is typed into the field, which is looked for again
-    tui.press_ctrl('b');
-    tui.searched().await;
-    assert_eq!(typed_folder(&tui), format!("{base}/music/"));
-    assert_eq!(listed_folders(&tui), Vec::<String>::new());
-    tui.press(KeyCode::Left);
-    tui.searched().await;
+    let mut tui = browsing(&base).await;
     tui.type_text("v");
     assert_eq!(tui.context(), Context::LibraryFolders);
     assert_eq!(typed_folder(&tui), format!("{base}/v"));
@@ -859,7 +887,7 @@ async fn overlay_library_folders_browsing() {
         listed("/videos/series"),
         listed("/videos/shows"),
     ]);
-    tui.press(KeyCode::Down).press(KeyCode::Down);
+    tui.press(KeyCode::Down);
     assert_screen("overlay_library_folders_browsing", tui.overlay());
 }
 
@@ -878,9 +906,8 @@ async fn browse_on_the_command_line_opens_the_library_folders_browsing() {
     tui.command("browse");
     tui.searched().await;
     assert_eq!(tui.context(), Context::FolderBrowser);
-    let state = &tui.view.app.media_widget_state;
-    assert_eq!(state.get_input(), format!("{base}/"));
-    assert_eq!(state.fitting().len(), 1);
+    assert_eq!(typed_folder(&tui), format!("{base}/"));
+    assert_eq!(under_cursor(&tui), Some(format!("{base}/videos")));
 }
 
 #[tokio::test]

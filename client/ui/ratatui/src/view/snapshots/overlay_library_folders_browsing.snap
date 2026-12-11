@@ -2,7 +2,7 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Library folders──────────────────────────────────────────────────────────┐
-│/videos/series                                                           │
+│/videos/                                                                 │
 │────────────────────────────────────────────────────────────────────────3│
 │   /videos/films                                                         │
 │ > /videos/series                                                        │
@@ -25,7 +25,7 @@ source: client/ui/ratatui/src/view/tests.rs
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..16 fg:Magenta BOLD | 16..75 fg:Magenta
-    1  0..1 fg:Magenta | 15..16 fg:Magenta REVERSED | 74..75 fg:Magenta
+    1  0..1 fg:Magenta | 9..10 fg:Magenta REVERSED | 74..75 fg:Magenta
     2  0..1 fg:Magenta | 73..74 fg:DarkGray | 74..75 fg:Magenta
     3  0..1 fg:Magenta | 74..75 fg:Magenta
     4  0..1 fg:Magenta | 2..74 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
