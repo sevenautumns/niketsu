@@ -425,6 +425,18 @@ pub struct SettingsChange {
     pub auto_share: bool,
 }
 
+/// The settings `config` holds.
+impl From<&Config> for SettingsChange {
+    fn from(config: &Config) -> Self {
+        Self {
+            relay: config.relay.clone(),
+            port: config.port,
+            auto_connect: config.auto_connect,
+            auto_share: config.auto_share,
+        }
+    }
+}
+
 impl EventHandler for SettingsChange {
     fn handle(self, model: &mut CoreModel) {
         trace!("settings change message");

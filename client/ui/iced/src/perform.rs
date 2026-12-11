@@ -425,12 +425,7 @@ impl ViewModel {
     /// answer.
     fn change_settings(&mut self) {
         let config = self.settings_widget_state.config();
-        self.model.change_settings(SettingsChange {
-            relay: config.relay.clone(),
-            port: config.port,
-            auto_connect: config.auto_connect,
-            auto_share: config.auto_share,
-        });
+        self.model.change_settings(SettingsChange::from(config));
     }
 
     /// Joins the room of the join form, under its username. Core keeps all

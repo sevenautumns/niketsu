@@ -654,13 +654,11 @@ impl RatatuiView {
     /// A switch of the settings was turned: that is a change of its own,
     /// which leaves the relay and the port as they are saved.
     fn commit_switches(&mut self) {
-        let config = self.model.config.get_inner();
         let (auto_connect, auto_share) = self.app.settings_widget_state.switches();
         self.change_settings(SettingsChange {
-            relay: config.relay,
-            port: config.port,
             auto_connect,
             auto_share,
+            ..self.saved_settings()
         });
     }
 
@@ -686,13 +684,7 @@ impl RatatuiView {
 
     /// The settings core has.
     fn saved_settings(&self) -> SettingsChange {
-        let config = self.model.config.get_inner();
-        SettingsChange {
-            relay: config.relay,
-            port: config.port,
-            auto_connect: config.auto_connect,
-            auto_share: config.auto_share,
-        }
+        SettingsChange::from(&*self.model.config.get_inner_arc())
     }
 
     /// Opens the settings on `field`, showing what is saved.
