@@ -9,17 +9,6 @@ use niketsu_core::ui::{Action, LineError, RoomChange, SettingsChange, folder_to_
 use tracing::warn;
 
 use crate::command;
-use crate::handler::command::Command;
-use crate::handler::full_name::FullName;
-use crate::handler::help::Help;
-use crate::handler::login::Login;
-use crate::handler::media::MediaDir;
-use crate::handler::options::Options;
-use crate::handler::playlist::search::PlaylistSearch;
-use crate::handler::playlist_browser::PlaylistBrowserOverlay;
-use crate::handler::recently::Recently;
-use crate::handler::search::BrowserSearch;
-use crate::handler::settings::Settings;
 use crate::handler::{OverlayState, State};
 use crate::keymap::{self, Context, Key, Step};
 use crate::theme::ThemeSelection;
@@ -122,7 +111,7 @@ impl RatatuiView {
                     let config = self.model.config.get_inner();
                     let theme = self.app.theme_config.theme_selection.theme();
                     self.app.login_widget_state = LoginWidgetState::new(&config, theme);
-                    self.app.open(OverlayState::from(Login {}));
+                    self.app.open(OverlayState::Login);
                 }
             },
             Action::SetReady => self.model.user_ready_toggle(),
@@ -221,7 +210,7 @@ impl RatatuiView {
                 _ => {}
             },
             Action::SearchPlaylist => {
-                self.app.open(OverlayState::from(PlaylistSearch {}));
+                self.app.open(OverlayState::PlaylistSearch);
                 self.app.search_playlist("".to_string());
             }
             Action::GoToPlaying => self.app.playlist_widget_state.jump_to_playing_video(),
@@ -235,7 +224,7 @@ impl RatatuiView {
                 }
             }
 
-            Action::OpenLibraryFolders => self.app.open(OverlayState::from(MediaDir {})),
+            Action::OpenLibraryFolders => self.app.open(OverlayState::MediaDir),
             Action::AddLibraryFolder => match context {
                 // while browsing, the folder under the cursor, which is in
                 // the field, or with none the one listed
@@ -246,13 +235,13 @@ impl RatatuiView {
                         self.library_folders_changed();
                     }
                 }
-                _ => self.app.open(OverlayState::from(MediaDir {})),
+                _ => self.app.open(OverlayState::MediaDir),
             },
             // the folders under the field are those of what is typed, or
             // of the home folder
             Action::BrowseFolders => {
                 if context != C::LibraryFolders {
-                    self.app.open(OverlayState::from(MediaDir {}));
+                    self.app.open(OverlayState::MediaDir);
                 }
                 self.app.media_widget_state.browse();
                 self.look_for_folders();
@@ -266,7 +255,7 @@ impl RatatuiView {
             Action::RescanLibrary => self.model.start_db_update(),
             Action::StopScan => self.model.stop_db_update(),
             Action::SearchLibrary => {
-                self.app.open(OverlayState::from(BrowserSearch {}));
+                self.app.open(OverlayState::BrowserSearch);
                 self.app.search_browser("".to_string());
             }
             Action::ShowRecentlyAdded => self.open_recently(),
@@ -276,7 +265,7 @@ impl RatatuiView {
             },
             Action::OpenSavedPlaylists => {
                 self.app.read_saved();
-                self.app.open(OverlayState::from(PlaylistBrowserOverlay {}))
+                self.app.open(OverlayState::PlaylistBrowser)
             }
 
             Action::OpenSettings => self.open_settings(self.app.settings_widget_state.field()),
@@ -316,20 +305,20 @@ impl RatatuiView {
 
             Action::OpenHelp => {
                 self.app.help_widget_state.show(context);
-                self.app.open(OverlayState::from(Help {}));
+                self.app.open(OverlayState::Help);
             }
             // from anywhere but the help it opens the help, on the tab of
             // where the user was, with the filter to type into
             Action::FilterHelp => {
                 if !matches!(context, C::Help | C::HelpFilter) {
                     self.app.help_widget_state.show(context);
-                    self.app.open(OverlayState::from(Help {}));
+                    self.app.open(OverlayState::Help);
                 }
                 self.app.help_widget_state.start_filter();
             }
-            Action::OpenMenu => self.app.open(OverlayState::from(Options {})),
+            Action::OpenMenu => self.app.open(OverlayState::Option),
             Action::OpenCommandLine => {
-                self.app.open(OverlayState::from(Command {}));
+                self.app.open(OverlayState::Command);
                 self.app.command_input_widget_state.set_active(true);
                 self.offer_completions();
             }
@@ -711,7 +700,7 @@ impl RatatuiView {
         let config = self.model.config.get_inner();
         self.app.settings_widget_state.fill(&config);
         self.app.settings_widget_state.focus(field);
-        self.app.open(OverlayState::from(Settings {}));
+        self.app.open(OverlayState::Settings);
     }
 
     fn library_folders_changed(&mut self) {
@@ -765,7 +754,7 @@ impl RatatuiView {
     /// last.
     fn open_recently(&mut self) {
         self.app.recently_widget_state.open();
-        self.app.open(OverlayState::from(Recently {}));
+        self.app.open(OverlayState::Recently);
     }
 
     fn close_library_search(&mut self) {
@@ -822,15 +811,15 @@ impl RatatuiView {
     fn show_full_name(&mut self, name: String) {
         self.app.full_name_widget_state.set_name(name);
         let beneath = self.app.current_overlay_state.take().map(Box::new);
-        self.app.open(OverlayState::from(FullName { beneath }));
+        self.app.open(OverlayState::FullName(beneath));
     }
 
     /// Goes back from a name shown in full to its list, as it was.
     fn leave_full_name(&mut self) {
         match self.app.current_overlay_state.take() {
-            Some(OverlayState::FullName(FullName {
-                beneath: Some(beneath),
-            })) => self.app.set_current_overlay_state(Some(*beneath)),
+            Some(OverlayState::FullName(Some(beneath))) => {
+                self.app.set_current_overlay_state(Some(*beneath))
+            }
             _ => self.app.reset_overlay(),
         }
     }

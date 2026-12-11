@@ -274,18 +274,18 @@ impl Tui {
         let app = &self.view.app;
         let overlay = app.current_overlay_state.as_ref().expect("an open overlay");
         let area = match overlay {
-            OverlayState::Login(_) => app.login_widget_state.area(screen),
-            OverlayState::Settings(_) => app.settings_widget_state.area(screen),
-            OverlayState::BrowserSearch(_) => app.browser_search_widget_state.area(screen),
-            OverlayState::PlaylistSearch(_) => app.playlist_search_widget_state.area(screen),
-            OverlayState::Recently(_) => app.recently_widget_state.area(screen),
-            OverlayState::Option(_) => app.options_widget_state.area(screen),
-            OverlayState::MediaDir(_) => app.media_widget_state.area(screen),
-            OverlayState::PlaylistBrowser(_) => app.playlist_browser_widget_state.area(screen),
+            OverlayState::Login => app.login_widget_state.area(screen),
+            OverlayState::Settings => app.settings_widget_state.area(screen),
+            OverlayState::BrowserSearch => app.browser_search_widget_state.area(screen),
+            OverlayState::PlaylistSearch => app.playlist_search_widget_state.area(screen),
+            OverlayState::Recently => app.recently_widget_state.area(screen),
+            OverlayState::Option => app.options_widget_state.area(screen),
+            OverlayState::MediaDir => app.media_widget_state.area(screen),
+            OverlayState::PlaylistBrowser => app.playlist_browser_widget_state.area(screen),
             OverlayState::FullName(_) => app.full_name_widget_state.area(screen),
-            OverlayState::Help(_) => app.help_widget_state.area(screen),
+            OverlayState::Help => app.help_widget_state.area(screen),
             // what fits what is typed, above the line
-            OverlayState::Command(_) => return app.command_input_widget_state.list_area(screen),
+            OverlayState::Command => return app.command_input_widget_state.list_area(screen),
         };
         Some(area)
     }

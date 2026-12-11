@@ -4454,7 +4454,6 @@ dependencies = [
  "crossterm",
  "delegate",
  "directories",
- "enum_dispatch",
  "futures",
  "gag",
  "insta",

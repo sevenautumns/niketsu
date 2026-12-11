@@ -30,8 +30,7 @@ use tracing::warn;
 use super::widget::playlist::PlaylistWidget;
 use crate::command::{self, Fits, Names, Typing};
 use crate::config::{RatatuiConfig, ThemeSaver};
-use crate::handler::login::Login;
-use crate::handler::{OverlayState, RenderHandler, State};
+use crate::handler::{OverlayState, State};
 use crate::keymap::Context;
 use crate::theme::{ThemeSelection, ThemeState, ThemedWidget};
 use crate::widget::chat::{ChatWidget, ChatWidgetState};
@@ -219,7 +218,7 @@ impl App {
         };
         // a room is asked for on start, unless niketsu joins one itself
         if !joins_on_start {
-            app.open(OverlayState::from(Login {}));
+            app.open(OverlayState::Login);
         }
         app
     }
@@ -267,7 +266,7 @@ impl App {
     /// Where the user is: what the keymap is asked with.
     pub fn context(&self) -> Context {
         match (self.mode, &self.current_overlay_state) {
-            (Mode::Overlay, Some(OverlayState::Settings(_))) => {
+            (Mode::Overlay, Some(OverlayState::Settings)) => {
                 match self.settings_widget_state.field() {
                     Field::Relay | Field::Port => Context::Settings,
                     Field::JoinOnStart => Context::SettingsJoinOnStart,
@@ -275,12 +274,10 @@ impl App {
                     Field::Theme => Context::SettingsTheme,
                 }
             }
-            (Mode::Overlay, Some(OverlayState::Help(_))) if self.help_widget_state.filtering() => {
+            (Mode::Overlay, Some(OverlayState::Help)) if self.help_widget_state.filtering() => {
                 Context::HelpFilter
             }
-            (Mode::Overlay, Some(OverlayState::MediaDir(_)))
-                if self.media_widget_state.browsing() =>
-            {
+            (Mode::Overlay, Some(OverlayState::MediaDir)) if self.media_widget_state.browsing() => {
                 Context::FolderBrowser
             }
             (Mode::Overlay, Some(overlay)) => overlay.context(),
@@ -659,8 +656,8 @@ impl RatatuiView {
         );
 
         match (app.mode, &app.current_overlay_state) {
-            (Mode::Overlay, Some(OverlayState::Command(overlay))) => {
-                overlay.clone().render(f, app);
+            (Mode::Overlay, Some(OverlayState::Command)) => {
+                OverlayState::Command.render(f, app);
             }
             (Mode::Overlay, Some(overlay)) => {
                 f.render_stateful_widget(FooterWidget, panes.footer, &mut app.footer_widget_state);
