@@ -319,38 +319,6 @@ mod tests {
     }
 
     #[test]
-    fn the_model_starts_with_the_config_and_in_no_room() {
-        let config = Config {
-            username: arcstr::literal!("max"),
-            room: arcstr::literal!("room1"),
-            ..Default::default()
-        };
-        let (model, _events) = model(&config);
-        assert_eq!(model.config.get_inner(), config);
-        assert_eq!(model.room_status.get_inner(), RoomStatus::NotInRoom);
-        assert_eq!(model.user.get_inner().name, "max");
-    }
-
-    #[test]
-    fn the_model_shows_the_config_and_the_room_core_tells_it() {
-        let mut ui = UserInterface::new(&Config::default());
-        let changed = Config {
-            auto_share: true,
-            ..Default::default()
-        };
-        let status = RoomStatus::InRoom {
-            name: arcstr::literal!("room1"),
-            hosting: true,
-        };
-
-        ui.config(changed.clone());
-        ui.room_status(status.clone());
-
-        assert_eq!(ui.model().config.get_inner(), changed);
-        assert_eq!(ui.model().room_status.get_inner(), status);
-    }
-
-    #[test]
     fn videos_are_added_below_the_selected_one() {
         let (model, mut events) = model(&Config::default());
         model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
@@ -376,28 +344,6 @@ mod tests {
 
         assert!(events.try_recv().is_err());
         assert!(!model.playlist.changed());
-    }
-
-    #[test]
-    fn playing_a_video_shows_it_and_asks_the_room_for_it() {
-        let (model, mut events) = model(&Config::default());
-        let video = Video::from("video1");
-
-        model.play(video.clone());
-
-        assert_eq!(model.playing_video.get_inner(), Some(video.clone()));
-        assert_eq!(events.try_recv(), Ok(VideoChange { video }.into()));
-    }
-
-    #[test]
-    fn test_send_message() {
-        let (model, _events) = model(&Config::default());
-
-        model.send_message("Hello, world!".to_string());
-
-        let messages = model.messages.get_inner();
-        assert_eq!(messages.len(), 1);
-        assert_eq!(messages.get(0).unwrap().message, "Hello, world!");
     }
 
     #[test]

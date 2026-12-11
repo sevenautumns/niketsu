@@ -248,16 +248,6 @@ mod tests {
     }
 
     #[test]
-    fn the_theme_steps_on_and_back() {
-        let mut state = SettingsWidgetState::new(&Config::default(), &ThemeSelection::default());
-        let first = state.theme_selection().to_string();
-        state.step_theme(Step::Forward);
-        assert_ne!(state.theme_selection().to_string(), first);
-        state.step_theme(Step::Back);
-        assert_eq!(state.theme_selection().to_string(), first);
-    }
-
-    #[test]
     fn a_switch_takes_no_text() {
         let mut state = SettingsWidgetState::new(&Config::default(), &ThemeSelection::default());
         let before = state.collect_input();

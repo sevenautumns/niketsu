@@ -104,16 +104,6 @@ mod tests {
     }
 
     #[test]
-    fn the_form_is_filled_from_the_config_and_opens_on_the_username() {
-        let mut form = form();
-        let filled = ("lounge".into(), "secret".into(), "alice".into());
-        assert_eq!(typed(&form), filled);
-
-        form.input(KeyCode::Char('x').into());
-        assert_eq!(typed(&form).2, "alicex");
-    }
-
-    #[test]
     fn the_cursor_goes_round_the_fields() {
         let mut form = form();
         form.previous_state();

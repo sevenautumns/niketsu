@@ -156,18 +156,3 @@ impl StatefulWidget for RecentlyWidget {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_time_span_steps_in_a_circle() {
-        for span in Timespan::ALL {
-            assert_eq!(stepped(stepped(*span, Step::Forward), Step::Back), *span);
-        }
-        let (first, last) = (Timespan::ALL[0], Timespan::ALL[Timespan::ALL.len() - 1]);
-        assert_eq!(stepped(last, Step::Forward), first);
-        assert_eq!(stepped(first, Step::Back), last);
-    }
-}

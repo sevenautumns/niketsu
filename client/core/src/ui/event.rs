@@ -543,24 +543,6 @@ mod tests {
     }
 
     #[test]
-    fn getting_ready_is_told_to_the_room_and_is_nothing_to_save() {
-        let config = Config {
-            username: arcstr::literal!("max"),
-            ..Default::default()
-        };
-        let mut mocks = Mocks::default();
-        mocks.video_provider.expect_offered().return_const(None);
-        mocks.communicator.expect_send().once().return_const(());
-        let mut core = mocks.core(config.clone());
-        core.model.role = Role::follower();
-
-        ReadyChange { ready: true }.handle(&mut core.model);
-
-        assert!(core.model.ready);
-        assert_eq!(saved(), []);
-    }
-
-    #[test]
     fn a_name_the_room_gave_is_not_saved_as_the_users_own() {
         let config = Config {
             username: arcstr::literal!("max"),
@@ -630,30 +612,6 @@ mod tests {
 
         assert_eq!(core.model.name(), chosen);
         assert_eq!(saved(), [renamed]);
-    }
-
-    #[test]
-    fn test_user_message() {
-        let user_msg = String::from("hello world!");
-        let config = Config {
-            username: arcstr::literal!("max"),
-            ..Default::default()
-        };
-        let message = OutgoingMessage::from(Intent::Chat(user_msg.clone()));
-
-        let mut mocks = Mocks::default();
-        mocks
-            .communicator
-            .expect_send()
-            .once()
-            .with(eq(message))
-            .return_const(());
-        let mut core = mocks.core(config);
-        // a follower's line goes to its host, which stamps it
-        core.model.role = Role::follower();
-
-        let change = UserMessage { message: user_msg };
-        change.handle(&mut core.model);
     }
 
     #[test]

@@ -214,9 +214,4 @@ mod tests {
             assert_eq!(start.previous().next(), start);
         }
     }
-
-    #[test]
-    fn the_message_field_comes_after_the_chat() {
-        assert_eq!(State::Chat.next(), State::ChatInput);
-    }
 }

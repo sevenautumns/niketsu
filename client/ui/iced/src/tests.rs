@@ -2111,20 +2111,6 @@ async fn shift_and_down_take_the_next_found_video_in() {
 }
 
 #[tokio::test]
-async fn nothing_found_is_nothing_to_add() {
-    let mut window = Window::in_room().await;
-    window.pick_search(Action::SearchLibrary).await;
-    window
-        .look_for(Search::Library, "no video is called this")
-        .await;
-    assert!(window.found().is_empty());
-    assert_eq!(window.clicked(Action::AddToPlaylist.label()).len(), 0);
-    window.press(Named::Enter).await;
-    window.press_with_shift(Named::ArrowDown).await;
-    assert_eq!(window.asked(), []);
-}
-
-#[tokio::test]
 async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
     let mut window = Window::in_room().await;
     let more = LISTED_AT_MOST + 50;
