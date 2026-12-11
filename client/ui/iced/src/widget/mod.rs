@@ -10,6 +10,7 @@ pub mod chat;
 pub mod control;
 pub mod cut;
 pub mod database;
+pub mod full_name;
 pub mod help;
 pub mod operation;
 pub mod playlist;

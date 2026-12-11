@@ -27,7 +27,7 @@ use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
 use iced::advanced::renderer::Headless;
 use iced::advanced::widget::Operation;
-use iced::advanced::widget::operation::{Outcome, Scrollable};
+use iced::advanced::widget::operation::{Focusable, Outcome, Scrollable};
 use iced::keyboard::Modifiers;
 use iced::keyboard::key::Named;
 use iced::widget::scrollable::AbsoluteOffset;
@@ -245,6 +245,21 @@ impl Operation for Look {
     fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
         if id == Some(&Id::new(self.list.reached)) {
             self.reached = Some(bounds);
+        }
+    }
+}
+
+/// Whether the field of an id has the keyboard.
+struct Focused(Id, bool);
+
+impl Operation for Focused {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        if id == Some(&self.0) {
+            self.1 = state.is_focused();
         }
     }
 }
@@ -491,6 +506,19 @@ impl Window {
         let key = key.expect("a key the table of shortcuts names");
         let captured = false;
         self.send(KeyPress { key, captured }).await;
+    }
+
+    /// A key of the table of shortcuts, which no field took.
+    async fn press_key(&mut self, key: Key) {
+        let captured = false;
+        self.send(KeyPress { key, captured }).await;
+    }
+
+    /// Whether the field `id` has the keyboard.
+    fn has_keyboard(&mut self, id: &'static str) -> bool {
+        let mut focused = Focused(Id::new(id), false);
+        self.operate(&mut focused);
+        focused.1
     }
 
     /// A key a field took, which has the keyboard.
@@ -1092,6 +1120,43 @@ async fn a_name_too_long_for_its_row_ends_in_the_dots_and_a_short_one_is_whole()
         .trim_end_matches(CUT_NAME_END);
     assert!(LONG.starts_with(cut) && cut.len() > FIRST.len(), "{cut:?}");
     assert_eq!(cut, cut.trim_end(), "no space of the name before the dots");
+}
+
+/// The picked video's name is shown in full by its key, and by its menu
+/// when the menu is about it alone; it is left by Back or the key again.
+#[tokio::test]
+async fn the_name_of_the_picked_video_is_shown_in_full() {
+    let mut window = Window::in_room().await;
+    window
+        .core
+        .playlist(Playlist::from_iter([FIRST, LONG, NOT_IN_LIBRARY]));
+    window.published();
+    // with nothing picked there is nothing to show
+    window.press_key(Key::CTRL_I).await;
+    assert_eq!(window.place(), Place::Window);
+
+    window.pick(LONG).await;
+    window.press_key(Key::CTRL_I).await;
+    assert_eq!(window.place(), Place::FullName);
+    assert!(window.shows(LONG));
+    window.press_key(Key::CTRL_I).await;
+    assert_eq!(window.place(), Place::Window);
+    assert_eq!(window.picked(), [LONG]);
+
+    // the menu of the video closes for it
+    window.open_menu_on(LONG).await;
+    window.click(Action::ShowFullName.label()).await;
+    assert_eq!(window.place(), Place::FullName);
+    assert!(window.shows(LONG));
+    window.click(Action::Back.label()).await;
+    assert_eq!(window.place(), Place::Window);
+
+    // the menu of several offers it for none, as it offers to play none
+    window.pick_up_to(NOT_IN_LIBRARY).await;
+    window.open_menu_on(LONG).await;
+    window.click(Action::ShowFullName.label()).await;
+    assert_eq!(window.place(), Place::VideoMenu);
+    assert_eq!(window.asked(), []);
 }
 
 #[tokio::test]
@@ -1822,6 +1887,61 @@ async fn a_found_name_too_long_for_its_row_ends_in_the_dots() {
         longest.starts_with(cut) && cut.len() > LONG.len(),
         "{cut:?}"
     );
+}
+
+/// The key over a found name shows it whole, on the search; leaving it
+/// leads back to the search as it was, with the keyboard in its field.
+#[tokio::test]
+async fn a_found_name_is_shown_in_full_on_the_search() {
+    let mut window = Window::in_room().await;
+    let longest = [LONG, LONG].join(" ");
+    let library = library();
+    let library = library.iter().cloned().chain([file(&longest, HOUR)]);
+    window.core.file_database(FileStore::from_iter(library));
+    window.published();
+    window.pick_search(Action::SearchLibrary).await;
+    window.look_for(Search::Library, "extra").await;
+    let field = Search::Library.query().expect("a field");
+    assert!(window.has_keyboard(field));
+
+    window.press_key(Key::CTRL_I).await;
+    assert_eq!(window.place(), Place::FullName);
+    assert!(window.shows(Action::ShowFullName.label()));
+    assert!(window.shows(&longest), "the whole name");
+    assert!(!window.has_keyboard(field), "nothing typed goes beneath it");
+
+    window.press(Named::Escape).await;
+    assert_eq!(window.place(), Place::Search(Search::Library));
+    assert_eq!(window.found(), [longest.as_str()]);
+    assert!(window.has_keyboard(field));
+    assert_eq!(window.asked(), []);
+}
+
+/// Every search shows the name under its cursor in full, and is open
+/// again once that is left.
+#[tokio::test]
+async fn every_search_shows_the_name_under_its_cursor_in_full() {
+    let mut window = Window::with_saved().await;
+    let searches = [
+        Search::Library,
+        Search::Playlist,
+        Search::Recent,
+        Search::Saved,
+    ];
+    for search in searches {
+        window.pick_search(search.opens()).await;
+        let name = window.view_model.search(search).name_under_cursor();
+        let name = name.expect("a row under the cursor");
+
+        window.press_key(Key::CTRL_I).await;
+        assert_eq!(window.place(), Place::FullName, "{search:?}");
+        assert_eq!(window.view_model.full_name.as_deref(), Some(name.as_str()));
+
+        window.press_key(Key::CTRL_I).await;
+        assert_eq!(window.place(), Place::Search(search));
+        window.press(Named::Escape).await;
+    }
+    assert_eq!(window.asked(), []);
 }
 
 #[tokio::test]

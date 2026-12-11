@@ -64,6 +64,8 @@ pub enum Action {
     PasteVideos,
     ReverseSelection,
     CopyName,
+    /// Both front ends offer it; it stays here for the order in which the
+    /// command line lists its commands.
     ShowFullName,
     Quit,
 
@@ -395,14 +397,14 @@ impl Action {
             | Action::ChooseTheme
             | Action::RestoreDefaults
             | Action::OpenHelp
-            | Action::FilterHelp => Scope::CoreSet,
+            | Action::FilterHelp
+            | Action::ShowFullName => Scope::CoreSet,
             Action::OpenMenu
             | Action::OpenCommandLine
             | Action::CopyVideos
             | Action::PasteVideos
             | Action::ReverseSelection
             | Action::CopyName
-            | Action::ShowFullName
             | Action::Quit => Scope::Ratatui,
             Action::MoveUp
             | Action::MoveDown

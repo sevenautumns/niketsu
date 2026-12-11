@@ -10,6 +10,8 @@
 use std::path::PathBuf;
 
 use iced::Task;
+use iced::advanced::widget::operate;
+use iced::advanced::widget::operation::focusable::unfocus;
 use niketsu_core::playlist::Video;
 use niketsu_core::room::RoomName;
 use niketsu_core::ui::{Action, SettingsChange};
@@ -40,6 +42,9 @@ pub enum Place {
     Search(Search),
     /// The menu of a playlist video.
     VideoMenu,
+    /// A name a list cuts, shown in full: it lies on where it was asked
+    /// for.
+    FullName,
     Help,
 }
 
@@ -58,6 +63,14 @@ impl ViewModel {
     }
 
     pub fn place(&self) -> Place {
+        match self.full_name {
+            Some(_) => Place::FullName,
+            None => self.opened(),
+        }
+    }
+
+    /// What lies on the window, beneath a name shown in full.
+    pub fn opened(&self) -> Place {
         if self.help.is_open() {
             Place::Help
         } else if self.settings_widget_state.is_active() {
@@ -137,6 +150,7 @@ impl ViewModel {
                 | Place::Window
                 | Place::Settings
                 | Place::VideoMenu
+                | Place::FullName
                 | Place::Help => {}
             },
             Action::AddFromClipboard => {
@@ -155,7 +169,11 @@ impl ViewModel {
                     self.search_mut(of).extend();
                     return Ok(reveal(of.list()));
                 }
-                Place::Search(_) | Place::Settings | Place::VideoMenu | Place::Help => {}
+                Place::Search(_)
+                | Place::Settings
+                | Place::VideoMenu
+                | Place::FullName
+                | Place::Help => {}
             },
             Action::SearchPlaylist => return Ok(self.open_search(Search::Playlist)),
             // the button for it is in the window, above the playlist
@@ -267,8 +285,30 @@ impl ViewModel {
             | Action::PasteVideos
             | Action::ReverseSelection
             | Action::CopyName
-            | Action::ShowFullName
             | Action::Quit => return Err(Unsupported),
+
+            // of the row under the cursor of the playlist or of a search,
+            // and of the one video its menu is about
+            Action::ShowFullName => {
+                let named = |video: Video| video.as_str().to_string();
+                let name = match place {
+                    Place::Window => self.playlist_widget_state.picked_video().map(named),
+                    Place::VideoMenu => {
+                        let only = self.playlist_widget_state.only_picked_video();
+                        if only.is_some() {
+                            self.playlist_widget_state.close_menu();
+                        }
+                        only.map(named)
+                    }
+                    Place::Search(of) => self.search(of).name_under_cursor(),
+                    Place::Settings | Place::FullName | Place::Help => None,
+                };
+                if let Some(name) = name {
+                    self.full_name = Some(name);
+                    // what is typed goes to no field beneath it
+                    return Ok(operate(unfocus()));
+                }
+            }
 
             // the cursor of the list the user is at: of the playlist in the
             // window, of the found videos in a search
@@ -281,7 +321,7 @@ impl ViewModel {
                     self.search_mut(of).up();
                     return Ok(reveal(of.list()));
                 }
-                Place::Settings | Place::VideoMenu | Place::Help => {}
+                Place::Settings | Place::VideoMenu | Place::FullName | Place::Help => {}
             },
             Action::MoveDown => match place {
                 Place::Window => {
@@ -292,7 +332,7 @@ impl ViewModel {
                     self.search_mut(of).down();
                     return Ok(reveal(of.list()));
                 }
-                Place::Settings | Place::VideoMenu | Place::Help => {}
+                Place::Settings | Place::VideoMenu | Place::FullName | Place::Help => {}
             },
             // for the rest the window is moved around in by the mouse, and
             // by the keys iced gives its own widgets
@@ -322,6 +362,17 @@ impl ViewModel {
                 Place::Settings => self.settings_widget_state.close(),
                 Place::Search(of) => self.search_mut(of).close(),
                 Place::VideoMenu => self.playlist_widget_state.close_menu(),
+                // back to where it was asked for, with the keyboard in the
+                // field of a search, as it was
+                Place::FullName => {
+                    self.full_name = None;
+                    if let Place::Search(of) = self.place()
+                        && let Some(field) = of.query()
+                    {
+                        let field = iced::widget::Id::new(field);
+                        return Ok(iced::widget::operation::focus(field));
+                    }
+                }
                 Place::Help => self.help.close(),
             },
         }
@@ -395,7 +446,7 @@ impl ViewModel {
                 self.playlist_widget_state.picked_videos()
             }
             Place::Window => self.playlist_widget_state.picked_videos(),
-            Place::Settings | Place::Search(_) | Place::Help => Vec::new(),
+            Place::Settings | Place::Search(_) | Place::FullName | Place::Help => Vec::new(),
         }
     }
 
@@ -410,7 +461,7 @@ impl ViewModel {
                 Some(only)
             }
             Place::Window => self.playlist_widget_state.picked_video(),
-            Place::Settings | Place::Search(_) | Place::Help => None,
+            Place::Settings | Place::Search(_) | Place::FullName | Place::Help => None,
         }
     }
 

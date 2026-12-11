@@ -35,7 +35,7 @@ use crate::widget::help::HelpState;
 use crate::widget::operation::reveal;
 use crate::widget::search::message::{SavedPlaylistsRead, search as search_for};
 use crate::widget::search::{self, Search, SearchState};
-use crate::widget::{help, modal, settings};
+use crate::widget::{full_name, help, modal, settings};
 
 #[derive(Debug)]
 pub struct ViewModel {
@@ -68,6 +68,8 @@ pub struct ViewModel {
     pub selects_several: bool,
     /// The playing video the playlist was last scrolled to.
     playing_followed: Option<Video>,
+    /// A name a list cuts, shown in full on what is open.
+    pub full_name: Option<String>,
 }
 
 impl ViewModel {
@@ -103,6 +105,7 @@ impl ViewModel {
             panes,
             selects_several: false,
             playing_followed: None,
+            full_name: None,
         };
         // what the model holds from the start is shown from the start
         view_model.show_library();
@@ -114,8 +117,8 @@ impl ViewModel {
 
     pub fn view(&self) -> Element<'_, Message> {
         let base = main_window::view(self);
-        let overlay = match self.place() {
-            Place::Window => None,
+        let overlay = match self.opened() {
+            Place::Window | Place::FullName => None,
             Place::Settings => Some(settings::view(
                 &self.settings_widget_state,
                 &self.iced_config.theme,
@@ -124,7 +127,10 @@ impl ViewModel {
             Place::VideoMenu => Some(playlist::context_view(&self.playlist_widget_state)),
             Place::Help => Some(help::view(&self.help)),
         };
-        modal(base, overlay)
+        // always two layers, so that showing a name changes the shape of
+        // the tree above what is open, and of nothing below
+        let full_name = self.full_name.as_deref().map(full_name::view);
+        modal(modal(base, overlay), full_name)
     }
 
     /// Writes down what is the window's own. Core does the same for the

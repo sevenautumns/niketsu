@@ -373,6 +373,11 @@ impl SearchState {
         self.results.get(self.selection.cursor()?)
     }
 
+    /// What the found row under the cursor says, whole.
+    pub fn name_under_cursor(&self) -> Option<String> {
+        self.under_cursor().map(|found| found.name.clone())
+    }
+
     /// Whether a found row is under the cursor: there is something to do
     /// what the search is for with.
     pub fn has_selected(&self) -> bool {

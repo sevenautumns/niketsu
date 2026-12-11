@@ -93,6 +93,7 @@ core set, with the same words and the same result. *How* it is triggered
 | See who shares the playing video; stream it from them | yes | yes |
 | Recently added videos | yes | yes |
 | Saved playlists: browse, load | yes | yes |
+| A name a list cuts: show it in full | yes | yes |
 | Choose a theme | yes | yes |
 | Help: every action and how to trigger it, filtered by what is typed | yes | yes |
 
@@ -224,7 +225,9 @@ in an ellipsis. A name that fits is whole, and what a search matched stays
 underlined. A row of a list is one line: the playlist, the searches, the
 recently added videos, the saved playlists and their videos, the library
 folders and the folders that fit (TUI), and what the command line offers.
-The chat wraps its lines.
+The chat wraps its lines. **Show full name** shows the whole name of the
+row under the cursor of such a list, wrapped, on the list, which is as it
+was when it is left; it is left by Back and by the key that shows it.
 
 **How long a list is, is core's to say, and it is one number: 1,000**
 (`ui::LISTED_AT_MOST`). It holds for every list core makes for a front end
@@ -255,7 +258,8 @@ says it once it has answered, not while it looks.
 - Spacing: `XS 2`, `S 5`, `M 10`, `L 20`. Text: `BODY 14`, `HEADING 18`,
   `TITLE 24`. Border `1`, radius `5`. Widths that are not left to the
   content: `LABEL 150` for the labels of a form, `MENU 250` for the menu of
-  a playlist video, `FORM 600` for a modal with a form, at most, `HINT 300`
+  a playlist video, `FORM 600` for a modal with a form and for a name
+  shown in full, at most, `HINT 300`
   for what a hover over a control says, at most.
 - All of these, the colour of a tone, the button roles and the frames are in
   `styling.rs`, and nowhere else. A tone is a colour of the theme's palette,
@@ -293,7 +297,7 @@ says it once it has answered, not while it looks.
 - The menu of a playlist video is the menu of the picked videos: a right
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to
-  play only one.
+  play only one, and to show only one's name in full.
 - At the top left are "Settings", the list "Search" and "Help". The list
   holds what opens a search or finds a video: "Search library", "Search
   playlist", "Go to playing video" while a video of the playlist plays,
@@ -329,6 +333,9 @@ says it once it has answered, not while it looks.
   saved, and beside the list stand the videos of the one under the cursor
   and how many they are. One playlist is selected; "Add to playlist" adds
   its videos and closes the modal.
+- A name shown in full is a modal on what was open, a search or the
+  window: "Show full name" as its heading, Back, and the name, wrapped.
+  The field of a search beneath it gets the keyboard back as it is left.
 - The help is a modal, opened by the button "Help". The parts of the
   window are its tabs, down its left side, and the one picked lists each
   action offered there: its label, what it does, and at the end of the row
@@ -371,8 +378,9 @@ says it once it has answered, not while it looks.
   search, Enter does what the button of a search does, Shift with Down
   takes the next row into the selection, of the playlist, of the library's
   search and of the recently added videos, Del removes the picked videos,
-  Ctrl+V adds from the clipboard, and Ctrl+Z and Ctrl+Shift+Z undo and
-  redo a change of the playlist. A key that a field took is the
+  Ctrl+V adds from the clipboard, Ctrl+Z and Ctrl+Shift+Z undo and
+  redo a change of the playlist, and Ctrl+I shows the name under the
+  cursor of the playlist or of a search in full, and leaves it again. A key that a field took is the
   field's, but Esc; Up and Down, Ctrl+Z and Ctrl+Shift+Z are the
   playlist's only while no field has the keyboard. Tab fills in a folder,
   in the field of the folders alone. The table also says what the mouse does to a row, a double

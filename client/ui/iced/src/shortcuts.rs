@@ -94,6 +94,7 @@ impl Key {
     pub const CTRL_F: Key = Key::ctrl(Code::Letter('f'));
     pub const CTRL_SHIFT_F: Key = Key::ctrl(Code::Letter('f')).shift();
     pub const CTRL_G: Key = Key::ctrl(Code::Letter('g'));
+    pub const CTRL_I: Key = Key::ctrl(Code::Letter('i'));
     pub const CTRL_O: Key = Key::ctrl(Code::Letter('o'));
     pub const CTRL_P: Key = Key::ctrl(Code::Letter('p'));
     pub const CTRL_R: Key = Key::ctrl(Code::Letter('r'));
@@ -203,6 +204,7 @@ pub enum Section {
     Users,
     Playlist,
     SearchPlaylist,
+    FullName,
     Help,
 }
 
@@ -218,6 +220,7 @@ impl Section {
         S::Users,
         S::Playlist,
         S::SearchPlaylist,
+        S::FullName,
         S::Help,
     ];
 
@@ -234,6 +237,7 @@ impl Section {
             Section::Users => Pane::Users.title(),
             Section::Playlist => Pane::Playlist.title(),
             Section::SearchPlaylist => Search::Playlist.opens().title(),
+            Section::FullName => Action::ShowFullName.label(),
             Section::Help => Action::OpenHelp.title(),
         }
     }
@@ -247,6 +251,7 @@ impl Section {
             Section::RecentlyAdded => Place::Search(Search::Recent),
             Section::SavedPlaylists => Place::Search(Search::Saved),
             Section::SearchPlaylist => Place::Search(Search::Playlist),
+            Section::FullName => Place::FullName,
             Section::Help => Place::Help,
         }
     }
@@ -327,6 +332,8 @@ const DEL: Input = I::Key(Key::DEL);
 const PASTE: Input = I::Key(Key::PASTE);
 const UNDO: Input = I::Key(Key::UNDO);
 const REDO: Input = I::Key(Key::REDO);
+/// What shows the name under the cursor in full, where a list cuts it.
+const FULL_NAME: Input = I::Key(Key::CTRL_I);
 
 /// What sets ready: Space, and Space held with Ctrl, which holds while a
 /// field has the keyboard. Not on macOS, where Cmd with Space is the
@@ -372,6 +379,7 @@ pub const BINDINGS: &[Binding] = &[
     ),
     also(S::SearchLibrary, &[UP], A::MoveUp),
     also(S::SearchLibrary, &[DOWN], A::MoveDown),
+    also(S::SearchLibrary, &[FULL_NAME], A::ShowFullName),
     also(S::SearchLibrary, &[ESC], A::Back),
     // the recently added videos
     control(S::RecentlyAdded, A::ChooseTimespan),
@@ -383,6 +391,7 @@ pub const BINDINGS: &[Binding] = &[
     ),
     also(S::RecentlyAdded, &[UP], A::MoveUp),
     also(S::RecentlyAdded, &[DOWN], A::MoveDown),
+    also(S::RecentlyAdded, &[FULL_NAME], A::ShowFullName),
     also(S::RecentlyAdded, &[ESC], A::Back),
     // the saved playlists: one is added, whole
     also(
@@ -392,6 +401,7 @@ pub const BINDINGS: &[Binding] = &[
     ),
     also(S::SavedPlaylists, &[UP], A::MoveUp),
     also(S::SavedPlaylists, &[DOWN], A::MoveDown),
+    also(S::SavedPlaylists, &[FULL_NAME], A::ShowFullName),
     also(S::SavedPlaylists, &[ESC], A::Back),
     // the users
     also(S::Users, READY, A::SetReady),
@@ -407,6 +417,7 @@ pub const BINDINGS: &[Binding] = &[
     also(S::Playlist, &[PASTE], A::AddFromClipboard),
     also(S::Playlist, &[UP], A::MoveUp),
     also(S::Playlist, &[DOWN], A::MoveDown),
+    also(S::Playlist, &[FULL_NAME], A::ShowFullName),
     also(S::Playlist, &[I::Key(Key::CTRL_SHIFT_F)], A::SearchPlaylist),
     also(S::Playlist, &[I::Key(Key::CTRL_G)], A::GoToPlaying),
     also(S::Playlist, &[UNDO], A::UndoPlaylistChange),
@@ -418,7 +429,10 @@ pub const BINDINGS: &[Binding] = &[
     also(S::SearchPlaylist, &[ENTER, I::DoubleClick], A::GoToVideo),
     also(S::SearchPlaylist, &[UP], A::MoveUp),
     also(S::SearchPlaylist, &[DOWN], A::MoveDown),
+    also(S::SearchPlaylist, &[FULL_NAME], A::ShowFullName),
     also(S::SearchPlaylist, &[ESC], A::Back),
+    // a name shown in full: left by Esc and by the key that shows it
+    also(S::FullName, &[ESC, FULL_NAME], A::Back),
     // the help
     also(S::Help, &[I::Key(Key::F1)], A::OpenHelp),
     // a field, which has the keyboard while the help is open
@@ -445,7 +459,7 @@ mod tests {
 
     use super::*;
 
-    const PLACES: [Place; 8] = [
+    const PLACES: [Place; 9] = [
         Place::Window,
         Place::Settings,
         Place::Search(Search::Library),
@@ -453,6 +467,7 @@ mod tests {
         Place::Search(Search::Recent),
         Place::Search(Search::Saved),
         Place::VideoMenu,
+        Place::FullName,
         Place::Help,
     ];
 
@@ -620,15 +635,41 @@ mod tests {
         }
     }
 
-    /// A hover over Back in a modal names its key once.
+    /// A hover over Back in a modal names its key once, and for a name
+    /// shown in full the key that shows it as well.
     #[test]
     fn a_hover_names_the_keys_of_its_place() {
         let esc = Key::ESC.name();
         for place in PLACES.into_iter().filter(|place| *place != Place::Window) {
-            if let Some(keys) = keys_in(Action::Back, place) {
-                assert_eq!(keys, esc, "{place:?}");
+            let keys = match place {
+                Place::FullName => format!("{esc}, {}", Key::CTRL_I.name()),
+                _ => esc.clone(),
+            };
+            if let Some(said) = keys_in(Action::Back, place) {
+                assert_eq!(said, keys, "{place:?}");
             }
         }
+    }
+
+    /// A name is shown in full from every list that cuts it, by one key,
+    /// and that key leaves it again.
+    #[test]
+    fn one_key_shows_a_name_in_full_and_leaves_it() {
+        let lists = [
+            Place::Window,
+            Place::Search(Search::Library),
+            Place::Search(Search::Playlist),
+            Place::Search(Search::Recent),
+            Place::Search(Search::Saved),
+        ];
+        for place in lists {
+            let shows = lookup(place, Key::CTRL_I, all);
+            assert_eq!(shows, Some(Action::ShowFullName), "{place:?}");
+        }
+        let i = Key::of(&keyboard::Key::Character("i".into()), Modifiers::COMMAND);
+        assert_eq!(i, Some(Key::CTRL_I));
+        let leaves = lookup(Place::FullName, Key::CTRL_I, all);
+        assert_eq!(leaves, Some(Action::Back));
     }
 
     #[test]
