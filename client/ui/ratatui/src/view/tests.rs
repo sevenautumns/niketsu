@@ -38,8 +38,8 @@ use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, FittingFolder, Join, LISTED_AT_MOST, LineError,
     Listed, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange,
-    PlaylistStep, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, Timespan, Tone,
-    UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note,
+    PlaylistStep, ReadyChange, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, Timespan,
+    Tone, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note,
     nothing_listed, port_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
@@ -157,11 +157,8 @@ impl Tui {
         if let Some(search) = app.current_playlist_search.take() {
             app.playlist_search_widget_state.set_result(search.await);
         }
-        if let Some(search) = app.current_completion_search.take() {
-            app.command_input_widget_state.answer(search.await);
-        }
-        if let Some(search) = app.current_completion_folders.take() {
-            app.command_input_widget_state.answer_folders(search.await);
+        if app.command_input_widget_state.waits() {
+            app.command_input_widget_state.answered().await;
         }
         if let Some(search) = app.current_folder_search.take() {
             app.media_widget_state.set_fitting(search.await);
@@ -274,18 +271,18 @@ impl Tui {
         let app = &self.view.app;
         let overlay = app.current_overlay_state.as_ref().expect("an open overlay");
         let area = match overlay {
-            OverlayState::Login(_) => app.login_widget_state.area(screen),
-            OverlayState::Settings(_) => app.settings_widget_state.area(screen),
-            OverlayState::BrowserSearch(_) => app.browser_search_widget_state.area(screen),
-            OverlayState::PlaylistSearch(_) => app.playlist_search_widget_state.area(screen),
-            OverlayState::Recently(_) => app.recently_widget_state.area(screen),
-            OverlayState::Option(_) => app.options_widget_state.area(screen),
-            OverlayState::MediaDir(_) => app.media_widget_state.area(screen),
-            OverlayState::PlaylistBrowser(_) => app.playlist_browser_widget_state.area(screen),
+            OverlayState::Login => app.login_widget_state.area(screen),
+            OverlayState::Settings => app.settings_widget_state.area(screen),
+            OverlayState::BrowserSearch => app.browser_search_widget_state.area(screen),
+            OverlayState::PlaylistSearch => app.playlist_search_widget_state.area(screen),
+            OverlayState::Recently => app.recently_widget_state.area(screen),
+            OverlayState::Option => app.options_widget_state.area(screen),
+            OverlayState::MediaDir => app.media_widget_state.area(screen),
+            OverlayState::PlaylistBrowser => app.playlist_browser_widget_state.area(screen),
             OverlayState::FullName(_) => app.full_name_widget_state.area(screen),
-            OverlayState::Help(_) => app.help_widget_state.area(screen),
+            OverlayState::Help => app.help_widget_state.area(screen),
             // what fits what is typed, above the line
-            OverlayState::Command(_) => return app.command_input_widget_state.list_area(screen),
+            OverlayState::Command => return app.command_input_widget_state.list_area(screen),
         };
         Some(area)
     }
@@ -1425,11 +1422,7 @@ async fn a_choice_from_the_menu_closes_it() {
 
     tui.press(KeyCode::Char('r'));
     assert_eq!(tui.context(), Context::Panes);
-    let ready = UserChange {
-        name: ME.into(),
-        ready: true,
-    };
-    assert_eq!(tui.asked(), [ready.into()]);
+    assert_eq!(tui.asked(), [ReadyChange { ready: true }.into()]);
 }
 
 #[tokio::test]
@@ -1524,8 +1517,8 @@ async fn an_action_typed_does_what_its_key_does() {
     // the same once more: ready, and not ready again
     tui.command("ready");
     let typed = tui.asked();
-    assert!(matches!(by_key[..], [UserInterfaceEvent::UserChange(_)]));
-    assert!(matches!(typed[..], [UserInterfaceEvent::UserChange(_)]));
+    assert!(matches!(by_key[..], [UserInterfaceEvent::ReadyChange(_)]));
+    assert!(matches!(typed[..], [UserInterfaceEvent::ReadyChange(_)]));
     assert_ne!(typed, by_key);
     assert_eq!(tui.context(), Context::Panes);
 
@@ -1776,7 +1769,7 @@ async fn earlier_lines_come_back_with_up_and_down() {
         .press(KeyCode::Enter);
     assert!(matches!(
         tui.asked()[..],
-        [UserInterfaceEvent::UserChange(_)]
+        [UserInterfaceEvent::ReadyChange(_)]
     ));
 }
 

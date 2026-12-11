@@ -1,8 +1,12 @@
 use niketsu_core::file_database::FileEntry;
-use niketsu_core::ui::{Action, FittingFolder, Listed, TextField, Tone, nothing_listed};
+use niketsu_core::fuzzy::FuzzySearch;
+use niketsu_core::ui::{
+    Action, FittingFolder, FolderSearch, Listed, TextField, Tone, nothing_listed,
+};
 use niketsu_core::util::FuzzyResult;
+use ratatui::Frame;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect, Size};
+use ratatui::layout::{Constraint, Direction, Layout, Rect, Size};
 use ratatui::text::{Line, Span as TextSpan, Text};
 use ratatui::widgets::{
     Clear, HighlightSpacing, List, ListItem, ListState, Paragraph, ScrollbarState, StatefulWidget,
@@ -10,17 +14,33 @@ use ratatui::widgets::{
 };
 use tui_textarea::Input;
 
-use super::cut::{self, behind_cursor};
-use super::size::{self, Anchor, BORDERS, Span};
-use super::{
+use crate::command::{Candidate, signature};
+use crate::keymap::{Step, command_line_prompt};
+use crate::theme::{CURSOR, Theme};
+use crate::widget::cut::{self, behind_cursor};
+use crate::widget::size::{self, Anchor, BORDERS, Span};
+use crate::widget::{
     TextAreaWrapper, count_line, cut_off_line, mark_hits, overlay, render_nothing_listed,
     render_scrollbar, rule,
 };
-use crate::command::{Candidate, signature};
-use crate::keymap::{Step, command_line_prompt};
-use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
-pub struct CommandInputWidget;
+/// The line in place of the footer, and above it what fits what is
+/// typed.
+pub(crate) fn draw(frame: &mut Frame, theme: Theme, state: &mut CommandInputWidgetState) {
+    let area = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(1)].as_ref())
+        .split(frame.area());
+
+    if let Some(list) = state.list_area(frame.area()) {
+        frame.render_stateful_widget(CompletionWidget { theme }, list, state);
+    }
+    frame.render_stateful_widget(CommandInputWidget { theme }, area[1], state);
+}
+
+pub struct CommandInputWidget {
+    pub theme: Theme,
+}
 
 /// The free cells between two columns: two names of a table, or a name
 /// and what it stands for.
@@ -41,7 +61,7 @@ pub struct About {
 }
 
 /// What fits what is typed, listed above the line.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 struct Listing {
     /// What the list is of: the command line's actions, or what the action
     /// typed is done to.
@@ -53,9 +73,9 @@ struct Listing {
     /// that nothing fits. Of what is the user's own, a message or a room,
     /// nothing is.
     offers: bool,
-    /// Where the videos of a search of the library go once it has
-    /// answered; nothing while none runs.
-    waiting: Option<usize>,
+    /// The search the list waits for, and where what it finds goes once
+    /// it has answered; nothing while none runs.
+    waiting: Option<(usize, Search)>,
     /// The candidate taken last by stepping through them, as the cursor.
     list: ListState,
 }
@@ -161,7 +181,15 @@ fn said(about: About, cells: u16, theme: Theme) -> Text<'static> {
     text
 }
 
-#[derive(Debug, Clone)]
+/// What the list waits for: a search of the library, or of the folders a
+/// typed path may go on to.
+#[derive(Debug)]
+pub enum Search {
+    Library(FuzzySearch<FileEntry>),
+    Folders(FolderSearch),
+}
+
+#[derive(Debug, Default)]
 pub struct CommandInputWidgetState {
     input_field: TextAreaWrapper,
     active: bool,
@@ -172,27 +200,9 @@ pub struct CommandInputWidgetState {
     /// Which of them is brought back, and the line that was typed before
     /// one was.
     recalled: Option<(usize, String)>,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for CommandInputWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl CommandInputWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            input_field: TextAreaWrapper::default(),
-            theme: ThemeWrapper::new(theme),
-            active: false,
-            listing: None,
-            earlier: Vec::new(),
-            recalled: None,
-        }
-    }
-
     pub fn set_active(&mut self, active: bool) {
         self.active = active;
     }
@@ -228,29 +238,48 @@ impl CommandInputWidgetState {
     }
 
     /// Lists the videos of the library, or the folders, from byte `from`
-    /// on once their search has answered, under `title`. Until then the
+    /// on once their `search` has answered, under `title`. Until then the
     /// list shows what it showed if it was of the same, and nothing else.
-    pub fn wait(&mut self, title: &'static str, about: Option<About>, from: usize) {
+    pub fn wait(&mut self, title: &'static str, about: Option<About>, from: usize, search: Search) {
         let mut listing = match self.listing.take() {
             Some(listing) if listing.title == title => listing,
             _ => Listing::new(title, about, Vec::new()),
         };
         listing.about = about;
         listing.list.select(None);
-        listing.waiting = Some(from);
+        listing.waiting = Some((from, search));
         self.listing = Some(listing);
+    }
+
+    /// Lists what the search the list waits for found, once it has
+    /// answered. Pending while none runs.
+    pub async fn answered(&mut self) {
+        let waiting = self.listing.as_mut().and_then(|l| l.waiting.as_mut());
+        let Some((_, search)) = waiting else {
+            return std::future::pending().await;
+        };
+        match search {
+            Search::Library(search) => {
+                let found = search.await;
+                self.answer(found);
+            }
+            Search::Folders(search) => {
+                let found = search.await;
+                self.answer_folders(found);
+            }
+        }
     }
 
     /// Lists the videos of the library a search found, below what it
     /// was waiting for them with.
-    pub fn answer(&mut self, found: Vec<FuzzyResult<FileEntry>>) {
+    fn answer(&mut self, found: Vec<FuzzyResult<FileEntry>>) {
         self.answer_with(|from| Candidate::of_library(from, found));
     }
 
     /// Lists the folders a typed path may go on to below what it was
     /// waiting for them with. Of none, and nothing else, nothing is
     /// listed: what is typed may be the folder itself.
-    pub fn answer_folders(&mut self, found: Vec<FittingFolder>) {
+    fn answer_folders(&mut self, found: Vec<FittingFolder>) {
         self.answer_with(|from| Candidate::of_folders(from, found));
         if let Some(listing) = self.listing.as_mut()
             && listing.candidates.is_empty()
@@ -263,7 +292,7 @@ impl CommandInputWidgetState {
         let Some(listing) = self.listing.as_mut() else {
             return;
         };
-        let Some(from) = listing.waiting.take() else {
+        let Some((from, _)) = listing.waiting.take() else {
             return;
         };
         *listing = Listing::new(listing.title, listing.about, found(from));
@@ -411,7 +440,7 @@ impl StatefulWidget for CommandInputWidget {
     type State = CommandInputWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let prompt = match state.active {
             true => command_line_prompt(),
             false => String::new(),
@@ -433,13 +462,15 @@ impl StatefulWidget for CommandInputWidget {
 /// is named, a table of the actions that fit, by their labels; once one
 /// is, what it is done to and what it does, and below what fits the
 /// parameter typed.
-pub struct CompletionWidget;
+pub struct CompletionWidget {
+    pub theme: Theme,
+}
 
 impl StatefulWidget for CompletionWidget {
     type State = CommandInputWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let Some(listing) = state.listing.as_mut() else {
             return;
         };
@@ -584,7 +615,7 @@ mod tests {
     }
 
     fn typed(line: &str) -> CommandInputWidgetState {
-        let mut state = CommandInputWidgetState::new(Theme::default());
+        let mut state = CommandInputWidgetState::default();
         state.set_line(line);
         state
     }
@@ -658,11 +689,12 @@ mod tests {
         assert_eq!(state.get_input(), "ready");
     }
 
-    #[test]
-    fn the_list_waits_for_the_library_without_losing_what_it_showed() {
+    #[tokio::test]
+    async fn the_list_waits_for_the_library_without_losing_what_it_showed() {
+        let search = || Search::Folders(FolderSearch::new(String::new()));
         let mut state = typed("add to playlist h");
         state.offer("Add to playlist", None, vec![candidate("Harbour.mkv")]);
-        state.wait("Add to playlist", None, 16);
+        state.wait("Add to playlist", None, 16, search());
         let screen = Rect::new(0, 0, 150, 42);
         assert!(state.waits());
         assert!(state.list_area(screen).is_some(), "what it showed stays");
@@ -674,7 +706,7 @@ mod tests {
         // of something else, it shows nothing until the search answers
         let mut state = typed("add to playlist ");
         state.offer("Command line", None, vec![candidate("Ready")]);
-        state.wait("Add to playlist", None, 16);
+        state.wait("Add to playlist", None, 16, search());
         assert_eq!(state.list_area(screen), None);
     }
 

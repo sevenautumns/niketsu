@@ -16,7 +16,7 @@ use super::{
     OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, render_nothing_listed,
     rule,
 };
-use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{CURSOR, Theme};
 
 #[derive(Debug, Clone)]
 pub struct SearchWidget<E, S>
@@ -24,17 +24,19 @@ where
     E: FuzzyEntry,
     S: FuzzySearchable<E>,
 {
+    theme: Theme,
     _marker: PhantomData<(E, S)>,
 }
 
-impl<E, S> Default for SearchWidget<E, S>
+impl<E, S> SearchWidget<E, S>
 where
     E: FuzzyEntry,
     S: FuzzySearchable<E>,
 {
-    fn default() -> Self {
+    pub fn new(theme: Theme) -> Self {
         Self {
-            _marker: Default::default(),
+            theme,
+            _marker: PhantomData,
         }
     }
 }
@@ -52,17 +54,6 @@ where
     current_result: Option<Vec<FuzzyResult<E>>>,
     input_field: TextAreaWrapper,
     nav_state: ListNavigationState,
-    theme: ThemeWrapper,
-}
-
-impl<E, S> ThemedWidget for SearchWidgetState<E, S>
-where
-    E: FuzzyEntry,
-    S: FuzzySearchable<E>,
-{
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl<E, S> SearchWidgetState<E, S>
@@ -70,10 +61,9 @@ where
     E: FuzzyEntry,
     S: FuzzySearchable<E>,
 {
-    pub fn new(field: TextField, theme: Theme) -> Self {
+    pub fn new(field: TextField) -> Self {
         let mut widget = Self {
             input_field: TextAreaWrapper::default(),
-            theme: ThemeWrapper::new(theme),
             store: None,
             field,
             num_files: None,
@@ -180,7 +170,7 @@ where
     type State = SearchWidgetState<E, S>;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let outer_block = overlay(state.field.label(), theme);
         let [input, found] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
             .areas(outer_block.inner(area));

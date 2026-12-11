@@ -5,26 +5,13 @@
 use crossterm::event::KeyEvent;
 use niketsu_core::playlist::Video;
 use niketsu_core::room::RoomName;
-use niketsu_core::ui::{Action, LineError, RoomChange, SettingsChange, folder_to_add, typed_port};
+use niketsu_core::ui::{Action, SettingsChange};
 use tracing::warn;
 
-use crate::command;
-use crate::handler::command::Command;
-use crate::handler::full_name::FullName;
-use crate::handler::help::Help;
-use crate::handler::login::Login;
-use crate::handler::media::MediaDir;
-use crate::handler::options::Options;
-use crate::handler::playlist::search::PlaylistSearch;
-use crate::handler::playlist_browser::PlaylistBrowserOverlay;
-use crate::handler::recently::Recently;
-use crate::handler::search::BrowserSearch;
-use crate::handler::settings::Settings;
 use crate::handler::{OverlayState, State};
 use crate::keymap::{self, Context, Key, Step};
 use crate::theme::ThemeSelection;
 use crate::view::{Mode, RatatuiView};
-use crate::widget::footer::Feedback;
 use crate::widget::login::LoginWidgetState;
 use crate::widget::nav::Navigate;
 use crate::widget::settings::Field;
@@ -120,9 +107,8 @@ impl RatatuiView {
                 _ => {
                     // what was typed and not joined with is gone
                     let config = self.model.config.get_inner();
-                    let theme = self.app.theme_config.theme_selection.theme();
-                    self.app.login_widget_state = LoginWidgetState::new(&config, theme);
-                    self.app.open(OverlayState::from(Login {}));
+                    self.app.login_widget_state = LoginWidgetState::new(&config);
+                    self.app.open(OverlayState::Login);
                 }
             },
             Action::SetReady => self.model.user_ready_toggle(),
@@ -221,7 +207,7 @@ impl RatatuiView {
                 _ => {}
             },
             Action::SearchPlaylist => {
-                self.app.open(OverlayState::from(PlaylistSearch {}));
+                self.app.open(OverlayState::PlaylistSearch);
                 self.app.search_playlist("".to_string());
             }
             Action::GoToPlaying => self.app.playlist_widget_state.jump_to_playing_video(),
@@ -235,7 +221,7 @@ impl RatatuiView {
                 }
             }
 
-            Action::OpenLibraryFolders => self.app.open(OverlayState::from(MediaDir {})),
+            Action::OpenLibraryFolders => self.app.open(OverlayState::MediaDir),
             Action::AddLibraryFolder => match context {
                 // while browsing, the folder under the cursor, which is in
                 // the field, or with none the one listed
@@ -246,13 +232,13 @@ impl RatatuiView {
                         self.library_folders_changed();
                     }
                 }
-                _ => self.app.open(OverlayState::from(MediaDir {})),
+                _ => self.app.open(OverlayState::MediaDir),
             },
             // the folders under the field are those of what is typed, or
             // of the home folder
             Action::BrowseFolders => {
                 if context != C::LibraryFolders {
-                    self.app.open(OverlayState::from(MediaDir {}));
+                    self.app.open(OverlayState::MediaDir);
                 }
                 self.app.media_widget_state.browse();
                 self.look_for_folders();
@@ -266,7 +252,7 @@ impl RatatuiView {
             Action::RescanLibrary => self.model.start_db_update(),
             Action::StopScan => self.model.stop_db_update(),
             Action::SearchLibrary => {
-                self.app.open(OverlayState::from(BrowserSearch {}));
+                self.app.open(OverlayState::BrowserSearch);
                 self.app.search_browser("".to_string());
             }
             Action::ShowRecentlyAdded => self.open_recently(),
@@ -276,7 +262,7 @@ impl RatatuiView {
             },
             Action::OpenSavedPlaylists => {
                 self.app.read_saved();
-                self.app.open(OverlayState::from(PlaylistBrowserOverlay {}))
+                self.app.open(OverlayState::PlaylistBrowser)
             }
 
             Action::OpenSettings => self.open_settings(self.app.settings_widget_state.field()),
@@ -316,20 +302,20 @@ impl RatatuiView {
 
             Action::OpenHelp => {
                 self.app.help_widget_state.show(context);
-                self.app.open(OverlayState::from(Help {}));
+                self.app.open(OverlayState::Help);
             }
             // from anywhere but the help it opens the help, on the tab of
             // where the user was, with the filter to type into
             Action::FilterHelp => {
                 if !matches!(context, C::Help | C::HelpFilter) {
                     self.app.help_widget_state.show(context);
-                    self.app.open(OverlayState::from(Help {}));
+                    self.app.open(OverlayState::Help);
                 }
                 self.app.help_widget_state.start_filter();
             }
-            Action::OpenMenu => self.app.open(OverlayState::from(Options {})),
+            Action::OpenMenu => self.app.open(OverlayState::Option),
             Action::OpenCommandLine => {
-                self.app.open(OverlayState::from(Command {}));
+                self.app.open(OverlayState::Command);
                 self.app.command_input_widget_state.set_active(true);
                 self.offer_completions();
             }
@@ -406,50 +392,8 @@ impl RatatuiView {
             Action::PageDown => self.in_list(context, |list| list.page_down()),
             Action::MoveToFirst => self.in_list(context, |list| list.first()),
             Action::MoveToLast => self.in_list(context, |list| list.last()),
-            Action::FocusNext => match context {
-                C::Panes => self.focus(Some(self.app.current_state().next())),
-                C::Users | C::Chat | C::ChatInput | C::Playlist => {
-                    self.transition_enter(self.app.current_state().next())
-                }
-                C::JoinRoom => self.app.login_widget_state.next_state(),
-                C::Settings
-                | C::SettingsJoinOnStart
-                | C::SettingsKeepSharing
-                | C::SettingsTheme => self.app.settings_widget_state.next_field(),
-                C::Help => self.app.help_widget_state.next_tab(),
-                C::Menu
-                | C::LibraryFolders
-                | C::FolderBrowser
-                | C::SearchLibrary
-                | C::SearchPlaylist
-                | C::Recently
-                | C::SavedPlaylists
-                | C::FullName
-                | C::CommandLine
-                | C::HelpFilter => {}
-            },
-            Action::FocusPrevious => match context {
-                C::Panes => self.focus(Some(self.app.current_state().previous())),
-                C::Users | C::Chat | C::ChatInput | C::Playlist => {
-                    self.transition_enter(self.app.current_state().previous())
-                }
-                C::JoinRoom => self.app.login_widget_state.previous_state(),
-                C::Settings
-                | C::SettingsJoinOnStart
-                | C::SettingsKeepSharing
-                | C::SettingsTheme => self.app.settings_widget_state.previous_field(),
-                C::Help => self.app.help_widget_state.previous_tab(),
-                C::Menu
-                | C::LibraryFolders
-                | C::FolderBrowser
-                | C::SearchLibrary
-                | C::SearchPlaylist
-                | C::Recently
-                | C::SavedPlaylists
-                | C::FullName
-                | C::CommandLine
-                | C::HelpFilter => {}
-            },
+            Action::FocusNext => self.focus_step(context, Step::Forward),
+            Action::FocusPrevious => self.focus_step(context, Step::Back),
             Action::Open => {
                 if context == C::Panes {
                     self.enter_widget();
@@ -458,8 +402,6 @@ impl RatatuiView {
             Action::Confirm => match context {
                 C::CommandLine => {
                     self.app.reset_overlay();
-                    self.app.current_completion_search = None;
-                    self.app.current_completion_folders = None;
                     let line = self.app.command_input_widget_state.confirm();
                     self.run_command(&line);
                 }
@@ -475,8 +417,6 @@ impl RatatuiView {
                 C::Users | C::Chat | C::ChatInput | C::Playlist => self.leave_widget(),
                 C::CommandLine => {
                     self.app.reset_overlay();
-                    self.app.current_completion_search = None;
-                    self.app.current_completion_folders = None;
                     self.app.command_input_widget_state.reset();
                 }
                 C::LibraryFolders => {
@@ -506,143 +446,6 @@ impl RatatuiView {
         }
     }
 
-    /// Runs a line of the command line: an action by its name, and what
-    /// to do it to after it (`command::arguments`). A name with a space in
-    /// it is written in double quotes where another follows it: `join
-    /// "movie night" secret`. What an action needs and is not given, or
-    /// cannot be done to, is an error. The footer says briefly that the
-    /// line ran, or why not.
-    pub(crate) fn run_command(&mut self, line: &str) {
-        if line.trim().is_empty() {
-            return;
-        }
-        let done = match command::typed(line) {
-            None => {
-                let word = line.split_whitespace().next().unwrap_or_default();
-                Err(LineError::NoAction(word.to_string()))
-            }
-            Some((action, rest)) => self.do_to(action, rest),
-        };
-        self.app.set_footer();
-        let feedback = match done {
-            Ok(()) => Feedback::ran(line.trim()),
-            Err(error) => Feedback::failed(error.sentence()),
-        };
-        self.app.footer_widget_state.show(feedback);
-    }
-
-    /// Does `action` to `rest`, what was typed after its name: a value for
-    /// each of its parameters. An action all of whose parameters may be
-    /// left off, and are, does what its key does.
-    fn do_to(&mut self, action: Action, rest: &str) -> Result<(), LineError> {
-        let given = command::arguments(action, rest)?;
-        command::needed(action, &given)?;
-        let [value, second] = [0, 1].map(|at| given.get(at).cloned().unwrap_or_default());
-        if given.is_empty() {
-            self.perform(action, Step::Forward);
-            return Ok(());
-        }
-        match action {
-            Action::SendMessage => self.model.send_message(value),
-            Action::JoinRoom => self.change_room(&value, &second),
-            Action::Play => {
-                let video = self.in_playlist(&value)?;
-                self.model.play(video);
-            }
-            Action::Remove => {
-                let video = self.in_playlist(&value)?;
-                self.model.remove_each(&[video]);
-            }
-            Action::GoToVideo => {
-                let video = self.in_playlist(&value)?;
-                self.app.playlist_widget_state.jump_to_video(&video);
-            }
-            // a position counts from 1
-            Action::Move => {
-                let video = self.in_playlist(&value)?;
-                let count = self.model.playlist.get_inner_arc().len();
-                let to = second
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|to| (1..=count).contains(to))
-                    .ok_or(LineError::NoPosition(second.clone()))?;
-                self.move_to(&video, to - 1);
-            }
-            Action::AddToPlaylist => self.add_below_cursor(vec![Video::from(value.as_str())]),
-            Action::AddLibraryFolder => {
-                let mut folders = self.model.config.get_inner().media_dirs;
-                if let Some(folder) = folder_to_add(&value, &folders) {
-                    folders.push(folder);
-                    self.model
-                        .change_db_paths(folders.iter().map(Into::into).collect());
-                }
-            }
-            Action::RemoveLibraryFolder => {
-                let mut folders = self.model.config.get_inner().media_dirs;
-                let Some(at) = folders.iter().position(|folder| *folder == value) else {
-                    return Err(LineError::NoFolder(value));
-                };
-                folders.remove(at);
-                self.model
-                    .change_db_paths(folders.iter().map(Into::into).collect());
-            }
-            Action::SetRelay => {
-                self.change_settings(SettingsChange {
-                    relay: value,
-                    ..self.saved_settings()
-                });
-            }
-            Action::SetPort => {
-                let port = typed_port(&value).ok_or(LineError::NoPort(value.clone()))?;
-                self.change_settings(SettingsChange {
-                    port,
-                    ..self.saved_settings()
-                });
-            }
-            Action::ChooseTheme => {
-                let theme = command::theme(&value).ok_or(LineError::NoTheme(value.clone()))?;
-                self.set_theme(theme);
-            }
-            Action::ChooseTimespan => {
-                let timespan =
-                    command::timespan(&value).ok_or(LineError::NoTimespan(value.clone()))?;
-                if self.app.context() != Context::Recently {
-                    self.open_recently();
-                }
-                self.app.recently_widget_state.set_timespan(timespan);
-            }
-            Action::SearchLibrary => {
-                self.perform(action, Step::Forward);
-                self.app.browser_search_widget_state.fill(&value);
-                self.app.search_browser(value);
-            }
-            Action::SearchPlaylist => {
-                self.perform(action, Step::Forward);
-                self.app.playlist_search_widget_state.fill(&value);
-                self.app.search_playlist(value);
-            }
-            _ => self.perform(action, Step::Forward),
-        }
-        Ok(())
-    }
-
-    /// The video of the playlist called `name`.
-    fn in_playlist(&self, name: &str) -> Result<Video, LineError> {
-        let video = Video::from(name);
-        let playlist = self.model.playlist.get_inner_arc();
-        match playlist.find(&video) {
-            Some(_) => Ok(video),
-            None => Err(LineError::NoVideo(name.to_string())),
-        }
-    }
-
-    fn change_room(&mut self, room: &str, password: &str) {
-        self.model.change_room(RoomChange {
-            room: RoomName::from(room),
-            password: password.to_string(),
-        });
-    }
-
     /// Joins the room of the join form, under its username. Core keeps
     /// all three for the next start.
     fn join_room(&mut self) {
@@ -665,13 +468,11 @@ impl RatatuiView {
     /// A switch of the settings was turned: that is a change of its own,
     /// which leaves the relay and the port as they are saved.
     fn commit_switches(&mut self) {
-        let config = self.model.config.get_inner();
         let (auto_connect, auto_share) = self.app.settings_widget_state.switches();
         self.change_settings(SettingsChange {
-            relay: config.relay,
-            port: config.port,
             auto_connect,
             auto_share,
+            ..self.saved_settings()
         });
     }
 
@@ -689,21 +490,15 @@ impl RatatuiView {
     }
 
     /// Asks core for `settings`, unless they are the ones it has.
-    fn change_settings(&mut self, settings: SettingsChange) {
+    pub(crate) fn change_settings(&mut self, settings: SettingsChange) {
         if settings != self.saved_settings() {
             self.model.change_settings(settings);
         }
     }
 
     /// The settings core has.
-    fn saved_settings(&self) -> SettingsChange {
-        let config = self.model.config.get_inner();
-        SettingsChange {
-            relay: config.relay,
-            port: config.port,
-            auto_connect: config.auto_connect,
-            auto_share: config.auto_share,
-        }
+    pub(crate) fn saved_settings(&self) -> SettingsChange {
+        SettingsChange::from(&*self.model.config.get_inner_arc())
     }
 
     /// Opens the settings on `field`, showing what is saved.
@@ -711,7 +506,7 @@ impl RatatuiView {
         let config = self.model.config.get_inner();
         self.app.settings_widget_state.fill(&config);
         self.app.settings_widget_state.focus(field);
-        self.app.open(OverlayState::from(Settings {}));
+        self.app.open(OverlayState::Settings);
     }
 
     fn library_folders_changed(&mut self) {
@@ -722,23 +517,9 @@ impl RatatuiView {
 
     /// Adds `videos` to the playlist below the video under its cursor, and
     /// at its end while it has no cursor.
-    fn add_below_cursor(&mut self, videos: Vec<Video>) {
+    pub(crate) fn add_below_cursor(&mut self, videos: Vec<Video>) {
         let cursor = self.app.playlist_widget_state.selected();
         self.model.add_videos(videos, cursor);
-    }
-
-    /// Moves the video called `video` to `position`, counted from 0.
-    fn move_to(&mut self, video: &Video, position: usize) {
-        let Some(from) = self.model.playlist.get_inner_arc().find(video) else {
-            return;
-        };
-        // core counts in the playlist as it is before the move, in which
-        // the videos behind this one are one place further down
-        let to = match position > from {
-            true => position.saturating_add(1),
-            false => position,
-        };
-        self.model.move_videos(from..=from, to);
     }
 
     /// Puts the copied or removed videos below the video under the cursor,
@@ -763,9 +544,9 @@ impl RatatuiView {
 
     /// Opens the recently added videos anew, on the time span picked
     /// last.
-    fn open_recently(&mut self) {
+    pub(crate) fn open_recently(&mut self) {
         self.app.recently_widget_state.open();
-        self.app.open(OverlayState::from(Recently {}));
+        self.app.open(OverlayState::Recently);
     }
 
     fn close_library_search(&mut self) {
@@ -822,16 +603,56 @@ impl RatatuiView {
     fn show_full_name(&mut self, name: String) {
         self.app.full_name_widget_state.set_name(name);
         let beneath = self.app.current_overlay_state.take().map(Box::new);
-        self.app.open(OverlayState::from(FullName { beneath }));
+        self.app.open(OverlayState::FullName(beneath));
     }
 
     /// Goes back from a name shown in full to its list, as it was.
     fn leave_full_name(&mut self) {
         match self.app.current_overlay_state.take() {
-            Some(OverlayState::FullName(FullName {
-                beneath: Some(beneath),
-            })) => self.app.set_current_overlay_state(Some(*beneath)),
+            Some(OverlayState::FullName(Some(beneath))) => {
+                self.app.set_current_overlay_state(Some(*beneath))
+            }
             _ => self.app.reset_overlay(),
+        }
+    }
+
+    /// Tab and Shift+Tab: round the screen through the panes, and through
+    /// the fields of a form or the tabs of the help, the way of `step`.
+    fn focus_step(&mut self, context: Context, step: Step) {
+        use Context as C;
+        let forward = step == Step::Forward;
+        let pane = self.app.current_state();
+        let pane = if forward {
+            pane.next()
+        } else {
+            pane.previous()
+        };
+        let app = &mut self.app;
+        match context {
+            C::Panes => self.focus(Some(pane)),
+            C::Users | C::Chat | C::ChatInput | C::Playlist => self.transition_enter(pane),
+            C::JoinRoom if forward => app.login_widget_state.next_state(),
+            C::JoinRoom => app.login_widget_state.previous_state(),
+            C::Settings | C::SettingsJoinOnStart | C::SettingsKeepSharing | C::SettingsTheme
+                if forward =>
+            {
+                app.settings_widget_state.next_field()
+            }
+            C::Settings | C::SettingsJoinOnStart | C::SettingsKeepSharing | C::SettingsTheme => {
+                app.settings_widget_state.previous_field()
+            }
+            C::Help if forward => app.help_widget_state.next_tab(),
+            C::Help => app.help_widget_state.previous_tab(),
+            C::Menu
+            | C::LibraryFolders
+            | C::FolderBrowser
+            | C::SearchLibrary
+            | C::SearchPlaylist
+            | C::Recently
+            | C::SavedPlaylists
+            | C::FullName
+            | C::CommandLine
+            | C::HelpFilter => {}
         }
     }
 

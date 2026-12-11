@@ -18,8 +18,7 @@ use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
 use niketsu_core::ui::{
-    Action, ChatLine, FolderSearch, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface,
-    UserRow,
+    ChatLine, FolderSearch, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface, UserRow,
 };
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::CrosstermBackend;
@@ -28,15 +27,13 @@ use tokio::task::JoinHandle;
 use tracing::warn;
 
 use super::widget::playlist::PlaylistWidget;
-use crate::command::{self, Fits, Names, Typing};
+use crate::command::widget::CommandInputWidgetState;
 use crate::config::{RatatuiConfig, ThemeSaver};
-use crate::handler::login::Login;
-use crate::handler::{OverlayState, RenderHandler, State};
+use crate::handler::{OverlayState, State};
 use crate::keymap::Context;
-use crate::theme::{ThemeSelection, ThemeState, ThemedWidget};
+use crate::theme::{Theme, ThemeSelection, ThemeState, ThemeWrapper};
 use crate::widget::chat::{ChatWidget, ChatWidgetState};
 use crate::widget::chat_input::{ChatInputWidget, ChatInputWidgetState};
-use crate::widget::command::{About, CommandInputWidgetState};
 use crate::widget::database::{DatabaseWidget, DatabaseWidgetState};
 use crate::widget::footer::{FooterWidget, FooterWidgetState};
 use crate::widget::full_name::FullNameWidgetState;
@@ -136,10 +133,6 @@ pub struct App {
     pub settings_widget_state: SettingsWidgetState,
     pub current_browser_search: Option<FuzzySearch<FileEntry>>,
     pub current_playlist_search: Option<FuzzySearch<Video>>,
-    /// The search of the library for what the command line offers.
-    pub current_completion_search: Option<FuzzySearch<FileEntry>>,
-    /// The look for the folders the command line offers.
-    pub current_completion_folders: Option<FolderSearch>,
     /// The look for the folders the path typed as a library folder may go
     /// on to.
     pub current_folder_search: Option<FolderSearch>,
@@ -149,6 +142,8 @@ pub struct App {
     pub saved_read: Option<JoinHandle<PlaylistBrowser>>,
     pub clipboard: Option<Clipboard>,
     state: State,
+    /// Whether the pane of `state` is focused or entered.
+    pane_state: ThemeState,
     mode: Mode,
     prev_mode: Option<Mode>,
 }
@@ -173,40 +168,33 @@ impl App {
         clipboard: Option<Clipboard>,
         read_saved: SavedReader,
     ) -> App {
-        let theme = theme_config.theme_selection.theme();
         let joins_on_start = config.joins_on_start();
 
         let mut app = App {
-            chat_widget_state: ChatWidgetState::new(theme),
-            database_widget_state: DatabaseWidgetState::new(theme),
-            users_widget_state: UsersWidgetState::new(theme),
-            playlist_widget_state: {
-                let mut playlist_state = PlaylistWidgetState::new(theme);
-                playlist_state.set_state(ThemeState::Focused);
-                playlist_state
-            },
-            command_input_widget_state: CommandInputWidgetState::new(theme),
-            chat_input_widget_state: ChatInputWidgetState::new(theme),
+            chat_widget_state: ChatWidgetState::default(),
+            database_widget_state: DatabaseWidgetState::new(),
+            users_widget_state: UsersWidgetState::default(),
+            playlist_widget_state: PlaylistWidgetState::default(),
+            command_input_widget_state: CommandInputWidgetState::default(),
+            chat_input_widget_state: ChatInputWidgetState::default(),
             current_overlay_state: None,
-            options_widget_state: OptionsWidgetState::new(theme),
+            options_widget_state: OptionsWidgetState::new(),
             settings_widget_state: SettingsWidgetState::new(&config, &theme_config.theme_selection),
-            help_widget_state: HelpWidgetState::new(theme),
-            login_widget_state: LoginWidgetState::new(&config, theme),
-            browser_search_widget_state: SearchWidgetState::new(TextField::LibrarySearch, theme),
-            media_widget_state: MediaDirWidgetState::new(config.media_dirs, theme),
-            playlist_search_widget_state: SearchWidgetState::new(TextField::PlaylistSearch, theme),
-            playlist_browser_widget_state: PlaylistBrowserWidgetState::new(theme),
-            full_name_widget_state: FullNameWidgetState::new("".to_string(), theme),
-            recently_widget_state: RecentlyWidgetState::new(theme),
+            help_widget_state: HelpWidgetState::new(),
+            login_widget_state: LoginWidgetState::new(&config),
+            browser_search_widget_state: SearchWidgetState::new(TextField::LibrarySearch),
+            media_widget_state: MediaDirWidgetState::new(config.media_dirs),
+            playlist_search_widget_state: SearchWidgetState::new(TextField::PlaylistSearch),
+            playlist_browser_widget_state: PlaylistBrowserWidgetState::new(),
+            full_name_widget_state: FullNameWidgetState::new("".to_string()),
+            recently_widget_state: RecentlyWidgetState::default(),
             footer_widget_state: {
-                let mut footer_widget_state = FooterWidgetState::new(theme);
+                let mut footer_widget_state = FooterWidgetState::default();
                 footer_widget_state.set_content(Context::Panes);
                 footer_widget_state
             },
             current_browser_search: None,
             current_playlist_search: None,
-            current_completion_search: None,
-            current_completion_folders: None,
             current_folder_search: None,
             read_saved,
             saved_read: None,
@@ -214,12 +202,13 @@ impl App {
             theme_config,
             save_theme,
             state: State::Playlist,
+            pane_state: ThemeState::Focused,
             mode: Mode::Normal,
             prev_mode: None,
         };
         // a room is asked for on start, unless niketsu joins one itself
         if !joins_on_start {
-            app.open(OverlayState::from(Login {}));
+            app.open(OverlayState::Login);
         }
         app
     }
@@ -228,11 +217,6 @@ impl App {
     /// playlist saved in this run is among them once the read answers.
     pub fn read_saved(&mut self) {
         self.saved_read = Some(tokio::task::spawn((self.read_saved)()));
-    }
-
-    pub fn set_current_state(&mut self, state: State) {
-        self.state = state;
-        self.set_footer();
     }
 
     pub fn set_current_overlay_state(&mut self, state: Option<OverlayState>) {
@@ -267,7 +251,7 @@ impl App {
     /// Where the user is: what the keymap is asked with.
     pub fn context(&self) -> Context {
         match (self.mode, &self.current_overlay_state) {
-            (Mode::Overlay, Some(OverlayState::Settings(_))) => {
+            (Mode::Overlay, Some(OverlayState::Settings)) => {
                 match self.settings_widget_state.field() {
                     Field::Relay | Field::Port => Context::Settings,
                     Field::JoinOnStart => Context::SettingsJoinOnStart,
@@ -275,12 +259,10 @@ impl App {
                     Field::Theme => Context::SettingsTheme,
                 }
             }
-            (Mode::Overlay, Some(OverlayState::Help(_))) if self.help_widget_state.filtering() => {
+            (Mode::Overlay, Some(OverlayState::Help)) if self.help_widget_state.filtering() => {
                 Context::HelpFilter
             }
-            (Mode::Overlay, Some(OverlayState::MediaDir(_)))
-                if self.media_widget_state.browsing() =>
-            {
+            (Mode::Overlay, Some(OverlayState::MediaDir)) if self.media_widget_state.browsing() => {
                 Context::FolderBrowser
             }
             (Mode::Overlay, Some(overlay)) => overlay.context(),
@@ -289,14 +271,19 @@ impl App {
         }
     }
 
-    /// Shows a pane as focused, entered or neither.
-    fn set_pane_state(&mut self, pane: State, state: ThemeState) {
-        match pane {
-            State::Chat => self.chat_widget_state.set_state(state),
-            State::ChatInput => self.chat_input_widget_state.set_state(state),
-            State::Users => self.users_widget_state.set_state(state),
-            State::Playlist => self.playlist_widget_state.set_state(state),
-        }
+    /// The theme the screen is drawn in.
+    pub fn theme(&self) -> Theme {
+        self.theme_config.theme_selection.theme()
+    }
+
+    /// The theme of `pane`, and whether it is focused, entered or neither:
+    /// only the pane the focus is on is either.
+    fn pane(&self, pane: State) -> ThemeWrapper {
+        let state = match self.state == pane {
+            true => self.pane_state,
+            false => ThemeState::Unfocused,
+        };
+        ThemeWrapper::new(self.theme(), state)
     }
 
     pub fn current_state(&self) -> State {
@@ -404,14 +391,7 @@ impl RatatuiView {
                     self.app.current_playlist_search = None;
                     needs_update = true;
                 }
-                Some(found) = OptionFuture::from(self.app.current_completion_search.as_mut()) => {
-                    self.app.command_input_widget_state.answer(found);
-                    self.app.current_completion_search = None;
-                    needs_update = true;
-                }
-                Some(found) = OptionFuture::from(self.app.current_completion_folders.as_mut()) => {
-                    self.app.command_input_widget_state.answer_folders(found);
-                    self.app.current_completion_folders = None;
+                _ = self.app.command_input_widget_state.answered() => {
                     needs_update = true;
                 }
                 Some(found) = OptionFuture::from(self.app.current_folder_search.as_mut()) => {
@@ -552,44 +532,6 @@ impl RatatuiView {
         }
     }
 
-    /// Lists above the command line what fits what is typed into it: the
-    /// actions, or what the action typed can be done to, as the TUI has
-    /// them now. The videos of the library are searched for first.
-    pub(crate) fn offer_completions(&mut self) {
-        let line = self.app.command_input_widget_state.get_input();
-        let playlist = self.model.playlist.get_inner_arc();
-        let config = self.model.config.get_inner_arc();
-        let names = Names {
-            playlist: &playlist,
-            folders: &config.media_dirs,
-        };
-        // once the line names an action, the list says what it takes, and
-        // which of that is typed
-        let (title, about) = match command::typing(&line) {
-            Typing::Action { .. } => (Action::OpenCommandLine.label(), None),
-            Typing::Argument { action, index, .. } => {
-                let typing = (index < action.parameters().len()).then_some(index);
-                (action.label(), Some(About { action, typing }))
-            }
-        };
-        self.app.current_completion_search = None;
-        self.app.current_completion_folders = None;
-        let state = &mut self.app.command_input_widget_state;
-        match command::fits(&line, names) {
-            Fits::These(candidates) => state.offer(title, about, candidates),
-            Fits::Nothing => state.offer_nothing(title, about),
-            Fits::Library { from, query } => {
-                state.wait(title, about, from);
-                let library = self.model.file_database.get_inner();
-                self.app.current_completion_search = Some(library.fuzzy_search(query));
-            }
-            Fits::Folders { from, typed } => {
-                state.wait(title, about, from);
-                self.app.current_completion_folders = Some(FolderSearch::new(typed));
-            }
-        }
-    }
-
     /// Looks for the folders the path typed as a library folder may go on
     /// to. What was offered for what was typed before is gone.
     pub(crate) fn look_for_folders(&mut self) {
@@ -636,55 +578,76 @@ impl RatatuiView {
     fn render(f: &mut Frame, app: &mut App) {
         let panes = Panes::of(f.area());
 
+        let theme = app.theme();
+        // the library is never focused
+        let library = ThemeWrapper::new(theme, ThemeState::Unfocused);
         f.render_stateful_widget(
-            DatabaseWidget,
+            DatabaseWidget { theme: library },
             panes.database,
             &mut app.database_widget_state,
         );
 
+        let playlist = app.pane(State::Playlist);
         f.render_stateful_widget(
-            PlaylistWidget,
+            PlaylistWidget { theme: playlist },
             panes.playlist,
             &mut app.playlist_widget_state,
         );
 
-        f.render_stateful_widget(UsersWidget, panes.users, &mut app.users_widget_state);
-
-        f.render_stateful_widget(ChatWidget {}, panes.chat, &mut app.chat_widget_state);
-
+        let users = app.pane(State::Users);
         f.render_stateful_widget(
-            ChatInputWidget {},
+            UsersWidget { theme: users },
+            panes.users,
+            &mut app.users_widget_state,
+        );
+
+        let chat = app.pane(State::Chat);
+        f.render_stateful_widget(
+            ChatWidget { theme: chat },
+            panes.chat,
+            &mut app.chat_widget_state,
+        );
+
+        let chat_input = app.pane(State::ChatInput);
+        f.render_stateful_widget(
+            ChatInputWidget { theme: chat_input },
             panes.chat_input,
             &mut app.chat_input_widget_state,
         );
 
         match (app.mode, &app.current_overlay_state) {
-            (Mode::Overlay, Some(OverlayState::Command(overlay))) => {
-                overlay.clone().render(f, app);
+            (Mode::Overlay, Some(OverlayState::Command)) => {
+                OverlayState::Command.render(f, app);
             }
             (Mode::Overlay, Some(overlay)) => {
-                f.render_stateful_widget(FooterWidget, panes.footer, &mut app.footer_widget_state);
+                f.render_stateful_widget(
+                    FooterWidget { theme },
+                    panes.footer,
+                    &mut app.footer_widget_state,
+                );
                 overlay.clone().render(f, app);
             }
             _ => {
-                f.render_stateful_widget(FooterWidget, panes.footer, &mut app.footer_widget_state);
+                f.render_stateful_widget(
+                    FooterWidget { theme },
+                    panes.footer,
+                    &mut app.footer_widget_state,
+                );
             }
         }
     }
 
     pub fn transition(&mut self, to: State) {
-        let from = self.app.state;
-        self.app.set_pane_state(from, ThemeState::Unfocused);
         self.app.state = to;
-        self.app.set_pane_state(to, ThemeState::Focused);
+        self.app.pane_state = ThemeState::Focused;
     }
 
     pub fn highlight(&mut self) {
-        self.app.set_pane_state(self.app.state, ThemeState::Entered);
+        self.app.pane_state = ThemeState::Entered;
     }
 
     pub fn hover_highlight(&mut self) {
-        self.app.set_pane_state(self.app.state, ThemeState::Focused);
+        self.app.pane_state = ThemeState::Focused;
     }
 
     /// Changes the theme: the screen takes it and it is written down, in
@@ -698,30 +661,6 @@ impl RatatuiView {
         if let Err(error) = (self.app.save_theme)(&self.app.theme_config) {
             warn!(%error, "the theme could not be saved");
         }
-        self.update_theme();
-    }
-
-    //TODO: consider putting this into some globally mutable state?
-    pub fn update_theme(&mut self) {
-        let theme_selection: ThemeSelection = self.app.theme_config.clone().into();
-        let theme = theme_selection.theme();
-        self.app.chat_widget_state.set_theme(theme);
-        self.app.database_widget_state.set_theme(theme);
-        self.app.users_widget_state.set_theme(theme);
-        self.app.playlist_widget_state.set_theme(theme);
-        self.app.command_input_widget_state.set_theme(theme);
-        self.app.chat_input_widget_state.set_theme(theme);
-        self.app.options_widget_state.set_theme(theme);
-        self.app.help_widget_state.set_theme(theme);
-        self.app.login_widget_state.set_theme(theme);
-        self.app.media_widget_state.set_theme(theme);
-        self.app.browser_search_widget_state.set_theme(theme);
-        self.app.playlist_search_widget_state.set_theme(theme);
-        self.app.playlist_browser_widget_state.set_theme(theme);
-        self.app.recently_widget_state.set_theme(theme);
-        self.app.footer_widget_state.set_theme(theme);
         self.app.set_footer();
-        self.app.full_name_widget_state.set_theme(theme);
-        self.app.settings_widget_state.set_theme(theme);
     }
 }

@@ -4,28 +4,22 @@ use ratatui::layout::Rect;
 use ratatui::widgets::{LineGauge, Padding, Paragraph, StatefulWidget, Widget};
 
 use super::pane;
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::ThemeWrapper;
 
 /// Shows the library: how many videos it holds, or how far its scan is.
-pub struct DatabaseWidget;
+pub struct DatabaseWidget {
+    pub theme: ThemeWrapper,
+}
 
 #[derive(Debug, Clone)]
 pub struct DatabaseWidgetState {
     status: LibraryStatus,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for DatabaseWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl DatabaseWidgetState {
-    pub fn new(theme: Theme) -> Self {
+    pub fn new() -> Self {
         Self {
             status: LibraryStatus::Ready { videos: 0 },
-            theme: ThemeWrapper::new(theme),
         }
     }
 
@@ -38,8 +32,8 @@ impl StatefulWidget for DatabaseWidget {
     type State = DatabaseWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
-        let block = pane(Pane::Library.title(), &state.theme).padding(Padding::horizontal(1));
+        let theme = self.theme.inner();
+        let block = pane(Pane::Library.title(), &self.theme).padding(Padding::horizontal(1));
         let phrase = state.status.phrase();
 
         match state.status {

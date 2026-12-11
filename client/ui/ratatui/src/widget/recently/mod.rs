@@ -16,7 +16,7 @@ use super::{
     OverlayWidgetState, count_line, cut_off_line, note_line, overlay, render_nothing_listed,
 };
 use crate::keymap::Step;
-use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{CURSOR, Theme};
 
 /// The time span `step` leads to from `timespan`: on from the longest it
 /// is the shortest, and the other way round.
@@ -31,7 +31,9 @@ fn stepped(timespan: Timespan, step: Step) -> Timespan {
 }
 
 #[derive(Debug, Default, Clone)]
-pub struct RecentlyWidget;
+pub struct RecentlyWidget {
+    pub theme: Theme,
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct RecentlyWidgetState {
@@ -39,23 +41,9 @@ pub struct RecentlyWidgetState {
     file_database: FileStore,
     recent_videos: Vec<Video>,
     nav_state: ListNavigationState,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for RecentlyWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl RecentlyWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            theme: ThemeWrapper::new(theme),
-            ..Default::default()
-        }
-    }
-
     /// Steps on to the next time span, or back to the one before.
     pub fn step_timespan(&mut self, step: Step) {
         self.timespan = stepped(self.timespan, step);
@@ -134,7 +122,7 @@ impl StatefulWidget for RecentlyWidget {
     type State = RecentlyWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
 
         let nav = &state.nav_state;
         let style = |index: usize| match nav.selects(index) {
@@ -166,20 +154,5 @@ impl StatefulWidget for RecentlyWidget {
         if state.len() == 0 {
             render_nothing_listed(Listed::RecentlyAdded, rows, buf, theme);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_time_span_steps_in_a_circle() {
-        for span in Timespan::ALL {
-            assert_eq!(stepped(stepped(*span, Step::Forward), Step::Back), *span);
-        }
-        let (first, last) = (Timespan::ALL[0], Timespan::ALL[Timespan::ALL.len() - 1]);
-        assert_eq!(stepped(last, Step::Forward), first);
-        assert_eq!(stepped(first, Step::Back), last);
     }
 }

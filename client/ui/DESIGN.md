@@ -266,8 +266,7 @@ says it once it has answered, not while it looks.
   of its ground laid over it. Widths that are not left to the
   content: `LABEL 150` for the labels of a form, `MENU 250` for the menu of
   a playlist video, `FORM 600` for a modal with a form and for a name
-  shown in full, at most, `HINT 300`
-  for what a hover over a control says, at most.
+  shown in full, at most.
 - All of these, the colour of a tone, the button roles and the frames are in
   `styling.rs`, and nowhere else. A tone is a colour of the theme's palette,
   moved away from the ground it stands on until it reads as text: by a
@@ -316,7 +315,7 @@ says it once it has answered, not while it looks.
 - The menu of a playlist video is the menu of the picked videos: a right
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to
-  play only one, and to show only one's name in full.
+  play only one.
 - At the top left are "Settings", the list "Search" and "Help". The list
   holds what opens a search or finds a video: "Search library", "Search
   playlist", "Go to playing video" while a video of the playlist plays,
@@ -557,19 +556,27 @@ says it once it has answered, not while it looks.
 
 ## 9. Changing the UI
 
-1. Name it. Reuse an `Action`, or add one with a label and a description that
+1. A feature is a module. All of it that is not drawing, its state, rules,
+   words and tests, is one module of core; each front end has one file
+   that draws it and binds its input; gluing it in is rows of the tables
+   there are (`Action`, keymap, shortcuts, §3) and one call where it
+   opens. The folder browser is the example: core's `ui/folders.rs`, the
+   window's `widget/browse.rs`, the TUI's mode of the library folders
+   (`widget/media`). A feature that cannot be cut like that says why
+   before it is built.
+2. Name it. Reuse an `Action`, or add one with a label and a description that
    pass §4 and §8.
-2. Put the behaviour in core: a `UiModel` command, its handler, a test next to
+3. Put the behaviour in core: a `UiModel` command, its handler, a test next to
    it.
-3. If it is a capability, add a row to §3.
-4. Answer the `Action` in both UIs. A UI that cannot offer it yet returns
+4. If it is a capability, add a row to §3.
+5. Answer the `Action` in both UIs. A UI that cannot offer it yet returns
    `Unsupported` and the row in §3 says "no".
-5. TUI: add the binding to the keymap and answer the action in `perform`.
+6. TUI: add the binding to the keymap and answer the action in `perform`.
    Do not touch footer, help or menu. iced: give it a control, answer the
    action in `perform`, and add a row to the table of shortcuts, with what
    else triggers it. Do not touch the help.
-6. Use tokens and tones. If a new one seems needed, add it here first.
-7. Update the screen snapshots and look at the diff.
+7. Use tokens and tones. If a new one seems needed, add it here first.
+8. Update the screen snapshots and look at the diff.
 
 ## 10. Review checklist
 

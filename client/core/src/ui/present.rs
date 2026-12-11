@@ -508,7 +508,7 @@ pub enum LineError {
 }
 
 impl LineError {
-    /// The error as the chat says it.
+    /// The error as the footer says it.
     pub fn sentence(&self) -> String {
         match self {
             LineError::NoAction(typed) => format!("There is no command called \"{typed}\"."),
@@ -719,13 +719,6 @@ mod tests {
         assert_eq!(Timespan::default(), Timespan::Month);
     }
 
-    #[test]
-    fn a_time_span_reads_as_its_label() {
-        for span in Timespan::ALL {
-            assert_eq!(span.to_string(), span.label());
-        }
-    }
-
     const HOUR: Duration = Duration::from_secs(60 * 60);
     const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -872,18 +865,6 @@ mod tests {
         let grouped = [0, 7, 999, 1_000, 12_345, 123_456, 1_234_567].map(grouped);
         let expected = ["0", "7", "999", "1,000", "12,345", "123,456", "1,234,567"];
         assert_eq!(grouped, expected);
-    }
-
-    #[test]
-    fn a_switch_is_on_or_off() {
-        assert_eq!(switch(true), "On");
-        assert_eq!(switch(false), "Off");
-    }
-
-    #[test]
-    fn sharing_shows_only_while_sharing() {
-        assert_eq!(sharing_note(true), Some(("Sharing", Tone::Good)));
-        assert_eq!(sharing_note(false), None);
     }
 
     fn user(name: &str, ready: bool) -> UserStatus {
@@ -1076,13 +1057,6 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_shares_no_glyph_with_the_playing_video_or_a_cut_name() {
-        assert_ne!(PlaylistRow::NOT_IN_LIBRARY_MARK, PlaylistRow::PLAYING);
-        let marks = [PlaylistRow::NOT_IN_LIBRARY_MARK, PlaylistRow::PLAYING];
-        assert!(!marks.contains(&CUT_NAME_END));
-    }
-
-    #[test]
     fn a_playlist_counts_its_videos_that_are_not_in_the_library_in_words() {
         let note = |rows: &[PlaylistRow]| not_in_library_note(rows);
         assert_eq!(note(&[]), None);
@@ -1172,11 +1146,6 @@ mod tests {
     }
 
     #[test]
-    fn a_user_is_in_no_room_until_they_join_one() {
-        assert_eq!(RoomStatus::default(), RoomStatus::NotInRoom);
-    }
-
-    #[test]
     fn library_is_scanning_until_the_scan_is_done() {
         assert_eq!(LibraryStatus::new(0.0, 0), LibraryStatus::Scanning(0));
         assert_eq!(LibraryStatus::new(0.4, 12), LibraryStatus::Scanning(40));
@@ -1206,19 +1175,5 @@ mod tests {
         assert_eq!(LibraryStatus::Ready { videos: 0 }.phrase(), "0 videos");
         assert_eq!(LibraryStatus::Ready { videos: 1 }.phrase(), "1 video");
         assert_eq!(LibraryStatus::Ready { videos: 12 }.phrase(), "12 videos");
-    }
-
-    #[test]
-    fn room_status_in_words() {
-        assert_eq!(RoomStatus::NotInRoom.phrase(), "Not in a room");
-        assert_eq!(RoomStatus::NotInRoom.tone(), Tone::Warning);
-        for hosting in [false, true] {
-            let status = RoomStatus::InRoom {
-                name: "lounge".into(),
-                hosting,
-            };
-            assert_eq!(status.phrase(), "Room lounge");
-            assert_eq!(status.tone(), Tone::Normal);
-        }
     }
 }

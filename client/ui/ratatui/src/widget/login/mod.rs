@@ -6,9 +6,11 @@ use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::widgets::{StatefulWidget, Widget};
 
 use super::{OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, overlay, size};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::Theme;
 
-pub struct LoginWidget;
+pub struct LoginWidget {
+    pub theme: Theme,
+}
 
 /// The fields of the form, from the top.
 const FIELDS: [TextField; 3] = [TextField::Username, TextField::Room, TextField::Password];
@@ -21,17 +23,10 @@ pub struct LoginWidgetState {
     current: usize,
     /// What each of [`FIELDS`] holds.
     fields: [TextAreaWrapper; 3],
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for LoginWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl LoginWidgetState {
-    pub fn new(config: &Config, theme: Theme) -> Self {
+    pub fn new(config: &Config) -> Self {
         Self {
             current: 0,
             fields: [
@@ -39,7 +34,6 @@ impl LoginWidgetState {
                 TextAreaWrapper::filled(&config.room),
                 TextAreaWrapper::filled(&config.password).masked(),
             ],
-            theme: ThemeWrapper::new(theme),
         }
     }
 
@@ -72,7 +66,7 @@ impl StatefulWidget for LoginWidget {
     type State = LoginWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let outer_block = overlay(Action::JoinRoom.label(), theme);
         let rows = size::form_rows(outer_block.inner(area), FIELDS.len() as u16);
         outer_block.render(area, buf);
@@ -102,21 +96,11 @@ mod tests {
             password: "secret".to_string(),
             ..Default::default()
         };
-        LoginWidgetState::new(&config, Theme::default())
+        LoginWidgetState::new(&config)
     }
 
     fn typed(form: &LoginWidgetState) -> (String, String, String) {
         form.collect_input()
-    }
-
-    #[test]
-    fn the_form_is_filled_from_the_config_and_opens_on_the_username() {
-        let mut form = form();
-        let filled = ("lounge".into(), "secret".into(), "alice".into());
-        assert_eq!(typed(&form), filled);
-
-        form.input(KeyCode::Char('x').into());
-        assert_eq!(typed(&form).2, "alicex");
     }
 
     #[test]

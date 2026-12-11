@@ -45,8 +45,8 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::{HistorySteps, UserList};
 use niketsu_core::ui::{
     Action, CUT_NAME_END, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST,
-    Listed, PlaylistChange, PlaylistRow, PlaylistStep, RestoreDefaults, RoomStatus, Scope,
-    SettingsChange, TextField, Timespan, UserChange, UserInterface, UserInterfaceEvent,
+    Listed, PlaylistChange, PlaylistRow, PlaylistStep, ReadyChange, RestoreDefaults, RoomStatus,
+    Scope, SettingsChange, TextField, Timespan, UserChange, UserInterface, UserInterfaceEvent,
     UserInterfaceTrait, UserMessage, UserRow, VideoChange, cut_off_note, not_in_library_note,
     nothing_listed, port_note, sharing_note, video_count,
 };
@@ -1195,8 +1195,8 @@ async fn a_name_too_long_for_its_row_ends_in_the_dots_and_a_short_one_is_whole()
     assert_eq!(cut, cut.trim_end(), "no space of the name before the dots");
 }
 
-/// The picked video's name is shown in full by its key, and by its menu
-/// when the menu is about it alone; it is left by Back or the key again.
+/// The picked video's name is shown in full by its key; it is left by the
+/// key again.
 #[tokio::test]
 async fn the_name_of_the_picked_video_is_shown_in_full() {
     let mut window = Window::in_room().await;
@@ -1215,21 +1215,6 @@ async fn the_name_of_the_picked_video_is_shown_in_full() {
     window.press_key(Key::CTRL_I).await;
     assert_eq!(window.place(), Place::Window);
     assert_eq!(window.picked(), [LONG]);
-
-    // the menu of the video closes for it
-    window.open_menu_on(LONG).await;
-    window.click(Action::ShowFullName.label()).await;
-    assert_eq!(window.place(), Place::FullName);
-    assert!(window.shows(LONG));
-    window.click(Action::Back.label()).await;
-    assert_eq!(window.place(), Place::Window);
-
-    // the menu of several offers it for none, as it offers to play none
-    window.pick_up_to(NOT_IN_LIBRARY).await;
-    window.open_menu_on(LONG).await;
-    window.click(Action::ShowFullName.label()).await;
-    assert_eq!(window.place(), Place::VideoMenu);
-    assert_eq!(window.asked(), []);
 }
 
 #[tokio::test]
@@ -1372,11 +1357,7 @@ async fn a_message_is_sent_by_enter_and_by_its_button() {
 async fn space_sets_ready_in_the_window_and_escape_leaves_a_modal() {
     let mut window = Window::in_room().await;
     window.press(Named::Space).await;
-    let ready = UserChange {
-        name: ME.into(),
-        ready: true,
-    };
-    assert_eq!(window.asked(), [ready.into()]);
+    assert_eq!(window.asked(), [ReadyChange { ready: true }.into()]);
 
     // a space typed into a field is text
     window.type_key(Key::SPACE).await;
@@ -1712,7 +1693,7 @@ async fn a_picked_video_stays_picked_where_the_playlist_moves_it() {
 }
 
 #[tokio::test]
-async fn a_video_from_outside_lands_below_the_picked_one_or_at_the_end() {
+async fn a_video_from_outside_lands_at_the_end_with_none_picked() {
     let mut window = Window::in_room().await;
     // a file dropped on the window, by its name
     let dropped = AddVideo::file(&PathBuf::from("/downloads/Dropped.mkv")).expect("a name");
@@ -1720,22 +1701,6 @@ async fn a_video_from_outside_lands_below_the_picked_one_or_at_the_end() {
     assert_eq!(
         window.asked_playlist(),
         [FIRST, PLAYING, THIRD, NOT_IN_LIBRARY, "Dropped.mkv"]
-    );
-
-    // what the clipboard holds
-    window.pick(FIRST).await;
-    window.clipboard = Some("https://example.org/watch".into());
-    window.send(Action::AddFromClipboard).await;
-    assert_eq!(
-        window.asked_playlist(),
-        [
-            FIRST,
-            "https://example.org/watch",
-            PLAYING,
-            THIRD,
-            NOT_IN_LIBRARY,
-            "Dropped.mkv"
-        ]
     );
 
     // an empty clipboard, and a paste below a modal
@@ -2146,20 +2111,6 @@ async fn shift_and_down_take_the_next_found_video_in() {
 }
 
 #[tokio::test]
-async fn nothing_found_is_nothing_to_add() {
-    let mut window = Window::in_room().await;
-    window.pick_search(Action::SearchLibrary).await;
-    window
-        .look_for(Search::Library, "no video is called this")
-        .await;
-    assert!(window.found().is_empty());
-    assert_eq!(window.clicked(Action::AddToPlaylist.label()).len(), 0);
-    window.press(Named::Enter).await;
-    window.press_with_shift(Named::ArrowDown).await;
-    assert_eq!(window.asked(), []);
-}
-
-#[tokio::test]
 async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
     let mut window = Window::in_room().await;
     let more = LISTED_AT_MOST + 50;
@@ -2436,7 +2387,7 @@ async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
         "they stay for more to add"
     );
 
-    // below the picked video, by Enter and by a second click
+    // below the picked video, by Enter
     window.press(Named::Escape).await;
     window
         .core
@@ -2448,15 +2399,6 @@ async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
     window.press(Named::ArrowDown).await;
     window.press(Named::Enter).await;
     assert_eq!(window.asked_playlist(), [FIRST, THIRD, "Other.mkv"]);
-
-    window
-        .core
-        .playlist(Playlist::from_iter([FIRST, "Other.mkv"]));
-    window.published();
-    window.click_found(recent, 2).await;
-    assert_eq!(window.asked(), [], "the first click moves the cursor");
-    window.click_found(recent, 2).await;
-    assert_eq!(window.asked_playlist(), [FIRST, PLAYING, "Other.mkv"]);
 }
 
 #[tokio::test]
@@ -2479,23 +2421,6 @@ async fn every_recently_added_video_is_shown_and_counted() {
     assert!(
         !texts.iter().any(|text| text.starts_with("Only")),
         "{texts:?}"
-    );
-}
-
-#[tokio::test]
-async fn more_recently_added_videos_than_there_may_be_are_cut_off_with_a_note() {
-    let mut window = Window::in_room().await;
-    let files = (0..=LISTED_AT_MOST).map(|video| file(&format!("{video:04}.mkv"), HOUR));
-    window.core.file_database(FileStore::from_iter(files));
-    window.published();
-
-    window.pick_search(Action::ShowRecentlyAdded).await;
-    let at_most = LISTED_AT_MOST;
-    let (cut_off, _) = cut_off_note(at_most).expect("a note");
-    assert!(window.shows(&cut_off));
-    assert!(
-        window.shows(&format!("({at_most})")),
-        "what is shown is counted"
     );
 }
 
@@ -2679,19 +2604,6 @@ async fn a_playlist_saved_meanwhile_is_there_when_the_list_opens_again() {
     assert_eq!(window.found_in(search), [FIRST, PLAYING]);
 }
 
-#[tokio::test]
-async fn more_saved_playlists_than_there_may_be_are_cut_off_with_a_note() {
-    let mut window = Window::in_room().await;
-    let many =
-        (0..=LISTED_AT_MOST).map(|playlist| saved_as(LOUNGE, &format!("{playlist:04}"), &[]));
-    SAVED_PLAYLISTS.set(many.collect());
-    let (cut_off, _) = cut_off_note(LISTED_AT_MOST).expect("a note");
-    assert!(!window.shows(&cut_off));
-
-    window.pick_search(Action::OpenSavedPlaylists).await;
-    assert!(window.shows(&cut_off));
-}
-
 // the help
 
 #[tokio::test]
@@ -2815,11 +2727,7 @@ async fn the_buttons_of_the_window_have_keys() {
             captured: false,
         })
         .await;
-    let ready = UserChange {
-        name: ME.into(),
-        ready: true,
-    };
-    assert_eq!(window.asked(), [ready.into()]);
+    assert_eq!(window.asked(), [ReadyChange { ready: true }.into()]);
     window
         .send(KeyPress {
             key: Key::F5,

@@ -207,11 +207,6 @@ impl Config {
         self.join_this_run.unwrap_or(self.auto_connect)
     }
 
-    pub fn with_defaults(&mut self) {
-        self.relay = bootstrap_relay();
-        self.port = bootstrap_port();
-    }
-
     /// Sets the settings back to what niketsu starts with: the relay, its
     /// port and the two switches. Who the user is, the room they join and
     /// their library folders are not settings with a default, and stay.

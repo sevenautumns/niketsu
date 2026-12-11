@@ -3,16 +3,6 @@ use ratatui::style::{Color, Modifier, Style};
 use serde_with::{DeserializeFromStr, SerializeDisplay};
 use strum::{Display, EnumIter, EnumString, IntoEnumIterator};
 
-pub trait ThemedWidget {
-    fn set_state(&mut self, state: ThemeState) {
-        self.theme().set_state(state);
-    }
-    fn set_theme(&mut self, theme: Theme) {
-        self.theme().set_theme(theme);
-    }
-    fn theme(&mut self) -> &mut ThemeWrapper;
-}
-
 /// The cursor of a list, in front of the row it is on. Never the mark of
 /// the playing video: both can be on one row.
 pub const CURSOR: &str = "> ";
@@ -377,27 +367,16 @@ pub enum ThemeState {
     Entered,
 }
 
-/// The theme of a widget, and where the focus is for it.
-#[derive(Clone, Default, Debug)]
+/// The theme of a pane, and where the focus is for it.
+#[derive(Clone, Debug)]
 pub struct ThemeWrapper {
     inner: Theme,
     state: ThemeState,
 }
 
 impl ThemeWrapper {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            inner: theme,
-            state: ThemeState::default(),
-        }
-    }
-
-    pub fn set_theme(&mut self, theme: Theme) {
-        self.inner = theme;
-    }
-
-    pub fn set_state(&mut self, state: ThemeState) {
-        self.state = state;
+    pub fn new(inner: Theme, state: ThemeState) -> Self {
+        Self { inner, state }
     }
 
     /// Whether the user is inside the pane.

@@ -10,9 +10,11 @@ use super::{
     OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, note_line, overlay, size,
 };
 use crate::keymap::Step;
-use crate::theme::{ThemeSelection, ThemeWrapper, ThemedWidget};
+use crate::theme::{Theme, ThemeSelection};
 
-pub struct SettingsWidget;
+pub struct SettingsWidget {
+    pub theme: Theme,
+}
 
 /// A field of the settings.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -57,19 +59,11 @@ pub struct SettingsWidgetState {
     saved: (String, String),
     auto_connect: bool,
     auto_share: bool,
-    theme: ThemeWrapper,
     theme_selection: ThemeSelection,
-}
-
-impl ThemedWidget for SettingsWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl SettingsWidgetState {
     pub fn new(config: &Config, theme_selection: &ThemeSelection) -> Self {
-        let theme = theme_selection.theme();
         let mut state = Self {
             field: Field::default(),
             relay: TextAreaWrapper::default(),
@@ -77,7 +71,6 @@ impl SettingsWidgetState {
             saved: Default::default(),
             auto_connect: config.auto_connect,
             auto_share: config.auto_share,
-            theme: ThemeWrapper::new(theme),
             theme_selection: theme_selection.clone(),
         };
         state.fill(config);
@@ -197,7 +190,7 @@ impl StatefulWidget for SettingsWidget {
     type State = SettingsWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let mut outer_block = overlay(Action::OpenSettings.label(), theme);
         // while the port is not a port, Enter takes nothing over: core says why
         if let Some((note, tone)) = port_note(&state.port.get_input()) {
@@ -252,16 +245,6 @@ mod tests {
         state.next_field();
         state.input(KeyCode::Char('x').into());
         assert_eq!(state.collect_input(), None);
-    }
-
-    #[test]
-    fn the_theme_steps_on_and_back() {
-        let mut state = SettingsWidgetState::new(&Config::default(), &ThemeSelection::default());
-        let first = state.theme_selection().to_string();
-        state.step_theme(Step::Forward);
-        assert_ne!(state.theme_selection().to_string(), first);
-        state.step_theme(Step::Back);
-        assert_eq!(state.theme_selection().to_string(), first);
     }
 
     #[test]

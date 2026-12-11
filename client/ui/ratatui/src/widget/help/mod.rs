@@ -10,9 +10,11 @@ use super::size::{BORDERS, Span};
 use super::{OverlayWidgetState, TextAreaWrapper, overlay, rule, size};
 use crate::command;
 use crate::keymap::{self, Binding, Context};
-use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{CURSOR, Theme};
 
-pub struct HelpWidget;
+pub struct HelpWidget {
+    pub theme: Theme,
+}
 
 /// What stands between two keys of a binding.
 const KEYS: &str = ", ";
@@ -44,23 +46,15 @@ pub struct HelpWidgetState {
     filter: TextAreaWrapper,
     /// Whether what is typed goes into the filter.
     filtering: bool,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for HelpWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl HelpWidgetState {
-    pub fn new(theme: Theme) -> Self {
+    pub fn new() -> Self {
         Self {
             tab: Context::Panes,
             table: TableState::new().with_selected(0),
             filter: TextAreaWrapper::default(),
             filtering: false,
-            theme: ThemeWrapper::new(theme),
         }
     }
 
@@ -242,7 +236,7 @@ impl StatefulWidget for HelpWidget {
     type State = HelpWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let help_block = overlay(Action::OpenHelp.label(), theme);
         let inner = help_block.inner(area);
         let [said_area, filter_area, listed] = Layout::vertical([
@@ -337,7 +331,7 @@ mod tests {
 
     #[test]
     fn the_tabs_turn_in_a_circle() {
-        let mut help = HelpWidgetState::new(Theme::default());
+        let mut help = HelpWidgetState::new();
         let first = help.tab;
         help.previous_tab();
         assert_eq!(Some(help.tab), Context::tabs().last());
@@ -353,7 +347,7 @@ mod tests {
 
     #[test]
     fn a_part_of_a_context_is_shown_on_its_tab() {
-        let mut help = HelpWidgetState::new(Theme::default());
+        let mut help = HelpWidgetState::new();
         help.show(Context::SettingsTheme);
         assert_eq!(help.tab, Context::Settings);
         let listed = |action| help.bindings().iter().any(|b| b.action == action);
@@ -366,7 +360,7 @@ mod tests {
 
     #[test]
     fn the_cursor_stays_on_the_bindings() {
-        let mut help = HelpWidgetState::new(Theme::default());
+        let mut help = HelpWidgetState::new();
         help.up();
         assert_eq!(help.selected(), 0);
         help.last();

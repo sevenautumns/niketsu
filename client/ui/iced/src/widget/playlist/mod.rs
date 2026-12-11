@@ -67,9 +67,6 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
         .wide()
         .style(styling::primary)
         .enabled(only.is_some());
-    let full_name_button = control(Action::ShowFullName, place)
-        .wide()
-        .enabled(only.is_some());
     let remove_button = control(Action::Remove, place)
         .wide()
         .style(styling::destructive);
@@ -79,7 +76,6 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
     let base = Column::new()
         .push(top_row)
         .push(play_button)
-        .push(full_name_button)
         .push(remove_button)
         .spacing(gap::S)
         .padding(gap::M)

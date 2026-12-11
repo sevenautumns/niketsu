@@ -8,7 +8,6 @@ niketsu-core.path = "../../core"
 anyhow.workspace = true
 tracing.workspace = true
 tokio.workspace = true
-arcstr.workspace = true
 directories.workspace = true
 serde.workspace = true
 strum.workspace = true
@@ -20,7 +19,6 @@ ratatui = { version = "0.30", features = ["all-widgets"] }
 crossterm = { version = "0.29", features = ["event-stream"] }
 tui-textarea.workspace = true
 textwrap = "0.16" 
-enum_dispatch ="0.3"
 delegate = "0.13"
 gag = "1.0"
 arboard = { version = "3.6.1", features = ["wayland-data-control"] }

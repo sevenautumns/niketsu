@@ -54,20 +54,6 @@ pub struct UserStatus {
     pub offers: Option<SharedFile>,
 }
 
-impl UserStatus {
-    pub fn ready(&mut self) {
-        self.ready = true;
-    }
-
-    pub fn not_ready(&mut self) {
-        self.ready = false;
-    }
-
-    pub fn toggle_ready(&mut self) {
-        self.ready = !self.ready;
-    }
-}
-
 impl From<UserChange> for UserStatus {
     fn from(value: UserChange) -> Self {
         Self {

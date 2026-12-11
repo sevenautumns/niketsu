@@ -100,9 +100,8 @@ fn apply(room: &mut Room, action: Action) {
         }
         Action::ReadyToggle { peer } => {
             let peer = peer % room.peers.len();
-            let name = room.peer(peer).name();
             let ready = !room.peer(peer).model.ready;
-            room.peer(peer).act(ui::UserChange { name, ready });
+            room.peer(peer).act(ui::ReadyChange { ready });
         }
         Action::ShareToggle { peer } => {
             let peer = peer % room.peers.len();
