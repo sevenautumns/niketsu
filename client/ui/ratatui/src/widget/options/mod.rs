@@ -7,9 +7,11 @@ use ratatui::widgets::{Paragraph, StatefulWidget, Widget};
 use super::size::{Anchor, BORDERS};
 use super::{OverlayWidgetState, overlay};
 use crate::keymap::{self, Context};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::Theme;
 
-pub struct OptionsWidget;
+pub struct OptionsWidget {
+    pub theme: Theme,
+}
 
 /// What stands between two keys of an entry.
 const KEYS: &str = "/";
@@ -19,23 +21,16 @@ const COLUMN_GAP: usize = 2;
 
 #[derive(Debug, Default, Clone)]
 pub struct OptionsWidgetState {
-    theme: ThemeWrapper,
     options: Text<'static>,
     /// As wide as the widest entry and as tall as there are entries, and
     /// the border.
     size: Size,
 }
 
-impl ThemedWidget for OptionsWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
-}
-
 impl OptionsWidgetState {
     /// The menu lists what the keymap binds in it: a key, and the label of
     /// the action it triggers.
-    pub fn new(theme: Theme) -> Self {
+    pub fn new() -> Self {
         // the labels start in one column, behind the widest keys
         let keys = |binding: &keymap::Binding| binding.key_names(KEYS);
         let widest = keymap::listed(Context::Menu)
@@ -53,11 +48,7 @@ impl OptionsWidgetState {
             cells(options.width()).saturating_add(BORDERS),
             cells(options.height()).saturating_add(BORDERS),
         );
-        Self {
-            theme: ThemeWrapper::new(theme),
-            options,
-            size,
-        }
+        Self { options, size }
     }
 }
 
@@ -75,7 +66,7 @@ impl StatefulWidget for OptionsWidget {
     type State = OptionsWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let options_overlay = Paragraph::new(state.options.clone())
             .style(theme.base())
             .block(overlay(Action::OpenMenu.label(), theme));

@@ -17,9 +17,11 @@ use super::nav::ListNavigationState;
 use super::size::{self, Span};
 use super::{OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, rule};
 use crate::keymap::Step;
-use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{CURSOR, Theme};
 
-pub struct MediaDirWidget;
+pub struct MediaDirWidget {
+    pub theme: Theme,
+}
 
 #[derive(Debug, Clone)]
 pub struct MediaDirWidgetState {
@@ -35,17 +37,10 @@ pub struct MediaDirWidgetState {
     /// The folder gone up out of while browsing, as [`inside`] writes it:
     /// the cursor goes onto it once the folder above is listed.
     left: Option<String>,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for MediaDirWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl MediaDirWidgetState {
-    pub fn new(paths: Vec<String>, theme: Theme) -> Self {
+    pub fn new(paths: Vec<String>) -> Self {
         let mut widget = Self {
             media_paths: paths,
             input_field: TextAreaWrapper::default(),
@@ -54,7 +49,6 @@ impl MediaDirWidgetState {
             stepped: ListState::default(),
             browsing: false,
             left: None,
-            theme: ThemeWrapper::new(theme),
         };
         widget.select(Some(0));
         widget.update_len();
@@ -243,7 +237,7 @@ impl StatefulWidget for MediaDirWidget {
     type State = MediaDirWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let outer_block = overlay(Action::OpenLibraryFolders.title(), theme);
         let [input, below] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
             .areas(outer_block.inner(area));
@@ -285,15 +279,14 @@ impl StatefulWidget for MediaDirWidget {
             .render(input, buf, theme, TextField::LibraryFolder, true);
         state.nav_state.render(media_path_list, folders, buf);
         if !state.fitting.is_empty() {
-            render_fitting(state, fitting, buf);
+            render_fitting(state, fitting, buf, theme);
         }
     }
 }
 
 /// The folders a typed path may go on to, in `area` under the field: a
 /// rule that counts them, then the folders, what fits the typed underlined.
-fn render_fitting(state: &mut MediaDirWidgetState, area: Rect, buf: &mut Buffer) {
-    let theme = state.theme.inner();
+fn render_fitting(state: &mut MediaDirWidgetState, area: Rect, buf: &mut Buffer, theme: Theme) {
     let count = state.fitting.len();
     let taken = state.stepped.selected();
     let block = rule(format!("{count}"), theme)

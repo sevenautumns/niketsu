@@ -17,9 +17,11 @@ use super::{
     OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, render_nothing_listed,
     rule,
 };
-use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{CURSOR, Theme};
 
-pub struct PlaylistBrowserWidget;
+pub struct PlaylistBrowserWidget {
+    pub theme: Theme,
+}
 
 #[derive(Debug)]
 pub struct PlaylistBrowserWidgetState {
@@ -28,19 +30,11 @@ pub struct PlaylistBrowserWidgetState {
     fuzzy_result: Vec<FuzzyResult<NamedPlaylist>>,
     input_field: TextAreaWrapper,
     nav_state: ListNavigationState,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for PlaylistBrowserWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl PlaylistBrowserWidgetState {
-    pub fn new(theme: Theme) -> Self {
+    pub fn new() -> Self {
         let mut widget = Self {
-            theme: ThemeWrapper::new(theme),
             input_field: TextAreaWrapper::default(),
             num_files: None,
             fuzzy_result: Default::default(),
@@ -132,7 +126,7 @@ impl StatefulWidget for PlaylistBrowserWidget {
     type State = PlaylistBrowserWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let field = TextField::SavedPlaylistSearch;
         let outer_block = overlay(field.label(), theme);
 

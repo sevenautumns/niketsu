@@ -6,13 +6,15 @@ use ratatui::widgets::{List, ListItem, ScrollbarState, StatefulWidget};
 
 use super::nav::{Navigate, PAGE};
 use super::{ListStateWrapper, count_line, note_line, pane, render_scrollbar};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{Theme, ThemeWrapper};
 
 /// How far a user's status is from the widest name.
 const STATUS_GAP: usize = 2;
 
-#[derive(Debug, Default, Clone)]
-pub struct UsersWidget;
+#[derive(Debug, Clone)]
+pub struct UsersWidget {
+    pub theme: ThemeWrapper,
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct UsersWidgetState {
@@ -20,23 +22,9 @@ pub struct UsersWidgetState {
     room: RoomStatus,
     list_state: ListStateWrapper,
     vertical_scroll_state: ScrollbarState,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for UsersWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl UsersWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            theme: ThemeWrapper::new(theme),
-            ..Default::default()
-        }
-    }
-
     /// Shows the users of the room as core describes them, and the room.
     /// The cursor is on the first of them until it is moved, so that a
     /// pane that is entered has one, as the playlist has.
@@ -104,7 +92,7 @@ impl StatefulWidget for UsersWidget {
     type State = UsersWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme.inner();
 
         // ready or not is said in a column of its own, behind the names
         let names: Vec<Line> = state.rows.iter().map(|row| name(row, theme)).collect();
@@ -117,13 +105,13 @@ impl StatefulWidget for UsersWidget {
         });
 
         let room = note_line(state.room.phrase(), state.room.tone(), theme);
-        let block = pane(Pane::Users.title(), &state.theme)
+        let block = pane(Pane::Users.title(), &self.theme)
             .title_top(room.right_aligned())
             .title_bottom(count_line(state.rows.len(), theme));
 
         let mut users = List::new(users).block(block);
         // the cursor shows while the user is inside the pane
-        if state.theme.entered() {
+        if self.theme.entered() {
             users = users.highlight_style(theme.cursor());
         }
         StatefulWidget::render(users, area, buf, state.list_state.inner());

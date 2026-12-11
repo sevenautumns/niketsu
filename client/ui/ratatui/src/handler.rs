@@ -127,38 +127,55 @@ impl OverlayState {
 
     /// Draws the overlay over the panes.
     pub fn render(&self, frame: &mut Frame, app: &mut App) {
+        let theme = app.theme();
         match self {
-            OverlayState::Login => over(frame, LoginWidget {}, &mut app.login_widget_state),
-            OverlayState::Settings => {
-                over(frame, SettingsWidget {}, &mut app.settings_widget_state)
-            }
+            OverlayState::Login => over(frame, LoginWidget { theme }, &mut app.login_widget_state),
+            OverlayState::Settings => over(
+                frame,
+                SettingsWidget { theme },
+                &mut app.settings_widget_state,
+            ),
             OverlayState::BrowserSearch => over(
                 frame,
-                SearchWidget::default(),
+                SearchWidget::new(theme),
                 &mut app.browser_search_widget_state,
             ),
             OverlayState::PlaylistSearch => over(
                 frame,
-                SearchWidget::default(),
+                SearchWidget::new(theme),
                 &mut app.playlist_search_widget_state,
             ),
-            OverlayState::Option => over(frame, OptionsWidget {}, &mut app.options_widget_state),
-            OverlayState::MediaDir => over(frame, MediaDirWidget {}, &mut app.media_widget_state),
-            OverlayState::Recently => over(frame, RecentlyWidget, &mut app.recently_widget_state),
+            OverlayState::Option => over(
+                frame,
+                OptionsWidget { theme },
+                &mut app.options_widget_state,
+            ),
+            OverlayState::MediaDir => {
+                over(frame, MediaDirWidget { theme }, &mut app.media_widget_state)
+            }
+            OverlayState::Recently => over(
+                frame,
+                RecentlyWidget { theme },
+                &mut app.recently_widget_state,
+            ),
             OverlayState::PlaylistBrowser => over(
                 frame,
-                PlaylistBrowserWidget {},
+                PlaylistBrowserWidget { theme },
                 &mut app.playlist_browser_widget_state,
             ),
             OverlayState::FullName(beneath) => {
                 if let Some(beneath) = beneath {
                     beneath.render(frame, app);
                 }
-                over(frame, FullNameWidget {}, &mut app.full_name_widget_state);
+                over(
+                    frame,
+                    FullNameWidget { theme },
+                    &mut app.full_name_widget_state,
+                );
             }
-            OverlayState::Help => over(frame, HelpWidget {}, &mut app.help_widget_state),
+            OverlayState::Help => over(frame, HelpWidget { theme }, &mut app.help_widget_state),
             OverlayState::Command => {
-                command::widget::draw(frame, &mut app.command_input_widget_state)
+                command::widget::draw(frame, theme, &mut app.command_input_widget_state)
             }
         }
     }

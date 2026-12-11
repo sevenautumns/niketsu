@@ -5,31 +5,19 @@ use ratatui::widgets::{StatefulWidget, Widget};
 use tui_textarea::Input;
 
 use super::{TextAreaWrapper, pane};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
-
-#[derive(Debug, Default, Clone)]
-pub struct ChatInputWidget;
+use crate::theme::ThemeWrapper;
 
 #[derive(Debug, Clone)]
-pub struct ChatInputWidgetState {
-    input_field: TextAreaWrapper,
-    theme: ThemeWrapper,
+pub struct ChatInputWidget {
+    pub theme: ThemeWrapper,
 }
 
-impl ThemedWidget for ChatInputWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
+#[derive(Debug, Clone, Default)]
+pub struct ChatInputWidgetState {
+    input_field: TextAreaWrapper,
 }
 
 impl ChatInputWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            theme: ThemeWrapper::new(theme),
-            input_field: TextAreaWrapper::default(),
-        }
-    }
-
     pub fn input(&mut self, event: impl Into<Input>) {
         self.input_field.input(event);
     }
@@ -47,12 +35,12 @@ impl StatefulWidget for ChatInputWidget {
     type State = ChatInputWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let block = pane(Pane::Message.title(), &state.theme);
+        let block = pane(Pane::Message.title(), &self.theme);
         let field = block.inner(area);
         block.render(area, buf);
 
-        let typing = state.theme.entered();
-        let theme = state.theme.inner();
+        let typing = self.theme.entered();
+        let theme = self.theme.inner();
         state
             .input_field
             .render(field, buf, theme, TextField::Message, typing);

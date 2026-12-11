@@ -31,7 +31,7 @@ use crate::command::widget::CommandInputWidgetState;
 use crate::config::{RatatuiConfig, ThemeSaver};
 use crate::handler::{OverlayState, State};
 use crate::keymap::Context;
-use crate::theme::{ThemeSelection, ThemeState, ThemedWidget};
+use crate::theme::{Theme, ThemeSelection, ThemeState, ThemeWrapper};
 use crate::widget::chat::{ChatWidget, ChatWidgetState};
 use crate::widget::chat_input::{ChatInputWidget, ChatInputWidgetState};
 use crate::widget::database::{DatabaseWidget, DatabaseWidgetState};
@@ -142,6 +142,8 @@ pub struct App {
     pub saved_read: Option<JoinHandle<PlaylistBrowser>>,
     pub clipboard: Option<Clipboard>,
     state: State,
+    /// Whether the pane of `state` is focused or entered.
+    pane_state: ThemeState,
     mode: Mode,
     prev_mode: Option<Mode>,
 }
@@ -166,33 +168,28 @@ impl App {
         clipboard: Option<Clipboard>,
         read_saved: SavedReader,
     ) -> App {
-        let theme = theme_config.theme_selection.theme();
         let joins_on_start = config.joins_on_start();
 
         let mut app = App {
-            chat_widget_state: ChatWidgetState::new(theme),
-            database_widget_state: DatabaseWidgetState::new(theme),
-            users_widget_state: UsersWidgetState::new(theme),
-            playlist_widget_state: {
-                let mut playlist_state = PlaylistWidgetState::new(theme);
-                playlist_state.set_state(ThemeState::Focused);
-                playlist_state
-            },
-            command_input_widget_state: CommandInputWidgetState::new(theme),
-            chat_input_widget_state: ChatInputWidgetState::new(theme),
+            chat_widget_state: ChatWidgetState::default(),
+            database_widget_state: DatabaseWidgetState::new(),
+            users_widget_state: UsersWidgetState::default(),
+            playlist_widget_state: PlaylistWidgetState::default(),
+            command_input_widget_state: CommandInputWidgetState::default(),
+            chat_input_widget_state: ChatInputWidgetState::default(),
             current_overlay_state: None,
-            options_widget_state: OptionsWidgetState::new(theme),
+            options_widget_state: OptionsWidgetState::new(),
             settings_widget_state: SettingsWidgetState::new(&config, &theme_config.theme_selection),
-            help_widget_state: HelpWidgetState::new(theme),
-            login_widget_state: LoginWidgetState::new(&config, theme),
-            browser_search_widget_state: SearchWidgetState::new(TextField::LibrarySearch, theme),
-            media_widget_state: MediaDirWidgetState::new(config.media_dirs, theme),
-            playlist_search_widget_state: SearchWidgetState::new(TextField::PlaylistSearch, theme),
-            playlist_browser_widget_state: PlaylistBrowserWidgetState::new(theme),
-            full_name_widget_state: FullNameWidgetState::new("".to_string(), theme),
-            recently_widget_state: RecentlyWidgetState::new(theme),
+            help_widget_state: HelpWidgetState::new(),
+            login_widget_state: LoginWidgetState::new(&config),
+            browser_search_widget_state: SearchWidgetState::new(TextField::LibrarySearch),
+            media_widget_state: MediaDirWidgetState::new(config.media_dirs),
+            playlist_search_widget_state: SearchWidgetState::new(TextField::PlaylistSearch),
+            playlist_browser_widget_state: PlaylistBrowserWidgetState::new(),
+            full_name_widget_state: FullNameWidgetState::new("".to_string()),
+            recently_widget_state: RecentlyWidgetState::default(),
             footer_widget_state: {
-                let mut footer_widget_state = FooterWidgetState::new(theme);
+                let mut footer_widget_state = FooterWidgetState::default();
                 footer_widget_state.set_content(Context::Panes);
                 footer_widget_state
             },
@@ -205,6 +202,7 @@ impl App {
             theme_config,
             save_theme,
             state: State::Playlist,
+            pane_state: ThemeState::Focused,
             mode: Mode::Normal,
             prev_mode: None,
         };
@@ -273,14 +271,19 @@ impl App {
         }
     }
 
-    /// Shows a pane as focused, entered or neither.
-    fn set_pane_state(&mut self, pane: State, state: ThemeState) {
-        match pane {
-            State::Chat => self.chat_widget_state.set_state(state),
-            State::ChatInput => self.chat_input_widget_state.set_state(state),
-            State::Users => self.users_widget_state.set_state(state),
-            State::Playlist => self.playlist_widget_state.set_state(state),
-        }
+    /// The theme the screen is drawn in.
+    pub fn theme(&self) -> Theme {
+        self.theme_config.theme_selection.theme()
+    }
+
+    /// The theme of `pane`, and whether it is focused, entered or neither:
+    /// only the pane the focus is on is either.
+    fn pane(&self, pane: State) -> ThemeWrapper {
+        let state = match self.state == pane {
+            true => self.pane_state,
+            false => ThemeState::Unfocused,
+        };
+        ThemeWrapper::new(self.theme(), state)
     }
 
     pub fn current_state(&self) -> State {
@@ -575,24 +578,39 @@ impl RatatuiView {
     fn render(f: &mut Frame, app: &mut App) {
         let panes = Panes::of(f.area());
 
+        let theme = app.theme();
+        // the library is never focused
+        let library = ThemeWrapper::new(theme, ThemeState::Unfocused);
         f.render_stateful_widget(
-            DatabaseWidget,
+            DatabaseWidget { theme: library },
             panes.database,
             &mut app.database_widget_state,
         );
 
+        let playlist = app.pane(State::Playlist);
         f.render_stateful_widget(
-            PlaylistWidget,
+            PlaylistWidget { theme: playlist },
             panes.playlist,
             &mut app.playlist_widget_state,
         );
 
-        f.render_stateful_widget(UsersWidget, panes.users, &mut app.users_widget_state);
-
-        f.render_stateful_widget(ChatWidget {}, panes.chat, &mut app.chat_widget_state);
-
+        let users = app.pane(State::Users);
         f.render_stateful_widget(
-            ChatInputWidget {},
+            UsersWidget { theme: users },
+            panes.users,
+            &mut app.users_widget_state,
+        );
+
+        let chat = app.pane(State::Chat);
+        f.render_stateful_widget(
+            ChatWidget { theme: chat },
+            panes.chat,
+            &mut app.chat_widget_state,
+        );
+
+        let chat_input = app.pane(State::ChatInput);
+        f.render_stateful_widget(
+            ChatInputWidget { theme: chat_input },
             panes.chat_input,
             &mut app.chat_input_widget_state,
         );
@@ -602,28 +620,34 @@ impl RatatuiView {
                 OverlayState::Command.render(f, app);
             }
             (Mode::Overlay, Some(overlay)) => {
-                f.render_stateful_widget(FooterWidget, panes.footer, &mut app.footer_widget_state);
+                f.render_stateful_widget(
+                    FooterWidget { theme },
+                    panes.footer,
+                    &mut app.footer_widget_state,
+                );
                 overlay.clone().render(f, app);
             }
             _ => {
-                f.render_stateful_widget(FooterWidget, panes.footer, &mut app.footer_widget_state);
+                f.render_stateful_widget(
+                    FooterWidget { theme },
+                    panes.footer,
+                    &mut app.footer_widget_state,
+                );
             }
         }
     }
 
     pub fn transition(&mut self, to: State) {
-        let from = self.app.state;
-        self.app.set_pane_state(from, ThemeState::Unfocused);
         self.app.state = to;
-        self.app.set_pane_state(to, ThemeState::Focused);
+        self.app.pane_state = ThemeState::Focused;
     }
 
     pub fn highlight(&mut self) {
-        self.app.set_pane_state(self.app.state, ThemeState::Entered);
+        self.app.pane_state = ThemeState::Entered;
     }
 
     pub fn hover_highlight(&mut self) {
-        self.app.set_pane_state(self.app.state, ThemeState::Focused);
+        self.app.pane_state = ThemeState::Focused;
     }
 
     /// Changes the theme: the screen takes it and it is written down, in
@@ -637,30 +661,6 @@ impl RatatuiView {
         if let Err(error) = (self.app.save_theme)(&self.app.theme_config) {
             warn!(%error, "the theme could not be saved");
         }
-        self.update_theme();
-    }
-
-    //TODO: consider putting this into some globally mutable state?
-    pub fn update_theme(&mut self) {
-        let theme_selection: ThemeSelection = self.app.theme_config.clone().into();
-        let theme = theme_selection.theme();
-        self.app.chat_widget_state.set_theme(theme);
-        self.app.database_widget_state.set_theme(theme);
-        self.app.users_widget_state.set_theme(theme);
-        self.app.playlist_widget_state.set_theme(theme);
-        self.app.command_input_widget_state.set_theme(theme);
-        self.app.chat_input_widget_state.set_theme(theme);
-        self.app.options_widget_state.set_theme(theme);
-        self.app.help_widget_state.set_theme(theme);
-        self.app.login_widget_state.set_theme(theme);
-        self.app.media_widget_state.set_theme(theme);
-        self.app.browser_search_widget_state.set_theme(theme);
-        self.app.playlist_search_widget_state.set_theme(theme);
-        self.app.playlist_browser_widget_state.set_theme(theme);
-        self.app.recently_widget_state.set_theme(theme);
-        self.app.footer_widget_state.set_theme(theme);
         self.app.set_footer();
-        self.app.full_name_widget_state.set_theme(theme);
-        self.app.settings_widget_state.set_theme(theme);
     }
 }

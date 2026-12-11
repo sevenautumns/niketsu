@@ -7,35 +7,23 @@ use ratatui::widgets::{List, ListItem, ScrollbarState, StatefulWidget};
 
 use super::nav::{Navigate, PAGE};
 use super::{ListStateWrapper, pane, render_scrollbar};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{Theme, ThemeWrapper};
 
 /// How close to the newest line the cursor has to be to follow a new one.
 const FOLLOWS: usize = 5;
 
-pub struct ChatWidget;
+pub struct ChatWidget {
+    pub theme: ThemeWrapper,
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct ChatWidgetState {
     vertical_scroll_state: ScrollbarState,
     list_state: ListStateWrapper,
     lines: Vec<ChatLine>,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for ChatWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl ChatWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            theme: ThemeWrapper::new(theme),
-            ..Default::default()
-        }
-    }
-
     /// Shows the chat as core describes it. A cursor on its newest lines
     /// goes on to the new one.
     pub fn set_lines(&mut self, lines: Vec<ChatLine>) {
@@ -135,8 +123,8 @@ impl StatefulWidget for ChatWidget {
     type State = ChatWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
-        let block = pane(Pane::Chat.title(), &state.theme);
+        let theme = self.theme.inner();
+        let block = pane(Pane::Chat.title(), &self.theme);
         // the scrollbar is drawn on the border, so the lines have all of
         // what is between the borders
         let width = block.inner(area).width as usize;
@@ -151,7 +139,7 @@ impl StatefulWidget for ChatWidget {
         let rows = lines.iter().map(ListItem::height).sum();
         let mut list = List::new(lines).block(block);
         // outside the chat its newest line keeps its tone
-        if state.theme.entered() {
+        if self.theme.entered() {
             list = list.highlight_style(theme.cursor());
         }
 

@@ -10,13 +10,15 @@ use super::cut::{self, cells};
 use super::nav::ListNavigationState;
 use super::size::BORDERS;
 use super::{count_line, note_line, pane, render_scrollbar};
-use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{CURSOR, Theme, ThemeWrapper};
 
 /// How far the mark at the end of a row is from the name, and from the
 /// end of a name that is cut.
 const MARK_GAP: usize = 1;
 
-pub struct PlaylistWidget;
+pub struct PlaylistWidget {
+    pub theme: ThemeWrapper,
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct PlaylistWidgetState {
@@ -26,23 +28,9 @@ pub struct PlaylistWidgetState {
     nav_state: ListNavigationState,
     clipboard: Option<Vec<Video>>,
     video_share: bool,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for PlaylistWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl PlaylistWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            theme: ThemeWrapper::new(theme),
-            ..Default::default()
-        }
-    }
-
     /// Shows `playlist`, whose videos core describes as `rows`.
     pub fn set_playlist(&mut self, playlist: Playlist, rows: Vec<PlaylistRow>) {
         self.playlist = playlist;
@@ -145,9 +133,9 @@ impl StatefulWidget for PlaylistWidget {
     type State = PlaylistWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme.inner();
 
-        let mut block = pane(Pane::Playlist.title(), &state.theme)
+        let mut block = pane(Pane::Playlist.title(), &self.theme)
             .title_bottom(count_line(state.rows.len(), theme));
         if let Some((note, tone)) = not_in_library_note(&state.rows) {
             block = block.title_bottom(note_line(note, tone, theme).left_aligned());

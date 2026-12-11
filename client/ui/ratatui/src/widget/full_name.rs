@@ -4,29 +4,21 @@ use ratatui::layout::{Rect, Size};
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{StatefulWidget, Widget};
 
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::Theme;
 use crate::widget::{OverlayWidgetState, overlay, size};
 
-pub struct FullNameWidget;
+pub struct FullNameWidget {
+    pub theme: Theme,
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct FullNameWidgetState {
     name: String,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for FullNameWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl FullNameWidgetState {
-    pub fn new(name: String, theme: Theme) -> Self {
-        Self {
-            name,
-            theme: ThemeWrapper::new(theme),
-        }
+    pub fn new(name: String) -> Self {
+        Self { name }
     }
 
     pub fn set_name(&mut self, name: String) {
@@ -48,7 +40,7 @@ impl StatefulWidget for FullNameWidget {
     type State = FullNameWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let frame = overlay(Action::ShowFullName.label(), theme);
         let inner = frame.inner(area);
         // the rows the overlay was sized by: its width is that of the area

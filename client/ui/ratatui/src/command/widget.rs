@@ -16,7 +16,7 @@ use tui_textarea::Input;
 
 use crate::command::{Candidate, signature};
 use crate::keymap::{Step, command_line_prompt};
-use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::{CURSOR, Theme};
 use crate::widget::cut::{self, behind_cursor};
 use crate::widget::size::{self, Anchor, BORDERS, Span};
 use crate::widget::{
@@ -26,19 +26,21 @@ use crate::widget::{
 
 /// The line in place of the footer, and above it what fits what is
 /// typed.
-pub(crate) fn draw(frame: &mut Frame, state: &mut CommandInputWidgetState) {
+pub(crate) fn draw(frame: &mut Frame, theme: Theme, state: &mut CommandInputWidgetState) {
     let area = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(0), Constraint::Length(1)].as_ref())
         .split(frame.area());
 
     if let Some(list) = state.list_area(frame.area()) {
-        frame.render_stateful_widget(CompletionWidget, list, state);
+        frame.render_stateful_widget(CompletionWidget { theme }, list, state);
     }
-    frame.render_stateful_widget(CommandInputWidget {}, area[1], state);
+    frame.render_stateful_widget(CommandInputWidget { theme }, area[1], state);
 }
 
-pub struct CommandInputWidget;
+pub struct CommandInputWidget {
+    pub theme: Theme,
+}
 
 /// The free cells between two columns: two names of a table, or a name
 /// and what it stands for.
@@ -187,7 +189,7 @@ pub enum Search {
     Folders(FolderSearch),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct CommandInputWidgetState {
     input_field: TextAreaWrapper,
     active: bool,
@@ -198,27 +200,9 @@ pub struct CommandInputWidgetState {
     /// Which of them is brought back, and the line that was typed before
     /// one was.
     recalled: Option<(usize, String)>,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for CommandInputWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl CommandInputWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            input_field: TextAreaWrapper::default(),
-            theme: ThemeWrapper::new(theme),
-            active: false,
-            listing: None,
-            earlier: Vec::new(),
-            recalled: None,
-        }
-    }
-
     pub fn set_active(&mut self, active: bool) {
         self.active = active;
     }
@@ -456,7 +440,7 @@ impl StatefulWidget for CommandInputWidget {
     type State = CommandInputWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let prompt = match state.active {
             true => command_line_prompt(),
             false => String::new(),
@@ -478,13 +462,15 @@ impl StatefulWidget for CommandInputWidget {
 /// is named, a table of the actions that fit, by their labels; once one
 /// is, what it is done to and what it does, and below what fits the
 /// parameter typed.
-pub struct CompletionWidget;
+pub struct CompletionWidget {
+    pub theme: Theme,
+}
 
 impl StatefulWidget for CompletionWidget {
     type State = CommandInputWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let theme = state.theme.inner();
+        let theme = self.theme;
         let Some(listing) = state.listing.as_mut() else {
             return;
         };
@@ -629,7 +615,7 @@ mod tests {
     }
 
     fn typed(line: &str) -> CommandInputWidgetState {
-        let mut state = CommandInputWidgetState::new(Theme::default());
+        let mut state = CommandInputWidgetState::default();
         state.set_line(line);
         state
     }

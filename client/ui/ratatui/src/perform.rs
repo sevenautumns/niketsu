@@ -107,8 +107,7 @@ impl RatatuiView {
                 _ => {
                     // what was typed and not joined with is gone
                     let config = self.model.config.get_inner();
-                    let theme = self.app.theme_config.theme_selection.theme();
-                    self.app.login_widget_state = LoginWidgetState::new(&config, theme);
+                    self.app.login_widget_state = LoginWidgetState::new(&config);
                     self.app.open(OverlayState::Login);
                 }
             },

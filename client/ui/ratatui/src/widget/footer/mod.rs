@@ -8,9 +8,11 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Paragraph, StatefulWidget, Widget};
 
 use crate::keymap::{self, Context, command_line_prompt};
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use crate::theme::Theme;
 
-pub struct FooterWidget;
+pub struct FooterWidget {
+    pub theme: Theme,
+}
 
 /// How long the footer says that a line of the command line ran.
 const RAN: Duration = Duration::from_millis(800);
@@ -52,24 +54,9 @@ pub struct FooterWidgetState {
     content: String,
     /// What it says in place of the bindings, until when.
     feedback: Option<(Feedback, Instant)>,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for FooterWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl FooterWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            content: "".to_string(),
-            feedback: None,
-            theme: ThemeWrapper::new(theme),
-        }
-    }
-
     /// Shows the bindings of `context` that the keymap marks for the
     /// footer, each as its keys and the label of its action.
     pub fn set_content(&mut self, context: Context) {
@@ -123,7 +110,7 @@ impl StatefulWidget for FooterWidget {
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         if let Some(feedback) = state.feedback() {
-            let theme = state.theme.inner();
+            let theme = self.theme;
             let tile = theme.tone(feedback.tone).add_modifier(Modifier::REVERSED);
             let line = Line::from(vec![Span::styled(
                 format!("{} {}", command_line_prompt(), feedback.text),
@@ -134,7 +121,7 @@ impl StatefulWidget for FooterWidget {
         }
         let content = &state.content;
         let nav_description =
-            Paragraph::new(Text::raw(format!("{}{}", " ", content))).style(state.theme.base());
+            Paragraph::new(Text::raw(format!("{}{}", " ", content))).style(self.theme.base());
         nav_description.render(area, buf);
     }
 }
