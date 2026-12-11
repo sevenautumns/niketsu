@@ -10,6 +10,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Ctrl+X     Extend selection                                           │
 │   Ctrl+D     Remove                                                     │
 │   Ctrl+J     Go to video                                                │
+│   Ctrl+F     Show full name                                             │
 │   Up         Move up                                                    │
 │   Down       Move down                                                  │
 │   Page Up    Move up a page                                             │
@@ -17,7 +18,6 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Home       Move to first                                              │
 │   End        Move to last                                               │
 │   Esc        Back                                                       │
-│                                                                         │
 │                                                                         │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘

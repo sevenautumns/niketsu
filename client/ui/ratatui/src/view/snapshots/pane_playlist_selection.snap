@@ -6,9 +6,9 @@ source: client/ui/ratatui/src/view/tests.rs
 │> ▶ Harbour Lights - 02.mkv                                              │
 │  Harbour Lights - 03.mkv                                                │
 │  Señorita Ōkami - 01.mkv                                                │
-│  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro│
+│  The Extraordinarily Long Title of a Video That Does Not Fit Into One … │
 │  https://example.org/watch?v=harbour                                    │
-│  Lost Reel.mkv  not in your library                                     │
+│  Lost Reel.mkv                                                         !│
 │                                                                         │
 │                                                                         │
 │                                                                         │
@@ -38,7 +38,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 │                                                                         │
-└──────────────────────────────────────────────────────────────────────(7)┘
+└1 not in your library─────────────────────────────────────────────────(7)┘
  Enter: Play, x: Extend selection, d: Remove, p: Paste, /: Search playlist, ?: Help, Esc: Back
 
 styles, by row and columns
@@ -47,6 +47,6 @@ styles, by row and columns
     2  0..1 fg:Magenta | 1..74 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
     3  0..1 fg:Magenta | 3..26 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
   4-6  0..1 fg:Magenta | 74..75 fg:Magenta
-    7  0..1 fg:Magenta | 18..37 fg:Yellow | 74..75 fg:Magenta
+    7  0..1 fg:Magenta | 3..74 fg:Yellow | 74..75 fg:Magenta
  8-36  0..1 fg:Magenta | 74..75 fg:Magenta
-   37  0..71 fg:Magenta | 71..74 fg:DarkGray | 74..75 fg:Magenta
+   37  0..1 fg:Magenta | 1..22 fg:Yellow | 22..71 fg:Magenta | 71..74 fg:DarkGray | 74..75 fg:Magenta

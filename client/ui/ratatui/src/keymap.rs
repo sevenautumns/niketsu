@@ -113,7 +113,7 @@ pub enum Context {
     SearchPlaylist,
     Recently,
     SavedPlaylists,
-    VideoName,
+    FullName,
     CommandLine,
     Help,
     /// The filter of the help, while it is typed into.
@@ -163,7 +163,7 @@ impl Context {
             Context::SearchPlaylist => Action::SearchPlaylist.label(),
             Context::Recently => Action::ShowRecentlyAdded.title(),
             Context::SavedPlaylists => Action::OpenSavedPlaylists.title(),
-            Context::VideoName => Action::ShowFullName.label(),
+            Context::FullName => Action::ShowFullName.label(),
             Context::CommandLine => Action::OpenCommandLine.label(),
             Context::Help => Action::OpenHelp.label(),
             Context::HelpFilter => Action::FilterHelp.label(),
@@ -350,10 +350,12 @@ pub const KEYMAP: &[Binding] = &[
     step(C::LibraryFolders, &[K::ShiftTab], &[K::Tab], A::Complete),
     bind(C::LibraryFolders, &[K::Up], A::MoveUp),
     bind(C::LibraryFolders, &[K::Down], A::MoveDown),
+    bind(C::LibraryFolders, &[K::Ctrl('f')], A::ShowFullName),
     show(C::LibraryFolders, &[K::Esc], A::Back),
     // searching the library: every other key is typed
     show(C::SearchLibrary, &[K::Enter], A::AddToPlaylist),
     show(C::SearchLibrary, &[K::Ctrl('x')], A::ExtendSelection),
+    bind(C::SearchLibrary, &[K::Ctrl('f')], A::ShowFullName),
     bind(C::SearchLibrary, &[K::Up], A::MoveUp),
     bind(C::SearchLibrary, &[K::Down], A::MoveDown),
     bind(C::SearchLibrary, &[K::PageUp], A::PageUp),
@@ -366,6 +368,7 @@ pub const KEYMAP: &[Binding] = &[
     show(C::SearchPlaylist, &[K::Ctrl('x')], A::ExtendSelection),
     show(C::SearchPlaylist, &[K::Ctrl('d')], A::Remove),
     show(C::SearchPlaylist, &[K::Ctrl('j')], A::GoToVideo),
+    bind(C::SearchPlaylist, &[K::Ctrl('f')], A::ShowFullName),
     bind(C::SearchPlaylist, &[K::Up], A::MoveUp),
     bind(C::SearchPlaylist, &[K::Down], A::MoveDown),
     bind(C::SearchPlaylist, &[K::PageUp], A::PageUp),
@@ -377,6 +380,7 @@ pub const KEYMAP: &[Binding] = &[
     show(C::Recently, &[K::Enter], A::AddToPlaylist),
     show(C::Recently, &[K::Char('x')], A::ExtendSelection),
     step(C::Recently, &[K::Left], &[K::Right], A::ChooseTimespan),
+    bind(C::Recently, &[K::Char('f')], A::ShowFullName),
     bind(C::Recently, &[K::Up], A::MoveUp),
     bind(C::Recently, &[K::Down], A::MoveDown),
     bind(C::Recently, &[K::PageUp], A::PageUp),
@@ -386,6 +390,7 @@ pub const KEYMAP: &[Binding] = &[
     show(C::Recently, &[K::Esc], A::Back),
     // the saved playlists: every other key is typed
     show(C::SavedPlaylists, &[K::Enter], A::AddToPlaylist),
+    bind(C::SavedPlaylists, &[K::Ctrl('f')], A::ShowFullName),
     bind(C::SavedPlaylists, &[K::Up], A::MoveUp),
     bind(C::SavedPlaylists, &[K::Down], A::MoveDown),
     bind(C::SavedPlaylists, &[K::PageUp], A::PageUp),
@@ -393,8 +398,8 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::SavedPlaylists, &[K::Home], A::MoveToFirst),
     bind(C::SavedPlaylists, &[K::End], A::MoveToLast),
     show(C::SavedPlaylists, &[K::Esc], A::Back),
-    // a name shown in full: left by Esc and by the key that opened it
-    show(C::VideoName, &[K::Esc, K::Char('f')], A::Back),
+    // a name shown in full: left by Esc and by the keys that open it
+    show(C::FullName, &[K::Esc, K::Char('f'), K::Ctrl('f')], A::Back),
     // the command line: every other key is typed, and so is every action
     // that is no way of moving around (`TYPED`)
     show(C::CommandLine, &[K::Enter], A::Confirm),
@@ -519,6 +524,26 @@ mod tests {
                 .filter(|tab| context.listed_on() == *tab)
                 .count();
             assert_eq!(tabs, 1, "{context:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_is_shown_in_full_from_every_list_that_cuts_it_and_left_by_its_key() {
+        let lists = [
+            Context::Playlist,
+            Context::SearchLibrary,
+            Context::SearchPlaylist,
+            Context::Recently,
+            Context::SavedPlaylists,
+            Context::LibraryFolders,
+        ];
+        for list in lists {
+            let shows = bindings(list).find(|binding| binding.action == Action::ShowFullName);
+            let shows = shows.unwrap_or_else(|| panic!("{list:?} shows no name in full"));
+            for key in shows.keys {
+                let back = lookup(Context::FullName, *key);
+                assert_eq!(back, Some((Action::Back, Step::Forward)), "{list:?}");
+            }
         }
     }
 

@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use iced::advanced::widget::Operation;
 use iced::mouse::Cursor;
-use iced::widget::text::Wrapping;
 use iced::widget::{Column, Container, Id, row, text};
 use iced::{Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
 use niketsu_core::playlist::{Playlist, Video};
@@ -16,6 +15,7 @@ use crate::message::Message;
 use crate::perform::Place;
 use crate::styling::{self, space as gap, text_size, width};
 use crate::widget::control::{control, row as row_button};
+use crate::widget::cut::cut;
 use crate::widget::operation::List;
 
 pub mod message;
@@ -65,6 +65,9 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
         .wide()
         .style(styling::primary)
         .enabled(only.is_some());
+    let full_name_button = control(Action::ShowFullName, place)
+        .wide()
+        .enabled(only.is_some());
     let remove_button = control(Action::Remove, place)
         .wide()
         .style(styling::destructive);
@@ -74,6 +77,7 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
     let base = Column::new()
         .push(top_row)
         .push(play_button)
+        .push(full_name_button)
         .push(remove_button)
         .spacing(gap::S)
         .padding(gap::M)
@@ -83,8 +87,8 @@ pub fn context_view(state: &PlaylistWidgetState) -> Element<'_, Message> {
 }
 
 /// A video of the playlist as core describes it: the mark of the playing
-/// one, the name, and at the end of the row what core notes about it. A
-/// name too long for the row is cut, so that the note is read.
+/// one, the name, and at the end of the row the mark core gives it, if
+/// any. A name too long for the row is cut, so that the mark is seen.
 ///
 /// Every row has a container, so that no row is another widget when a key
 /// reaches it: the `reached` one is found by its id, to be scrolled to.
@@ -98,18 +102,10 @@ fn video<'a>(row: &'a PlaylistRow, picked: bool, reached: bool) -> Element<'a, M
         .width(text_size::BODY)
         .center()
         .style(styling::tone(Tone::Accent));
-    let name = text(row.name.as_str())
-        .wrapping(Wrapping::None)
-        .style(styling::tone(row.tone()));
-    let mut line = row![mark, Container::new(name).width(Length::Fill).clip(true)]
-        .spacing(gap::S)
-        .align_y(Alignment::Center);
-    if let Some((note, tone)) = row.note() {
-        line = line.push(
-            text(note)
-                .wrapping(Wrapping::None)
-                .style(styling::tone(tone)),
-        );
+    let name = cut(row.name.as_str(), row.tone());
+    let mut line = row![mark, name].spacing(gap::S).align_y(Alignment::Center);
+    if let Some((mark, tone)) = row.mark() {
+        line = line.push(text(mark).style(styling::tone(tone)));
     }
     let video = row_button(line)
         .clip(true)

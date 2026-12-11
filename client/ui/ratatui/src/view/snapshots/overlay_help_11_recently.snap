@@ -9,6 +9,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │ > Enter        Add to playlist                                          │
 │   x            Extend selection                                         │
 │   Left, Right  Time span                                                │
+│   f            Show full name                                           │
 │   Up           Move up                                                  │
 │   Down         Move down                                                │
 │   Page Up      Move up a page                                           │
@@ -16,7 +17,6 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Home         Move to first                                            │
 │   End          Move to last                                             │
 │   Esc          Back                                                     │
-│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │

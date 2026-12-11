@@ -9,6 +9,7 @@ use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::widgets::{List, ListItem, Padding, StatefulWidget, Widget};
 use tui_textarea::Input;
 
+use super::cut::{self, behind_cursor};
 use super::nav::ListNavigationState;
 use super::size::Span;
 use super::{
@@ -91,6 +92,12 @@ where
         let rows = self.nav_state.selection_range()?;
         let found = self.current_result.as_ref()?.get(rows)?;
         Some(found.iter().map(|found| found.entry.clone()).collect())
+    }
+
+    /// The name of the found row under the cursor.
+    pub fn name_under_cursor(&self) -> Option<String> {
+        let found = self.current_result.as_ref()?.get(self.selected()?)?;
+        Some(found.entry.key().to_string())
     }
 
     pub fn set_store(&mut self, store: S) {
@@ -184,21 +191,23 @@ where
             false => theme.base(),
         };
         // without a cursor there is nothing the search found
-        let results = state.current_result.iter().flatten();
-        let search_result: Vec<ListItem> = results
-            .filter(|_| nav.selected().is_some())
-            .enumerate()
-            .map(|(index, result)| {
-                ListItem::new(mark_hits(result.entry.key(), &result.hits, style(index)))
-            })
-            .collect();
-
-        let filtered_files = search_result.len();
+        let filtered_files = match nav.selected() {
+            Some(_) => state.current_result.as_ref().map_or(0, Vec::len),
+            None => 0,
+        };
         let num_files = state.num_files.unwrap_or_default();
         let rule = rule(format!("{filtered_files}/{num_files}"), theme)
             .title_top(cut_off_line(filtered_files, theme))
             .padding(Padding::left(1));
         let rows = rule.inner(found);
+        let results = state.current_result.iter().flatten().take(filtered_files);
+        let search_result: Vec<ListItem> = results
+            .enumerate()
+            .map(|(index, result)| {
+                let name = mark_hits(result.entry.key(), &result.hits, style(index));
+                ListItem::new(cut::fit(name, behind_cursor(rows)))
+            })
+            .collect();
         let search_list = List::new(search_result)
             .block(rule)
             .highlight_style(theme.cursor())

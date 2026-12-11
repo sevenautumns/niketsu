@@ -9,6 +9,7 @@ use ratatui::layout::{Rect, Size};
 use ratatui::text::Line;
 use ratatui::widgets::{List, ListItem, StatefulWidget};
 
+use super::cut::{self, behind_cursor};
 use super::nav::ListNavigationState;
 use super::size::Span;
 use super::{
@@ -103,6 +104,12 @@ impl RecentlyWidgetState {
         Some(self.recent_videos.get(rows)?.to_vec())
     }
 
+    /// The name of the video under the cursor.
+    pub fn name_under_cursor(&self) -> Option<String> {
+        let video = self.recent_videos.get(self.selected()?)?;
+        Some(video.as_str().to_string())
+    }
+
     /// The list the cursor moves in.
     pub fn nav(&mut self) -> &mut ListNavigationState {
         &mut self.nav_state
@@ -134,21 +141,21 @@ impl StatefulWidget for RecentlyWidget {
             true => theme.cursor(),
             false => theme.base(),
         };
-        let recently_added: Vec<ListItem> = state
-            .recent_videos
-            .iter()
-            .enumerate()
-            .map(|(index, video)| {
-                ListItem::new(Line::styled(video.as_str().to_string(), style(index)))
-            })
-            .collect();
-
         let timespan = note_line(state.timespan.label(), Tone::Muted, theme);
         let block = overlay(Action::ShowRecentlyAdded.title(), theme)
             .title_top(timespan.right_aligned())
             .title_bottom(cut_off_line(state.len(), theme))
             .title_bottom(count_line(state.len(), theme));
         let rows = block.inner(area);
+        let recently_added: Vec<ListItem> = state
+            .recent_videos
+            .iter()
+            .enumerate()
+            .map(|(index, video)| {
+                let name = Line::styled(video.as_str(), style(index));
+                ListItem::new(cut::fit(name, behind_cursor(rows)))
+            })
+            .collect();
 
         let video_list = List::new(recently_added)
             .block(block)

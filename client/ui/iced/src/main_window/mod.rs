@@ -1,6 +1,6 @@
 use iced::widget::{Column, Container, Id, PaneGrid, Row, Scrollable, pane_grid, toggler};
 use iced::{Alignment, Element, Length};
-use niketsu_core::ui::{Action, Pane, sharing_note};
+use niketsu_core::ui::{Action, Pane, not_in_library_note, sharing_note};
 
 use super::message::Message;
 use super::view::ViewModel;
@@ -84,6 +84,7 @@ fn controls_pane(view_model: &ViewModel) -> Element<'_, Message> {
     let playlist = &view_model.playlist_widget_state;
     let heading = Heading::new(Pane::Playlist.title())
         .count(playlist.rows().len())
+        .note(not_in_library_note(playlist.rows()))
         .note(sharing_note(view_model.is_sharing()));
     // the steps along the playlist's history stand above it; what finds a
     // video in it is among the searches

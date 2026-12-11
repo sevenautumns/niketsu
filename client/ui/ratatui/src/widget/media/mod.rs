@@ -8,6 +8,7 @@ use ratatui::widgets::{
 };
 use tui_textarea::Input;
 
+use super::cut::{self, behind_cursor};
 use super::nav::ListNavigationState;
 use super::size::{self, Span};
 use super::{OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, rule};
@@ -172,15 +173,19 @@ impl StatefulWidget for MediaDirWidget {
         let [fitting, folders] =
             Layout::vertical([Constraint::Length(fitting_rows), Constraint::Min(0)]).areas(below);
 
+        let count = format!("{}", state.media_paths.len());
+        let block = rule(count, theme).padding(Padding::left(1));
+        let width = behind_cursor(block.inner(folders));
         let media_dirs: Vec<ListItem> = state
             .media_paths
             .iter()
-            .map(|folder| ListItem::new(Line::styled(folder.to_string(), theme.base())))
+            .map(|folder| {
+                ListItem::new(cut::fit(Line::styled(folder.as_str(), theme.base()), width))
+            })
             .collect();
 
-        let count = format!("{}", media_dirs.len());
         let media_path_list = List::new(media_dirs)
-            .block(rule(count, theme).padding(Padding::left(1)))
+            .block(block)
             .highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 
@@ -201,6 +206,10 @@ fn render_fitting(state: &mut MediaDirWidgetState, area: Rect, buf: &mut Buffer)
     let theme = state.theme.inner();
     let count = state.fitting.len();
     let taken = state.stepped.selected();
+    let block = rule(format!("{count}"), theme)
+        .title_top(cut_off_line(count, theme))
+        .padding(Padding::left(1));
+    let width = behind_cursor(block.inner(area));
     let rows: Vec<ListItem> = state
         .fitting
         .iter()
@@ -210,12 +219,9 @@ fn render_fitting(state: &mut MediaDirWidgetState, area: Rect, buf: &mut Buffer)
                 true => theme.cursor(),
                 false => theme.base(),
             };
-            ListItem::new(mark_hits(&found.path, &found.hits, style))
+            ListItem::new(cut::fit(mark_hits(&found.path, &found.hits, style), width))
         })
         .collect();
-    let block = rule(format!("{count}"), theme)
-        .title_top(cut_off_line(count, theme))
-        .padding(Padding::left(1));
     let list = List::new(rows)
         .block(block)
         .highlight_symbol(CURSOR)

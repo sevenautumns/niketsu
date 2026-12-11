@@ -92,12 +92,19 @@ playing video.
   changes, until it closes. In a room whose host runs a version of niketsu
   from before undo, both stay disabled.
 
+A name too long for its row ends in `…`. **Show full name** shows the
+whole name of the video under the cursor: in the window `Ctrl+I`, or the
+menu of the video; in the terminal `f`, and `Ctrl+F` where you type. It
+works in the searches and the other lists as well.
+
 An added video lands below the selected one, or at the end when none is
 selected. A search lists the 1,000 videos that match best and says so when
 there are more: type more of the name to find one that is not among them.
 
-A video marked `not in your library` is one you have no file for. You can
-still watch it when someone shares it.
+A video whose name is in the warning colour, with a `!` at the end of its
+row, is not in your library: you have no file for it. The playlist says how
+many of its videos are not in your library. You can still watch one when
+someone shares it.
 
 ## Watch together
 

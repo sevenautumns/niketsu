@@ -93,6 +93,7 @@ core set, with the same words and the same result. *How* it is triggered
 | See who shares the playing video; stream it from them | yes | yes |
 | Recently added videos | yes | yes |
 | Saved playlists: browse, load | yes | yes |
+| A name a list cuts: show it in full | yes | yes |
 | Choose a theme | yes | yes |
 | Help: every action and how to trigger it, filtered by what is typed | yes | yes |
 
@@ -146,15 +147,16 @@ playlist** the **Saved playlists**. Every other action's title is its label.
 | `Muted` | context, not content | timestamps, activity lines ("max paused playback"), log lines, placeholders |
 | `Accent` | where you are | focus, cursor, the playing video (with `▶`) |
 | `Good` | as it should be | Ready; an active share |
-| `Warning` | needs attention soon | Not ready; "not in your library"; "Not in a room"; warnings |
+| `Warning` | needs attention soon | Not ready; a video that is not in your library (with `!`) and how many there are; "Not in a room"; warnings |
 | `Error` | it did not work | failed actions; a destructive control |
 
 - A chat line is `time`, optional `author`, `text`, `Tone`. No source header
   ("Internal notification", "Room notification") is ever shown. The user's
   own name is bold.
 - A fuzzy match is marked by **underline**, not colour, in both UIs.
-- Markers: `▶` playing (both UIs). `>` cursor (TUI only). They never share a
-  glyph.
+- Markers: `▶` playing and `!` a video that is not in your library (both
+  UIs), which keeps its `Warning` under a cursor and on a picked row. `>`
+  cursor (TUI only). No two share a glyph, nor the `…` a cut name ends in.
 
 ## 6. Saving
 
@@ -213,6 +215,20 @@ decided once (`niketsu_core::ui::folder_to_add`): the path without the
 spaces around it and a separator at its end, its `~` written out;
 nothing for an empty line or a folder that is there already.
 
+**A name too long for its row is cut, the same way in every list of both
+front ends**: the start of it that fits, without spaces at its end, a
+little room, `…` (`ui::CUT_NAME_END`), and a little room before the end of
+the row or what follows on it. In the TUI that room is a space and a free
+cell, so that the gap is one cell and never two; in iced `gap::XS` on
+either side, measured by `widget/cut.rs`, as iced 0.14 cannot end a text
+in an ellipsis. A name that fits is whole, and what a search matched stays
+underlined. A row of a list is one line: the playlist, the searches, the
+recently added videos, the saved playlists and their videos, the library
+folders and the folders that fit (TUI), and what the command line offers.
+The chat wraps its lines. **Show full name** shows the whole name of the
+row under the cursor of such a list, wrapped, on the list, which is as it
+was when it is left; it is left by Back and by the key that shows it.
+
 **How long a list is, is core's to say, and it is one number: 1,000**
 (`ui::LISTED_AT_MOST`). It holds for every list core makes for a front end
 to show:
@@ -242,7 +258,8 @@ says it once it has answered, not while it looks.
 - Spacing: `XS 2`, `S 5`, `M 10`, `L 20`. Text: `BODY 14`, `HEADING 18`,
   `TITLE 24`. Border `1`, radius `5`. Widths that are not left to the
   content: `LABEL 150` for the labels of a form, `MENU 250` for the menu of
-  a playlist video, `FORM 600` for a modal with a form, at most, `HINT 300`
+  a playlist video, `FORM 600` for a modal with a form and for a name
+  shown in full, at most, `HINT 300`
   for what a hover over a control says, at most.
 - All of these, the colour of a tone, the button roles and the frames are in
   `styling.rs`, and nowhere else. A tone is a colour of the theme's palette,
@@ -252,8 +269,9 @@ says it once it has answered, not while it looks.
   bordered sits inside something bordered; inside a pane, space and headings
   separate. The library is one row above the panes and has no frame.
 - A pane says above its content what it is, how many rows it holds, and on
-  the right what is not the normal state: the room on the users, "Sharing"
-  on the playlist.
+  the right what is not the normal state: the room on the users; on the
+  playlist how many of its videos are not in your library ("3 not in your
+  library") and "Sharing", in that order.
 - Buttons: `primary` for the one main action of a view, at most one; `plain`
   for the rest; `destructive` for removal only. A button's colour never shows
   state.
@@ -270,13 +288,16 @@ says it once it has answered, not while it looks.
   they lie together. Where they no longer do, or one of them is gone, only
   the video under the cursor stays picked: nothing is done to a video the
   user did not pick.
-- A playlist row is `▶` if it plays, the name, and at the end of the
-  row what core notes about the video; a name too long for the row is cut
-  so that the note is read.
+- A playlist row is `▶` if it plays, the name, and at the end of the row
+  `!` for a video that is not in your library, whose name is `Warning`
+  then, but the playing video's, which stays `Accent`. The words are said
+  once, beside the heading. A name too long for the row is cut (§7) so
+  that the `!` is read, which follows its box at the row's `gap::S`: the
+  `…` never touches it.
 - The menu of a playlist video is the menu of the picked videos: a right
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to
-  play only one.
+  play only one, and to show only one's name in full.
 - At the top left are "Settings", the list "Search" and "Help". The list
   holds what opens a search or finds a video: "Search library", "Search
   playlist", "Go to playing video" while a video of the playlist plays,
@@ -312,6 +333,9 @@ says it once it has answered, not while it looks.
   saved, and beside the list stand the videos of the one under the cursor
   and how many they are. One playlist is selected; "Add to playlist" adds
   its videos and closes the modal.
+- A name shown in full is a modal on what was open, a search or the
+  window: "Show full name" as its heading, Back, and the name, wrapped.
+  The field of a search beneath it gets the keyboard back as it is left.
 - The help is a modal, opened by the button "Help". The parts of the
   window are its tabs, down its left side, and the one picked lists each
   action offered there: its label, what it does, and at the end of the row
@@ -354,8 +378,9 @@ says it once it has answered, not while it looks.
   search, Enter does what the button of a search does, Shift with Down
   takes the next row into the selection, of the playlist, of the library's
   search and of the recently added videos, Del removes the picked videos,
-  Ctrl+V adds from the clipboard, and Ctrl+Z and Ctrl+Shift+Z undo and
-  redo a change of the playlist. A key that a field took is the
+  Ctrl+V adds from the clipboard, Ctrl+Z and Ctrl+Shift+Z undo and
+  redo a change of the playlist, and Ctrl+I shows the name under the
+  cursor of the playlist or of a search in full, and leaves it again. A key that a field took is the
   field's, but Esc; Up and Down, Ctrl+Z and Ctrl+Shift+Z are the
   playlist's only while no field has the keyboard. Tab fills in a folder,
   in the field of the folders alone. The table also says what the mouse does to a row, a double
@@ -407,11 +432,21 @@ says it once it has answered, not while it looks.
 - An overlay is left by Esc. The menu, the help and a name shown in full
   are also left by the key that opened them, and a key they do not bind
   does nothing there.
+- A name a list cuts (§7) is shown in full, for the row under the cursor,
+  in an overlay that lies on the list: by `f` where a letter is not typed
+  (the playlist, the recently added videos), by Ctrl+F where it is (the
+  searches, the saved playlists, the library folders), as Extend selection
+  is `x` and Ctrl+X. Leaving it leads back to the list as it was.
 - What a frame says besides its title is on its right: the room on the
   users, the time span on the recently added videos, "Sharing" on the
-  playlist; a count is at its lower right.
-- A playlist row is `▶` if it plays, the name, and what core notes about
-  the video. A name too long for the row is cut so that the note is read.
+  playlist; a count is at its lower right. How many videos of the playlist
+  are not in your library is at its lower left.
+- A playlist row is `▶` if it plays, the name, and `!` at the right edge of
+  the row for a video that is not in your library, at least a cell from the
+  name; its name is `Warning` then, but the playing video's, which stays
+  `Accent`. A name too long for the row is cut (§7) so that the `!` is
+  read: the cell free after the `…` is the one before the `!`. Under the
+  cursor the `!` keeps its `Warning`, on the cursor's ground.
 - A scrollbar is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says

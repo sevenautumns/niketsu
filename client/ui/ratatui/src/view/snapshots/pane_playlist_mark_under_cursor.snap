@@ -1,0 +1,51 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Playlist──────────────────────────────────────────────────────────Sharing┐
+│  Harbour Lights - 01.mkv                                                │
+│  ▶ Harbour Lights - 02.mkv                                              │
+│  Harbour Lights - 03.mkv                                                │
+│  Señorita Ōkami - 01.mkv                                                │
+│  The Extraordinarily Long Title of a Video That Does Not Fit Into One … │
+│  https://example.org/watch?v=harbour                                    │
+│> Lost Reel.mkv                                                         !│
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└1 not in your library─────────────────────────────────────────────────(7)┘
+ Enter: Play, x: Extend selection, d: Remove, p: Paste, /: Search playlist, ?: Help, Esc: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..9 fg:Magenta BOLD | 9..67 fg:Magenta | 67..74 fg:Green | 74..75 fg:Magenta
+    1  0..1 fg:Magenta | 74..75 fg:Magenta
+    2  0..1 fg:Magenta | 3..28 fg:Magenta | 74..75 fg:Magenta
+  3-6  0..1 fg:Magenta | 74..75 fg:Magenta
+    7  0..1 fg:Magenta | 1..73 fg:Magenta bg:237 BOLD | 73..74 fg:Yellow bg:237 BOLD | 74..75 fg:Magenta
+ 8-36  0..1 fg:Magenta | 74..75 fg:Magenta
+   37  0..1 fg:Magenta | 1..22 fg:Yellow | 22..71 fg:Magenta | 71..74 fg:DarkGray | 74..75 fg:Magenta

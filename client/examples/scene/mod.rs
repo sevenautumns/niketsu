@@ -8,6 +8,8 @@
 //!   video not in the library, a chat line of every tone
 //! - `sharing`: the same, sharing the playing video
 //! - `stream`: the playing video is not in the library and carol shares it
+//! - `long`: as `room`, and last in the playlist a long name that is not in
+//!   the library, and in the library a name too long for its search
 //! - `alone`: in no room, the library 42 % scanned
 //! - `start`: as niketsu starts without joining, the join form open
 use std::path::PathBuf;
@@ -34,6 +36,8 @@ const ACCENTED: &str = "Señorita Ōkami - 01.mkv";
 const LONG: &str = "The Extraordinarily Long Title of a Video That Does Not Fit Into One Row of the Playlist Pane - 01.mkv";
 const URL: &str = "https://example.org/watch?v=harbour";
 const NOT_IN_LIBRARY: &str = "Lost Reel.mkv";
+const LONGEST: &str = "Harbour Lights - 04 - The Night the Ferry Did Not Come and Everyone Waited on the Pier Until Morning, Told Again From the Lighthouse Keeper's Side, Extended With the Scenes Cut From the Broadcast.mkv";
+const LONG_NOT_IN_LIBRARY: &str = "The Extraordinarily Long Title of a Video That Nobody in This Room Has in Their Library - 02.mkv";
 
 /// The state `SCENE` asks for.
 pub fn picked() -> String {
@@ -75,7 +79,7 @@ fn message(second: u32, source: MessageSource, level: MessageLevel, text: &str) 
     .into()
 }
 
-fn library() -> FileStore {
+fn library(scene: &str) -> FileStore {
     let now = SystemTime::now();
     let video = |name: &str| {
         let path = PathBuf::from("/videos/shows").join(name);
@@ -85,7 +89,9 @@ fn library() -> FileStore {
             Some(now - Duration::from_secs(3600)),
         )
     };
-    FileStore::from_iter([FIRST, PLAYING, THIRD, ACCENTED, LONG, "Winter Garden.mkv"].map(video))
+    let videos = [FIRST, PLAYING, THIRD, ACCENTED, LONG, "Winter Garden.mkv"];
+    let longest = (scene == "long").then_some(LONGEST);
+    FileStore::from_iter(videos.into_iter().chain(longest).map(video))
 }
 
 /// Tells the front end behind `core` what core would in the state `scene`.
@@ -94,7 +100,7 @@ pub fn show(core: &mut impl UserInterfaceTrait, scene: &str) {
         name: ME.into(),
         ready: false,
     });
-    core.file_database(library());
+    core.file_database(library(scene));
     if scene == "start" || scene == "alone" {
         core.user_list(UserList::new(Default::default(), [user(ME, false)]));
         core.file_database_status(if scene == "alone" { 0.42 } else { 1.0 });
@@ -121,7 +127,8 @@ pub fn show(core: &mut impl UserInterfaceTrait, scene: &str) {
     });
     core.file_database_status(1.0);
     let playlist = [FIRST, PLAYING, THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY];
-    core.playlist(Playlist::from_iter(playlist));
+    let long = (scene == "long").then_some(LONG_NOT_IN_LIBRARY);
+    core.playlist(Playlist::from_iter(playlist.into_iter().chain(long)));
     let playing = match scene {
         "stream" => NOT_IN_LIBRARY,
         _ => PLAYING,

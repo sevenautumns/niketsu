@@ -10,12 +10,12 @@ use tracing::warn;
 
 use crate::command;
 use crate::handler::command::Command;
+use crate::handler::full_name::FullName;
 use crate::handler::help::Help;
 use crate::handler::login::Login;
 use crate::handler::media::MediaDir;
 use crate::handler::options::Options;
 use crate::handler::playlist::search::PlaylistSearch;
-use crate::handler::playlist::video_overlay::VideoName;
 use crate::handler::playlist_browser::PlaylistBrowserOverlay;
 use crate::handler::recently::Recently;
 use crate::handler::search::BrowserSearch;
@@ -55,7 +55,7 @@ impl RatatuiView {
             | Context::Playlist
             | Context::Menu
             | Context::Help
-            | Context::VideoName
+            | Context::FullName
             | Context::SettingsJoinOnStart
             | Context::SettingsKeepSharing
             | Context::SettingsTheme => {}
@@ -357,12 +357,8 @@ impl RatatuiView {
                 }
             }
             Action::ShowFullName => {
-                if context == C::Playlist
-                    && let Some(video) = self.app.playlist_widget_state.get_current_video()
-                {
-                    let name = video.as_str().into();
-                    self.app.video_name_widget_state.set_name(name);
-                    self.app.open(OverlayState::from(VideoName {}));
+                if let Some(name) = self.name_under_cursor(context) {
+                    self.show_full_name(name);
                 }
             }
             Action::Quit => self.running = false,
@@ -406,7 +402,7 @@ impl RatatuiView {
                 | C::SearchPlaylist
                 | C::Recently
                 | C::SavedPlaylists
-                | C::VideoName
+                | C::FullName
                 | C::CommandLine
                 | C::HelpFilter => {}
             },
@@ -427,7 +423,7 @@ impl RatatuiView {
                 | C::SearchPlaylist
                 | C::Recently
                 | C::SavedPlaylists
-                | C::VideoName
+                | C::FullName
                 | C::CommandLine
                 | C::HelpFilter => {}
             },
@@ -478,8 +474,8 @@ impl RatatuiView {
                 | C::SettingsKeepSharing
                 | C::SettingsTheme
                 | C::Recently
-                | C::VideoName
                 | C::Help => self.app.reset_overlay(),
+                C::FullName => self.leave_full_name(),
                 C::HelpFilter => self.app.help_widget_state.stop_filter(true),
             },
         }
@@ -759,6 +755,57 @@ impl RatatuiView {
         self.app.reset_playlist_search();
     }
 
+    /// The name of the row under the cursor of the list where the user is,
+    /// whole, as the row shows it where it has the room.
+    fn name_under_cursor(&self, context: Context) -> Option<String> {
+        let app = &self.app;
+        match context {
+            Context::Playlist => {
+                let video = app.playlist_widget_state.get_current_video();
+                video.map(|video| video.as_str().to_string())
+            }
+            Context::SearchLibrary => app.browser_search_widget_state.name_under_cursor(),
+            Context::SearchPlaylist => app.playlist_search_widget_state.name_under_cursor(),
+            Context::Recently => app.recently_widget_state.name_under_cursor(),
+            Context::SavedPlaylists => app.playlist_browser_widget_state.selected_title(),
+            Context::LibraryFolders => {
+                let folders = app.media_widget_state.get_paths();
+                folders.get(app.media_widget_state.selected()?).cloned()
+            }
+            Context::Panes
+            | Context::Users
+            | Context::Chat
+            | Context::ChatInput
+            | Context::Menu
+            | Context::JoinRoom
+            | Context::Settings
+            | Context::SettingsJoinOnStart
+            | Context::SettingsKeepSharing
+            | Context::SettingsTheme
+            | Context::FullName
+            | Context::CommandLine
+            | Context::Help
+            | Context::HelpFilter => None,
+        }
+    }
+
+    /// Shows `name` in full, on the overlay of its list if it has one.
+    fn show_full_name(&mut self, name: String) {
+        self.app.full_name_widget_state.set_name(name);
+        let beneath = self.app.current_overlay_state.take().map(Box::new);
+        self.app.open(OverlayState::from(FullName { beneath }));
+    }
+
+    /// Goes back from a name shown in full to its list, as it was.
+    fn leave_full_name(&mut self) {
+        match self.app.current_overlay_state.take() {
+            Some(OverlayState::FullName(FullName {
+                beneath: Some(beneath),
+            })) => self.app.set_current_overlay_state(Some(*beneath)),
+            _ => self.app.reset_overlay(),
+        }
+    }
+
     /// Moves the focus to `pane`, if there is one that way.
     fn focus(&mut self, pane: Option<State>) {
         if let Some(pane) = pane {
@@ -793,7 +840,7 @@ impl RatatuiView {
             | Context::SettingsJoinOnStart
             | Context::SettingsKeepSharing
             | Context::SettingsTheme
-            | Context::VideoName
+            | Context::FullName
             | Context::CommandLine => return,
         };
         to(list);

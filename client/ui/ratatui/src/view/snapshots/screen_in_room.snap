@@ -9,9 +9,9 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         ││  ▶ Harbour Lights - 02.mkv                                              │
 │                                                                         ││  Harbour Lights - 03.mkv                                                │
 │                                                                         ││  Señorita Ōkami - 01.mkv                                                │
-│                                                                         ││  The Extraordinarily Long Title of a Video That Does Not Fit Into One Ro│
+│                                                                         ││  The Extraordinarily Long Title of a Video That Does Not Fit Into One … │
 └──────────────────────────────────────────────────────────────────────(3)┘│  https://example.org/watch?v=harbour                                    │
-┌Chat─────────────────────────────────────────────────────────────────────┐│  Lost Reel.mkv  not in your library                                     │
+┌Chat─────────────────────────────────────────────────────────────────────┐│  Lost Reel.mkv                                                         !│
 │20:15 alice joined the room                                              ││                                                                         │
 │20:15 bob: ready when you are                                            ││                                                                         │
 │20:15 alice: one minute, getting tea                                     ││                                                                         │
@@ -41,7 +41,7 @@ source: client/ui/ratatui/src/view/tests.rs
 ┌Message──────────────────────────────────────────────────────────────────┐│                                                                         │
 │ Message to the room                                                     ││                                                                         │
 │                                                                         ││                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────(7)┘
+└─────────────────────────────────────────────────────────────────────────┘└1 not in your library─────────────────────────────────────────────────(7)┘
  Tab: Next, Enter: Open, Space: Menu, ?: Help, q: Quit
 
 styles, by row and columns
@@ -52,7 +52,7 @@ styles, by row and columns
     5  75..76 fg:Magenta | 78..103 fg:Magenta | 149..150 fg:Magenta
   6-8  75..76 fg:Magenta | 149..150 fg:Magenta
     9  71..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
-   10  75..76 fg:Magenta | 93..112 fg:Yellow | 149..150 fg:Magenta
+   10  75..76 fg:Magenta | 78..149 fg:Yellow | 149..150 fg:Magenta
    11  1..28 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
    12  1..7 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
    13  1..7 fg:DarkGray | 7..13 BOLD | 75..76 fg:Magenta | 149..150 fg:Magenta
@@ -64,4 +64,4 @@ styles, by row and columns
 20-37  75..76 fg:Magenta | 149..150 fg:Magenta
    38  2..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
    39  1..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
-   40  75..146 fg:Magenta | 146..149 fg:DarkGray | 149..150 fg:Magenta
+   40  75..76 fg:Magenta | 76..97 fg:Yellow | 97..146 fg:Magenta | 146..149 fg:DarkGray | 149..150 fg:Magenta

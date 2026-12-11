@@ -6,7 +6,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │ / Part of a name or a key                                               │
 │Show full name──────────────────────────────────────────────────────14/16│
-│ > Esc, f  Back                                                          │
+│ > Esc, f, Ctrl+F  Back                                                  │
 │                                                                         │
 │                                                                         │
 │                                                                         │
