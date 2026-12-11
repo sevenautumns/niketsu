@@ -260,7 +260,7 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
     let mut base = Column::new().push(top_row).spacing(gap::S);
     // above the list, which takes the room that is left
     if let Some((note, tone)) = cut_off_note(state.results.len()) {
-        base = base.push(Text::new(note).style(styling::tone(tone)));
+        base = base.push(Text::new(note).style(styling::modal_tone(tone)));
     }
     if !state.results.is_empty() {
         base = base.push(results);
@@ -271,7 +271,7 @@ pub fn view(search: Search, state: &SearchState) -> Element<'_, Message> {
             Search::Library | Search::Playlist | Search::Saved => Listed::Found,
         };
         let (note, tone) = nothing_listed(list);
-        base = base.push(Text::new(note).style(styling::tone(tone)));
+        base = base.push(Text::new(note).style(styling::modal_tone(tone)));
     }
 
     Container::new(base)
@@ -286,7 +286,7 @@ fn videos(found: Option<&Found>) -> Element<'_, Message> {
     let videos = found
         .map(|found| found.videos.as_slice())
         .unwrap_or_default();
-    let count = Text::new(video_count(videos.len())).style(styling::tone(Tone::Muted));
+    let count = Text::new(video_count(videos.len())).style(styling::modal_tone(Tone::Muted));
     let names = videos
         .iter()
         .map(|video| cut(video.as_str(), Tone::Normal).into());

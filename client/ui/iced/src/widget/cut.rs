@@ -35,6 +35,9 @@ pub struct Cut<'a> {
     /// The characters of the name to underline, by their place.
     hits: &'a [usize],
     tone: Tone,
+    /// Whether the name is on a row of a list that may be picked or
+    /// pointed at, and picked: its tone then reads on that row's ground.
+    row: Option<bool>,
 }
 
 pub fn cut(name: &str, tone: Tone) -> Cut<'_> {
@@ -42,6 +45,7 @@ pub fn cut(name: &str, tone: Tone) -> Cut<'_> {
         name,
         hits: &[],
         tone,
+        row: None,
     }
 }
 
@@ -50,6 +54,14 @@ impl<'a> Cut<'a> {
     /// matched.
     pub fn underline(self, hits: &'a [usize]) -> Self {
         Self { hits, ..self }
+    }
+
+    /// Takes the tone that reads on a row of a list, `picked` or not.
+    pub fn on_row(self, picked: bool) -> Self {
+        Self {
+            row: Some(picked),
+            ..self
+        }
     }
 }
 
@@ -204,7 +216,10 @@ impl<Message> Widget<Message, Theme, Renderer> for Cut<'_> {
         let Some(laid_out) = &state.laid_out else {
             return;
         };
-        let colour = styling::tone(self.tone)(theme).color;
+        let colour = match self.row {
+            Some(picked) => styling::row_tone(self.tone, picked)(theme).color,
+            None => styling::tone(self.tone)(theme).color,
+        };
         let colour = colour.unwrap_or(defaults.text_color);
         let bounds = layout.bounds();
         let at = bounds.position();

@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 use iced::advanced::widget::Operation;
 use iced::mouse::Cursor;
 use iced::widget::{Column, Container, Id, row, text};
-use iced::{Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
+use iced::{
+    Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, border,
+};
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::ui::{Action, PlaylistRow, Selection, Tone, video_count};
 use tracing::trace;
@@ -101,11 +103,11 @@ fn video<'a>(row: &'a PlaylistRow, picked: bool, reached: bool) -> Element<'a, M
     let mark = text(playing)
         .width(text_size::BODY)
         .center()
-        .style(styling::tone(Tone::Accent));
-    let name = cut(row.name.as_str(), row.tone());
+        .style(styling::row_tone(Tone::Accent, picked));
+    let name = cut(row.name.as_str(), row.tone()).on_row(picked);
     let mut line = row![mark, name].spacing(gap::S).align_y(Alignment::Center);
     if let Some((mark, tone)) = row.mark() {
-        line = line.push(text(mark).style(styling::tone(tone)));
+        line = line.push(text(mark).style(styling::row_tone(tone, picked)));
     }
     let video = row_button(line)
         .clip(true)
@@ -286,6 +288,23 @@ impl iced::advanced::Widget<Message, Theme, Renderer> for PlaylistWidget<'_> {
         cursor: Cursor,
         viewport: &Rectangle,
     ) {
+        let inner_state = state.state.downcast_ref::<InnerState>();
+        // The ground of a row under the pointer that is not picked.
+        if let Some(index) = inner_state.pointed
+            && !self.state.selection.contains(index)
+            && !self.drag_active(inner_state)
+            && let Some(row) = layout.children().nth(index)
+        {
+            iced::advanced::Renderer::fill_quad(
+                renderer,
+                iced::advanced::renderer::Quad {
+                    bounds: row.bounds(),
+                    border: border::rounded(styling::RADIUS),
+                    ..Default::default()
+                },
+                styling::pointed_ground(theme),
+            );
+        }
         self.base.as_widget().draw(
             &state.children[0],
             renderer,
@@ -296,7 +315,6 @@ impl iced::advanced::Widget<Message, Theme, Renderer> for PlaylistWidget<'_> {
             viewport,
         );
         // Draw insert hint
-        let inner_state = state.state.downcast_ref::<InnerState>();
         if self.drag_active(inner_state)
             && let Some(Index { position: pos, .. }) =
                 self.closest_index(layout, inner_state.cursor_position)
@@ -376,6 +394,13 @@ impl iced::advanced::Widget<Message, Theme, Renderer> for PlaylistWidget<'_> {
         // Workaround for if we touch the overlay
         if let Cursor::Available(cursor_position) = cursor {
             inner_state.cursor_position = cursor_position;
+        }
+        let pointed = cursor
+            .position()
+            .and_then(|at| layout.children().position(|row| row.bounds().contains(at)));
+        if pointed != inner_state.pointed {
+            inner_state.pointed = pointed;
+            shell.request_redraw();
         }
 
         // the keys of the playlist are in the table of shortcuts: here is
@@ -493,6 +518,9 @@ struct InnerState {
     cursor_position: iced::Point,
     /// Where the current press started; used for the drag threshold.
     press_position: Option<iced::Point>,
+    /// The row under the pointer. Its button cannot tell, as this widget
+    /// answers the pointer in its place: the widget draws its ground.
+    pointed: Option<usize>,
 }
 
 #[derive(Debug, Default, Clone)]

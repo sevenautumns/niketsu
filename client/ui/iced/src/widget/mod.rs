@@ -20,7 +20,7 @@ pub mod search;
 pub mod settings;
 
 /// Lays an optional modal centered on top of `base`, blocking
-/// interaction with `base`. A click next to the modal leaves it, as its
+/// interaction with `base`, which is dimmed behind it. A click next to the modal leaves it, as its
 /// button to go back does. The stack is kept even without a modal, so
 /// that opening one doesn't change the shape of the widget tree (which
 /// would reset widget state such as scroll positions in `base`).
@@ -32,7 +32,12 @@ pub fn modal<'a>(
     match overlay {
         Some(content) => layers
             .push(opaque(
-                mouse_area(center(opaque(content)).padding(gap::L)).on_press(Action::Back.into()),
+                mouse_area(
+                    center(opaque(content))
+                        .padding(gap::L)
+                        .style(styling::backdrop),
+                )
+                .on_press(Action::Back.into()),
             ))
             .into(),
         None => layers.into(),
@@ -75,28 +80,32 @@ impl<'a> Heading<'a> {
             .spacing(gap::S)
             .align_y(Alignment::Center);
         if let Some(count) = self.count {
-            let count = Text::new(format!("({count})")).style(styling::tone(Tone::Muted));
+            let count = Text::new(format!("({count})")).style(styling::modal_tone(Tone::Muted));
             heading = heading.push(count);
         }
         let notes = self
             .notes
             .into_iter()
-            .map(|(note, tone)| Text::new(note).style(styling::tone(tone)).into());
+            .map(|(note, tone)| Text::new(note).style(styling::modal_tone(tone)).into());
         heading
             .push(space().width(Length::Fill))
             .push(Row::with_children(notes).spacing(gap::M))
     }
 }
 
-/// A pane of the main window: a frame, the heading, and below it the
-/// content, which takes the room that is left.
+/// A pane of the main window: a frame, the heading on a band of its own,
+/// and below it the content, which takes the room that is left.
 pub fn pane<'a, Message: 'a>(
     heading: Heading<'a>,
     content: impl Into<Element<'a, Message>>,
 ) -> Container<'a, Message> {
     Container::new(
         Column::new()
-            .push(heading.view())
+            .push(
+                Container::new(heading.view())
+                    .style(styling::heading)
+                    .padding([gap::XS, gap::S]),
+            )
             .push(content)
             .spacing(gap::S)
             .width(Length::Fill)

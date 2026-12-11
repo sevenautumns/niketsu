@@ -132,7 +132,7 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
     )]
     .spacing(gap::XS);
     if let Some((note, tone)) = port_note(&state.reached.port) {
-        let note = text(note).style(styling::tone(tone));
+        let note = text(note).style(styling::modal_tone(tone));
         port = port.push(row![space().width(width::LABEL), note].spacing(gap::M));
     }
 
@@ -214,7 +214,7 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
 fn fitting(state: &SettingsWidgetState) -> Column<'_, Message> {
     let mut listed = Column::new().spacing(gap::XS);
     if let Some((note, tone)) = cut_off_note(state.fitting.len()) {
-        listed = listed.push(text(note).style(styling::tone(tone)));
+        listed = listed.push(text(note).style(styling::modal_tone(tone)));
     }
     let rows = state.fitting.iter().enumerate().map(|(index, found)| {
         let picked = state.stepped == Some(index);

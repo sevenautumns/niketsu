@@ -145,7 +145,7 @@ playlist** the **Saved playlists**. Every other action's title is its label.
 |---|---|---|
 | `Normal` | nothing special | chat messages, list rows |
 | `Muted` | context, not content | timestamps, activity lines ("max paused playback"), log lines, placeholders |
-| `Accent` | where you are | focus, cursor, the playing video (with `▶`) |
+| `Accent` | where you are | focus, cursor, the playing video (with `▶`); in the window, the ground of a picked row |
 | `Good` | as it should be | Ready; an active share |
 | `Warning` | needs attention soon | Not ready; a video that is not in your library (with `!`) and how many there are; "Not in a room"; warnings |
 | `Error` | it did not work | failed actions; a destructive control |
@@ -262,31 +262,44 @@ says it once it has answered, not while it looks.
 ### iced
 
 - Spacing: `XS 2`, `S 5`, `M 10`, `L 20`. Text: `BODY 14`, `HEADING 18`,
-  `TITLE 24`. Border `1`, radius `5`. Widths that are not left to the
+  `TITLE 24`. Border `1`, radius `5`. The window behind a modal: `DIM 0.5`
+  of its ground laid over it. Widths that are not left to the
   content: `LABEL 150` for the labels of a form, `MENU 250` for the menu of
   a playlist video, `FORM 600` for a modal with a form and for a name
   shown in full, at most, `HINT 300`
   for what a hover over a control says, at most.
 - All of these, the colour of a tone, the button roles and the frames are in
   `styling.rs`, and nowhere else. A tone is a colour of the theme's palette,
-  moved away from the background until it reads as text; `Muted` is the
-  text colour, fainter.
+  moved away from the ground it stands on until it reads as text: by a
+  contrast of 3:1, as WCAG asks of large text and the parts of an
+  interface, so that a theme keeps its own colour wherever it reads that
+  well. Plain text that is moved is held to 4.5:1. `Muted` is the text
+  colour, fainter.
 - Borders frame the panes of the main window and the modal surface. Nothing
   bordered sits inside something bordered; inside a pane, space and headings
   separate. The library is one row above the panes and has no frame.
+- A modal lies on the window: it stands on the theme's faintest ground,
+  its tones read on that, and the window behind it is dimmed by its own
+  ground laid over it at `DIM`.
 - A pane says above its content what it is, how many rows it holds, and on
   the right what is not the normal state: the room on the users; on the
   playlist how many of its videos are not in your library ("3 not in your
-  library") and "Sharing", in that order.
+  library") and "Sharing", in that order. It says it on a band of the
+  theme's faintest ground, in the tones of a modal, which read on that
+  ground.
 - Buttons: `primary` for the one main action of a view, at most one; `plain`
   for the rest; `destructive` for removal only. A button's colour never shows
   state.
-- A label is text, not a disabled button. Ready is a switch. Sharing and
+- A label is text, not a disabled button. Ready is a switch, `Good` while
+  it is on, as "Ready" is in the users; every other switch that is on is
+  the accent's. Sharing and
   streaming are buttons named by what they do, each disabled unless core
   says there is something to share (`can_share_video`) or to stream
   (`can_stream_from_user`); sharing can always be stopped.
-- The picked rows of a list stand on a ground of their own and keep their
-  tones. A click picks a row; with Shift held it picks the rows from the
+- The picked rows of a list stand on the accent's ground, its weak form,
+  and keep their tones, which read on it. A row under the pointer stands
+  on the faintest ground of the theme, as one that can be clicked. A
+  click picks a row; with Shift held it picks the rows from the
   picked one to it. A press on one of several picked videos leaves them
   picked while it lasts, so that a drag moves them all; let go of without a
   drag, it picks that video alone.
