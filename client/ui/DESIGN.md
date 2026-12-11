@@ -435,7 +435,10 @@ says it once it has answered, not while it looks.
 - A scrollbar is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says
-  what the action under the cursor does. `/` types into its filter, which
+  what the action under the cursor does. A tab says a key once: a binding
+  of a part of its context (the filter of the help, browsing for a folder)
+  whose action a row above has, by the same keys or more, is not listed
+  again; the same key for another action is. `/` types into its filter, which
   says so while nothing is typed, and lists the bindings of every tab that
   fit what is typed, each with its tab, as core decides it; Enter keeps
   the filter and Esc drops it, and Up and Down move again once it is

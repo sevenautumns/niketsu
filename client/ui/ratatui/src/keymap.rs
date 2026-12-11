@@ -213,6 +213,13 @@ impl Binding {
             .collect::<Vec<_>>()
             .join(separator)
     }
+
+    /// Whether the help says this binding already where it lists
+    /// `before`: the same action, triggered by keys that `before` has too.
+    fn said_by(&self, before: &Binding) -> bool {
+        let has = |key| before.keys.contains(key) || before.back.contains(key);
+        self.action == before.action && self.keys.iter().chain(self.back).all(has)
+    }
 }
 
 /// A binding the help shows.
@@ -488,13 +495,21 @@ static TYPED: LazyLock<Vec<Binding>> = LazyLock::new(|| {
 });
 
 /// The bindings the help lists under `tab`: its own and those of its parts,
-/// in the order of the keymap. The command line's are followed by every
-/// action that can be typed into it.
+/// in the order of the keymap, each once: a binding a row above it says
+/// already is left out. The command line's are followed by every action
+/// that can be typed into it.
 pub fn listed(tab: Context) -> impl Iterator<Item = &'static Binding> {
+    let on_tab = move |binding: &&Binding| binding.context.listed_on() == tab;
+    let said_above = move |at: usize, binding: &Binding| {
+        let mut above = KEYMAP[..at].iter().filter(on_tab);
+        above.any(|before| binding.said_by(before))
+    };
     let typed = TYPED.iter().filter(move |_| tab == Context::CommandLine);
     KEYMAP
         .iter()
-        .filter(move |binding| binding.context.listed_on() == tab)
+        .enumerate()
+        .filter(move |(at, binding)| on_tab(binding) && !said_above(*at, binding))
+        .map(|(_, binding)| binding)
         .chain(typed)
 }
 
@@ -549,6 +564,29 @@ mod tests {
                 .count();
             assert_eq!(tabs, 1, "{context:?}");
         }
+    }
+
+    #[test]
+    fn the_help_lists_a_key_once_per_tab() {
+        for tab in Context::tabs() {
+            let rows: Vec<&Binding> = listed(tab).collect();
+            for (at, binding) in rows.iter().enumerate() {
+                let again = rows[..at].iter().any(|before| binding.said_by(before));
+                assert!(!again, "{binding:?} is listed twice on {tab:?}");
+            }
+        }
+        // browsing adds to the library folders' tab only what is its own
+        let library_folders: Vec<Action> = listed(Context::LibraryFolders)
+            .map(|binding| binding.action)
+            .collect();
+        let once = |action| library_folders.iter().filter(|a| **a == action).count();
+        assert_eq!(once(Action::MoveUp), 1);
+        assert_eq!(once(Action::AddLibraryFolder), 1);
+        assert_eq!(once(Action::MoveLeft), 1);
+        assert_eq!(once(Action::MoveRight), 1);
+        // the same key to other words is listed
+        let help: Vec<Action> = listed(Context::Help).map(|b| b.action).collect();
+        assert!(help.contains(&Action::Confirm));
     }
 
     #[test]
