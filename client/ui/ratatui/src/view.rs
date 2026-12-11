@@ -39,12 +39,12 @@ use crate::widget::chat_input::{ChatInputWidget, ChatInputWidgetState};
 use crate::widget::command::{About, CommandInputWidgetState};
 use crate::widget::database::{DatabaseWidget, DatabaseWidgetState};
 use crate::widget::footer::{FooterWidget, FooterWidgetState};
+use crate::widget::full_name::FullNameWidgetState;
 use crate::widget::help::HelpWidgetState;
 use crate::widget::login::LoginWidgetState;
 use crate::widget::media::MediaDirWidgetState;
 use crate::widget::options::OptionsWidgetState;
 use crate::widget::playlist::PlaylistWidgetState;
-use crate::widget::playlist::video_overlay::VideoNameWidgetState;
 use crate::widget::playlist_browser::PlaylistBrowserWidgetState;
 use crate::widget::recently::RecentlyWidgetState;
 use crate::widget::search::SearchWidgetState;
@@ -130,7 +130,7 @@ pub struct App {
     pub browser_search_widget_state: SearchWidgetState<FileEntry, FileStore>,
     pub playlist_search_widget_state: SearchWidgetState<Video, niketsu_core::playlist::Playlist>,
     pub playlist_browser_widget_state: PlaylistBrowserWidgetState,
-    pub video_name_widget_state: VideoNameWidgetState,
+    pub full_name_widget_state: FullNameWidgetState,
     pub recently_widget_state: RecentlyWidgetState,
     pub footer_widget_state: FooterWidgetState,
     pub settings_widget_state: SettingsWidgetState,
@@ -196,7 +196,7 @@ impl App {
             media_widget_state: MediaDirWidgetState::new(config.media_dirs, theme),
             playlist_search_widget_state: SearchWidgetState::new(TextField::PlaylistSearch, theme),
             playlist_browser_widget_state: PlaylistBrowserWidgetState::new(theme),
-            video_name_widget_state: VideoNameWidgetState::new("".to_string(), theme),
+            full_name_widget_state: FullNameWidgetState::new("".to_string(), theme),
             recently_widget_state: RecentlyWidgetState::new(theme),
             footer_widget_state: {
                 let mut footer_widget_state = FooterWidgetState::new(theme);
@@ -716,7 +716,7 @@ impl RatatuiView {
         self.app.recently_widget_state.set_theme(theme);
         self.app.footer_widget_state.set_theme(theme);
         self.app.set_footer();
-        self.app.video_name_widget_state.set_theme(theme);
+        self.app.full_name_widget_state.set_theme(theme);
         self.app.settings_widget_state.set_theme(theme);
     }
 }

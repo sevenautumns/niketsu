@@ -282,7 +282,7 @@ impl Tui {
             OverlayState::Option(_) => app.options_widget_state.area(screen),
             OverlayState::MediaDir(_) => app.media_widget_state.area(screen),
             OverlayState::PlaylistBrowser(_) => app.playlist_browser_widget_state.area(screen),
-            OverlayState::VideoName(_) => app.video_name_widget_state.area(screen),
+            OverlayState::FullName(_) => app.full_name_widget_state.area(screen),
             OverlayState::Help(_) => app.help_widget_state.area(screen),
             // what fits what is typed, above the line
             OverlayState::Command(_) => return app.command_input_widget_state.list_area(screen),
@@ -980,6 +980,82 @@ async fn overlay_video_name() {
     assert_screen("overlay_video_name", tui.overlay());
 }
 
+#[tokio::test]
+async fn overlay_full_name_over_a_search() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('/'));
+    tui.type_text("extraordinarily");
+    tui.searched().await;
+    tui.press_ctrl('f');
+    assert_eq!(tui.context(), Context::FullName);
+    // where the search cuts the name
+    let screen = picture(&tui.draw_on(SMALL_SCREEN), &[SMALL_SCREEN]);
+    assert_screen("overlay_full_name_over_a_search", screen);
+}
+
+/// From every list that cuts a name too long for its row, its key shows
+/// the whole name under the cursor; Back, and the key again, lead back to
+/// the list as it was.
+#[tokio::test]
+async fn a_name_is_shown_in_full_from_every_list_and_left_for_the_list_as_it_was() {
+    let menu = |key: char| vec![KeyCode::Char(' '), KeyCode::Char(key)];
+    let down = Playlist::find(&playlist(), &Video::from(LONG)).expect("the long name");
+    let mut in_playlist = vec![KeyCode::Enter];
+    in_playlist.extend(std::iter::repeat_n(KeyCode::Down, down));
+    let search_playlist = vec![KeyCode::Enter, KeyCode::Char('/')];
+    let f = KeyEvent::from(KeyCode::Char('f'));
+    let ctrl_f = KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL);
+    let saved = |tui: &Tui| {
+        let state = &tui.view.app.playlist_browser_widget_state;
+        state.selected_title().expect("a saved playlist")
+    };
+    let long = |_: &Tui| LONG.to_string();
+    let newest = |_: &Tui| FIRST.to_string();
+    let first_folder = |_: &Tui| config().media_dirs[0].clone();
+    // where, the keys that lead there, what is typed there, the key, and
+    // the name under the cursor
+    type Name = fn(&Tui) -> String;
+    let lists: [(Context, Vec<KeyCode>, &str, KeyEvent, Name); 6] = [
+        (Context::Playlist, in_playlist, "", f, long),
+        (
+            Context::SearchLibrary,
+            menu('/'),
+            "extraordinarily",
+            ctrl_f,
+            long,
+        ),
+        (
+            Context::SearchPlaylist,
+            search_playlist,
+            "extraordinarily",
+            ctrl_f,
+            long,
+        ),
+        (Context::Recently, menu('a'), "", f, newest),
+        (Context::SavedPlaylists, menu('b'), "", ctrl_f, saved),
+        (Context::LibraryFolders, menu('m'), "", ctrl_f, first_folder),
+    ];
+    for (list, keys, typed, key, name) in lists {
+        for leave in [KeyEvent::from(KeyCode::Esc), key] {
+            let mut tui = opened(&keys).await;
+            tui.type_text(typed);
+            tui.searched().await;
+            assert_eq!(tui.context(), list);
+            let before = tui.screen();
+            let name = name(&tui);
+
+            tui.press(key);
+            assert_eq!(tui.context(), Context::FullName, "{list:?}");
+            assert!(tui.overlay().contains(&name), "{list:?}: {name}");
+
+            tui.press(leave);
+            assert_eq!(tui.context(), list, "{list:?}");
+            assert_eq!(tui.screen(), before, "{list:?}");
+            assert_eq!(tui.asked(), [], "{list:?}");
+        }
+    }
+}
+
 /// The keys that open each overlay from the panes of a room, by the name
 /// of its snapshot. The command line is not among them: it is drawn in
 /// place of the footer.
@@ -1177,7 +1253,7 @@ async fn an_overlay_is_left_by_esc_and_by_the_key_that_opened_it_and_by_no_other
     let opened_by = [
         (Context::Menu, KeyCode::Char(' ')),
         (Context::Help, KeyCode::Char('?')),
-        (Context::VideoName, KeyCode::Char('f')),
+        (Context::FullName, KeyCode::Char('f')),
     ];
     for (overlay, key) in opened_by {
         let mut tui = Tui::in_room().await;

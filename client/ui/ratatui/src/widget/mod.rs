@@ -19,6 +19,7 @@ pub(crate) mod command;
 pub(crate) mod cut;
 pub(crate) mod database;
 pub(crate) mod footer;
+pub(crate) mod full_name;
 pub(crate) mod help;
 pub(crate) mod login;
 pub(crate) mod media;

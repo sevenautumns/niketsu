@@ -12,8 +12,6 @@ use super::size::BORDERS;
 use super::{count_line, note_line, pane, render_scrollbar};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
-pub(crate) mod video_overlay;
-
 /// How far the mark at the end of a row is from the name, and from the
 /// end of a name that is cut.
 const MARK_GAP: usize = 1;

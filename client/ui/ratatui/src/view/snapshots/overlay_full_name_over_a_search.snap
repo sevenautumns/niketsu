@@ -1,0 +1,47 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Users──────────────────────Room lounge┐┌Library───────────────────────────────┐
+│a┌Search library────────────────────────────────────────────────────────────┐ │
+│b│extraordinarily                                                           │─┘
+│c│───────────────────────────────────────────────────────────────────────1/6│─┐
+│ │ > The Extraordinarily Long Title of a Video That Does Not Fit Into One … │ │
+└─│                                                                          │ │
+┌C│                                                                          │ │
+│2│                                                                          │ │
+│2┌Show full name────────────────────────────────────────────────────────────┐ │
+│ │                                                                          │ │
+│ │ The Extraordinarily Long Title of a Video That Does Not Fit Into One Row │!│
+│ │ of the Playlist Pane - 01.mkv                                            │ │
+│ │                                                                          │ │
+│2└──────────────────────────────────────────────────────────────────────────┘ │
+│2│                                                                          │ │
+│ │                                                                          │ │
+│2│                                                                          │ │
+│ │                                                                          │ │
+└─│                                                                          │ │
+┌M│                                                                          │ │
+│ └──────────────────────────────────────────────────────────────────────────┘ │
+│                                      ││                                      │
+└──────────────────────────────────────┘└1 not in your library──────────────(7)┘
+ Esc/f/Ctrl+F: Back
+
+styles, by row and columns
+    1  2..3 fg:Magenta | 3..17 fg:Magenta BOLD | 17..78 fg:Magenta
+    2  2..3 fg:Magenta | 18..19 fg:Magenta REVERSED | 77..78 fg:Magenta
+    3  2..3 fg:Magenta | 74..77 fg:DarkGray | 77..80 fg:Magenta
+    4  2..3 fg:Magenta | 4..10 fg:Magenta bg:237 BOLD | 10..25 fg:Magenta bg:237 BOLD | UNDERLINED | 25..77 fg:Magenta bg:237 BOLD | 77..78 fg:Magenta | 78..79 fg:Magenta bg:237 BOLD | 79..80 fg:Magenta
+  5-6  2..3 fg:Magenta | 77..78 fg:Magenta | 79..80 fg:Magenta
+    7  1..2 fg:DarkGray | 2..3 fg:Magenta | 77..78 fg:Magenta | 79..80 fg:Magenta
+    8  1..2 fg:DarkGray | 2..3 fg:Magenta | 3..17 fg:Magenta BOLD | 17..78 fg:Magenta | 79..80 fg:Magenta
+    9  2..3 fg:Magenta | 77..78 fg:Magenta | 79..80 fg:Magenta
+   10  2..3 fg:Magenta | 77..78 fg:Magenta | 78..79 fg:Yellow | 79..80 fg:Magenta
+11-12  2..3 fg:Magenta | 77..78 fg:Magenta | 79..80 fg:Magenta
+   13  1..2 fg:DarkGray | 2..78 fg:Magenta | 79..80 fg:Magenta
+   14  1..2 fg:DarkGray | 2..3 fg:Magenta | 77..78 fg:Magenta | 79..80 fg:Magenta
+   15  2..3 fg:Magenta | 77..78 fg:Magenta | 79..80 fg:Magenta
+   16  1..2 fg:DarkGray | 2..3 fg:Magenta | 77..78 fg:Magenta | 79..80 fg:Magenta
+17-19  2..3 fg:Magenta | 77..78 fg:Magenta | 79..80 fg:Magenta
+   20  2..78 fg:Magenta | 79..80 fg:Magenta
+   21  1..39 fg:DarkGray | 40..41 fg:Magenta | 79..80 fg:Magenta
+   22  40..41 fg:Magenta | 41..62 fg:Yellow | 62..76 fg:Magenta | 76..79 fg:DarkGray | 79..80 fg:Magenta

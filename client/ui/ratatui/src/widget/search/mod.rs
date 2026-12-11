@@ -94,6 +94,12 @@ where
         Some(found.iter().map(|found| found.entry.clone()).collect())
     }
 
+    /// The name of the found row under the cursor.
+    pub fn name_under_cursor(&self) -> Option<String> {
+        let found = self.current_result.as_ref()?.get(self.selected()?)?;
+        Some(found.entry.key().to_string())
+    }
+
     pub fn set_store(&mut self, store: S) {
         self.num_files = Some(store.len());
         self.store = Some(store);

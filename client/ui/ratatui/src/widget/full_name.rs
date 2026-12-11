@@ -7,21 +7,21 @@ use ratatui::widgets::{StatefulWidget, Widget};
 use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
 use crate::widget::{OverlayWidgetState, overlay, size};
 
-pub struct VideoNameWidget;
+pub struct FullNameWidget;
 
 #[derive(Debug, Default, Clone)]
-pub struct VideoNameWidgetState {
+pub struct FullNameWidgetState {
     name: String,
     theme: ThemeWrapper,
 }
 
-impl ThemedWidget for VideoNameWidgetState {
+impl ThemedWidget for FullNameWidgetState {
     fn theme(&mut self) -> &mut ThemeWrapper {
         &mut self.theme
     }
 }
 
-impl VideoNameWidgetState {
+impl FullNameWidgetState {
     pub fn new(name: String, theme: Theme) -> Self {
         Self {
             name,
@@ -34,7 +34,7 @@ impl VideoNameWidgetState {
     }
 }
 
-impl OverlayWidgetState for VideoNameWidgetState {
+impl OverlayWidgetState for FullNameWidgetState {
     /// As wide as the name where the screen has the room, and as tall as
     /// the rows the name takes where it has not.
     fn size(&self, room: Size) -> Size {
@@ -44,8 +44,8 @@ impl OverlayWidgetState for VideoNameWidgetState {
     }
 }
 
-impl StatefulWidget for VideoNameWidget {
-    type State = VideoNameWidgetState;
+impl StatefulWidget for FullNameWidget {
+    type State = FullNameWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = state.theme.inner();

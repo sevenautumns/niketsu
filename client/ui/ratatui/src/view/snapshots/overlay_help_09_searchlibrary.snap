@@ -8,6 +8,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │Search library──────────────────────────────────────────────────────10/16│
 │ > Enter      Add to playlist                                            │
 │   Ctrl+X     Extend selection                                           │
+│   Ctrl+F     Show full name                                             │
 │   Up         Move up                                                    │
 │   Down       Move down                                                  │
 │   Page Up    Move up a page                                             │
@@ -15,7 +16,6 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Home       Move to first                                              │
 │   End        Move to last                                               │
 │   Esc        Back                                                       │
-│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │

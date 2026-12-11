@@ -1,6 +1,6 @@
 use enum_dispatch::enum_dispatch;
+use full_name::FullName;
 use playlist::search::PlaylistSearch;
-use playlist::video_overlay::VideoName;
 use playlist_browser::PlaylistBrowserOverlay;
 use ratatui::Frame;
 use settings::Settings;
@@ -16,6 +16,7 @@ use crate::keymap::Context;
 use crate::view::App;
 
 pub(crate) mod command;
+pub(crate) mod full_name;
 pub(crate) mod help;
 pub(crate) mod login;
 pub(crate) mod media;
@@ -143,7 +144,7 @@ pub enum OverlayState {
     MediaDir(MediaDir),
     Recently(Recently),
     PlaylistBrowser(PlaylistBrowserOverlay),
-    VideoName(VideoName),
+    FullName(FullName),
     Help(Help),
     Command(Command),
 }
@@ -161,7 +162,7 @@ impl OverlayState {
             OverlayState::MediaDir(_) => Context::LibraryFolders,
             OverlayState::Recently(_) => Context::Recently,
             OverlayState::PlaylistBrowser(_) => Context::SavedPlaylists,
-            OverlayState::VideoName(_) => Context::VideoName,
+            OverlayState::FullName(_) => Context::FullName,
             OverlayState::Help(_) => Context::Help,
             OverlayState::Command(_) => Context::CommandLine,
         }

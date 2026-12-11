@@ -7,7 +7,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │ of the Playlist Pane - 01.mkv                                            │
 │                                                                          │
 └──────────────────────────────────────────────────────────────────────────┘
- Esc/f: Back
+ Esc/f/Ctrl+F: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..15 fg:Magenta BOLD | 15..76 fg:Magenta

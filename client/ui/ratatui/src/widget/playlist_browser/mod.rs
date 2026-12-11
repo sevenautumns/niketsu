@@ -75,8 +75,8 @@ impl PlaylistBrowserWidgetState {
         self.select(Some(kept.unwrap_or(0)));
     }
 
-    /// The title of the playlist under the cursor.
-    fn selected_title(&self) -> Option<String> {
+    /// The title of the playlist under the cursor, as its row says it.
+    pub fn selected_title(&self) -> Option<String> {
         let found = self.fuzzy_result.get(self.selected()?)?;
         Some(found.entry.title())
     }

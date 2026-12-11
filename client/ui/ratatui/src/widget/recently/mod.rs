@@ -104,6 +104,12 @@ impl RecentlyWidgetState {
         Some(self.recent_videos.get(rows)?.to_vec())
     }
 
+    /// The name of the video under the cursor.
+    pub fn name_under_cursor(&self) -> Option<String> {
+        let video = self.recent_videos.get(self.selected()?)?;
+        Some(video.as_str().to_string())
+    }
+
     /// The list the cursor moves in.
     pub fn nav(&mut self) -> &mut ListNavigationState {
         &mut self.nav_state

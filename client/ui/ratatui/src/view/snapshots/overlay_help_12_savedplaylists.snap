@@ -7,6 +7,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │ / Part of a name or a key                                               │
 │Saved playlists─────────────────────────────────────────────────────13/16│
 │ > Enter      Add to playlist                                            │
+│   Ctrl+F     Show full name                                             │
 │   Up         Move up                                                    │
 │   Down       Move down                                                  │
 │   Page Up    Move up a page                                             │
@@ -14,7 +15,6 @@ source: client/ui/ratatui/src/view/tests.rs
 │   Home       Move to first                                              │
 │   End        Move to last                                               │
 │   Esc        Back                                                       │
-│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │
