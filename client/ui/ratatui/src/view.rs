@@ -18,8 +18,7 @@ use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
 use niketsu_core::ui::{
-    Action, ChatLine, FolderSearch, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface,
-    UserRow,
+    ChatLine, FolderSearch, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface, UserRow,
 };
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::CrosstermBackend;
@@ -28,14 +27,13 @@ use tokio::task::JoinHandle;
 use tracing::warn;
 
 use super::widget::playlist::PlaylistWidget;
-use crate::command::{self, Fits, Names, Typing};
+use crate::command::widget::CommandInputWidgetState;
 use crate::config::{RatatuiConfig, ThemeSaver};
 use crate::handler::{OverlayState, State};
 use crate::keymap::Context;
 use crate::theme::{ThemeSelection, ThemeState, ThemedWidget};
 use crate::widget::chat::{ChatWidget, ChatWidgetState};
 use crate::widget::chat_input::{ChatInputWidget, ChatInputWidgetState};
-use crate::widget::command::{About, CommandInputWidgetState};
 use crate::widget::database::{DatabaseWidget, DatabaseWidgetState};
 use crate::widget::footer::{FooterWidget, FooterWidgetState};
 use crate::widget::full_name::FullNameWidgetState;
@@ -541,44 +539,6 @@ impl RatatuiView {
             let config = self.model.config.get_inner();
             self.app.settings_widget_state.follow(&config);
             self.app.media_widget_state.set_paths(config.media_dirs);
-        }
-    }
-
-    /// Lists above the command line what fits what is typed into it: the
-    /// actions, or what the action typed can be done to, as the TUI has
-    /// them now. The videos of the library are searched for first.
-    pub(crate) fn offer_completions(&mut self) {
-        let line = self.app.command_input_widget_state.get_input();
-        let playlist = self.model.playlist.get_inner_arc();
-        let config = self.model.config.get_inner_arc();
-        let names = Names {
-            playlist: &playlist,
-            folders: &config.media_dirs,
-        };
-        // once the line names an action, the list says what it takes, and
-        // which of that is typed
-        let (title, about) = match command::typing(&line) {
-            Typing::Action { .. } => (Action::OpenCommandLine.label(), None),
-            Typing::Argument { action, index, .. } => {
-                let typing = (index < action.parameters().len()).then_some(index);
-                (action.label(), Some(About { action, typing }))
-            }
-        };
-        self.app.current_completion_search = None;
-        self.app.current_completion_folders = None;
-        let state = &mut self.app.command_input_widget_state;
-        match command::fits(&line, names) {
-            Fits::These(candidates) => state.offer(title, about, candidates),
-            Fits::Nothing => state.offer_nothing(title, about),
-            Fits::Library { from, query } => {
-                state.wait(title, about, from);
-                let library = self.model.file_database.get_inner();
-                self.app.current_completion_search = Some(library.fuzzy_search(query));
-            }
-            Fits::Folders { from, typed } => {
-                state.wait(title, about, from);
-                self.app.current_completion_folders = Some(FolderSearch::new(typed));
-            }
         }
     }
 

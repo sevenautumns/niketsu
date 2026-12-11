@@ -1,11 +1,10 @@
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::widgets::{Clear, StatefulWidget};
 
+use crate::command;
 use crate::keymap::Context;
 use crate::view::App;
 use crate::widget::OverlayWidgetState;
-use crate::widget::command::{CommandInputWidget, CompletionWidget};
 use crate::widget::full_name::FullNameWidget;
 use crate::widget::help::HelpWidget;
 use crate::widget::login::LoginWidget;
@@ -158,19 +157,8 @@ impl OverlayState {
                 over(frame, FullNameWidget {}, &mut app.full_name_widget_state);
             }
             OverlayState::Help => over(frame, HelpWidget {}, &mut app.help_widget_state),
-            // the line in place of the footer, and above it what fits what
-            // is typed
             OverlayState::Command => {
-                let area = Layout::default()
-                    .direction(Direction::Vertical)
-                    .constraints([Constraint::Min(0), Constraint::Length(1)].as_ref())
-                    .split(frame.area());
-
-                let state = &mut app.command_input_widget_state;
-                if let Some(list) = state.list_area(frame.area()) {
-                    frame.render_stateful_widget(CompletionWidget, list, state);
-                }
-                frame.render_stateful_widget(CommandInputWidget {}, area[1], state);
+                command::widget::draw(frame, &mut app.command_input_widget_state)
             }
         }
     }

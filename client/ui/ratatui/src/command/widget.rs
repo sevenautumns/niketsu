@@ -1,8 +1,9 @@
 use niketsu_core::file_database::FileEntry;
 use niketsu_core::ui::{Action, FittingFolder, Listed, TextField, Tone, nothing_listed};
 use niketsu_core::util::FuzzyResult;
+use ratatui::Frame;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect, Size};
+use ratatui::layout::{Constraint, Direction, Layout, Rect, Size};
 use ratatui::text::{Line, Span as TextSpan, Text};
 use ratatui::widgets::{
     Clear, HighlightSpacing, List, ListItem, ListState, Paragraph, ScrollbarState, StatefulWidget,
@@ -10,15 +11,29 @@ use ratatui::widgets::{
 };
 use tui_textarea::Input;
 
-use super::cut::{self, behind_cursor};
-use super::size::{self, Anchor, BORDERS, Span};
-use super::{
-    TextAreaWrapper, count_line, cut_off_line, mark_hits, overlay, render_nothing_listed,
-    render_scrollbar, rule,
-};
 use crate::command::{Candidate, signature};
 use crate::keymap::{Step, command_line_prompt};
 use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
+use crate::widget::cut::{self, behind_cursor};
+use crate::widget::size::{self, Anchor, BORDERS, Span};
+use crate::widget::{
+    TextAreaWrapper, count_line, cut_off_line, mark_hits, overlay, render_nothing_listed,
+    render_scrollbar, rule,
+};
+
+/// The line in place of the footer, and above it what fits what is
+/// typed.
+pub(crate) fn draw(frame: &mut Frame, state: &mut CommandInputWidgetState) {
+    let area = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(1)].as_ref())
+        .split(frame.area());
+
+    if let Some(list) = state.list_area(frame.area()) {
+        frame.render_stateful_widget(CompletionWidget, list, state);
+    }
+    frame.render_stateful_widget(CommandInputWidget {}, area[1], state);
+}
 
 pub struct CommandInputWidget;
 

@@ -14,6 +14,9 @@ use strum::IntoEnumIterator;
 
 use crate::theme::ThemeSelection;
 
+mod run;
+pub(crate) mod widget;
+
 /// The name an action is typed by: short and one word, as a command of a
 /// shell is. No name for a way of moving around, nor for the command line
 /// itself. Like the names of keys in the keymap, these are the TUI's own;

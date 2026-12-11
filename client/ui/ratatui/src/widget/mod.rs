@@ -15,7 +15,6 @@ use crate::theme::{CURSOR, Theme, ThemeWrapper};
 
 pub(crate) mod chat;
 pub(crate) mod chat_input;
-pub(crate) mod command;
 pub(crate) mod cut;
 pub(crate) mod database;
 pub(crate) mod footer;
@@ -140,7 +139,7 @@ impl TextAreaWrapper {
         self
     }
 
-    fn get_input(&self) -> String {
+    pub(crate) fn get_input(&self) -> String {
         self.inner.lines().join("")
     }
 
@@ -148,13 +147,13 @@ impl TextAreaWrapper {
         self.inner.lines()
     }
 
-    fn input(&mut self, input: impl Into<Input>) -> bool {
+    pub(crate) fn input(&mut self, input: impl Into<Input>) -> bool {
         self.inner.input(input)
     }
 
     /// Draws the field. While it is empty it says what `field` takes; its
     /// cursor shows while the user is `typing` into it.
-    fn render(
+    pub(crate) fn render(
         &mut self,
         area: Rect,
         buf: &mut Buffer,
@@ -186,7 +185,7 @@ fn pane(title: &'static str, theme: &ThemeWrapper) -> Block<'static> {
 }
 
 /// The frame of an overlay. The user is inside it for as long as it shows.
-fn overlay(title: &'static str, theme: Theme) -> Block<'static> {
+pub(crate) fn overlay(title: &'static str, theme: Theme) -> Block<'static> {
     Block::bordered()
         .style(theme.base())
         .border_style(theme.tone(Tone::Accent))
@@ -195,7 +194,7 @@ fn overlay(title: &'static str, theme: Theme) -> Block<'static> {
 
 /// A rule across an overlay, between two of its sections. `note` is said
 /// at its right end.
-fn rule(note: String, theme: Theme) -> Block<'static> {
+pub(crate) fn rule(note: String, theme: Theme) -> Block<'static> {
     Block::default()
         .style(theme.base())
         .borders(Borders::TOP)
@@ -208,14 +207,14 @@ fn note_line(note: impl Into<String>, tone: Tone, theme: Theme) -> Line<'static>
 }
 
 /// How many of something a list holds, for the lower right of its frame.
-fn count_line(count: usize, theme: Theme) -> Line<'static> {
+pub(crate) fn count_line(count: usize, theme: Theme) -> Line<'static> {
     note_line(format!("({count})"), Tone::Muted, theme).right_aligned()
 }
 
 /// What core says of a list of `shown` entries if it cut the list off,
 /// for the left end of the line that counts the list. Empty for a list
 /// that was not cut off.
-fn cut_off_line(shown: usize, theme: Theme) -> Line<'static> {
+pub(crate) fn cut_off_line(shown: usize, theme: Theme) -> Line<'static> {
     match cut_off_note(shown) {
         Some((note, tone)) => note_line(note, tone, theme).left_aligned(),
         None => Line::default(),
@@ -225,7 +224,7 @@ fn cut_off_line(shown: usize, theme: Theme) -> Line<'static> {
 /// Says what core says of an empty `list` in the first row of `area`,
 /// the rows of a list inside its frame. Drawn after the list, which drew
 /// its frame and no row.
-fn render_nothing_listed(list: Listed, area: Rect, buf: &mut Buffer, theme: Theme) {
+pub(crate) fn render_nothing_listed(list: Listed, area: Rect, buf: &mut Buffer, theme: Theme) {
     let (note, tone) = nothing_listed(list);
     let row = Rect {
         height: area.height.min(1),
@@ -253,7 +252,12 @@ fn form_label_width(labels: &[&str]) -> u16 {
 
 /// Draws a scrollbar on the right border of the bordered `area`, unless all
 /// `rows` of its content fit between its borders.
-fn render_scrollbar(area: Rect, buf: &mut Buffer, mut state: ScrollbarState, rows: usize) {
+pub(crate) fn render_scrollbar(
+    area: Rect,
+    buf: &mut Buffer,
+    mut state: ScrollbarState,
+    rows: usize,
+) {
     let track = area.inner(Margin::new(0, 1));
     if rows <= track.height as usize {
         return;
@@ -271,7 +275,7 @@ fn render_scrollbar(area: Rect, buf: &mut Buffer, mut state: ScrollbarState, row
 ///
 /// The underline is all that marks a match, and it stays on the row under
 /// the cursor, where the list sets the colours.
-fn mark_hits(name: &str, hits: &[usize], style: Style) -> Line<'static> {
+pub(crate) fn mark_hits(name: &str, hits: &[usize], style: Style) -> Line<'static> {
     let hit_style = style.add_modifier(Modifier::UNDERLINED);
     let mut hits = hits.iter().copied().peekable();
     let spans = name
