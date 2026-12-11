@@ -79,7 +79,7 @@ pub enum UserInterfaceEvent {
     VideoChange,
     Join,
     RoomChange,
-    UserChange,
+    ReadyChange,
     UserMessage,
     FileDatabaseChange,
     FileShareChange,
@@ -196,14 +196,15 @@ pub struct UserChange {
     pub ready: bool,
 }
 
-impl EventHandler for UserChange {
+/// The user says they are ready, or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadyChange {
+    pub ready: bool,
+}
+
+impl EventHandler for ReadyChange {
     fn handle(self, model: &mut CoreModel) {
-        trace!("user change message");
-        // a name other than the one the user goes by is one they chose
-        if self.name != model.name() {
-            model.given_name = None;
-            model.commit(|config| config.username = self.name);
-        }
+        trace!("ready change message");
         model.ready = self.ready;
         model.publish_status();
     }
@@ -691,11 +692,9 @@ impl UiModel {
         trace!("toggle user ready");
         let mut user = self.user.get_inner();
         user.ready = !user.ready;
-        self.user.set(user.clone());
-        self.send(UserChange {
-            name: user.name.clone(),
-            ready: user.ready,
-        });
+        let ready = user.ready;
+        self.user.set(user);
+        self.send(ReadyChange { ready });
     }
 
     pub fn send_message(&self, msg: String) {
@@ -1000,48 +999,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_username_is_saved_and_told_to_the_room() {
-        let user_new = arcstr::literal!("moritz");
-        let ready = true;
-        let config = Config {
-            username: arcstr::literal!("max"),
-            ..Default::default()
-        };
-        let renamed = Config {
-            username: user_new.clone(),
-            ..config.clone()
-        };
-        let message = OutgoingMessage::from(Intent::Status(User {
-            ready,
-            name: user_new.clone(),
-            ..Default::default()
-        }));
-
-        let mut mocks = Mocks::shown(&renamed);
-        mocks.video_provider.expect_offered().return_const(None);
-        mocks
-            .communicator
-            .expect_send()
-            .once()
-            .with(eq(message))
-            .return_const(());
-        let mut core = mocks.core(config);
-        // a follower asks its host and touches nothing else
-        core.model.role = Role::follower();
-        assert!(!core.model.ready);
-
-        let change = UserChange {
-            name: user_new,
-            ready,
-        };
-        change.handle(&mut core.model);
-
-        assert_eq!(core.model.config, renamed);
-        assert_eq!(core.model.ready, ready);
-        assert_eq!(saved(), [renamed]);
-    }
-
-    #[test]
     fn getting_ready_is_told_to_the_room_and_is_nothing_to_save() {
         let config = Config {
             username: arcstr::literal!("max"),
@@ -1053,11 +1010,7 @@ mod tests {
         let mut core = mocks.core(config.clone());
         core.model.role = Role::follower();
 
-        let change = UserChange {
-            name: config.username.clone(),
-            ready: true,
-        };
-        change.handle(&mut core.model);
+        ReadyChange { ready: true }.handle(&mut core.model);
 
         assert!(core.model.ready);
         assert_eq!(saved(), []);
@@ -1089,12 +1042,7 @@ mod tests {
         core.model.role = Role::follower();
         core.model.given_name = Some(given.clone());
 
-        // the UI names its user as the room does when it says they are ready
-        let change = UserChange {
-            name: given.clone(),
-            ready: true,
-        };
-        change.handle(&mut core.model);
+        ReadyChange { ready: true }.handle(&mut core.model);
 
         assert_eq!(core.model.name(), given);
         assert_eq!(core.model.config, config);
@@ -1118,21 +1066,23 @@ mod tests {
         }));
         let mut mocks = Mocks::shown(&renamed);
         mocks.video_provider.expect_offered().return_const(None);
+        mocks.communicator.expect_connect().once().return_const(());
         mocks
             .communicator
             .expect_send()
             .once()
             .with(eq(message))
             .return_const(());
-        let mut core = mocks.core(config);
+        let mut core = mocks.core(config.clone());
         core.model.role = Role::follower();
         core.model.given_name = Some(arcstr::literal!("max_synergy"));
 
-        let change = UserChange {
-            name: chosen.clone(),
-            ready: false,
+        let join = Join {
+            username: chosen.clone(),
+            room: config.room.clone(),
+            password: config.password.clone(),
         };
-        change.handle(&mut core.model);
+        join.handle(&mut core.model);
 
         assert_eq!(core.model.name(), chosen);
         assert_eq!(saved(), [renamed]);

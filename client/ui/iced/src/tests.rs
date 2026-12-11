@@ -45,8 +45,8 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::{HistorySteps, UserList};
 use niketsu_core::ui::{
     Action, CUT_NAME_END, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST,
-    Listed, PlaylistChange, PlaylistRow, PlaylistStep, RestoreDefaults, RoomStatus, Scope,
-    SettingsChange, TextField, Timespan, UserChange, UserInterface, UserInterfaceEvent,
+    Listed, PlaylistChange, PlaylistRow, PlaylistStep, ReadyChange, RestoreDefaults, RoomStatus,
+    Scope, SettingsChange, TextField, Timespan, UserChange, UserInterface, UserInterfaceEvent,
     UserInterfaceTrait, UserMessage, UserRow, VideoChange, cut_off_note, not_in_library_note,
     nothing_listed, port_note, sharing_note, video_count,
 };
@@ -1372,11 +1372,7 @@ async fn a_message_is_sent_by_enter_and_by_its_button() {
 async fn space_sets_ready_in_the_window_and_escape_leaves_a_modal() {
     let mut window = Window::in_room().await;
     window.press(Named::Space).await;
-    let ready = UserChange {
-        name: ME.into(),
-        ready: true,
-    };
-    assert_eq!(window.asked(), [ready.into()]);
+    assert_eq!(window.asked(), [ReadyChange { ready: true }.into()]);
 
     // a space typed into a field is text
     window.type_key(Key::SPACE).await;
@@ -2815,11 +2811,7 @@ async fn the_buttons_of_the_window_have_keys() {
             captured: false,
         })
         .await;
-    let ready = UserChange {
-        name: ME.into(),
-        ready: true,
-    };
-    assert_eq!(window.asked(), [ready.into()]);
+    assert_eq!(window.asked(), [ReadyChange { ready: true }.into()]);
     window
         .send(KeyPress {
             key: Key::F5,

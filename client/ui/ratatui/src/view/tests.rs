@@ -38,8 +38,8 @@ use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, FittingFolder, Join, LISTED_AT_MOST, LineError,
     Listed, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange,
-    PlaylistStep, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, Timespan, Tone,
-    UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note,
+    PlaylistStep, ReadyChange, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, Timespan,
+    Tone, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note,
     nothing_listed, port_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
@@ -1425,11 +1425,7 @@ async fn a_choice_from_the_menu_closes_it() {
 
     tui.press(KeyCode::Char('r'));
     assert_eq!(tui.context(), Context::Panes);
-    let ready = UserChange {
-        name: ME.into(),
-        ready: true,
-    };
-    assert_eq!(tui.asked(), [ready.into()]);
+    assert_eq!(tui.asked(), [ReadyChange { ready: true }.into()]);
 }
 
 #[tokio::test]
@@ -1524,8 +1520,8 @@ async fn an_action_typed_does_what_its_key_does() {
     // the same once more: ready, and not ready again
     tui.command("ready");
     let typed = tui.asked();
-    assert!(matches!(by_key[..], [UserInterfaceEvent::UserChange(_)]));
-    assert!(matches!(typed[..], [UserInterfaceEvent::UserChange(_)]));
+    assert!(matches!(by_key[..], [UserInterfaceEvent::ReadyChange(_)]));
+    assert!(matches!(typed[..], [UserInterfaceEvent::ReadyChange(_)]));
     assert_ne!(typed, by_key);
     assert_eq!(tui.context(), Context::Panes);
 
@@ -1776,7 +1772,7 @@ async fn earlier_lines_come_back_with_up_and_down() {
         .press(KeyCode::Enter);
     assert!(matches!(
         tui.asked()[..],
-        [UserInterfaceEvent::UserChange(_)]
+        [UserInterfaceEvent::ReadyChange(_)]
     ));
 }
 

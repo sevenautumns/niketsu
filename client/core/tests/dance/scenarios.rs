@@ -87,8 +87,7 @@ async fn the_room_does_not_start_until_everyone_has_loaded() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
     for who in [alice, bob] {
-        let name = room.peer(who).name();
-        room.peer(who).act(ui::UserChange { name, ready: true });
+        room.peer(who).act(ui::ReadyChange { ready: true });
     }
     room.pump();
 
@@ -527,8 +526,7 @@ async fn pause_propagates_and_all_ready_auto_starts() {
 
     // alice readies up again: every user is ready now, so the host
     // publishes an auto-start and both players resume
-    let name = room.peer(alice).name();
-    room.peer(alice).act(ui::UserChange { name, ready: true });
+    room.peer(alice).act(ui::ReadyChange { ready: true });
     room.pump();
     for who in [alice, bob] {
         assert!(
@@ -1053,8 +1051,7 @@ async fn the_user_list_follows_joins_ready_changes_and_departures() {
         assert_eq!(room.peer(who).ui.state().user_names(), everyone);
     }
 
-    let name = room.peer(bob).name();
-    room.peer(bob).act(ui::UserChange { name, ready: true });
+    room.peer(bob).act(ui::ReadyChange { ready: true });
     room.pump();
     let bob_ready = users(&[("alice", false), ("bob", true), ("charlie", false)]);
     for who in [alice, bob, charlie] {
@@ -1101,9 +1098,11 @@ async fn the_host_resolves_username_collisions() {
     }
 
     // renaming into a taken name is resolved the same way
-    room.peer(bob).act(ui::UserChange {
-        name: "alice".into(),
-        ready: false,
+    let config = room.peer(bob).model.config.clone();
+    room.peer(bob).act(ui::Join {
+        username: "alice".into(),
+        room: config.room,
+        password: config.password,
     });
     room.pump();
     let bob_now = room.peer(bob).name();
@@ -1130,8 +1129,7 @@ async fn a_client_readying_up_last_auto_starts_the_room() {
     });
     room.pump();
 
-    let name = room.peer(alice).name();
-    room.peer(alice).act(ui::UserChange { name, ready: true });
+    room.peer(alice).act(ui::ReadyChange { ready: true });
     room.pump();
     for who in [alice, bob] {
         assert!(
@@ -1140,8 +1138,7 @@ async fn a_client_readying_up_last_auto_starts_the_room() {
         );
     }
 
-    let name = room.peer(bob).name();
-    room.peer(bob).act(ui::UserChange { name, ready: true });
+    room.peer(bob).act(ui::ReadyChange { ready: true });
     room.pump();
     for who in [alice, bob] {
         assert!(

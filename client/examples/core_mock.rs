@@ -87,7 +87,10 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
                 name: join.username,
                 ready: self.user_change.ready,
             }),
-            UserInterfaceEvent::UserChange(change) => self.change_me(change),
+            UserInterfaceEvent::ReadyChange(change) => self.change_me(UserChange {
+                name: self.user_change.name.clone(),
+                ready: change.ready,
+            }),
             UserInterfaceEvent::UserMessage(m) => self.ui.player_message(
                 PlayerMessageInner {
                     message: m.message,
