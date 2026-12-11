@@ -266,8 +266,7 @@ says it once it has answered, not while it looks.
   of its ground laid over it. Widths that are not left to the
   content: `LABEL 150` for the labels of a form, `MENU 250` for the menu of
   a playlist video, `FORM 600` for a modal with a form and for a name
-  shown in full, at most, `HINT 300`
-  for what a hover over a control says, at most.
+  shown in full, at most.
 - All of these, the colour of a tone, the button roles and the frames are in
   `styling.rs`, and nowhere else. A tone is a colour of the theme's palette,
   moved away from the ground it stands on until it reads as text: by a

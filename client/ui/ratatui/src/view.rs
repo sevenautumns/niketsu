@@ -229,11 +229,6 @@ impl App {
         self.saved_read = Some(tokio::task::spawn((self.read_saved)()));
     }
 
-    pub fn set_current_state(&mut self, state: State) {
-        self.state = state;
-        self.set_footer();
-    }
-
     pub fn set_current_overlay_state(&mut self, state: Option<OverlayState>) {
         self.current_overlay_state = state;
         self.set_footer();

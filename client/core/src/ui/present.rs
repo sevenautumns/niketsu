@@ -508,7 +508,7 @@ pub enum LineError {
 }
 
 impl LineError {
-    /// The error as the chat says it.
+    /// The error as the footer says it.
     pub fn sentence(&self) -> String {
         match self {
             LineError::NoAction(typed) => format!("There is no command called \"{typed}\"."),

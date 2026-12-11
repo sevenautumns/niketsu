@@ -8,7 +8,6 @@ niketsu-core.path = "../../core"
 anyhow.workspace = true
 tracing.workspace = true
 tokio.workspace = true
-arcstr.workspace = true
 directories.workspace = true
 serde.workspace = true
 strum.workspace = true

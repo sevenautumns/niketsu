@@ -350,9 +350,7 @@ impl EventHandler for FileDatabaseChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileShareChange {
-    // pub video_share: bool,
-}
+pub struct FileShareChange {}
 
 impl EventHandler for FileShareChange {
     fn handle(self, model: &mut CoreModel) {

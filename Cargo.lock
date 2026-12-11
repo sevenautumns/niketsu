@@ -4399,7 +4399,6 @@ name = "niketsu-iced"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "arcstr",
  "directories",
  "enum_dispatch",
  "futures",
@@ -4449,7 +4448,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "arboard",
- "arcstr",
  "chrono",
  "crossterm",
  "delegate",
