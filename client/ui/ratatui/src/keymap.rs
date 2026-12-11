@@ -247,6 +247,14 @@ const fn step(
     }
 }
 
+/// `binding`, which the help shows and the footer does not.
+const fn in_help_only(binding: Binding) -> Binding {
+    Binding {
+        in_footer: false,
+        ..binding
+    }
+}
+
 /// A text field of a context.
 const fn field(context: Context, action: Action) -> Binding {
     bind(context, &[], action)
@@ -354,7 +362,13 @@ pub const KEYMAP: &[Binding] = &[
     show(C::LibraryFolders, &[K::Enter], A::AddLibraryFolder),
     show(C::LibraryFolders, &[K::Ctrl('d')], A::RemoveLibraryFolder),
     show(C::LibraryFolders, &[K::Ctrl('b')], A::BrowseFolders),
-    step(C::LibraryFolders, &[K::ShiftTab], &[K::Tab], A::Complete),
+    // as in a shell: the footer has no room for it at 80 columns
+    in_help_only(step(
+        C::LibraryFolders,
+        &[K::ShiftTab],
+        &[K::Tab],
+        A::Complete,
+    )),
     bind(C::LibraryFolders, &[K::Up], A::MoveUp),
     bind(C::LibraryFolders, &[K::Down], A::MoveDown),
     show(C::LibraryFolders, &[K::Esc], A::Back),

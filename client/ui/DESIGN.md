@@ -392,7 +392,9 @@ says it once it has answered, not while it looks.
 - In the library folders the folders what is typed may go on to are listed
   under the field, below a rule that counts them, in at most half of the
   rows below the field; the library folders keep the rest. Tab fills in the
-  next of them and Shift+Tab the one before, as on the command line.
+  next of them and Shift+Tab the one before, as on the command line. The
+  help says so and the footer does not, as a shell does not: at 80 columns
+  it has room for the keys that are the overlay's own up to "Esc: Back".
 - Ctrl+B in the library folders, and `browse` on the command line, browse
   for a folder: a mode of the overlay, in which the list under the field
   has the keyboard. The field holds the folder whose folders are listed.
