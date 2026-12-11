@@ -628,6 +628,13 @@ async fn pane_playlist() {
     tui.core.video_share(true);
     tui.published().await;
     assert_screen("pane_playlist_sharing", tui.pane(|panes| panes.playlist));
+
+    // onto the video that is not in the library: its mark keeps its tone
+    tui.press(KeyCode::End);
+    assert_screen(
+        "pane_playlist_mark_under_cursor",
+        tui.pane(|panes| panes.playlist),
+    );
 }
 
 #[tokio::test]

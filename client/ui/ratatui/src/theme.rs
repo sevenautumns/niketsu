@@ -209,17 +209,21 @@ impl Theme {
         cursor_bg: rgb(80, 55, 40),
     };
 
-    /// Text that means `tone`.
-    pub fn tone(self, tone: Tone) -> Style {
-        let fg = match tone {
+    /// The colour of text that means `tone`.
+    fn colour(self, tone: Tone) -> Color {
+        match tone {
             Tone::Normal => self.fg,
             Tone::Muted => self.muted,
             Tone::Accent => self.accent,
             Tone::Good => self.good,
             Tone::Warning => self.warning,
             Tone::Error => self.error,
-        };
-        Style::default().bg(self.bg).fg(fg)
+        }
+    }
+
+    /// Text that means `tone`.
+    pub fn tone(self, tone: Tone) -> Style {
+        Style::default().bg(self.bg).fg(self.colour(tone))
     }
 
     /// Text that means nothing special, and the ground everything is
@@ -237,6 +241,12 @@ impl Theme {
     /// The row under the cursor of a list, and the rows of a selection.
     pub fn cursor(self) -> Style {
         self.here().bg(self.cursor_bg)
+    }
+
+    /// A mark of `tone` on the cursor's ground, so that it keeps its
+    /// meaning on a row the cursor is on.
+    pub fn on_cursor(self, tone: Tone) -> Style {
+        self.cursor().fg(self.colour(tone))
     }
 
     /// The cursor of a text field that is typed into.

@@ -154,7 +154,8 @@ playlist** the **Saved playlists**. Every other action's title is its label.
   own name is bold.
 - A fuzzy match is marked by **underline**, not colour, in both UIs.
 - Markers: `▶` playing and `!` a video that is not in your library (both
-  UIs). `>` cursor (TUI only). No two share a glyph.
+  UIs), which keeps its `Warning` under a cursor and on a picked row. `>`
+  cursor (TUI only). No two share a glyph, nor the `…` a cut name ends in.
 
 ## 6. Saving
 
@@ -421,7 +422,9 @@ says it once it has answered, not while it looks.
   the row for a video that is not in your library, at least a cell from the
   name; its name is `Warning` then, but the playing video's, which stays
   `Accent`. A name too long for the row is cut so that the `!` is read, and
-  ends in a space and `…`: one space, never two.
+  ends in a space and `…` (`CUT_NAME_END`): one space, never two, and a
+  cell free after the `…`, which is the one before the `!`. Under the
+  cursor the `!` keeps its `Warning`, on the cursor's ground.
 - A scrollbar is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says

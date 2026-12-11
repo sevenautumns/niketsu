@@ -16,6 +16,7 @@ use crate::theme::{CURSOR, Theme, ThemeWrapper};
 pub(crate) mod chat;
 pub(crate) mod chat_input;
 pub(crate) mod command;
+pub(crate) mod cut;
 pub(crate) mod database;
 pub(crate) mod footer;
 pub(crate) mod help;

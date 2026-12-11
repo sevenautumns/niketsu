@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use delegate::delegate;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::ui::{Pane, PlaylistRow, not_in_library_note, sharing_note};
@@ -8,6 +6,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, StatefulWidget};
 
+use super::cut::{self, cells};
 use super::nav::ListNavigationState;
 use super::size::BORDERS;
 use super::{count_line, note_line, pane, render_scrollbar};
@@ -15,11 +14,9 @@ use crate::theme::{CURSOR, Theme, ThemeWrapper, ThemedWidget};
 
 pub(crate) mod video_overlay;
 
-/// How far the mark at the end of a row is from the name.
+/// How far the mark at the end of a row is from the name, and from the
+/// end of a name that is cut.
 const MARK_GAP: usize = 1;
-/// What a name that is cut ends in: a space, so that the dots do not
-/// crowd the name, and the dots.
-const CUT: &str = " …";
 
 pub struct PlaylistWidget;
 
@@ -112,60 +109,36 @@ impl PlaylistWidgetState {
     }
 }
 
-/// How many cells `text` takes on the screen.
-fn cells(text: &str) -> usize {
-    textwrap::core::display_width(text)
-}
-
-/// The start of `name` that is no wider than `width` cells.
-fn head(name: &str, width: usize) -> &str {
-    let mut used = 0;
-    for (index, char) in name.char_indices() {
-        used += cells(char.encode_utf8(&mut [0; 4]));
-        if used > width {
-            return &name[..index];
-        }
-    }
-    name
-}
-
-/// `name` in at most `width` cells: whole where it fits, else the start of
-/// it that fits before [`CUT`], without spaces of its own at its end. A
-/// width too small for a letter and the ending takes what fits of the name.
-fn fit(name: &str, width: usize) -> Cow<'_, str> {
-    if cells(name) <= width {
-        return Cow::Borrowed(name);
-    }
-    match head(name, width.saturating_sub(cells(CUT))).trim_end() {
-        "" => Cow::Borrowed(head(name, width)),
-        start => Cow::Owned(format!("{start}{CUT}")),
-    }
-}
-
 /// A video as a row of `width` cells: the mark of the playing video, its
 /// name, and the mark core gives it, if any, at the right edge. A name
-/// gives way to the mark: the name can be shown in full elsewhere.
-fn row(row: &PlaylistRow, selected: bool, width: usize, theme: Theme) -> Line<'static> {
-    let style = |tone| match selected {
+/// gives way to the mark: the name can be shown in full elsewhere. On a
+/// selected row the mark keeps its tone, on the cursor's ground.
+fn row(row: &PlaylistRow, selected: bool, width: usize, theme: Theme) -> Line<'_> {
+    let style = match selected {
         true => theme.cursor(),
-        false => theme.tone(tone),
+        false => theme.tone(row.tone()),
     };
     let playing = match row.playing {
         true => format!("{} ", PlaylistRow::PLAYING),
         false => String::new(),
     };
-    let mut room = width.saturating_sub(cells(&playing));
-    if let Some((mark, _)) = row.mark() {
-        room = room.saturating_sub(MARK_GAP + cells(mark));
-    }
-
-    let name = fit(&row.name, room);
-    let mut line = Line::from(Span::styled(format!("{playing}{name}"), style(row.tone())));
+    let room = width.saturating_sub(cells(&playing));
+    let name = Line::from(Span::styled(row.name.as_str(), style));
+    // the gap before a mark is the cell a cut name leaves after its end
+    let mut line = match row.mark() {
+        None => cut::fit(name, room),
+        Some((mark, _)) => cut::fit_before(name, room.saturating_sub(MARK_GAP + cells(mark))),
+    };
+    line.spans.insert(0, Span::styled(playing, style));
     if let Some((mark, tone)) = row.mark() {
         // the marks of all rows stand in one column
-        let gap = room.saturating_sub(cells(&name)) + MARK_GAP;
-        line.push_span(Span::styled(" ".repeat(gap), style(row.tone())));
-        line.push_span(Span::styled(mark, style(tone)));
+        let gap = width.saturating_sub(line.width() + cells(mark));
+        line.push_span(Span::styled(" ".repeat(gap), style));
+        let mark_style = match selected {
+            true => theme.on_cursor(tone),
+            false => theme.tone(tone),
+        };
+        line.push_span(Span::styled(mark, mark_style));
     }
     line
 }
@@ -189,18 +162,24 @@ impl StatefulWidget for PlaylistWidget {
         // between the borders, behind the column of the cursor
         let width = usize::from(area.width.saturating_sub(BORDERS)).saturating_sub(CURSOR.len());
         let nav = &state.nav_state;
+        // the cursor's row is the cursor's ground whole, and its spans keep
+        // their styles: the mark is drawn in its tone there
+        let item = |index, video| {
+            let item = ListItem::new(row(video, nav.selects(index), width, theme));
+            match nav.selected() == Some(index) {
+                true => item.style(theme.cursor()),
+                false => item,
+            }
+        };
         let playlist: Vec<ListItem> = state
             .rows
             .iter()
             .enumerate()
-            .map(|(index, video)| ListItem::new(row(video, nav.selects(index), width, theme)))
+            .map(|(i, v)| item(i, v))
             .collect();
 
         let playlist_len = playlist.len();
-        let list = List::new(playlist)
-            .block(block)
-            .highlight_style(theme.cursor())
-            .highlight_symbol(CURSOR);
+        let list = List::new(playlist).block(block).highlight_symbol(CURSOR);
 
         state.nav_state.render(list, area, buf);
 
@@ -214,6 +193,8 @@ impl StatefulWidget for PlaylistWidget {
 
 #[cfg(test)]
 mod tests {
+    use niketsu_core::ui::Tone;
+
     use super::*;
 
     fn video(name: &str, playing: bool, in_library: bool) -> PlaylistRow {
@@ -260,30 +241,23 @@ mod tests {
     }
 
     #[test]
-    fn a_cut_name_ends_in_one_space_and_the_dots() {
+    fn a_cut_name_leaves_a_cell_free_at_the_end_of_its_row() {
         let long = video("a name that is much too long for its row.mkv", false, true);
-        let said = text(&long, 16);
-        assert_eq!(said, "a name that is …");
-        assert_eq!(cells(&said), 16);
-        // the space the cut falls behind is not a second one
+        assert_eq!(text(&long, 19), "a name that is m …");
         assert_eq!(text(&long, 17), "a name that is …");
-        assert!(!text(&long, 9).contains("  "));
+        let playing = video("a name that is much too long for its row.mkv", true, true);
+        assert_eq!(text(&playing, 21), "▶ a name that is m …");
     }
 
     #[test]
-    fn a_name_is_cut_by_what_it_takes_on_the_screen() {
-        // a wide character takes two cells, an accented one a single one
-        assert_eq!(fit("映画の夜.mkv", 6), "映画 …");
-        assert_eq!(fit("映画の夜.mkv", 5), "映 …");
-        assert_eq!(fit("Señorita", 6), "Seño …");
-        assert_eq!(fit("short", 40), "short");
-        assert_eq!(fit("short", 5), "short");
-    }
-
-    #[test]
-    fn a_width_too_small_for_a_letter_and_the_dots_takes_the_name_alone() {
-        assert_eq!(fit("short", 2), "sh");
-        assert_eq!(fit("short", 0), "");
-        assert_eq!(fit("映画", 2), "映");
+    fn the_mark_keeps_its_tone_under_the_cursor() {
+        let theme = Theme::default();
+        let lost = video("ep1.mkv", false, false);
+        let line = row(&lost, true, 20, theme);
+        let mark = line.spans.last().expect("the mark");
+        assert_eq!(mark.content, "!");
+        assert_eq!(mark.style, theme.on_cursor(Tone::Warning));
+        assert_eq!(mark.style.bg, theme.cursor().bg);
+        assert_eq!(line.spans[1].style, theme.cursor());
     }
 }

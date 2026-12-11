@@ -367,6 +367,10 @@ impl UserRow {
 }
 
 /// A video of the playlist, as a row of it.
+/// What a name too long for its row ends in, in every list of both front
+/// ends, so that a name that is cut shows as cut.
+pub const CUT_NAME_END: &str = "…";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistRow {
     pub name: String,
@@ -1072,8 +1076,10 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_shares_no_glyph_with_the_playing_video() {
+    fn the_mark_shares_no_glyph_with_the_playing_video_or_a_cut_name() {
         assert_ne!(PlaylistRow::NOT_IN_LIBRARY_MARK, PlaylistRow::PLAYING);
+        let marks = [PlaylistRow::NOT_IN_LIBRARY_MARK, PlaylistRow::PLAYING];
+        assert!(!marks.contains(&CUT_NAME_END));
     }
 
     #[test]
