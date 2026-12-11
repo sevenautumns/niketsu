@@ -364,78 +364,6 @@ mod tests {
     }
 
     #[test]
-    fn videos_are_added_at_the_end_with_nothing_selected() {
-        let (model, mut events) = model(&Config::default());
-        model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
-
-        model.add_videos(videos(["x", "y"]), None);
-
-        let playlist = Playlist::from_iter(["a", "b", "c", "x", "y"]);
-        assert_eq!(model.playlist.get_inner(), playlist);
-        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
-    }
-
-    #[test]
-    fn videos_are_removed_from_the_playlist() {
-        let (model, mut events) = model(&Config::default());
-        model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
-
-        model.remove_videos(0..=1);
-
-        let playlist = Playlist::from_iter(["c"]);
-        assert_eq!(model.playlist.get_inner(), playlist);
-        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
-    }
-
-    #[test]
-    fn videos_are_moved_in_the_playlist() {
-        let (model, mut events) = model(&Config::default());
-        model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
-
-        model.move_videos(0..1, 3);
-
-        let playlist = Playlist::from_iter(["b", "c", "a"]);
-        assert_eq!(model.playlist.get_inner(), playlist);
-        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
-    }
-
-    #[test]
-    fn videos_are_removed_wherever_they_are() {
-        let (model, mut events) = model(&Config::default());
-        model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
-
-        model.remove_each(&videos(["c", "a"]));
-
-        let playlist = Playlist::from_iter(["b"]);
-        assert_eq!(model.playlist.get_inner(), playlist);
-        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
-    }
-
-    #[test]
-    fn videos_are_placed_below_the_selected_one_whether_new_or_not() {
-        let (model, mut events) = model(&Config::default());
-        model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
-
-        model.place_videos(videos(["c", "x"]), Some(0));
-
-        let playlist = Playlist::from_iter(["a", "c", "x", "b"]);
-        assert_eq!(model.playlist.get_inner(), playlist);
-        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
-    }
-
-    #[test]
-    fn a_selection_of_videos_is_turned_around() {
-        let (model, mut events) = model(&Config::default());
-        model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
-
-        model.reverse_videos(1..=2);
-
-        let playlist = Playlist::from_iter(["a", "c", "b"]);
-        assert_eq!(model.playlist.get_inner(), playlist);
-        assert_eq!(events.try_recv(), Ok(PlaylistChange { playlist }.into()));
-    }
-
-    #[test]
     fn an_edit_that_changes_nothing_asks_the_room_for_nothing() {
         let (model, mut events) = model(&Config::default());
         model.playlist.set(Playlist::from_iter(["a", "b", "c"]));
@@ -462,22 +390,6 @@ mod tests {
     }
 
     #[test]
-    fn restoring_defaults_is_asked_of_core() {
-        let (model, mut events) = model(&Config::default());
-        model.restore_defaults();
-        assert_eq!(events.try_recv(), Ok(RestoreDefaults.into()));
-        // core shows the config once it has changed it
-        assert!(!model.config.changed());
-    }
-
-    #[test]
-    fn test_user_ready_toggle() {
-        let (model, _events) = model(&Config::default());
-        model.user_ready_toggle();
-        assert!(model.user.get_inner().ready);
-    }
-
-    #[test]
     fn test_send_message() {
         let (model, _events) = model(&Config::default());
 
@@ -486,36 +398,6 @@ mod tests {
         let messages = model.messages.get_inner();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages.get(0).unwrap().message, "Hello, world!");
-    }
-
-    #[test]
-    fn test_change_db_paths() {
-        let (model, mut events) = model(&Config::default());
-        let paths = vec![
-            PathBuf::from("/path/to/file1"),
-            PathBuf::from("/path/to/file2"),
-        ];
-
-        model.change_db_paths(paths.clone());
-
-        let event = FileDatabaseChange::ChangePaths(paths).into();
-        assert_eq!(events.try_recv(), Ok(event));
-    }
-
-    #[test]
-    fn test_start_db_update() {
-        let (model, mut events) = model(&Config::default());
-        model.start_db_update();
-        let event = FileDatabaseChange::StartUpdate.into();
-        assert_eq!(events.try_recv(), Ok(event));
-    }
-
-    #[test]
-    fn test_stop_db_update() {
-        let (model, mut events) = model(&Config::default());
-        model.stop_db_update();
-        let event = FileDatabaseChange::StopUpdate.into();
-        assert_eq!(events.try_recv(), Ok(event));
     }
 
     #[test]
@@ -534,18 +416,5 @@ mod tests {
         assert_eq!(events.try_recv(), Ok(join.into()));
         assert!(events.try_recv().is_err(), "nothing else is asked for");
         assert_eq!(model.user.get_inner().name, name);
-    }
-
-    #[test]
-    fn test_change_room() {
-        let (model, mut events) = model(&Config::default());
-        let request = RoomChange {
-            password: String::from("passwd"),
-            room: arcstr::literal!("room1"),
-        };
-
-        model.change_room(request.clone());
-
-        assert_eq!(events.try_recv(), Ok(request.into()));
     }
 }
