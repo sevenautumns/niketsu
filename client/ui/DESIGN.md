@@ -247,8 +247,11 @@ says it once it has answered, not while it looks.
   for what a hover over a control says, at most.
 - All of these, the colour of a tone, the button roles and the frames are in
   `styling.rs`, and nowhere else. A tone is a colour of the theme's palette,
-  moved away from the ground it stands on until it reads as text; `Muted`
-  is the text colour, fainter.
+  moved away from the ground it stands on until it reads as text: by a
+  contrast of 3:1, as WCAG asks of large text and the parts of an
+  interface, so that a theme keeps its own colour wherever it reads that
+  well. Plain text that is moved is held to 4.5:1. `Muted` is the text
+  colour, fainter.
 - Borders frame the panes of the main window and the modal surface. Nothing
   bordered sits inside something bordered; inside a pane, space and headings
   separate. The library is one row above the panes and has no frame.

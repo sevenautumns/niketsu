@@ -54,20 +54,25 @@ pub const BOLD: Font = Font {
 /// content.
 const MUTED: f32 = 0.6;
 
-/// How much brighter text is than its ground, or darker, before it counts
-/// as read with ease: the contrast WCAG asks of body text.
+/// How much brighter plain text is than its ground, or darker, before it
+/// counts as read with ease: the contrast WCAG asks of body text.
 const LEGIBLE: f32 = 4.5;
+/// The same for text in a colour of the theme, a tone that is not plain:
+/// the contrast WCAG asks of large text and of the parts of an interface.
+/// Its colour says as much as its words, and a theme keeps its own colour
+/// wherever it reads that well.
+const LEGIBLE_HUE: f32 = 3.0;
 /// How far a colour is moved from the ground at a time to get there, and
 /// how often at most.
 const STEP: f32 = 0.05;
 const STEPS: usize = 10;
 
-/// A colour of the theme as the colour of text on `ground`. A theme picks
-/// its colours for the ground of a button, and some are too close to a
-/// ground to be read on it: those are moved away from it, and keep their
-/// hue as far as they can.
-fn legible(ground: Color, colour: Color) -> Color {
-    let reads = |colour: Color| colour.relative_contrast(ground) >= LEGIBLE;
+/// A colour of the theme as the colour of text on `ground`, read with the
+/// contrast `least`. A theme picks its colours for the ground of a button,
+/// and some are too close to a ground to be read on it: those are moved
+/// away from it, and keep their hue as far as they can.
+fn legible(ground: Color, colour: Color, least: f32) -> Color {
+    let reads = |colour: Color| colour.relative_contrast(ground) >= least;
     let away = match is_dark(ground) {
         true => lighten,
         false => darken,
@@ -112,7 +117,7 @@ fn row(theme: &Theme, picked: bool) -> Pair {
         true => {
             let ground = theme.extended_palette().primary.weak;
             Pair {
-                text: legible(ground.color, ground.text),
+                text: legible(ground.color, ground.text, LEGIBLE),
                 ..ground
             }
         }
@@ -143,7 +148,7 @@ pub fn pointed_ground(theme: &Theme) -> Color {
 /// of where it stands.
 fn colour(theme: &Theme, tone: Tone, ground: Pair) -> Option<Color> {
     let palette = theme.palette();
-    let of_theme = |colour| Some(legible(ground.color, colour));
+    let of_theme = |colour| Some(legible(ground.color, colour, LEGIBLE_HUE));
     match tone {
         Tone::Normal => None,
         Tone::Muted => Some(ground.text.scale_alpha(MUTED)),
@@ -314,9 +319,14 @@ pub fn progress(theme: &Theme) -> progress_bar::Style {
     }
 }
 
-/// The colour of the line that shows where a dragged video lands.
+/// The colour of the line that shows where a dragged video lands: the
+/// accent's, held as its tone is.
 pub fn insert_hint(theme: &Theme) -> Color {
-    legible(theme.palette().background, theme.palette().primary)
+    legible(
+        theme.palette().background,
+        theme.palette().primary,
+        LEGIBLE_HUE,
+    )
 }
 
 /// How much of the knob of a switch that is on shows while the pointer is
@@ -353,6 +363,15 @@ mod tests {
     /// is Solarized Light's on its window, 2.2.
     const FAINT: f32 = 2.0;
 
+    /// The contrast text in `tone` is held to.
+    fn least(tone: Tone) -> f32 {
+        match tone {
+            Tone::Normal => LEGIBLE,
+            Tone::Muted => FAINT,
+            Tone::Accent | Tone::Good | Tone::Warning | Tone::Error => LEGIBLE_HUE,
+        }
+    }
+
     /// `colour` as it shows on `ground`: what shows through it mixed in.
     fn on(colour: Color, ground: Color) -> Color {
         let a = colour.a;
@@ -370,11 +389,10 @@ mod tests {
     }
 
     /// Every theme whose text in `tone`, as mapped for the ground `of`
-    /// gives it, reads worse than `least` on that ground or on the one
-    /// `also` gives, with how well it reads there.
+    /// gives it, reads worse than the tone is held to on that ground or on
+    /// the one `also` gives, with how well it reads there.
     fn unread(
         tone: Tone,
-        least: f32,
         of: impl Fn(&Theme) -> Pair,
         also: impl Fn(&Theme) -> Color,
     ) -> Vec<(String, f32)> {
@@ -386,7 +404,7 @@ mod tests {
         Theme::ALL
             .iter()
             .map(|theme| (theme.to_string(), worst(theme)))
-            .filter(|(_, contrast)| *contrast < least)
+            .filter(|(_, contrast)| *contrast < least(tone))
             .collect()
     }
 
@@ -397,33 +415,26 @@ mod tests {
 
     #[test]
     fn every_tone_of_every_theme_reads_on_the_window() {
-        for tone in HUES {
-            assert_eq!(
-                unread(tone, LEGIBLE, window, itself(window)),
-                vec![],
-                "{tone:?}"
-            );
+        for tone in HUES.into_iter().chain([Tone::Muted]) {
+            assert_eq!(unread(tone, window, itself(window)), vec![], "{tone:?}");
         }
-        assert_eq!(unread(Tone::Muted, FAINT, window, itself(window)), vec![]);
     }
 
     #[test]
     fn every_tone_of_every_theme_reads_on_a_picked_row() {
         let picked = |theme: &Theme| row(theme, true);
         let alone = |theme: &Theme| row_ground(theme, true);
-        for tone in HUES.into_iter().chain([Tone::Normal]) {
-            assert_eq!(unread(tone, LEGIBLE, picked, alone), vec![], "{tone:?}");
+        for tone in HUES.into_iter().chain([Tone::Normal, Tone::Muted]) {
+            assert_eq!(unread(tone, picked, alone), vec![], "{tone:?}");
         }
-        assert_eq!(unread(Tone::Muted, FAINT, picked, alone), vec![]);
     }
 
     #[test]
     fn every_tone_of_every_theme_reads_on_a_row_under_the_pointer_and_off_it() {
         let window = |theme: &Theme| theme.palette().background;
-        for tone in HUES {
-            assert_eq!(unread(tone, LEGIBLE, pointed, window), vec![], "{tone:?}");
+        for tone in HUES.into_iter().chain([Tone::Muted]) {
+            assert_eq!(unread(tone, pointed, window), vec![], "{tone:?}");
         }
-        assert_eq!(unread(Tone::Muted, FAINT, pointed, window), vec![]);
     }
 
     #[test]
@@ -449,27 +460,33 @@ mod tests {
     fn a_colour_that_reads_already_stays_as_the_theme_has_it() {
         let theme = Theme::Light;
         let ground = theme.palette().background;
-        assert_eq!(legible(ground, Color::BLACK), Color::BLACK);
+        assert_eq!(legible(ground, Color::BLACK, LEGIBLE), Color::BLACK);
+    }
+
+    #[test]
+    fn a_tone_that_reads_at_three_to_one_keeps_the_colour_of_the_theme() {
+        let theme = Theme::Dark;
+        let picked = row(&theme, true);
+        let warning = theme.palette().warning;
+        assert!(warning.relative_contrast(picked.color) < LEGIBLE);
+        assert_eq!(colour(&theme, Tone::Warning, picked), Some(warning));
     }
 
     #[test]
     fn every_tone_of_every_theme_reads_on_a_modal() {
-        for tone in HUES.into_iter().chain([Tone::Normal]) {
-            assert_eq!(
-                unread(tone, LEGIBLE, surface, itself(surface)),
-                vec![],
-                "{tone:?}"
-            );
+        for tone in HUES.into_iter().chain([Tone::Normal, Tone::Muted]) {
+            assert_eq!(unread(tone, surface, itself(surface)), vec![], "{tone:?}");
         }
-        assert_eq!(unread(Tone::Muted, FAINT, surface, itself(surface)), vec![]);
     }
 
     #[test]
     fn a_colour_too_close_to_its_ground_is_moved_until_it_reads() {
         for theme in Theme::ALL {
             let ground = theme.palette().background;
-            let moved = legible(ground, ground);
-            assert!(moved.relative_contrast(ground) >= LEGIBLE, "{theme}");
+            for least in [LEGIBLE, LEGIBLE_HUE] {
+                let moved = legible(ground, ground, least);
+                assert!(moved.relative_contrast(ground) >= least, "{theme}");
+            }
         }
     }
 
