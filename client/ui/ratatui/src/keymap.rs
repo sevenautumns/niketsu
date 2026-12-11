@@ -109,6 +109,9 @@ pub enum Context {
     SettingsKeepSharing,
     SettingsTheme,
     LibraryFolders,
+    /// Browsing for a folder in the library folders: the list under the
+    /// field has the keyboard.
+    FolderBrowser,
     SearchLibrary,
     SearchPlaylist,
     Recently,
@@ -133,11 +136,13 @@ impl Context {
 
     /// The tab of the help this context is listed on: its own, or that of
     /// the context it is a part of, or for the filter of the help the
-    /// help's own. The filter is no part of the help: the keys of the help
-    /// do not hold while it is typed into.
+    /// help's own, and for the browser of the library folders theirs. The
+    /// two are no part of where they are listed: the keys there do not
+    /// hold in them.
     pub const fn listed_on(self) -> Context {
         match (self, self.within()) {
             (Context::HelpFilter, _) => Context::Help,
+            (Context::FolderBrowser, _) => Context::LibraryFolders,
             (_, Some(whole)) => whole,
             (context, None) => context,
         }
@@ -159,6 +164,7 @@ impl Context {
             | Context::SettingsKeepSharing
             | Context::SettingsTheme => Action::OpenSettings.label(),
             Context::LibraryFolders => Action::OpenLibraryFolders.title(),
+            Context::FolderBrowser => Action::BrowseFolders.label(),
             Context::SearchLibrary => Action::SearchLibrary.label(),
             Context::SearchPlaylist => Action::SearchPlaylist.label(),
             Context::Recently => Action::ShowRecentlyAdded.title(),
@@ -207,6 +213,13 @@ impl Binding {
             .collect::<Vec<_>>()
             .join(separator)
     }
+
+    /// Whether the help says this binding already where it lists
+    /// `before`: the same action, triggered by keys that `before` has too.
+    fn said_by(&self, before: &Binding) -> bool {
+        let has = |key| before.keys.contains(key) || before.back.contains(key);
+        self.action == before.action && self.keys.iter().chain(self.back).all(has)
+    }
 }
 
 /// A binding the help shows.
@@ -238,6 +251,14 @@ const fn step(
     Binding {
         back,
         ..show(context, keys, action)
+    }
+}
+
+/// `binding`, which the help shows and the footer does not.
+const fn in_help_only(binding: Binding) -> Binding {
+    Binding {
+        in_footer: false,
+        ..binding
     }
 }
 
@@ -347,11 +368,27 @@ pub const KEYMAP: &[Binding] = &[
     // the library folders: every other key is typed
     show(C::LibraryFolders, &[K::Enter], A::AddLibraryFolder),
     show(C::LibraryFolders, &[K::Ctrl('d')], A::RemoveLibraryFolder),
-    step(C::LibraryFolders, &[K::ShiftTab], &[K::Tab], A::Complete),
+    show(C::LibraryFolders, &[K::Ctrl('b')], A::BrowseFolders),
+    // as in a shell: the footer has no room for it at 80 columns
+    in_help_only(step(
+        C::LibraryFolders,
+        &[K::ShiftTab],
+        &[K::Tab],
+        A::Complete,
+    )),
     bind(C::LibraryFolders, &[K::Up], A::MoveUp),
     bind(C::LibraryFolders, &[K::Down], A::MoveDown),
     bind(C::LibraryFolders, &[K::Ctrl('f')], A::ShowFullName),
     show(C::LibraryFolders, &[K::Esc], A::Back),
+    // browsing for a folder: the list under the field has the keyboard, and
+    // every other key goes back to typing
+    bind(C::FolderBrowser, &[K::Up], A::MoveUp),
+    bind(C::FolderBrowser, &[K::Down], A::MoveDown),
+    show(C::FolderBrowser, &[K::Left], A::MoveLeft),
+    show(C::FolderBrowser, &[K::Right], A::MoveRight),
+    show(C::FolderBrowser, &[K::Enter], A::AddLibraryFolder),
+    show(C::FolderBrowser, &[K::Esc], A::Back),
+    bind(C::FolderBrowser, &[K::Ctrl('f')], A::ShowFullName),
     // searching the library: every other key is typed
     show(C::SearchLibrary, &[K::Enter], A::AddToPlaylist),
     show(C::SearchLibrary, &[K::Ctrl('x')], A::ExtendSelection),
@@ -464,13 +501,21 @@ static TYPED: LazyLock<Vec<Binding>> = LazyLock::new(|| {
 });
 
 /// The bindings the help lists under `tab`: its own and those of its parts,
-/// in the order of the keymap. The command line's are followed by every
-/// action that can be typed into it.
+/// in the order of the keymap, each once: a binding a row above it says
+/// already is left out. The command line's are followed by every action
+/// that can be typed into it.
 pub fn listed(tab: Context) -> impl Iterator<Item = &'static Binding> {
+    let on_tab = move |binding: &&Binding| binding.context.listed_on() == tab;
+    let said_above = move |at: usize, binding: &Binding| {
+        let mut above = KEYMAP[..at].iter().filter(on_tab);
+        above.any(|before| binding.said_by(before))
+    };
     let typed = TYPED.iter().filter(move |_| tab == Context::CommandLine);
     KEYMAP
         .iter()
-        .filter(move |binding| binding.context.listed_on() == tab)
+        .enumerate()
+        .filter(move |(at, binding)| on_tab(binding) && !said_above(*at, binding))
+        .map(|(_, binding)| binding)
         .chain(typed)
 }
 
@@ -536,6 +581,7 @@ mod tests {
             Context::Recently,
             Context::SavedPlaylists,
             Context::LibraryFolders,
+            Context::FolderBrowser,
         ];
         for list in lists {
             let shows = bindings(list).find(|binding| binding.action == Action::ShowFullName);
@@ -545,6 +591,29 @@ mod tests {
                 assert_eq!(back, Some((Action::Back, Step::Forward)), "{list:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_help_lists_a_key_once_per_tab() {
+        for tab in Context::tabs() {
+            let rows: Vec<&Binding> = listed(tab).collect();
+            for (at, binding) in rows.iter().enumerate() {
+                let again = rows[..at].iter().any(|before| binding.said_by(before));
+                assert!(!again, "{binding:?} is listed twice on {tab:?}");
+            }
+        }
+        // browsing adds to the library folders' tab only what is its own
+        let library_folders: Vec<Action> = listed(Context::LibraryFolders)
+            .map(|binding| binding.action)
+            .collect();
+        let once = |action| library_folders.iter().filter(|a| **a == action).count();
+        assert_eq!(once(Action::MoveUp), 1);
+        assert_eq!(once(Action::AddLibraryFolder), 1);
+        assert_eq!(once(Action::MoveLeft), 1);
+        assert_eq!(once(Action::MoveRight), 1);
+        // the same key to other words is listed
+        let help: Vec<Action> = listed(Context::Help).map(|b| b.action).collect();
+        assert!(help.contains(&Action::Confirm));
     }
 
     #[test]

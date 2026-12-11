@@ -23,7 +23,7 @@ use crate::widget::operation::reveal;
 use crate::widget::playlist::message::AddVideo;
 use crate::widget::search::Search;
 use crate::widget::search::message::{SavedPlaylistsRead, search};
-use crate::widget::{help, playlist, settings};
+use crate::widget::{browse, help, playlist, settings};
 
 /// The answer to an action the window does not offer: an extra of the TUI,
 /// or a way to move around that the window leaves to the mouse. For an
@@ -210,6 +210,11 @@ impl ViewModel {
                         self.change_folders(folders);
                     }
                 }
+                _ => self.open_settings(),
+            },
+            // the system's dialog, from the button beside "Add folder"
+            Action::BrowseFolders => match place {
+                Place::Settings => return Ok(browse::open(self)),
                 _ => self.open_settings(),
             },
             // which folder is said by the button on its row, `RemoveFolder`

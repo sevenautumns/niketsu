@@ -76,7 +76,7 @@ core set, with the same words and the same result. *How* it is triggered
 | Join a room (username, room, password); asked for on start unless joining automatically | yes | yes |
 | See whether you are in a room, and which | yes | yes |
 | Settings: relay, port, join on start, keep sharing | yes | yes |
-| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab | yes | yes |
+| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes |
 | Library: file count, scan progress, rescan, stop | yes | yes |
 | Search the library, matches marked | yes | yes |
 | Add from search: several at once | yes | yes |
@@ -214,6 +214,12 @@ stays until something is typed. What is added for what was typed is
 decided once (`niketsu_core::ui::folder_to_add`): the path without the
 spaces around it and a separator at its end, its `~` written out;
 nothing for an empty line or a folder that is there already.
+**Browse** picks a folder without typing it: the window opens the
+system's dialog for a folder, and the TUI browses the folders it lists
+under the field, from the folder typed, or from the home folder while
+nothing is (`niketsu_core::ui::browse_from`), into a folder (`inside`)
+and out of it (`above`). Nothing of it asks the disk more than the list
+does. The folder picked is added as a typed one is.
 
 **A name too long for its row is cut, the same way in every list of both
 front ends**: the start of it that fits, without spaces at its end, a
@@ -351,8 +357,12 @@ says it once it has answered, not while it looks.
 - The settings are one modal: the join form, whose button "Join room" is
   the one primary button, then what niketsu keeps, in the order of the
   TUI's settings, then the library folders, each with its button to remove
-  it and below them a field to add one. Restore defaults and Back are at
-  its top. Nothing in it asks to be saved.
+  it and below them a field to add one, with "Add folder" and "Browse"
+  beside it. Restore defaults and Back are at its top. Nothing in it asks
+  to be saved.
+- "Browse" opens the system's dialog for a folder, titled "Add folder",
+  and is disabled while it is open. A dialog closed without a pick, or
+  one that could not be opened, adds nothing and says nothing.
 - Below the field of the folders are the folders what is typed may go on
   to, as rows of a list; the one filled in last is picked. Tab in the field
   fills in the next of them, and a click on one fills it in.
@@ -407,7 +417,19 @@ says it once it has answered, not while it looks.
 - In the library folders the folders what is typed may go on to are listed
   under the field, below a rule that counts them, in at most half of the
   rows below the field; the library folders keep the rest. Tab fills in the
-  next of them and Shift+Tab the one before, as on the command line.
+  next of them and Shift+Tab the one before, as on the command line. The
+  help says so and the footer does not, as a shell does not: at 80 columns
+  it has room for the keys that are the overlay's own up to "Esc: Back".
+- Ctrl+B in the library folders, and `browse` on the command line, browse
+  for a folder: a mode of the overlay, in which the list under the field
+  has the keyboard. As in a file manager, the field holds the folder whose
+  folders are listed, and the cursor lands on the first of them; a folder
+  with none lists no row. Up and Down move the cursor, Right goes into the
+  folder under it and Left out of the one listed, the cursor on the folder
+  just left, as a file manager has the folder above to the left. Enter
+  adds the folder under the cursor, or with none the one listed. Esc goes
+  back to typing, the field holding the folder listed and no row under the
+  cursor, and so does any other key, which then does what it does there.
 - The recently added videos are an overlay, as they are a modal in the
   window: opened from the menu and by `recent` on the command line, and
   on a time span typed there (`span past week`). Left and Right step
@@ -422,7 +444,11 @@ says it once it has answered, not while it looks.
   as the name, and wrapped where the screen is not.
 - The row under a cursor has `>` in front, in a list and in a form. In a
   list it is `Accent` and bold, on a ground of its own that is not the
-  background in any theme, and so are the rows of a selection. The chat
+  background in any theme, and so are the rows of a selection. Where a
+  list has the keyboard beside another list, as while a folder is browsed
+  for beside the library folders, the other keeps its cursor on that
+  ground in the `Normal` tone, not bold, so that the one that moves is
+  plain. The chat
   and the users show their cursor only while entered, so the newest chat
   line keeps its tone. A list that has rows has a cursor: a pane that is
   entered is entered on a row, and the first key moves from it.
@@ -435,7 +461,8 @@ says it once it has answered, not while it looks.
 - A name a list cuts (§7) is shown in full, for the row under the cursor,
   in an overlay that lies on the list: by `f` where a letter is not typed
   (the playlist, the recently added videos), by Ctrl+F where it is (the
-  searches, the saved playlists, the library folders), as Extend selection
+  searches, the saved playlists, the library folders and the folder browsed
+  to), as Extend selection
   is `x` and Ctrl+X. Leaving it leads back to the list as it was.
 - What a frame says besides its title is on its right: the room on the
   users, the time span on the recently added videos, "Sharing" on the
@@ -450,7 +477,10 @@ says it once it has answered, not while it looks.
 - A scrollbar is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says
-  what the action under the cursor does. `/` types into its filter, which
+  what the action under the cursor does. A tab says a key once: a binding
+  of a part of its context (the filter of the help, browsing for a folder)
+  whose action a row above has, by the same keys or more, is not listed
+  again; the same key for another action is. `/` types into its filter, which
   says so while nothing is typed, and lists the bindings of every tab that
   fit what is typed, each with its tab, as core decides it; Enter keeps
   the filter and Esc drops it, and Up and Down move again once it is

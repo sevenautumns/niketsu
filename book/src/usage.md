@@ -47,9 +47,9 @@ enter the same room whenever it starts, without being asked.
 ## Library
 
 Your library is the videos niketsu found in your library folders. Add a folder
-under **Library folders** in the settings (**Choose library folders** on the
-command line); niketsu scans it at once. **Rescan
-library** scans again after you have added or moved videos.
+under **Library folders** in the settings (**Choose library folders** in the
+terminal's menu, `folders` on its command line); niketsu scans it at once.
+**Rescan library** scans again after you have added or moved videos.
 
 While you type a folder, the folders it can go on to are listed below the
 field: `~/vid` lists the folders of your home folder whose names fit `vid`,
@@ -57,6 +57,15 @@ those that start with it first.
 `Tab` fills in the next of them; in the window a click fills one in as well,
 and in the terminal `Shift+Tab` fills in the one before. A folder whose name
 starts with a dot is listed once you type the dot.
+
+**Browse** picks a folder without typing it. In the window it opens your
+system's dialog for a folder. In the terminal it is `Ctrl+B` in the library
+folders, or `browse` on the command line: the folders of the one you typed,
+or of your home folder, are listed below the field, the cursor on the first.
+`Up` and `Down` move through them, `Right` goes into a folder and `Left` out of
+it, the cursor back on the folder you left. `Enter` adds the folder under the
+cursor, or, in a folder with none in it, that folder. `Esc` goes back to
+typing, with the folder you were in in the field.
 
 A video is known by its file name. Two users watch the same video when each
 has a file of that name in their library, whatever folder it is in.

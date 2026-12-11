@@ -16,6 +16,7 @@ use tracing::debug;
 use crate::perform::Place;
 use crate::shortcuts::{self, Key};
 use crate::view::ViewModel;
+use crate::widget::browse::FolderPicked;
 use crate::widget::chat::message::{MessageInput, ScrollMessages};
 use crate::widget::help::{HelpFilter, HelpSection};
 use crate::widget::operation::typing;
@@ -60,6 +61,7 @@ pub enum Message {
     FolderInput,
     FoldersFound,
     PickFolder,
+    FolderPicked,
     RemoveFolder,
     ThemeChange,
     // the playlist

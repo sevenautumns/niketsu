@@ -31,6 +31,7 @@ use crate::message::{KeyPress, MessageHandler, ModelChanged, ShiftHeld};
 use crate::perform::Place;
 use crate::shortcuts::Key;
 use crate::styling::text_size;
+use crate::widget::browse::{self, FolderPicker};
 use crate::widget::help::HelpState;
 use crate::widget::operation::reveal;
 use crate::widget::search::message::{SavedPlaylistsRead, search as search_for};
@@ -60,6 +61,8 @@ pub struct ViewModel {
     /// Where the saved playlists are read from, as they start and as
     /// their list opens.
     pub read_saved: SavedReader,
+    /// What asks the user for a library folder: the system's dialog.
+    pub pick_folder: FolderPicker,
     /// Whether the help lies on the window.
     pub help: HelpState,
     pub panes: pane_grid::State<PaneKind>,
@@ -101,6 +104,7 @@ impl ViewModel {
             saved_playlists_widget_state: Default::default(),
             saved_playlists: Default::default(),
             read_saved: flags.read_saved,
+            pick_folder: flags.pick_folder,
             help: HelpState::default(),
             panes,
             selects_several: false,
@@ -301,6 +305,8 @@ pub struct Flags {
     pub ui_model: UiModel,
     /// Where the saved playlists are read from.
     pub read_saved: SavedReader,
+    /// What asks the user for a library folder.
+    pub pick_folder: FolderPicker,
 }
 
 pub struct View {
@@ -320,6 +326,7 @@ impl View {
             save_iced_config: IcedConfig::save,
             ui_model: ui.model().clone(),
             read_saved: PlaylistBrowser::read,
+            pick_folder: browse::system,
         };
         let view = Box::pin(async {
             iced::application(

@@ -17,6 +17,7 @@ toml.workspace = true
 serde_with = "3.0"
 iced = { version = "0.14", features = ["tokio", "advanced"] }
 futures = "0.3"
+rfd = "0.18"
 
 [dev-dependencies]
 iced_test = "0.14"

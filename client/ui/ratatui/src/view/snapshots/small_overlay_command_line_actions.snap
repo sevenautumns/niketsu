@@ -2,17 +2,18 @@
 source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Command line──────────────────────────────────────────────────────────────┐
-│join      ready        say          share    unshare    stream    play    │
-│rm        mv           add          clip     extend     find      playing │
-│goto      undo         redo         folders  addfolder  rmfolder  rescan  │
-│stopscan  search       recent       span     saved      settings  relay   │
-│port      joinonstart  keepsharing  theme    defaults   help      filter  │
-│menu      copy         paste        reverse  copyname   fullname  quit    │
-└──────────────────────────────────────────────────────────────────────(42)┘
+│join    ready     say          share        unshare    stream    play     │
+│rm      mv        add          clip         extend     find      playing  │
+│goto    undo      redo         folders      addfolder  browse    rmfolder │
+│rescan  stopscan  search       recent       span       saved     settings │
+│relay   port      joinonstart  keepsharing  theme      defaults  help     │
+│filter  menu      copy         paste        reverse    copyname  fullname │
+│quit                                                                      │
+└──────────────────────────────────────────────────────────────────────(43)┘
 : Name of an action
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 13..76 fg:Magenta
-  1-6  0..1 fg:Magenta | 75..76 fg:Magenta
-    7  0..71 fg:Magenta | 71..75 fg:DarkGray | 75..76 fg:Magenta
-    8  1..2 fg:Magenta REVERSED | 2..80 fg:DarkGray
+  1-7  0..1 fg:Magenta | 75..76 fg:Magenta
+    8  0..71 fg:Magenta | 71..75 fg:DarkGray | 75..76 fg:Magenta
+    9  1..2 fg:Magenta REVERSED | 2..80 fg:DarkGray

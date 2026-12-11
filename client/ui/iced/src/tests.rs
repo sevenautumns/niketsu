@@ -58,6 +58,7 @@ use crate::perform::{Place, Unsupported};
 use crate::shortcuts::{Key, Section};
 use crate::styling::text_size;
 use crate::view::{Flags, ViewModel};
+use crate::widget::browse::FolderPicked;
 use crate::widget::chat::message::MessageInput;
 use crate::widget::chat::{self};
 use crate::widget::help::{self, HelpSection};
@@ -97,6 +98,18 @@ thread_local! {
     /// The saved playlists the window of this test reads, in place of the
     /// user's data folder.
     static SAVED_PLAYLISTS: RefCell<PlaylistBrowser> = RefCell::default();
+}
+
+thread_local! {
+    /// The folder the dialog of this test answers, in place of the
+    /// system's dialog: none, as if it was closed without a pick.
+    static PICKED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+/// Asks for a folder as the system's dialog does, and answers this test's.
+fn pick_folder() -> BoxFuture<'static, Option<PathBuf>> {
+    let picked = PICKED.with_borrow(Clone::clone);
+    Box::pin(async move { picked })
 }
 
 /// Reads the saved playlists of this test. It is called on the test's
@@ -281,6 +294,7 @@ impl Window {
     fn started(config: Config) -> Self {
         SAVED.with_borrow_mut(Vec::clear);
         SAVED_PLAYLISTS.take();
+        PICKED.take();
         let core = UserInterface::new(&config);
         let renderer = iced::Renderer::new(Font::DEFAULT, text_size::BODY.into(), None);
         let renderer = futures::executor::block_on(renderer).expect("a renderer without a window");
@@ -289,6 +303,7 @@ impl Window {
             save_iced_config: save,
             ui_model: core.model().clone(),
             read_saved,
+            pick_folder,
         });
         Self {
             view_model,
@@ -752,7 +767,10 @@ async fn the_settings_say_only_what_core_has_words_for() {
     for folder in &config.media_dirs {
         expected.extend([folder.as_str(), Action::RemoveLibraryFolder.label()]);
     }
-    expected.push(Action::AddLibraryFolder.label());
+    expected.extend([
+        Action::AddLibraryFolder.label(),
+        Action::BrowseFolders.label(),
+    ]);
 
     // the modal lies on the window: its texts are the last ones
     let texts = window.texts();
@@ -981,6 +999,61 @@ async fn a_library_folder_is_asked_for_as_it_is_added_or_removed() {
 
     window.send(RemoveFolder(7)).await;
     assert_eq!(window.asked(), [], "no folder is there");
+}
+
+#[tokio::test]
+async fn a_folder_picked_in_the_dialog_is_added_as_a_typed_one() {
+    let mut window = Window::started(config());
+    let folders = |folders: &[&str]| {
+        let paths = folders.iter().map(PathBuf::from).collect();
+        UserInterfaceEvent::from(FileDatabaseChange::ChangePaths(paths))
+    };
+
+    // as core says what is added: without the separator at its end
+    PICKED.set(Some(PathBuf::from("/srv/anime/")));
+    window.click(Action::BrowseFolders.label()).await;
+    let added = ["/videos/shows", "/videos/films", "/srv/anime"];
+    assert_eq!(window.asked(), [folders(&added)]);
+    assert!(window.shows("/srv/anime"), "shown ahead of core's answer");
+
+    // closed without a pick, or on a folder that is there: nothing
+    PICKED.set(None);
+    window.click(Action::BrowseFolders.label()).await;
+    assert_eq!(window.asked(), []);
+    PICKED.set(Some(PathBuf::from("/videos/films")));
+    window.click(Action::BrowseFolders.label()).await;
+    assert_eq!(window.asked(), []);
+    assert_eq!(window.place(), Place::Settings);
+}
+
+#[tokio::test]
+async fn browse_waits_while_its_dialog_is_open() {
+    let mut window = Window::started(config());
+    let browse = Action::BrowseFolders.label();
+    // the dialog opens and has not answered yet
+    let _dialog = window.view_model.perform(Action::BrowseFolders);
+    assert_eq!(window.clicked(browse).len(), 0, "disabled");
+    window.send(Action::Back).await;
+    window.send(Action::OpenSettings).await;
+    assert_eq!(window.clicked(browse).len(), 0, "still open");
+    // a second one is not opened
+    let second = window.view_model.perform(Action::BrowseFolders);
+    let second = window.run(second.expect("offered")).await;
+    assert_eq!(second.len(), 0);
+
+    window.send(FolderPicked(None)).await;
+    assert_eq!(window.clicked(browse).len(), 1, "enabled again");
+    assert_eq!(window.asked(), []);
+}
+
+#[tokio::test]
+async fn browse_is_listed_in_the_help_of_the_settings() {
+    let mut window = Window::in_room().await;
+    window.click(Action::OpenHelp.label()).await;
+    window.send(HelpSection(Section::Settings)).await;
+    let shown = help_texts(&window);
+    assert!(shown.contains(&Action::BrowseFolders.label().to_string()));
+    assert!(shown.contains(&Action::BrowseFolders.description().to_string()));
 }
 
 /// A folder of its own for a test, holding the folders `names`.
@@ -2853,6 +2926,7 @@ async fn an_action_whose_control_is_in_the_settings_opens_them() {
         Action::OpenSettings,
         Action::OpenLibraryFolders,
         Action::AddLibraryFolder,
+        Action::BrowseFolders,
         Action::RemoveLibraryFolder,
         Action::SetRelay,
         Action::SetPort,

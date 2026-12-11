@@ -186,6 +186,7 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
                     .on_input(|folder| FolderInput(folder).into())
                     .on_submit(Action::AddLibraryFolder.into()),
                 control(Action::AddLibraryFolder, Place::Settings),
+                control(Action::BrowseFolders, Place::Settings).enabled(!state.picking),
             ]
             .spacing(gap::S),
             fitting(state),
@@ -296,6 +297,8 @@ pub struct SettingsWidgetState {
     fitting: Vec<FittingFolder>,
     /// The one of them filled in last.
     stepped: Option<usize>,
+    /// Whether the system's dialog for a folder is open.
+    picking: bool,
     active: bool,
 }
 
@@ -308,15 +311,29 @@ impl SettingsWidgetState {
             folder: String::new(),
             fitting: Vec::new(),
             stepped: None,
+            picking: false,
             active: false,
         }
     }
 
     /// Opens the settings as `config` has them: what was typed before and
-    /// not committed is gone.
+    /// not committed is gone. A dialog for a folder stays open.
     pub fn open(&mut self, config: &Config) {
-        *self = Self::new(config);
+        *self = Self {
+            picking: self.picking,
+            ..Self::new(config)
+        };
         self.active = true;
+    }
+
+    /// Whether the system's dialog for a folder is open.
+    pub fn picking(&self) -> bool {
+        self.picking
+    }
+
+    /// Notes that the dialog for a folder was opened, or closed.
+    pub fn set_picking(&mut self, picking: bool) {
+        self.picking = picking;
     }
 
     pub fn close(&mut self) {

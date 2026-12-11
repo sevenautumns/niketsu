@@ -58,6 +58,7 @@
             wayland
             wayland-protocols
             libxkbcommon
+            dbus
           ];
         commonLibraries = with pkgs; [
           mpv-unwrapped
@@ -97,6 +98,16 @@
             ];
             buildInputs = with pkgs; [ yt-dlp ] ++ libraries;
             C_INCLUDE_PATH = "$C_INCLUDE_PATH:${pkgs.mpv}/include";
+            # the window asks the desktop portal for a folder through
+            # libdbus, which rfd loads at run time: the binary finds it
+            # itself, not only by way of mpv's pulseaudio
+            overrideMain = old: {
+              postFixup =
+                (old.postFixup or "")
+                + lib.optionalString isLinux ''
+                  patchelf --add-rpath ${lib.makeLibraryPath [ pkgs.dbus ]} $out/bin/niketsu
+                '';
+            };
           };
           niketsu-client-windows = naersk-lib.buildPackage rec {
             name = "niketsu";

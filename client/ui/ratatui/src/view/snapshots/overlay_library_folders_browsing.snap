@@ -1,0 +1,36 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Library folders──────────────────────────────────────────────────────────┐
+│/videos/                                                                 │
+│────────────────────────────────────────────────────────────────────────3│
+│   /videos/films                                                         │
+│ > /videos/series                                                        │
+│   /videos/shows                                                         │
+│────────────────────────────────────────────────────────────────────────2│
+│ > /videos/shows                                                         │
+│   /videos/films                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ Left: Move left, Right: Move right, Enter: Add folder, Esc: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..16 fg:Magenta BOLD | 16..75 fg:Magenta
+    1  0..1 fg:Magenta | 9..10 fg:Magenta REVERSED | 74..75 fg:Magenta
+    2  0..1 fg:Magenta | 73..74 fg:DarkGray | 74..75 fg:Magenta
+    3  0..1 fg:Magenta | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 2..74 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
+    5  0..1 fg:Magenta | 74..75 fg:Magenta
+    6  0..1 fg:Magenta | 73..74 fg:DarkGray | 74..75 fg:Magenta
+    7  0..1 fg:Magenta | 2..74 bg:237 | 74..75 fg:Magenta
+ 8-18  0..1 fg:Magenta | 74..75 fg:Magenta
+   19  0..75 fg:Magenta

@@ -39,6 +39,7 @@ pub const fn name(action: Action) -> Option<&'static str> {
         Action::RedoPlaylistChange => "redo",
         Action::OpenLibraryFolders => "folders",
         Action::AddLibraryFolder => "addfolder",
+        Action::BrowseFolders => "browse",
         Action::RemoveLibraryFolder => "rmfolder",
         Action::RescanLibrary => "rescan",
         Action::StopScan => "stopscan",

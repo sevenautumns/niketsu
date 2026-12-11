@@ -5,6 +5,7 @@ use niketsu_core::ui::{Action, Tone};
 use crate::message::Message;
 use crate::styling::{self, space as gap, text_size};
 
+pub mod browse;
 pub mod chat;
 #[allow(clippy::disallowed_methods)]
 pub mod control;
