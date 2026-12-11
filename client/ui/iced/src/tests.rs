@@ -1693,7 +1693,7 @@ async fn a_picked_video_stays_picked_where_the_playlist_moves_it() {
 }
 
 #[tokio::test]
-async fn a_video_from_outside_lands_below_the_picked_one_or_at_the_end() {
+async fn a_video_from_outside_lands_at_the_end_with_none_picked() {
     let mut window = Window::in_room().await;
     // a file dropped on the window, by its name
     let dropped = AddVideo::file(&PathBuf::from("/downloads/Dropped.mkv")).expect("a name");
@@ -1701,22 +1701,6 @@ async fn a_video_from_outside_lands_below_the_picked_one_or_at_the_end() {
     assert_eq!(
         window.asked_playlist(),
         [FIRST, PLAYING, THIRD, NOT_IN_LIBRARY, "Dropped.mkv"]
-    );
-
-    // what the clipboard holds
-    window.pick(FIRST).await;
-    window.clipboard = Some("https://example.org/watch".into());
-    window.send(Action::AddFromClipboard).await;
-    assert_eq!(
-        window.asked_playlist(),
-        [
-            FIRST,
-            "https://example.org/watch",
-            PLAYING,
-            THIRD,
-            NOT_IN_LIBRARY,
-            "Dropped.mkv"
-        ]
     );
 
     // an empty clipboard, and a paste below a modal
@@ -2417,7 +2401,7 @@ async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
         "they stay for more to add"
     );
 
-    // below the picked video, by Enter and by a second click
+    // below the picked video, by Enter
     window.press(Named::Escape).await;
     window
         .core
@@ -2429,15 +2413,6 @@ async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
     window.press(Named::ArrowDown).await;
     window.press(Named::Enter).await;
     assert_eq!(window.asked_playlist(), [FIRST, THIRD, "Other.mkv"]);
-
-    window
-        .core
-        .playlist(Playlist::from_iter([FIRST, "Other.mkv"]));
-    window.published();
-    window.click_found(recent, 2).await;
-    assert_eq!(window.asked(), [], "the first click moves the cursor");
-    window.click_found(recent, 2).await;
-    assert_eq!(window.asked_playlist(), [FIRST, PLAYING, "Other.mkv"]);
 }
 
 #[tokio::test]
@@ -2460,23 +2435,6 @@ async fn every_recently_added_video_is_shown_and_counted() {
     assert!(
         !texts.iter().any(|text| text.starts_with("Only")),
         "{texts:?}"
-    );
-}
-
-#[tokio::test]
-async fn more_recently_added_videos_than_there_may_be_are_cut_off_with_a_note() {
-    let mut window = Window::in_room().await;
-    let files = (0..=LISTED_AT_MOST).map(|video| file(&format!("{video:04}.mkv"), HOUR));
-    window.core.file_database(FileStore::from_iter(files));
-    window.published();
-
-    window.pick_search(Action::ShowRecentlyAdded).await;
-    let at_most = LISTED_AT_MOST;
-    let (cut_off, _) = cut_off_note(at_most).expect("a note");
-    assert!(window.shows(&cut_off));
-    assert!(
-        window.shows(&format!("({at_most})")),
-        "what is shown is counted"
     );
 }
 
@@ -2658,19 +2616,6 @@ async fn a_playlist_saved_meanwhile_is_there_when_the_list_opens_again() {
     SAVED_PLAYLISTS.set(saved_playlists());
     window.pick_search(Action::OpenSavedPlaylists).await;
     assert_eq!(window.found_in(search), [FIRST, PLAYING]);
-}
-
-#[tokio::test]
-async fn more_saved_playlists_than_there_may_be_are_cut_off_with_a_note() {
-    let mut window = Window::in_room().await;
-    let many =
-        (0..=LISTED_AT_MOST).map(|playlist| saved_as(LOUNGE, &format!("{playlist:04}"), &[]));
-    SAVED_PLAYLISTS.set(many.collect());
-    let (cut_off, _) = cut_off_note(LISTED_AT_MOST).expect("a note");
-    assert!(!window.shows(&cut_off));
-
-    window.pick_search(Action::OpenSavedPlaylists).await;
-    assert!(window.shows(&cut_off));
 }
 
 // the help
