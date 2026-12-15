@@ -48,8 +48,10 @@ pub struct HelpWidgetState {
     filter: TextAreaWrapper,
     /// Whether what is typed goes into the filter.
     filtering: bool,
-    /// Where the filter and the bindings were drawn last.
+    /// Where the filter, the line that names the tab and the bindings were
+    /// drawn last.
     filter_area: Rect,
+    tab_area: Rect,
     drawn: Drawn,
 }
 
@@ -61,6 +63,7 @@ impl HelpWidgetState {
             filter: TextAreaWrapper::default(),
             filtering: false,
             filter_area: Rect::default(),
+            tab_area: Rect::default(),
             drawn: Drawn::default(),
         }
     }
@@ -82,6 +85,11 @@ impl HelpWidgetState {
     /// Where the filter is.
     pub fn filter_area(&self) -> Rect {
         self.filter_area
+    }
+
+    /// Where the line is that names the tab.
+    pub fn tab_area(&self) -> Rect {
+        self.tab_area
     }
 
     /// What is typed goes into the filter, behind what it holds.
@@ -318,6 +326,7 @@ impl StatefulWidget for HelpWidget {
             }
         }
         state.filter_area = filter_area;
+        state.tab_area = listed.rows().next().unwrap_or_default();
         let inside = block.inner(listed);
         if bindings.is_empty() {
             let (note, tone) = nothing_listed(Listed::Found);

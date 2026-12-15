@@ -495,6 +495,8 @@ says it once it has answered, not while it looks.
   same name: the list may have changed. A click beside an overlay is Back
   and does nothing to what is beneath, as beside a modal of the window; on
   the footer it does nothing.
+- A click on the line of the help that names its tab turns to the next one,
+  and on the left half of it to the one before.
 - The wheel moves the cursor of the list under the pointer by a row, and the
   list follows; it stops at the first and the last row, where Up and Down
   go round. It enters no pane, so that the chat can be read while a

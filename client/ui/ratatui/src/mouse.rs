@@ -141,6 +141,16 @@ impl RatatuiView {
                 app.help_widget_state.start_filter();
                 None
             }
+            // a tab back on its left half, on to the next on the right
+            C::Help if app.help_widget_state.tab_area().contains(at) => {
+                let middle = area.x + area.width / 2;
+                let turn = match at.x < middle {
+                    true => Action::FocusPrevious,
+                    false => Action::FocusNext,
+                };
+                self.perform(turn, Step::Forward);
+                None
+            }
             C::LibraryFolders if app.media_widget_state.field_area().contains(at) => {
                 app.media_widget_state.stop_browsing();
                 None

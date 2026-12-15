@@ -2579,6 +2579,16 @@ async fn a_click_on_an_entry_of_the_menu_or_on_a_field_goes_there() {
 }
 
 #[tokio::test]
+async fn a_click_on_the_line_of_the_tab_turns_the_help() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char('?'));
+    let help = tui.overlay_area(SCREEN).expect("the help");
+    tui.click_on(help, "1/16").click_on(help, "2/16");
+    tui.click_on(help, Context::Chat.title());
+    tui.click_on(help, "2/16");
+}
+
+#[tokio::test]
 async fn a_folder_that_fits_is_clicked_to_fill_it_in_and_twice_to_go_in_while_browsing() {
     let (_root, base) = disk(&["videos/shows", "music"]);
     let mut tui = Tui::in_room().await;
