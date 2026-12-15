@@ -23,23 +23,36 @@ mod updater;
 
 const MAX_UPDATE_FREQUENCY: Duration = Duration::from_millis(100);
 
-/// What the name of a file mpv plays ends in: `--video-exts`, then
-/// `--audio-exts` of mpv 0.42 (`mpv --list-options`), and from `mts` on
-/// what it plays and leaves out of them. mpv itself looks into a file, not
-/// at its name.
-const PLAYABLE: &[&str] = &[
+/// What the name of a video mpv plays ends in: `--video-exts` of mpv 0.42
+/// (`mpv --list-options`), and from `ogm` on what it plays and leaves out of
+/// them, or counts as audio. mpv itself looks into a file, not at its name.
+const VIDEO: &[&str] = &[
     "3g2", "3gp", "avi", "flv", "ivf", "m2ts", "m4v", "mj2", "mkv", "mov", "mp4", "mpeg", "mpg",
-    "mxf", "ogv", "rmvb", "ts", "webm", "wmv", "y4m", "aac", "ac3", "aiff", "ape", "au", "dff",
-    "dsf", "dts", "eac3", "flac", "m4a", "mka", "mp1", "mp2", "mp3", "mpc", "oga", "ogg", "ogm",
-    "opus", "tak", "thd", "tta", "wav", "wma", "wv", "mts", "vob", "divx", "asf", "f4v", "m2v",
+    "mxf", "ogv", "rmvb", "ts", "webm", "wmv", "y4m", "ogm", "mts", "vob", "divx", "asf", "f4v",
+    "m2v",
 ];
+
+/// The same for audio: `--audio-exts`, without `ogm`.
+const AUDIO: &[&str] = &[
+    "aac", "ac3", "aiff", "ape", "au", "dff", "dsf", "dts", "eac3", "flac", "m4a", "mka", "mp1",
+    "mp2", "mp3", "mpc", "oga", "ogg", "opus", "tak", "thd", "tta", "wav", "wma", "wv",
+];
+
+fn ends_in(name: &Path, endings: &[&str]) -> bool {
+    name.extension().is_some_and(|extension| {
+        let is_it = |ending: &&str| extension.eq_ignore_ascii_case(ending);
+        endings.iter().any(is_it)
+    })
+}
+
+/// Whether a file called `name` is a video mpv plays.
+pub fn is_video(name: &Path) -> bool {
+    ends_in(name, VIDEO)
+}
 
 /// Whether a file called `name` is one mpv plays, as video or audio.
 pub(crate) fn is_playable(name: &Path) -> bool {
-    name.extension().is_some_and(|extension| {
-        let is_it = |playable: &&str| extension.eq_ignore_ascii_case(playable);
-        PLAYABLE.iter().any(is_it)
-    })
+    is_video(name) || ends_in(name, AUDIO)
 }
 
 #[cfg_attr(test, mockall::automock)]
