@@ -3,3 +3,4 @@
 //! `episodes`, which tries them on the folders it is given.
 
 pub mod episode;
+pub mod next;
