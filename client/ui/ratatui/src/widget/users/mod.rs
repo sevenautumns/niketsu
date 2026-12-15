@@ -2,10 +2,10 @@ use niketsu_core::ui::{Pane, RoomStatus, Tone, UserRow};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{List, ListItem, ScrollbarState, StatefulWidget};
+use ratatui::widgets::{List, ListItem, ListState, ScrollbarState, StatefulWidget};
 
-use super::nav::{Navigate, PAGE};
-use super::{ListStateWrapper, count_line, note_line, pane, render_scrollbar};
+use super::nav::Navigate;
+use super::{count_line, note_line, pane, render_scrollbar};
 use crate::theme::{Theme, ThemeWrapper};
 
 /// How far a user's status is from the widest name.
@@ -20,7 +20,7 @@ pub struct UsersWidget {
 pub struct UsersWidgetState {
     rows: Vec<UserRow>,
     room: RoomStatus,
-    list_state: ListStateWrapper,
+    list_state: ListState,
     vertical_scroll_state: ScrollbarState,
 }
 
@@ -35,45 +35,20 @@ impl UsersWidgetState {
             self.list_state.select(Some(0));
         }
     }
-
-    /// The cursor has moved: the scrollbar follows it.
-    fn moved(&mut self) {
-        if let Some(i) = self.list_state.selected() {
-            self.vertical_scroll_state = self.vertical_scroll_state.position(i);
-        }
-    }
 }
 
 impl Navigate for UsersWidgetState {
-    fn up(&mut self) {
-        self.list_state.up();
-        self.moved();
+    fn cursor(&self) -> Option<usize> {
+        self.list_state.selected()
     }
 
-    fn down(&mut self) {
-        self.list_state.down(self.rows.len());
-        self.moved();
+    fn rows(&self) -> usize {
+        self.rows.len()
     }
 
-    fn page_up(&mut self) {
-        self.list_state.jump_up(PAGE);
-        self.moved();
-    }
-
-    fn page_down(&mut self) {
-        self.list_state.jump_down(PAGE, self.rows.len());
-        self.moved();
-    }
-
-    fn first(&mut self) {
-        self.list_state.select(Some(0));
-        self.moved();
-    }
-
-    fn last(&mut self) {
-        self.list_state
-            .select(Some(self.rows.len().saturating_sub(1)));
-        self.moved();
+    fn go_to(&mut self, row: usize) {
+        self.list_state.select(Some(row));
+        self.vertical_scroll_state = self.vertical_scroll_state.position(row);
     }
 }
 
@@ -114,7 +89,7 @@ impl StatefulWidget for UsersWidget {
         if self.theme.entered() {
             users = users.highlight_style(theme.cursor());
         }
-        StatefulWidget::render(users, area, buf, state.list_state.inner());
+        StatefulWidget::render(users, area, buf, &mut state.list_state);
 
         let scroll_state = state.vertical_scroll_state.content_length(state.rows.len());
         render_scrollbar(area, buf, scroll_state, state.rows.len());

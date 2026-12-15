@@ -5,7 +5,7 @@ use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{Padding, Row, StatefulWidget, Table, TableState, Widget};
 
-use super::nav::{Navigate, PAGE};
+use super::nav::Navigate;
 use super::size::{BORDERS, Span};
 use super::{OverlayWidgetState, TextAreaWrapper, overlay, rule, size};
 use crate::command;
@@ -134,37 +134,19 @@ impl HelpWidgetState {
     fn selected(&self) -> usize {
         self.table.selected().unwrap_or(0)
     }
-
-    /// Puts the cursor on `row`, or on the last one if there are fewer.
-    fn select(&mut self, row: usize) {
-        let last = self.bindings().len().saturating_sub(1);
-        self.table.select(Some(row.min(last)));
-    }
 }
 
 impl Navigate for HelpWidgetState {
-    fn up(&mut self) {
-        self.select(self.selected().saturating_sub(1));
+    fn cursor(&self) -> Option<usize> {
+        self.table.selected()
     }
 
-    fn down(&mut self) {
-        self.select(self.selected().saturating_add(1));
+    fn rows(&self) -> usize {
+        self.bindings().len()
     }
 
-    fn page_up(&mut self) {
-        self.select(self.selected().saturating_sub(PAGE));
-    }
-
-    fn page_down(&mut self) {
-        self.select(self.selected().saturating_add(PAGE));
-    }
-
-    fn first(&mut self) {
-        self.select(0);
-    }
-
-    fn last(&mut self) {
-        self.select(usize::MAX);
+    fn go_to(&mut self, row: usize) {
+        self.table.select(Some(row));
     }
 }
 
