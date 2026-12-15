@@ -43,13 +43,13 @@ impl PlaylistWidgetState {
 
     pub fn jump_to_playing_video(&mut self) {
         if let Some(index) = self.rows.iter().position(|row| row.playing) {
-            self.select(Some(index));
+            self.nav_state.jump_to(index);
         }
     }
 
     pub fn jump_to_video(&mut self, video: &Video) {
         if let Some(index) = self.playlist.find(video) {
-            self.select(Some(index));
+            self.nav_state.jump_to(index);
         }
     }
 

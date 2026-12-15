@@ -374,9 +374,10 @@ says it once it has answered, not while it looks.
   last, with the keyboard in its filter: what is typed shows the actions of
   every part that fit it, under the title of their part, as core decides it
   (`ui::help_fits`); a tab shows its part whole again.
-- A list scrolls to the row a key moved its cursor to, took into the
-  selection or went to: just far enough to show the row in full, and not
-  at all when it shows already.
+- A list scrolls to the row a key moved its cursor to or took into the
+  selection: just far enough to show the row in full, and not at all when
+  it shows already. "Go to playing video" and "Go to video" put the row
+  they go to in the middle, as far as the list goes, wherever it was.
 - A chat line is its time, who wrote it, and what was said; a line too long
   for the pane goes on below what was said, not below the time.
 - The settings are one modal: the join form, whose button "Join room" is
@@ -503,8 +504,8 @@ says it once it has answered, not while it looks.
   read: the cell free after the `…` is the one before the `!`. Under the
   cursor the `!` keeps its `Warning`, on the cursor's ground.
 - A list scrolls to the row a key moved its cursor to or took into the
-  selection, as the window's do, and so does its scrollbar, which is drawn
-  only when the content overflows.
+  selection, and to the middle the row it went to, as the window's do, and
+  so does its scrollbar, which is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says
   what the action under the cursor does. A tab says a key once: a binding

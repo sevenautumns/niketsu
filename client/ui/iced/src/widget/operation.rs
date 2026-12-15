@@ -5,7 +5,7 @@
 //! the next row, takes one into the selection or jumps to a video, and the
 //! row it reaches may lie outside of what the list shows. [`reveal`] scrolls
 //! the list just far enough to show that row in full, and not at all when
-//! it shows already.
+//! it shows already. [`centre`] puts a row that was jumped to in the middle.
 //!
 //! And a key may not be meant for the list: [`typing`] says whether a
 //! field has the keyboard.
@@ -29,7 +29,13 @@ pub struct List {
 
 /// Scrolls `list` so that the row its selection reaches to shows.
 pub fn reveal<T: Send + 'static>(list: List) -> Task<T> {
-    operate(Reveal::new(list))
+    operate(Reveal::new(list, offset_showing))
+}
+
+/// Scrolls `list` so that the row its selection reaches to is in the
+/// middle, as far as the list goes.
+pub fn centre<T: Send + 'static>(list: List) -> Task<T> {
+    operate(Reveal::new(list, offset_centring))
 }
 
 /// Whether a field has the keyboard: what is typed goes to it.
@@ -73,10 +79,20 @@ fn offset_showing(row: Range<f32>, scrolled: f32, height: f32) -> Option<f32> {
     }
 }
 
+/// How far a list has to be scrolled for `row` to lie in its middle,
+/// counted as in [`offset_showing`]. What is beyond the end of the list, the
+/// list itself does not scroll to.
+fn offset_centring(row: Range<f32>, _scrolled: f32, height: f32) -> Option<f32> {
+    Some(((row.start + row.end - height) / 2.0).max(0.0))
+}
+
 /// Looks the list and its row up in the widgets as they are laid out. What
 /// it finds says how far to scroll, which is done by the operation that
 /// follows it: the row lies inside of what scrolls, and is found after it.
 struct Reveal {
+    /// Says how far to scroll, from where the row is, how far the list is
+    /// scrolled and how much of it shows.
+    offset: fn(Range<f32>, f32, f32) -> Option<f32>,
     scroll: Id,
     reached: Id,
     /// Where what scrolls is, where all it holds would be, and how far it
@@ -87,8 +103,9 @@ struct Reveal {
 }
 
 impl Reveal {
-    fn new(list: List) -> Self {
+    fn new(list: List, offset: fn(Range<f32>, f32, f32) -> Option<f32>) -> Self {
         Self {
+            offset,
             scroll: Id::new(list.scroll),
             reached: Id::new(list.reached),
             scrolling: None,
@@ -101,7 +118,7 @@ impl Reveal {
         let (shown, held, scrolled) = self.scrolling?;
         let row = self.row?;
         let start = row.y - held.y;
-        offset_showing(start..start + row.height, scrolled.y, shown.height)
+        (self.offset)(start..start + row.height, scrolled.y, shown.height)
     }
 }
 

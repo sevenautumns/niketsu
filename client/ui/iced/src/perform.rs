@@ -19,7 +19,7 @@ use niketsu_core::ui::{Action, Selection, SettingsChange};
 use crate::config::IcedConfig;
 use crate::message::Message;
 use crate::view::ViewModel;
-use crate::widget::operation::reveal;
+use crate::widget::operation::{centre, reveal};
 use crate::widget::playlist::message::AddVideo;
 use crate::widget::search::Search;
 use crate::widget::search::message::{SavedPlaylistsRead, search};
@@ -167,7 +167,7 @@ impl ViewModel {
             Action::GoToPlaying => {
                 if place == Place::Window {
                     self.playlist_widget_state.go_to_playing();
-                    return Ok(reveal(playlist::LIST));
+                    return Ok(centre(playlist::LIST));
                 }
             }
             // the buttons for them are in the window, above the playlist;
@@ -183,7 +183,7 @@ impl ViewModel {
                 {
                     self.search_mut(of).close();
                     self.playlist_widget_state.go_to(found);
-                    return Ok(reveal(playlist::LIST));
+                    return Ok(centre(playlist::LIST));
                 }
             }
 

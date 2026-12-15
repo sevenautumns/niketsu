@@ -430,6 +430,15 @@ impl Window {
         top >= shown.y - PIXEL && top + row.height <= shown.y + shown.height + PIXEL
     }
 
+    /// Whether the row the selection of `list` reaches to is in its middle.
+    fn centres_reached(&mut self, list: List) -> bool {
+        let mut look = Look::at(list);
+        self.operate(&mut look);
+        let (shown, scrolled) = look.scrolling.expect("the list scrolls in something");
+        let row = look.reached.expect("the selection reaches to a row");
+        (row.center_y() - scrolled.y - shown.center_y()).abs() <= PIXEL
+    }
+
     /// How far `list` is scrolled.
     fn scrolled(&mut self, list: List) -> f32 {
         let mut look = Look::at(list);
@@ -1857,12 +1866,11 @@ async fn the_playlist_scrolls_to_a_video_taken_into_the_selection() {
 
 #[tokio::test]
 async fn the_playlist_goes_to_the_playing_video() {
-    let playing = MANY - 10;
+    let playing = MANY / 2;
     let mut window = Window::with_many(playing).await;
     window.pick_search(Action::GoToPlaying).await;
     assert_eq!(window.picked(), [numbered(playing)]);
-    assert!(window.shows_reached(PLAYLIST));
-    assert!(window.scrolled(PLAYLIST) > 0.0);
+    assert!(window.centres_reached(PLAYLIST));
     assert_eq!(window.asked(), [], "going to a video asks for nothing");
 
     // nothing of the playlist plays: there is nowhere to go, and the list

@@ -16,6 +16,9 @@ pub struct ListNavigationState {
     /// How far the list is scrolled. Its cursor is the selection's, given
     /// to it when the list is drawn.
     list_state: ListState,
+    /// Whether the cursor has jumped to its row since the list was drawn:
+    /// the row is drawn in the middle then.
+    jumped: bool,
     list_len: usize,
     vertical_scroll_state: ScrollbarState,
 }
@@ -88,6 +91,14 @@ impl ListNavigationState {
         self.selection.move_to(index);
     }
 
+    /// Puts the cursor on `row`, however far it is from where the cursor
+    /// was, and the row in the middle of the list, as far as the list goes.
+    pub fn jump_to(&mut self, row: usize) {
+        self.select(Some(row));
+        self.set_vertical_scroll_state();
+        self.jumped = true;
+    }
+
     /// Draws `list`, a line for each row and no frame around them, with the
     /// cursor where the selection has it. It is scrolled to the row the
     /// selection reaches to, where a key moved or which it took in, as in
@@ -101,6 +112,10 @@ impl ListNavigationState {
         let rows = usize::from(area.height).max(1);
         let mut offset = self.list_state.offset();
         if let Some(reach) = self.selection.reach().min(last) {
+            if std::mem::take(&mut self.jumped) {
+                let end = list.len().saturating_sub(rows);
+                offset = reach.saturating_sub(rows / 2).min(end);
+            }
             offset = offset.clamp((reach + 1).saturating_sub(rows), reach);
         }
         let seen = |cursor: &usize| (offset..offset + rows).contains(cursor);
@@ -256,5 +271,20 @@ mod tests {
         assert_eq!(drawn(&mut list), Buffer::with_lines(["  a", "  b"]));
         list.up();
         assert_eq!(drawn(&mut list), Buffer::with_lines(["  b", "> c"]));
+    }
+
+    #[test]
+    fn a_row_that_is_jumped_to_is_in_the_middle_as_far_as_the_list_goes() {
+        let mut list = list(9);
+        let mut first_shown = |row: usize| {
+            list.jump_to(row);
+            let mut buf = Buffer::empty(Rect::new(0, 0, 3, 5));
+            list.render(List::new(["-"; 9]), buf.area, &mut buf);
+            list.list_state.offset()
+        };
+        assert_eq!(first_shown(5), 3);
+        assert_eq!(first_shown(4), 2, "it showed already");
+        assert_eq!(first_shown(0), 0, "the list starts there");
+        assert_eq!(first_shown(8), 4, "the list ends there");
     }
 }
