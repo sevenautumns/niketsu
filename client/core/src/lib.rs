@@ -35,6 +35,7 @@ pub mod ui;
 pub mod user;
 pub mod util;
 pub mod video_provider;
+pub mod watched;
 
 pub static PROJECT_DIRS: Lazy<Option<ProjectDirs>> =
     Lazy::new(|| ProjectDirs::from("de", "autumnal", "niketsu"));
