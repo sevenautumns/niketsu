@@ -4626,23 +4626,19 @@ name = "niketsu-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "apple-native-keyring-store",
  "arc-swap",
  "arcstr",
  "async-trait",
  "chrono",
- "directories",
  "enum_dispatch",
  "fake",
  "futures",
  "fuzzy-matcher",
  "im",
  "itertools 0.15.0",
- "keyring-core",
  "libp2p-identity",
  "mockall",
  "multiaddr",
- "once_cell",
  "proptest",
  "rayon",
  "serde",
@@ -4654,14 +4650,11 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
- "tracing-appender",
  "tracing-subscriber",
  "typed-builder",
  "url",
  "uuid",
  "whoami",
- "windows-native-keyring-store",
- "zbus-secret-service-keyring-store",
 ]
 
 [[package]]
@@ -4669,11 +4662,14 @@ name = "niketsu-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "apple-native-keyring-store",
  "arcstr",
  "chrono",
  "clap",
  "clap_complete",
  "clap_mangen",
+ "directories",
+ "keyring-core",
  "niketsu",
  "niketsu-iced",
  "niketsu-mpv",
@@ -4684,6 +4680,10 @@ dependencies = [
  "strum",
  "tokio",
  "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "windows-native-keyring-store",
+ "zbus-secret-service-keyring-store",
 ]
 
 [[package]]

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
 
 use super::*;
+use crate::playlist::file::PlaylistBrowser;
 use crate::user::UserStatus;
 use crate::util::RingBuffer;
 
@@ -32,6 +33,9 @@ pub struct UiState {
     /// does not play yet.
     pub playing_video: Option<Video>,
     pub user_list: Arc<UserList>,
+    /// The saved playlists, as they were when they were last read: none
+    /// until they are.
+    pub saved_playlists: Arc<PlaylistBrowser>,
     /// The user of this front end.
     pub user: UserStatus,
     pub messages: Arc<RingBuffer<PlayerMessage>>,
@@ -57,6 +61,7 @@ impl UiState {
             playlist_steps: HistorySteps::default(),
             playing_video: None,
             user_list: Arc::default(),
+            saved_playlists: Arc::default(),
             user,
             messages: Arc::new(RingBuffer::new(CHAT_LINES_KEPT)),
             video_share: false,

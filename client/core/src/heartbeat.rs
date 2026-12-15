@@ -48,6 +48,7 @@ mod tests {
     use crate::file_database::MockFileDatabaseTrait;
     use crate::player::MockMediaPlayerTrait;
     use crate::room::Role;
+    use crate::storage::MockStorage;
 
     #[tokio::test]
     async fn test_pacemaker() {
@@ -73,9 +74,7 @@ mod tests {
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())
-            .saved_playlist(|_| None)
-            .save_playlist(|_, _| {})
-            .save_config(|_| Ok(()))
+            .storage(Box::new(MockStorage::default()))
             .build();
         core.model.role = Role::follower();
 
@@ -94,9 +93,7 @@ mod tests {
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())
-            .saved_playlist(|_| None)
-            .save_playlist(|_, _| {})
-            .save_config(|_| Ok(()))
+            .storage(Box::new(MockStorage::default()))
             .build();
 
         Heartbeat.handle(&mut core.model);

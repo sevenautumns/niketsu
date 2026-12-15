@@ -85,8 +85,7 @@ impl RatatuiView {
                 let mut folders = self.shown.config.media_dirs.clone();
                 if let Some(folder) = folder_to_add(&value, &folders) {
                     folders.push(folder);
-                    self.model
-                        .change_db_paths(folders.iter().map(Into::into).collect());
+                    self.model.change_folders(folders);
                 }
             }
             Action::RemoveLibraryFolder => {
@@ -95,8 +94,7 @@ impl RatatuiView {
                     return Err(LineError::NoFolder(value));
                 };
                 folders.remove(at);
-                self.model
-                    .change_db_paths(folders.iter().map(Into::into).collect());
+                self.model.change_folders(folders);
             }
             Action::SetRelay => {
                 self.change_settings(SettingsChange {

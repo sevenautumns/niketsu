@@ -15,7 +15,7 @@ use gag::Gag;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::fuzzy::FuzzySearch;
-use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
+use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::ui::{
     ChatLine, FolderSearch, LibraryStatus, PlaylistRow, TextField, UiModel, UiState, UserRow,
@@ -23,7 +23,6 @@ use niketsu_core::ui::{
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::prelude::CrosstermBackend;
 use ratatui::{Frame, Terminal};
-use tokio::task::JoinHandle;
 use tracing::warn;
 
 use super::widget::playlist::PlaylistWidget;
@@ -154,10 +153,6 @@ pub struct App {
     /// The look for the folders the path typed as a library folder may go
     /// on to.
     pub current_folder_search: Option<FolderSearch>,
-    /// Where the saved playlists are read from.
-    read_saved: SavedReader,
-    /// The read of the saved playlists, while it runs.
-    pub saved_read: Option<JoinHandle<PlaylistBrowser>>,
     pub clipboard: Option<Clipboard>,
     state: State,
     /// Whether the pane of `state` is focused or entered.
@@ -176,7 +171,6 @@ impl App {
             RatatuiConfig::load_or_default(),
             RatatuiConfig::save,
             Clipboard::new().ok(),
-            PlaylistBrowser::read,
         )
     }
 
@@ -187,7 +181,6 @@ impl App {
         theme_config: RatatuiConfig,
         save_theme: ThemeSaver,
         clipboard: Option<Clipboard>,
-        read_saved: SavedReader,
     ) -> App {
         let joins_on_start = config.joins_on_start();
 
@@ -217,8 +210,6 @@ impl App {
             current_browser_search: None,
             current_playlist_search: None,
             current_folder_search: None,
-            read_saved,
-            saved_read: None,
             clipboard,
             theme_config,
             save_theme,
@@ -234,12 +225,6 @@ impl App {
             app.open(OverlayState::Login);
         }
         app
-    }
-
-    /// Reads the saved playlists again, away from the front end: a
-    /// playlist saved in this run is among them once the read answers.
-    pub fn read_saved(&mut self) {
-        self.saved_read = Some(tokio::task::spawn((self.read_saved)()));
     }
 
     pub fn set_current_overlay_state(&mut self, state: Option<OverlayState>) {
@@ -393,7 +378,6 @@ impl RatatuiView {
 
         let mut needs_update = false;
         terminal.draw(|f| Self::render(f, &mut self.app))?;
-        self.app.read_saved();
 
         while self.running {
             tokio::select! {
@@ -418,18 +402,6 @@ impl RatatuiView {
                     self.app.current_folder_search = None;
                     needs_update = true;
                 }
-                Some(result) = OptionFuture::from(self.app.saved_read.as_mut()) => {
-                    match result {
-                        Ok(playlist_browser) => {
-                            self.app.playlist_browser_widget_state.set_playlist_browser(playlist_browser);
-                        },
-                        Err(e) => {
-                            warn!(?e, "Failed to retrieve playlists");
-                        }
-                    }
-                    self.app.saved_read = None;
-                    needs_update = true;
-                },
                 changed = self.model.state.changed() => match changed {
                     Ok(()) => {
                         self.follow_core();
@@ -517,6 +489,7 @@ impl RatatuiView {
         let room = shown.room_status != before.room_status;
         let sharing = shown.video_share != before.video_share;
         let config = !Arc::ptr_eq(&shown.config, &before.config);
+        let saved = !Arc::ptr_eq(&shown.saved_playlists, &before.saved_playlists);
 
         if library {
             let library = FileStore::clone(&self.shown.file_database);
@@ -546,6 +519,12 @@ impl RatatuiView {
         if sharing {
             let sharing = self.shown.video_share;
             self.app.playlist_widget_state.set_video_share(sharing);
+        }
+        if saved {
+            let saved = PlaylistBrowser::clone(&self.shown.saved_playlists);
+            self.app
+                .playlist_browser_widget_state
+                .set_playlist_browser(saved);
         }
         // the forms that stay open after a change show what core has made
         // of it; the join form is filled when it opens

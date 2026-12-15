@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use arcstr::ArcStr;
 use async_trait::async_trait;
+use futures::future::BoxFuture;
 use niketsu_core::builder::CoreBuilder;
 use niketsu_core::chunk::SharedFile;
 use niketsu_core::communicator::{
@@ -13,17 +14,21 @@ use niketsu_core::communicator::{
 };
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{
-    FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore, UpdateComplete,
+    FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore, Location, OpeningFile,
+    UpdateComplete,
 };
 use niketsu_core::heartbeat::{HEARTBEAT_INTERVAL, Heartbeat};
 use niketsu_core::player::{
     MediaPlayerEvent, MediaPlayerTrait, PlayerFailed, PlayerFileEnd, PlayerLoaded, Source,
 };
+use niketsu_core::playlist::file::PlaylistBrowser;
+use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::room::UserList;
+use niketsu_core::room::{RoomName, UserList};
+use niketsu_core::storage::Storage;
 use niketsu_core::ui::{MessageSource, PlayerMessage, RoomStatus, UiModel, UiState};
 use niketsu_core::video_provider::{VideoProviderEvent, VideoProviderTrait};
-use niketsu_core::{CoreModel, EventHandler, SavedPlaylistLoader};
+use niketsu_core::{CoreModel, EventHandler};
 use tokio::time::Instant;
 
 // ------------------------------------------------------------------
@@ -89,7 +94,10 @@ impl PlayerState {
 /// offers.
 fn video_of(source: &Source) -> Video {
     match source {
-        Source::File(path) => Video::from(path.file_name().unwrap().to_str().unwrap()),
+        Source::File(Location::Path(path)) => {
+            Video::from(path.file_name().unwrap().to_str().unwrap())
+        }
+        Source::File(Location::Uri(uri)) => panic!("no peer has a file at {uri}"),
         Source::Url(url) => Video::from(url.as_str()),
         Source::Stream { file, .. } => Video::from(file.name.as_str()),
     }
@@ -330,6 +338,33 @@ impl CommunicatorTrait for FakeCommunicator {
 }
 
 // ------------------------------------------------------------------
+// Fake storage: knows what the test says a room has saved, and keeps
+// nothing.
+// ------------------------------------------------------------------
+
+/// What a room has saved.
+pub type SavedPlaylist = fn(&RoomName) -> Option<PlaylistHandler>;
+
+#[derive(Debug)]
+struct FakeStorage(SavedPlaylist);
+
+impl Storage for FakeStorage {
+    fn save_config(&self, _config: &Config) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn save_playlist(&self, _room: &RoomName, _playlist: &PlaylistHandler) {}
+
+    fn latest_playlist(&self, room: &RoomName) -> Option<PlaylistHandler> {
+        (self.0)(room)
+    }
+
+    fn playlists(&self) -> BoxFuture<'static, PlaylistBrowser> {
+        Box::pin(std::future::ready(PlaylistBrowser::default()))
+    }
+}
+
+// ------------------------------------------------------------------
 // Fake file database.
 // ------------------------------------------------------------------
 
@@ -344,7 +379,7 @@ impl FakeDatabase {
         let entries: Vec<_> = files
             .iter()
             .map(AsRef::as_ref)
-            .map(|name| FileEntry::new(name.to_string(), format!("/{name}").into(), None))
+            .map(|name| FileEntry::new(name.to_string(), PathBuf::from(format!("/{name}")), None))
             .collect();
         let store = FileStore::from_iter(entries.clone());
         Self { entries, store }
@@ -353,11 +388,7 @@ impl FakeDatabase {
 
 #[async_trait]
 impl FileDatabaseTrait for FakeDatabase {
-    fn get_paths(&self) -> Vec<PathBuf> {
-        vec![]
-    }
-
-    fn change_paths(&mut self, _paths: Vec<PathBuf>) {}
+    fn change_folders(&mut self, _folders: Vec<String>) {}
     fn start_update(&mut self) {}
     fn stop_update(&mut self) {}
 
@@ -391,8 +422,8 @@ struct FakeVideoProvider(Option<ArcStr>);
 
 #[async_trait]
 impl VideoProviderTrait for FakeVideoProvider {
-    fn start_providing(&mut self, file: FileEntry) {
-        self.0 = Some(file.file_name_arc());
+    fn start_providing(&mut self, name: ArcStr, _file: OpeningFile) {
+        self.0 = Some(name);
     }
 
     fn stop_providing(&mut self) {
@@ -450,7 +481,7 @@ impl Peer {
         name: &str,
         files: &[&str],
         auto_share: bool,
-        saved: SavedPlaylistLoader,
+        saved: SavedPlaylist,
     ) -> Self {
         let (player, player_handle) = FakePlayer::new();
         let id = peer_id(index);
@@ -473,9 +504,7 @@ impl Peer {
             .config(config)
             // what a room has saved is the Room's to say, independent of
             // what earlier runs saved
-            .saved_playlist(saved)
-            .save_playlist(|_, _| {})
-            .save_config(|_| Ok(()))
+            .storage(Box::new(FakeStorage(saved)))
             .build();
         Self {
             model: core.model,
@@ -632,7 +661,7 @@ pub struct Room {
     /// The host's stream to each member, by the member's index.
     links: HashMap<usize, Link>,
     /// What a fresh host finds saved for the room; nothing unless set.
-    saved: Option<SavedPlaylistLoader>,
+    saved: Option<SavedPlaylist>,
 }
 
 impl Room {
@@ -642,14 +671,14 @@ impl Room {
     }
 
     /// A room for which `saved` yields the playlist of an earlier session.
-    pub fn with_saved_playlist(saved: SavedPlaylistLoader) -> Self {
+    pub fn with_saved_playlist(saved: SavedPlaylist) -> Self {
         Self {
             saved: Some(saved),
             ..Self::default()
         }
     }
 
-    fn saved(&self) -> SavedPlaylistLoader {
+    fn saved(&self) -> SavedPlaylist {
         self.saved.unwrap_or(|_| None)
     }
 

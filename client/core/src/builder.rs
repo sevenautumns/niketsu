@@ -7,10 +7,11 @@ use crate::file_database::FileDatabaseTrait;
 use crate::logging::ChatLogger;
 use crate::player::MediaPlayerTrait;
 use crate::room::{Authority, Followed, Role, RoomState};
+use crate::storage::Storage;
 use crate::ui::{self, UiModel};
 use crate::user::User;
 use crate::video_provider::VideoProviderTrait;
-use crate::{ConfigSaver, Core, CoreModel, PlaylistSaver, SavedPlaylistLoader};
+use crate::{Core, CoreModel};
 
 /// The core to run, and what a front end has of it. The model can be cloned
 /// for as many front ends as there are.
@@ -26,14 +27,10 @@ pub struct CoreBuilder {
     #[builder(default)]
     chat_logger: Option<ChatLogger>,
     config: Config,
-    /// None of the three below has a default, so that whoever builds a
-    /// core says where its files are: the user's in the program
-    /// (`PlaylistBrowser::latest_for_room`, `PlaylistBrowser::save`,
-    /// [`Config::save`]), nowhere in a test. A test cannot read or write
-    /// the user's data by leaving one out.
-    saved_playlist: SavedPlaylistLoader,
-    save_playlist: PlaylistSaver,
-    save_config: ConfigSaver,
+    /// Without a default, so that whoever builds a core says where it keeps
+    /// things: the user's files in the program, nowhere in a test. A test
+    /// cannot read or write the user's data by leaving it out.
+    storage: Box<dyn Storage>,
 }
 
 impl From<CoreBuilder> for CoreAndUi {
@@ -57,9 +54,8 @@ impl From<CoreBuilder> for CoreAndUi {
             ui_events,
             config: builder.config,
             given_name: None,
-            saved_playlist: builder.saved_playlist,
-            save_playlist: builder.save_playlist,
-            save_config: builder.save_config,
+            storage: builder.storage,
+            saved_read: None,
             chat_logger: builder.chat_logger,
             video_provider: builder.video_provider,
             ready: false,

@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use arcstr::ArcStr;
 use tokio::sync::mpsc::UnboundedSender as MpscSender;
 use tokio::sync::watch;
@@ -100,9 +98,16 @@ impl UiModel {
         self.send(UserMessage { message });
     }
 
-    pub fn change_db_paths(&self, paths: Vec<PathBuf>) {
-        trace!("change db paths");
-        self.send(FileDatabaseChange::ChangePaths(paths));
+    pub fn change_folders(&self, folders: Vec<String>) {
+        trace!("change library folders");
+        self.send(FileDatabaseChange::ChangeFolders(folders));
+    }
+
+    /// Asks for the saved playlists as they are now: one saved in this run
+    /// is among them then.
+    pub fn read_saved_playlists(&self) {
+        trace!("read saved playlists");
+        self.send(ReadSavedPlaylists);
     }
 
     pub fn start_db_update(&self) {

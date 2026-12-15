@@ -29,7 +29,6 @@ use chrono::{Local, TimeZone};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use futures::future::BoxFuture;
 use niketsu_core::chunk::SharedFile;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
@@ -88,6 +87,8 @@ struct Core {
     ui: watch::Sender<UiState>,
     events: UnboundedReceiver<UserInterfaceEvent>,
     asked: Vec<UserInterfaceEvent>,
+    /// The playlists that are saved, which it reads when it is told to.
+    saved: PlaylistBrowser,
 }
 
 impl Core {
@@ -96,7 +97,8 @@ impl Core {
     }
 
     /// Takes what the front end asks for. As core does, it shows a change of
-    /// the playlist at once, and passes over one that changes nothing.
+    /// the playlist at once, and passes over one that changes nothing. That
+    /// the saved playlists are read is not kept as asked for.
     fn answer(&mut self) {
         while let Ok(event) = self.events.try_recv() {
             if let UserInterfaceEvent::PlaylistChange(change) = event.clone() {
@@ -106,6 +108,11 @@ impl Core {
                     continue;
                 }
                 self.shows(|ui| ui.playlist = Arc::new(playlist));
+            }
+            if let UserInterfaceEvent::ReadSavedPlaylists(_) = event {
+                let saved = Arc::new(self.saved.clone());
+                self.shows(|ui| ui.saved_playlists = saved);
+                continue;
             }
             self.asked.push(event);
         }
@@ -136,16 +143,10 @@ impl Tui {
             ui,
             events,
             asked: Vec::new(),
+            saved: saved_playlists(),
         };
         SAVED_THEMES.with_borrow_mut(Vec::clear);
-        SAVED_PLAYLISTS.set(saved_playlists());
-        let app = App::with(
-            config,
-            RatatuiConfig::default(),
-            save_theme,
-            None,
-            read_saved,
-        );
+        let app = App::with(config, RatatuiConfig::default(), save_theme, None);
         let view = RatatuiView::new(app, model);
         let mut tui = Self { view, core };
         tui.core.shows(|ui| {
@@ -175,11 +176,8 @@ impl Tui {
         for (second, source, level, text) in chat() {
             core.shows(|ui| ui.say(message(second, source, level, text)));
         }
+        core.shows(|ui| ui.saved_playlists = Arc::new(saved_playlists()));
         tui.published().await;
-        tui.view
-            .app
-            .playlist_browser_widget_state
-            .set_playlist_browser(saved_playlists());
         tui
     }
 
@@ -207,19 +205,6 @@ impl Tui {
         if let Some(search) = app.current_folder_search.take() {
             app.media_widget_state.set_fitting(search.await);
         }
-    }
-
-    /// Waits for the read of the saved playlists and shows them, as the
-    /// event loop does.
-    async fn saved_read(&mut self) {
-        let app = &mut self.view.app;
-        let read = app
-            .saved_read
-            .take()
-            .expect("a read of the saved playlists");
-        let saved = read.await.expect("the saved playlists");
-        app.playlist_browser_widget_state
-            .set_playlist_browser(saved);
     }
 
     fn press(&mut self, key: impl Into<KeyEvent>) -> &mut Self {
@@ -385,19 +370,6 @@ fn save_theme(config: &RatatuiConfig) -> anyhow::Result<()> {
 
 fn saved_themes() -> Vec<String> {
     SAVED_THEMES.with_borrow(Vec::clone)
-}
-
-thread_local! {
-    /// The saved playlists the TUI of this test reads, in place of the
-    /// user's data folder.
-    static SAVED_PLAYLISTS: RefCell<PlaylistBrowser> = RefCell::default();
-}
-
-/// Reads the saved playlists of this test. It is called on the test's
-/// thread, and what it answers is read there.
-fn read_saved() -> BoxFuture<'static, PlaylistBrowser> {
-    let saved = SAVED_PLAYLISTS.with_borrow(Clone::clone);
-    Box::pin(async move { saved })
 }
 
 /// The room of the tests, hosted by their user or not.
@@ -793,10 +765,10 @@ async fn tab_fills_in_the_folders_a_typed_path_goes_on_to() {
 
     // and what is filled in is added as it reads
     tui.press(KeyCode::Tab).press(KeyCode::Enter);
-    let added = FileDatabaseChange::ChangePaths(
+    let added = FileDatabaseChange::ChangeFolders(
         ["/videos/shows", "/videos/films", videos.as_str()]
             .iter()
-            .map(PathBuf::from)
+            .map(ToString::to_string)
             .collect(),
     );
     assert_eq!(tui.asked(), [added.into()]);
@@ -841,7 +813,7 @@ fn under_cursor(tui: &Tui) -> Option<String> {
 /// `folder`.
 fn folders_with(folder: &str) -> UserInterfaceEvent {
     let paths = ["/videos/shows", "/videos/films", folder];
-    FileDatabaseChange::ChangePaths(paths.iter().map(PathBuf::from).collect()).into()
+    FileDatabaseChange::ChangeFolders(paths.iter().map(ToString::to_string).collect()).into()
 }
 
 /// The library folders opened, `path` typed, and browsed from.
@@ -1213,14 +1185,12 @@ async fn a_playlist_saved_meanwhile_is_listed_when_the_list_opens_again() {
     let title = later.title();
     assert!(!tui.overlay().contains(&title));
 
-    SAVED_PLAYLISTS.with_borrow_mut(|saved| {
-        let all = saved.playlist_map().values().flatten().cloned();
-        *saved = all.chain([later]).collect();
-    });
+    let all = tui.core.saved.playlist_map().values().flatten().cloned();
+    tui.core.saved = all.chain([later]).collect();
     tui.press(KeyCode::Esc)
         .press(KeyCode::Char(' '))
         .press(KeyCode::Char('b'));
-    tui.saved_read().await;
+    tui.published().await;
     assert!(tui.overlay().contains(&title));
 }
 
@@ -1745,7 +1715,7 @@ async fn every_action_that_is_about_something_takes_it_on_the_line() {
     );
 
     let folders = |folders: &[&str]| -> UserInterfaceEvent {
-        FileDatabaseChange::ChangePaths(folders.iter().map(PathBuf::from).collect()).into()
+        FileDatabaseChange::ChangeFolders(folders.iter().map(ToString::to_string).collect()).into()
     };
     tui.command("addfolder /videos/new");
     tui.command("rmfolder /videos/films");
@@ -2349,7 +2319,7 @@ async fn restore_defaults_sets_back_the_settings_in_core_and_the_theme_here() {
 async fn library_folders_are_saved_by_core_as_they_change() {
     let mut tui = Tui::in_room().await;
     let folders = |folders: &[&str]| -> UserInterfaceEvent {
-        FileDatabaseChange::ChangePaths(folders.iter().map(PathBuf::from).collect()).into()
+        FileDatabaseChange::ChangeFolders(folders.iter().map(ToString::to_string).collect()).into()
     };
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
     // an empty line adds nothing

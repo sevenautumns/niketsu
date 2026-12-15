@@ -161,7 +161,7 @@ fn above_in(inside: &str, home: Option<&Path>) -> Option<String> {
 
 /// The home folder of the user, if there is one.
 fn home() -> Option<PathBuf> {
-    directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf())
+    std::env::home_dir().filter(|home| !home.as_os_str().is_empty())
 }
 
 /// `typed`, with a `~` it starts with as the home folder written out.

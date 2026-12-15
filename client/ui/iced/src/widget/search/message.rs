@@ -8,7 +8,6 @@ use iced::Task;
 use niketsu_core::file_database::FileEntry;
 use niketsu_core::fuzzy::FuzzySearchable;
 use niketsu_core::playlist::Video;
-use niketsu_core::playlist::file::PlaylistBrowser;
 use niketsu_core::ui::{Timespan, recently_added};
 use niketsu_core::util::FuzzyResult;
 
@@ -21,7 +20,7 @@ use crate::widget::operation::reveal;
 /// down to: its query, or the time span of the recently added videos. A
 /// search for a name reports back with a [`SearchFinished`] once it is
 /// through; the recently added videos are shown at once, as of now, and
-/// so are the saved playlists, which the window has read.
+/// so are the saved playlists, as core has read them.
 pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
     let query = model.search(search).query.clone();
     let asked = model.search_mut(search).ask();
@@ -56,7 +55,7 @@ pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
         }
         // a row is a playlist, by the name core lists it under
         Search::Saved => {
-            let found = model.saved_playlists.fuzzy_search(&query);
+            let found = model.shown.saved_playlists.fuzzy_search(&query);
             let found = found.into_iter().map(|found| Found {
                 name: found.entry.title(),
                 hits: found.hits,
@@ -143,20 +142,5 @@ impl MessageHandler for SearchFinished {
         state.show(self.results);
         // the cursor stays on its row, which the new list may show elsewhere
         reveal(self.search.list())
-    }
-}
-
-/// The saved playlists were read: niketsu reads them as it starts and as
-/// their list opens. A search of them that is open looks through them.
-#[derive(Debug, Clone)]
-pub struct SavedPlaylistsRead(pub PlaylistBrowser);
-
-impl MessageHandler for SavedPlaylistsRead {
-    fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        model.saved_playlists = self.0;
-        match model.search(Search::Saved).is_active() {
-            true => search(Search::Saved, model),
-            false => Task::none(),
-        }
     }
 }

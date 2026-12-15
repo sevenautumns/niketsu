@@ -23,9 +23,7 @@ use crate::widget::operation::typing;
 use crate::widget::playlist::message::{
     AddVideo, AutoScroll, Dragged, Interaction, OpenContext, Press, Release,
 };
-use crate::widget::search::message::{
-    Click, Query, SavedPlaylistsRead, SearchFinished, TimespanChange,
-};
+use crate::widget::search::message::{Click, Query, SearchFinished, TimespanChange};
 use crate::widget::settings::FOLDER;
 use crate::widget::settings::message::{
     FolderInput, FoldersFound, PasswordInput, PickFolder, PortInput, RelayInput, RemoveFolder,
@@ -85,7 +83,6 @@ pub enum Message {
     TimespanChange,
     Click,
     SearchFinished,
-    SavedPlaylistsRead,
 }
 
 impl MessageHandler for Action {

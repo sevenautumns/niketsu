@@ -1,5 +1,6 @@
 //! Scenarios. Each test name is one sentence of the protocol contract.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use niketsu_core::chunk::SharedFile;
@@ -2107,7 +2108,10 @@ async fn a_peer_without_the_file_plays_it_once_it_has_a_source() {
     assert_eq!(room.peer(carol).player.state().source, None);
     room.peer(carol).find_file("ep1");
     let player = room.peer(carol).player.state();
-    assert_eq!(player.source, Some(Source::File("/ep1".into())));
+    assert_eq!(
+        player.source,
+        Some(Source::File(PathBuf::from("/ep1").into()))
+    );
     assert_eq!(player.position, 40 * SECOND);
 }
 

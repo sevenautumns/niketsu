@@ -252,7 +252,7 @@ impl RatatuiView {
                 _ => self.open_recently(),
             },
             Action::OpenSavedPlaylists => {
-                self.app.read_saved();
+                self.model.read_saved_playlists();
                 self.app.open(OverlayState::PlaylistBrowser)
             }
 
@@ -498,8 +498,7 @@ impl RatatuiView {
 
     fn library_folders_changed(&mut self) {
         let folders = self.app.media_widget_state.get_paths();
-        self.model
-            .change_db_paths(folders.iter().map(Into::into).collect());
+        self.model.change_folders(folders);
     }
 
     /// Adds `videos` to the playlist below the video under its cursor, and

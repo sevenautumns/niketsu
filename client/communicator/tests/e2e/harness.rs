@@ -5,18 +5,24 @@ use std::time::{Duration, Instant};
 
 use arcstr::ArcStr;
 use async_trait::async_trait;
+use futures::future::BoxFuture;
 use libp2p::identity::Keypair;
 use niketsu_communicator::P2PCommunicator;
 use niketsu_core::builder::CoreBuilder;
 use niketsu_core::chunk::{ChunkRoute, FetchRoute};
 use niketsu_core::config::Config;
-use niketsu_core::file_database::{FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore};
+use niketsu_core::file_database::{
+    FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore, Location,
+};
 use niketsu_core::player::{
     MediaPlayerEvent, MediaPlayerTrait, PlayerFailed, PlayerLoaded, PlayerPause,
     PlayerPositionChange, PlayerStart, Source,
 };
+use niketsu_core::playlist::file::PlaylistBrowser;
+use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::room::UserList;
+use niketsu_core::room::{RoomName, UserList};
+use niketsu_core::storage::Storage;
 use niketsu_core::stream::{Cancel, ReadError, Reader};
 use niketsu_core::ui::{RoomStatus, UiModel, UiState, UserInterfaceEvent};
 use niketsu_core::user::UserStatus;
@@ -232,7 +238,10 @@ impl MediaPlayerTrait for FakePlayer {
     /// Like mpv, the player loads paused and reports when it has loaded.
     fn load(&mut self, source: Source, pos: Duration) {
         let video = match &source {
-            Source::File(path) => Video::from(path.file_name().unwrap().to_str().unwrap()),
+            Source::File(Location::Path(path)) => {
+                Video::from(path.file_name().unwrap().to_str().unwrap())
+            }
+            Source::File(Location::Uri(uri)) => panic!("no peer has a file at {uri}"),
             Source::Url(url) => Video::from(url.as_str()),
             Source::Stream { file, .. } => Video::from(file.name.as_str()),
         };
@@ -353,6 +362,29 @@ impl UiHandle {
 }
 
 // ------------------------------------------------------------------
+// No storage: nothing is saved, and nothing was.
+// ------------------------------------------------------------------
+
+#[derive(Debug)]
+struct NoStorage;
+
+impl Storage for NoStorage {
+    fn save_config(&self, _config: &Config) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn save_playlist(&self, _room: &RoomName, _playlist: &PlaylistHandler) {}
+
+    fn latest_playlist(&self, _room: &RoomName) -> Option<PlaylistHandler> {
+        None
+    }
+
+    fn playlists(&self) -> BoxFuture<'static, PlaylistBrowser> {
+        Box::pin(std::future::ready(PlaylistBrowser::default()))
+    }
+}
+
+// ------------------------------------------------------------------
 // Fake file database: every peer has its files, nothing is scanned.
 // ------------------------------------------------------------------
 
@@ -371,11 +403,7 @@ impl FakeDatabase {
 
 #[async_trait]
 impl FileDatabaseTrait for FakeDatabase {
-    fn get_paths(&self) -> Vec<PathBuf> {
-        vec![]
-    }
-
-    fn change_paths(&mut self, _paths: Vec<PathBuf>) {}
+    fn change_folders(&mut self, _folders: Vec<String>) {}
     fn start_update(&mut self) {}
     fn stop_update(&mut self) {}
 
@@ -418,7 +446,7 @@ impl Peer {
     pub fn join(relay: &Relay, name: &str, files: &[&str]) -> Self {
         let files = files
             .iter()
-            .map(|name| FileEntry::new(name.to_string(), format!("/{name}").into(), None))
+            .map(|name| FileEntry::new(name.to_string(), PathBuf::from(format!("/{name}")), None))
             .collect();
         Self::join_with_files(relay, name, files)
     }
@@ -453,9 +481,7 @@ impl Peer {
             .file_database(Box::new(FakeDatabase::new(files)))
             .video_provider(Box::new(VideoProvider::new(provide)))
             .config(config)
-            .saved_playlist(|_| None)
-            .save_playlist(|_, _| {})
-            .save_config(|_| Ok(()))
+            .storage(Box::new(NoStorage))
             .build();
         Self {
             player: player_handle,

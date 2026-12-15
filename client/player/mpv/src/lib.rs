@@ -8,6 +8,7 @@ use anyhow::{Result, bail};
 use async_trait::async_trait;
 use futures::StreamExt;
 use niketsu_core::chunk::FetchRoute;
+use niketsu_core::file_database::Location;
 use niketsu_core::log_err;
 use niketsu_core::player::{MediaPlayerEvent, MediaPlayerTrait, Source};
 use strum::{AsRefStr, EnumString};
@@ -455,7 +456,10 @@ impl MediaPlayerTrait for Mpv {
         self.status.end();
         self.pause();
         let location = match &source {
-            Source::File(path) => path.to_str().and_then(|path| CString::new(path).ok()),
+            Source::File(Location::Path(path)) => {
+                path.to_str().and_then(|path| CString::new(path).ok())
+            }
+            Source::File(Location::Uri(url)) => CString::new(url.as_str()).ok(),
             Source::Url(url) => CString::new(url.as_str()).ok(),
             Source::Stream { provider, file } => {
                 self.status.stream_failed = self.streams.offer(*provider, file.clone());

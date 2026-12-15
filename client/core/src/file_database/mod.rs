@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::io::ErrorKind;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -8,9 +9,11 @@ use std::time::{Duration, Instant, SystemTime};
 use arcstr::ArcStr;
 use async_trait::async_trait;
 use enum_dispatch::enum_dispatch;
+use futures::future::BoxFuture;
 use im::Vector;
 use itertools::Itertools;
 use rayon::prelude::IntoParallelRefIterator;
+use tokio::fs::File;
 use tokio::task::JoinHandle;
 use tracing::{trace, warn};
 
@@ -45,17 +48,47 @@ pub(crate) fn is_playable(name: &Path) -> bool {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait FileDatabaseTrait: std::fmt::Debug + Send {
-    fn get_paths(&self) -> Vec<PathBuf>;
-    /// The library folders are `paths` from now on. What was found in a
-    /// folder that is none of them any more leaves the library at once,
-    /// and only the folders that are new are scanned.
-    fn change_paths(&mut self, paths: Vec<PathBuf>);
+    /// The library folders are `folders` from now on, as the config names
+    /// them. What was found in a folder that is none of them any more
+    /// leaves the library at once, and only the folders that are new are
+    /// scanned.
+    fn change_folders(&mut self, folders: Vec<String>);
     /// Scans every library folder anew.
     fn start_update(&mut self);
     fn stop_update(&mut self);
     fn find_file(&self, filename: &str) -> Option<FileEntry>;
     fn all_files(&self) -> &FileStore;
+    /// Opens `file`, to share it with the other users. A library that has
+    /// files by a [`Location::Uri`] opens them itself.
+    fn open(&self, file: &FileEntry) -> OpeningFile {
+        match file.location().clone() {
+            Location::Path(path) => Box::pin(File::open(path)),
+            Location::Uri(uri) => {
+                let error = std::io::Error::new(ErrorKind::Unsupported, uri.to_string());
+                Box::pin(std::future::ready(Err(error)))
+            }
+        }
+    }
     async fn event(&mut self) -> Option<FileDatabaseEvent>;
+}
+
+/// A file of the library on its way to be open.
+pub type OpeningFile = BoxFuture<'static, std::io::Result<File>>;
+
+/// Where a library has a file, for its player to play it from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Location {
+    /// A path of the file system.
+    Path(PathBuf),
+    /// What the platform names a file by that has no path, as Android's
+    /// `content://` does, the way the platform gave it.
+    Uri(ArcStr),
+}
+
+impl From<PathBuf> for Location {
+    fn from(path: PathBuf) -> Self {
+        Self::Path(path)
+    }
 }
 
 #[enum_dispatch(EventHandler)]
@@ -132,8 +165,8 @@ impl std::fmt::Debug for FileEntry {
 }
 
 impl FileEntry {
-    pub fn new(name: String, path: PathBuf, modified: Option<SystemTime>) -> Self {
-        FileEntryInner::new(name, path, modified).into()
+    pub fn new(name: String, location: impl Into<Location>, modified: Option<SystemTime>) -> Self {
+        FileEntryInner::new(name, location.into(), modified).into()
     }
 }
 
@@ -154,7 +187,7 @@ impl From<FileEntryInner> for FileEntry {
 
 #[derive(Clone, Eq)]
 pub struct FileEntryInner {
-    path: PathBuf,
+    location: Location,
     name: ArcStr,
     modified: Option<SystemTime>,
 }
@@ -162,7 +195,7 @@ pub struct FileEntryInner {
 impl std::fmt::Debug for FileEntryInner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FileEntry")
-            .field("path", &self.path)
+            .field("location", &self.location)
             .field("name", &self.name)
             .field("modified", &self.modified)
             .finish()
@@ -176,9 +209,9 @@ impl std::hash::Hash for FileEntryInner {
 }
 
 impl FileEntryInner {
-    pub fn new(name: String, path: PathBuf, modified: Option<SystemTime>) -> Self {
+    pub fn new(name: String, location: Location, modified: Option<SystemTime>) -> Self {
         Self {
-            path,
+            location,
             name: name.into(),
             modified,
         }
@@ -192,8 +225,8 @@ impl FileEntryInner {
         self.name.clone()
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
+    pub fn location(&self) -> &Location {
+        &self.location
     }
 
     pub fn modified(&self) -> Option<&SystemTime> {
@@ -222,9 +255,9 @@ pub struct FileDatabase {
 }
 
 impl FileDatabase {
-    pub fn new(paths: Vec<PathBuf>) -> Self {
+    pub fn new(folders: &[String]) -> Self {
         let mut db = FileDatabase {
-            paths: paths.into_iter().collect(),
+            paths: folders.iter().map(PathBuf::from).collect(),
             ..Default::default()
         };
         db.start_update();
@@ -243,7 +276,10 @@ impl FileDatabase {
     }
 
     /// Whether `file` lies in a library folder.
-    fn holds(&self, file: &Path) -> bool {
+    fn holds(&self, file: &FileEntry) -> bool {
+        let Location::Path(file) = file.location() else {
+            return false;
+        };
         self.paths.iter().any(|folder| file.starts_with(folder))
     }
 }
@@ -275,17 +311,13 @@ impl UpdateProgressTracker {
 
 #[async_trait]
 impl FileDatabaseTrait for FileDatabase {
-    fn get_paths(&self) -> Vec<PathBuf> {
-        self.paths.iter().cloned().collect()
-    }
-
-    fn change_paths(&mut self, paths: Vec<PathBuf>) {
-        let paths: BTreeSet<PathBuf> = paths.into_iter().collect();
+    fn change_folders(&mut self, folders: Vec<String>) {
+        let paths: BTreeSet<PathBuf> = folders.into_iter().map(PathBuf::from).collect();
         let new: Vec<PathBuf> = paths.difference(&self.paths).cloned().collect();
         let fewer = self.paths.difference(&paths).next().is_some();
         self.paths = paths;
         if fewer {
-            let stays = |file: &&FileEntry| self.holds(file.path());
+            let stays = |file: &&FileEntry| self.holds(file);
             self.store = self.store.iter().filter(stays).cloned().collect();
         }
         if self.update.is_some() {
@@ -465,25 +497,6 @@ mod tests {
     use super::*;
 
     //TODO more test cases
-    #[test]
-    fn test_get_paths() {
-        let paths: Vec<PathBuf> = vec!["test/path/".into(), "test/path2/".into()];
-        let file_db = FileDatabase {
-            update: Default::default(),
-            progress: Arc::new(UpdateProgressTracker {
-                dirs_queued: AtomicUsize::new(0),
-                dirs_finished: AtomicUsize::new(0),
-            }),
-            store: Default::default(),
-            paths: paths.iter().cloned().collect(),
-            last_progress_event: Default::default(),
-            stopped: false,
-            adds: false,
-        };
-        let actual = file_db.get_paths();
-        assert_eq!(paths, actual);
-    }
-
     fn generate_test_dir(size: usize, fix: &str) -> Result<TempDir> {
         let tempdir = tempdir()?;
         let subdir = tempdir.path().join("TestFolder");
@@ -517,9 +530,14 @@ mod tests {
     }
 
     /// A library that has scanned `folders`.
+    /// `folders` as the config names them.
+    fn named(folders: &[&Path]) -> Vec<String> {
+        let name = |folder: &&Path| folder.display().to_string();
+        folders.iter().map(name).collect()
+    }
+
     async fn scanned(folders: &[&Path]) -> FileDatabase {
-        let folders = folders.iter().map(|folder| folder.to_path_buf());
-        let mut library = FileDatabase::new(folders.collect());
+        let mut library = FileDatabase::new(&named(folders));
         told(&mut library).await;
         library
     }
@@ -537,7 +555,7 @@ mod tests {
 
         // gone from the disk: a scan of its folder would lose it
         std::fs::remove_file(shows.path().join("a.mkv"))?;
-        library.change_paths(vec![shows.path().into(), films.path().into()]);
+        library.change_folders(named(&[shows.path(), films.path()]));
         assert!(told(&mut library).await.scanned);
         assert_eq!(names(&library), ["a.mkv", "b.mkv"]);
 
@@ -554,7 +572,7 @@ mod tests {
         let mut library = scanned(&[shows.path(), films.path()]).await;
         assert_eq!(names(&library), ["a.mkv", "b.mkv"]);
 
-        library.change_paths(vec![films.path().into()]);
+        library.change_folders(named(&[films.path()]));
         assert_eq!(names(&library), ["b.mkv"], "before anything is scanned");
         assert!(library.update.is_none(), "there is nothing to scan");
         // the library is told as changed, once, and not as scanned
@@ -567,7 +585,7 @@ mod tests {
     async fn the_same_library_folders_again_are_nothing_to_do() -> Result<()> {
         let shows = folder(&["a.mkv"])?;
         let mut library = scanned(&[shows.path()]).await;
-        library.change_paths(vec![shows.path().into()]);
+        library.change_folders(named(&[shows.path()]));
         assert!(library.update.is_none());
         assert!(library.event().await.is_none());
         assert_eq!(names(&library), ["a.mkv"]);
@@ -585,9 +603,9 @@ mod tests {
         let mut library = scanned(&[shows.path(), &season]).await;
         assert_eq!(names(&library), ["a.mkv", "s.mkv"]);
 
-        library.change_paths(vec![shows.path().into()]);
+        library.change_folders(named(&[shows.path()]));
         assert_eq!(names(&library), ["a.mkv", "s.mkv"]);
-        library.change_paths(vec![season.clone()]);
+        library.change_folders(named(&[&season]));
         assert_eq!(names(&library), ["s.mkv"]);
         Ok(())
     }
@@ -596,8 +614,8 @@ mod tests {
     async fn folders_that_change_during_a_scan_are_all_scanned_anew() -> Result<()> {
         let (shows, films) = (folder(&["a.mkv"])?, folder(&["b.mkv"])?);
         // a scan of the first folder runs, and is not taken in yet
-        let mut library = FileDatabase::new(vec![shows.path().into()]);
-        library.change_paths(vec![shows.path().into(), films.path().into()]);
+        let mut library = FileDatabase::new(&named(&[shows.path()]));
+        library.change_folders(named(&[shows.path(), films.path()]));
         assert!(!library.adds, "what the new scan finds is the library");
 
         // what is told of is the scan that runs now

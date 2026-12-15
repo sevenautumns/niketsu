@@ -156,6 +156,8 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::file_database::{FileEntry, FileStore};
 
@@ -163,11 +165,11 @@ mod tests {
     async fn test_fuzzy_search() {
         let query = String::from("vdo2");
 
-        let entry1 = FileEntry::new(String::from("video1"), "".into(), None);
-        let entry2 = FileEntry::new(String::from("video2"), "".into(), None);
-        let entry3 = FileEntry::new(String::from("video21"), "".into(), None);
-        let entry4 = FileEntry::new(String::from("video12"), "".into(), None);
-        let entry5 = FileEntry::new(String::from("video101"), "".into(), None);
+        let entry1 = FileEntry::new(String::from("video1"), PathBuf::new(), None);
+        let entry2 = FileEntry::new(String::from("video2"), PathBuf::new(), None);
+        let entry3 = FileEntry::new(String::from("video21"), PathBuf::new(), None);
+        let entry4 = FileEntry::new(String::from("video12"), PathBuf::new(), None);
+        let entry5 = FileEntry::new(String::from("video101"), PathBuf::new(), None);
         let store = FileStore::from_iter([
             entry1,
             entry2.clone(),
@@ -189,7 +191,8 @@ mod tests {
     #[tokio::test]
     async fn of_more_than_a_search_gives_the_best_are_left() {
         let more = LISTED_AT_MOST + 50;
-        let file = |number: usize| FileEntry::new(format!("video {number:04}"), "".into(), None);
+        let file =
+            |number: usize| FileEntry::new(format!("video {number:04}"), PathBuf::new(), None);
         let store = FileStore::from_iter((0..more).map(file));
 
         let all = FuzzySearch::new(String::from("video"), store.clone()).await;
@@ -208,7 +211,7 @@ mod tests {
 
     #[test]
     fn the_best_fit_comes_first_and_the_rest_keep_their_order() {
-        let entry = |name: &str| FileEntry::new(name.to_string(), "".into(), None);
+        let entry = |name: &str| FileEntry::new(name.to_string(), PathBuf::new(), None);
         let names = ["video1", "video2", "video21", "video12", "video101"];
         let found = |query: &str| -> Vec<String> {
             let found = best(names.map(entry), query);
@@ -229,7 +232,8 @@ mod tests {
 
     #[test]
     fn the_best_are_as_many_as_a_front_end_shows() {
-        let file = |number: usize| FileEntry::new(format!("video {number:04}"), "".into(), None);
+        let file =
+            |number: usize| FileEntry::new(format!("video {number:04}"), PathBuf::new(), None);
         let all = best((0..LISTED_AT_MOST + 5).map(file), "video");
         assert_eq!(all.len(), LISTED_AT_MOST);
     }

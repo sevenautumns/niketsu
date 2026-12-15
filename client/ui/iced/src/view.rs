@@ -6,7 +6,6 @@ use iced::widget::pane_grid;
 use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
 use niketsu_core::log_err;
 use niketsu_core::playlist::Playlist;
-use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
 use niketsu_core::room::HistorySteps;
 use niketsu_core::ui::{
     ChatLine, LibraryStatus, NAME, PlaylistRow, UiModel, UiState, UserRow, can_share_video,
@@ -32,7 +31,7 @@ use crate::styling::text_size;
 use crate::widget::browse::{self, FolderPicker};
 use crate::widget::help::HelpState;
 use crate::widget::operation::reveal;
-use crate::widget::search::message::{SavedPlaylistsRead, search as search_for};
+use crate::widget::search::message::search as search_for;
 use crate::widget::search::{self, Search, SearchState};
 use crate::widget::{full_name, help, modal, settings};
 
@@ -55,12 +54,6 @@ pub struct ViewModel {
     pub playlist_search_widget_state: SearchState,
     pub recently_added_widget_state: SearchState,
     pub saved_playlists_widget_state: SearchState,
-    /// The playlists saved from the user's rooms, as they were when they
-    /// were last read: none until they are.
-    pub saved_playlists: PlaylistBrowser,
-    /// Where the saved playlists are read from, as they start and as
-    /// their list opens.
-    pub read_saved: SavedReader,
     /// What asks the user for a library folder: the system's dialog.
     pub pick_folder: FolderPicker,
     /// Whether the help lies on the window.
@@ -101,8 +94,6 @@ impl ViewModel {
             playlist_search_widget_state: Default::default(),
             recently_added_widget_state: Default::default(),
             saved_playlists_widget_state: Default::default(),
-            saved_playlists: Default::default(),
-            read_saved: flags.read_saved,
             pick_folder: flags.pick_folder,
             help: HelpState::default(),
             panes,
@@ -184,6 +175,7 @@ impl ViewModel {
         let playlist = !Arc::ptr_eq(&shown.playlist, &before.playlist);
         let playing = shown.playing_video != before.playing_video;
         let config = !Arc::ptr_eq(&shown.config, &before.config);
+        let saved = !Arc::ptr_eq(&shown.saved_playlists, &before.saved_playlists);
 
         if library || scan {
             self.show_library();
@@ -210,6 +202,7 @@ impl ViewModel {
             (Search::Library, library),
             (Search::Playlist, playlist),
             (Search::Recent, library),
+            (Search::Saved, saved),
         ];
         let anew: Vec<Search> = looked_through
             .into_iter()
@@ -280,8 +273,6 @@ pub struct Flags {
     /// Where the window's own config goes when it changes.
     pub save_iced_config: IcedConfigSaver,
     pub ui_model: UiModel,
-    /// Where the saved playlists are read from.
-    pub read_saved: SavedReader,
     /// What asks the user for a library folder.
     pub pick_folder: FolderPicker,
 }
@@ -298,18 +289,12 @@ impl View {
             iced_config: IcedConfig::load_or_default(),
             save_iced_config: IcedConfig::save,
             ui_model: model,
-            read_saved: PlaylistBrowser::read,
             pick_folder: browse::system,
         };
         iced::application(
             move || {
                 let view_model = ViewModel::new(flags.clone());
-                // the saved playlists are read as niketsu starts, and
-                // again as their list opens
-                let saved = Task::perform((flags.read_saved)(), |saved| {
-                    SavedPlaylistsRead(saved).into()
-                });
-                (View { view_model }, saved)
+                (View { view_model }, Task::none())
             },
             Self::update,
             Self::view,

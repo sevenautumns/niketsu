@@ -464,7 +464,7 @@ fn user(mpv: &Mpv, args: &[&std::ffi::CStr]) {
 #[ignore = "needs mpv on the path to encode its clip; run by hand"]
 fn the_adapter_tells_its_users_seeks_from_the_apps() {
     use MediaPlayerEvent::*;
-    let clip = Source::File(clip().into());
+    let clip = Source::File(PathBuf::from(clip()).into());
     let secs = Duration::from_secs_f64;
     let mut mpv = Mpv::headless(FetchRoute::default()).expect("mpv starts");
     assert_eq!(mpv.get_position(), None);
@@ -531,7 +531,10 @@ fn the_adapter_tells_its_users_seeks_from_the_apps() {
         "a replaced load is reported"
     );
 
-    mpv.load(Source::File("/nonexistent/niketsu.mkv".into()), secs(0.0));
+    mpv.load(
+        Source::File(PathBuf::from("/nonexistent/niketsu.mkv").into()),
+        secs(0.0),
+    );
     assert!(matches!(next(&mut mpv, SHORT), Some(Failed(_))));
     assert_eq!(mpv.get_position(), None);
     assert_eq!(mpv.is_paused(), None);
@@ -586,7 +589,7 @@ fn range(offsets: &[Option<f64>]) -> (f64, f64) {
 fn the_adapter_plays_by_the_clock_and_lands_its_seeks_on_the_room() {
     let secs = Duration::from_secs_f64;
     let mut mpv = Mpv::headless(FetchRoute::default()).expect("mpv starts");
-    mpv.load(Source::File(clip().into()), secs(10.0));
+    mpv.load(Source::File(PathBuf::from(clip()).into()), secs(10.0));
     assert!(matches!(
         next(&mut mpv, SHORT),
         Some(MediaPlayerEvent::Loaded(_))

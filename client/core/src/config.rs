@@ -1,16 +1,12 @@
-mod keyring;
+use std::path::Path;
 
-use std::path::{Path, PathBuf};
-
-use anyhow::{Result, bail};
+use anyhow::Result;
 use arcstr::ArcStr;
-pub use keyring::{Keyring, PasswordStore};
 use multiaddr::{Multiaddr, PeerId, Protocol};
 use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 use tracing::{debug, warn};
 
-use crate::PROJECT_DIRS;
 use crate::communicator::EndpointInfo;
 use crate::room::RoomName;
 
@@ -84,17 +80,6 @@ fn is_default_relay(value: &String) -> bool {
 }
 
 impl Config {
-    fn file_path() -> Result<PathBuf> {
-        let path = PROJECT_DIRS.as_ref().map(|p| p.config_dir().to_path_buf());
-        match path {
-            Some(mut path) => {
-                path.push("config.toml");
-                Ok(path)
-            }
-            None => bail!("Could not determine config dir"),
-        }
-    }
-
     pub fn addr(&self) -> Multiaddr {
         if let Some(peer_id) = self.peer_id {
             Multiaddr::empty()
@@ -120,23 +105,19 @@ impl Config {
         }
     }
 
-    pub fn load() -> Result<Self> {
-        Self::load_from(&Self::file_path()?, Keyring::system())
-    }
-
-    /// Reads the config at `path` and its room password from `keyring`.
+    /// Reads the config at `path` and its room password from `passwords`.
     ///
     /// A password the file holds (written by a niketsu before the keyring,
-    /// or by a run that had none) is moved over: kept in `keyring`, then
-    /// taken out of the file. Where `keyring` does not take it, the file is
+    /// or by a run that had none) is moved over: kept in `passwords`, then
+    /// taken out of the file. Where `passwords` does not take it, the file is
     /// left as it was.
-    pub fn load_from(path: &Path, keyring: &impl PasswordStore) -> Result<Self> {
+    pub fn load_from(path: &Path, passwords: &dyn PasswordStore) -> Result<Self> {
         debug!(?path, "load config");
         let content = std::fs::read_to_string(path)?;
         let mut config: Self = toml::from_str(&content)?;
         let account = account(path);
         if !config.password.is_empty() {
-            match keyring.set(&account, &config.password) {
+            match passwords.set(&account, &config.password) {
                 Ok(()) => {
                     if let Err(error) = config.write(path, Password::Kept) {
                         warn!(%error, "the room password is kept, and still in the config");
@@ -145,7 +126,7 @@ impl Config {
                 Err(error) => debug!(%error, "the room password stays in the config"),
             }
         } else {
-            match keyring.get(&account) {
+            match passwords.get(&account) {
                 Ok(password) => config.password = password.unwrap_or_default(),
                 Err(error) => debug!(%error, "no room password from the keyring"),
             }
@@ -153,30 +134,19 @@ impl Config {
         Ok(config)
     }
 
-    pub fn load_or_default() -> Self {
-        Self::load().unwrap_or_else(|error| {
-            warn!(%error, "no config loaded");
-            Default::default()
-        })
-    }
-
-    pub fn save(&self) -> Result<()> {
-        self.save_to(&Self::file_path()?, Keyring::system())
-    }
-
     /// Writes the config to `path` and keeps its room password in
-    /// `keyring`. Where `keyring` does not take the password, the file
+    /// `passwords`. Where `passwords` does not take the password, the file
     /// holds it, so that it is not lost. No password forgets the one kept.
-    pub fn save_to(&self, path: &Path, keyring: &impl PasswordStore) -> Result<()> {
+    pub fn save_to(&self, path: &Path, passwords: &dyn PasswordStore) -> Result<()> {
         debug!(?path, "save config");
         let account = account(path);
         let password = if self.password.is_empty() {
-            if let Err(error) = keyring.delete(&account) {
+            if let Err(error) = passwords.delete(&account) {
                 debug!(%error, "no room password to forget in the keyring");
             }
             Password::Kept
         } else {
-            match keyring.set(&account, &self.password) {
+            match passwords.set(&account, &self.password) {
                 Ok(()) => Password::Kept,
                 Err(error) => {
                     warn!(%error, "the room password is kept in the config");
@@ -219,6 +189,18 @@ impl Config {
     }
 }
 
+/// What keeps the room password out of `config.toml`: the keyring of the
+/// system. Where there is none, every call fails, and the password stays in
+/// the file.
+pub trait PasswordStore: std::fmt::Debug + Send {
+    /// The password kept for `account`, `None` if none is.
+    fn get(&self, account: &str) -> Result<Option<String>>;
+    /// Keeps `password` for `account`, in place of one kept before.
+    fn set(&self, account: &str, password: &str) -> Result<()>;
+    /// Forgets the password of `account`. One that is not kept is no error.
+    fn delete(&self, account: &str) -> Result<()>;
+}
+
 /// Whether the file holds the room password: only where the keyring does
 /// not.
 enum Password {
@@ -240,11 +222,14 @@ fn account(path: &Path) -> String {
 mod tests {
     use std::cell::RefCell;
     use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use anyhow::bail;
 
     use super::*;
 
     /// The keyring of a test: a map, never the user's.
-    #[derive(Default)]
+    #[derive(Debug, Default)]
     struct Kept(RefCell<HashMap<String, String>>);
 
     impl Kept {
@@ -277,6 +262,7 @@ mod tests {
     }
 
     /// A system without a keyring: nothing is kept.
+    #[derive(Debug)]
     struct NoKeyring;
 
     impl PasswordStore for NoKeyring {

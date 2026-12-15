@@ -9,8 +9,9 @@ use tokio::sync::mpsc::{self, Receiver, Sender};
 use tracing::{trace, warn};
 
 use crate::chunk::{CHUNK_SIZE, ChunkRequest, ProvideRoute, SharedFile};
+use crate::file_database::OpeningFile;
 use crate::ui::PlayerMessage;
-use crate::{CoreModel, EventHandler, FileEntry};
+use crate::{CoreModel, EventHandler};
 
 /// Chunk requests waiting for the shared file to be read. The communicator
 /// turns away requests beyond that.
@@ -22,7 +23,8 @@ const QUEUED_REQUESTS: usize = 16;
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait VideoProviderTrait: std::fmt::Debug + Send {
-    fn start_providing(&mut self, file: FileEntry);
+    /// Provides `file`, once it is open, under `name`.
+    fn start_providing(&mut self, name: ArcStr, file: OpeningFile);
     fn stop_providing(&mut self);
     /// Whether a file is being provided, also while it is still opening.
     fn sharing(&self) -> bool;
@@ -88,9 +90,9 @@ impl VideoProvider {
 
 #[async_trait]
 impl VideoProviderTrait for VideoProvider {
-    fn start_providing(&mut self, file: FileEntry) {
+    fn start_providing(&mut self, name: ArcStr, file: OpeningFile) {
         self.stop_providing();
-        self.file_handle = Some(FileServer::run(file));
+        self.file_handle = Some(FileServer::run(name, file));
     }
 
     fn stop_providing(&mut self) {
@@ -133,24 +135,23 @@ impl VideoProviderTrait for VideoProvider {
 struct FileServer;
 
 impl FileServer {
-    /// Opens the file and reads the chunks of the requests sent to the
-    /// handle, one at a time, until no request can come anymore.
-    fn run(file: FileEntry) -> FileHandle {
+    /// Waits for the file to be open and reads the chunks of the requests
+    /// sent to the handle, one at a time, until no request can come anymore.
+    fn run(file_name: ArcStr, file: OpeningFile) -> FileHandle {
         let (file_tx, file_rx) = mpsc::channel(1);
         let (requests, mut queue) = mpsc::channel::<ChunkRequest>(QUEUED_REQUESTS);
-        let file_name = file.file_name_arc();
+        let name = file_name.clone();
 
         // On any I/O error the task returns, which closes the size channel
         // and surfaces as a `SharingStopped` event in `VideoProvider::event`.
         tokio::spawn(async move {
-            let path = file.path().to_path_buf();
-            let file = match File::open(&path).await {
+            let file = match file.await {
                 Ok(file) => file,
-                Err(error) => return warn!(%error, ?path, "failed to open shared file"),
+                Err(error) => return warn!(%error, %name, "failed to open shared file"),
             };
             let file_size = match file.metadata().await {
                 Ok(metadata) => metadata.len(),
-                Err(error) => return warn!(%error, ?path, "failed to read shared file metadata"),
+                Err(error) => return warn!(%error, %name, "failed to read shared file metadata"),
             };
             if file_tx.send(file_size).await.is_err() {
                 return;
@@ -161,7 +162,7 @@ impl FileServer {
                     Ok(bytes) => {
                         request.reply.send(bytes).ok();
                     }
-                    Err(error) => return warn!(%error, ?path, "failed to read shared file"),
+                    Err(error) => return warn!(%error, %name, "failed to read shared file"),
                 }
             }
         });
@@ -257,7 +258,7 @@ mod tests {
 
         let route = ProvideRoute::default();
         let mut provider = VideoProvider::new(route.clone());
-        provider.start_providing(FileEntry::new("shared.mkv".into(), path.clone(), None));
+        provider.start_providing("shared.mkv".into(), Box::pin(File::open(path.clone())));
         assert!(provider.sharing());
         assert!(route.server().is_none(), "offered before the file is open");
         assert_eq!(provider.offered(), None);
@@ -287,11 +288,8 @@ mod tests {
     async fn test_missing_file_stops_sharing() {
         let route = ProvideRoute::default();
         let mut provider = VideoProvider::new(route.clone());
-        provider.start_providing(FileEntry::new(
-            "missing.mkv".into(),
-            "/nonexistent/missing.mkv".into(),
-            None,
-        ));
+        let missing = File::open("/nonexistent/missing.mkv");
+        provider.start_providing("missing.mkv".into(), Box::pin(missing));
         assert!(provider.sharing());
 
         let event = provider.event().await;

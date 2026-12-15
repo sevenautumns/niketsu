@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -9,6 +8,7 @@ use tracing::trace;
 
 use super::chunk::SharedFile;
 use super::communicator::Intent;
+use super::file_database::Location;
 use super::ui::PlayerMessage;
 use super::{CoreModel, EventHandler};
 
@@ -41,7 +41,8 @@ pub trait MediaPlayerTrait: std::fmt::Debug + Send {
 /// What a player plays a video from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    File(PathBuf),
+    /// A file of this user's library.
+    File(Location),
     Url(String),
     /// The file `provider` offers, read from that peer chunk by chunk
     /// through a [`crate::stream::Reader`].

@@ -2,23 +2,12 @@
 //! there is one.
 
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, Result};
 use keyring_core::{CredentialStore, Entry, Error};
+use niketsu::config::PasswordStore;
 use tracing::warn;
-
-/// What keeps the room password out of `config.toml`: the keyring of the
-/// system in the program ([`Keyring::system`]), a map in a test, so that no
-/// test reads or writes the user's keyring.
-pub trait PasswordStore {
-    /// The password kept for `account`, `None` if none is.
-    fn get(&self, account: &str) -> Result<Option<String>>;
-    /// Keeps `password` for `account`, in place of one kept before.
-    fn set(&self, account: &str, password: &str) -> Result<()>;
-    /// Forgets the password of `account`. One that is not kept is no error.
-    fn delete(&self, account: &str) -> Result<()>;
-}
 
 /// The service each entry of niketsu's is filed under.
 const SERVICE: &str = "niketsu";
@@ -29,6 +18,7 @@ const SERVICE: &str = "niketsu";
 ///
 /// Each call blocks until the keyring answers, which is at once unless the
 /// keyring is locked: then the system asks the user to unlock it.
+#[derive(Debug)]
 pub struct Keyring {
     store: Option<Arc<CredentialStore>>,
     /// What this run knows the keyring to hold, by account: a save that
@@ -37,13 +27,8 @@ pub struct Keyring {
 }
 
 impl Keyring {
-    /// The keyring of the system, reached once a run.
-    pub fn system() -> &'static Self {
-        static SYSTEM: LazyLock<Keyring> = LazyLock::new(Keyring::connect);
-        &SYSTEM
-    }
-
-    fn connect() -> Self {
+    /// Reaches the keyring of the system.
+    pub fn connect() -> Self {
         let store = system_store()
             .inspect_err(
                 |error| warn!(%error, "no keyring: the room password is kept in the config"),
@@ -107,10 +92,7 @@ impl PasswordStore for Keyring {
     }
 }
 
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn system_store() -> keyring_core::Result<Arc<CredentialStore>> {
     Ok(zbus_secret_service_keyring_store::Store::new()?)
 }
@@ -123,16 +105,4 @@ fn system_store() -> keyring_core::Result<Arc<CredentialStore>> {
 #[cfg(target_os = "windows")]
 fn system_store() -> keyring_core::Result<Arc<CredentialStore>> {
     Ok(windows_native_keyring_store::Store::new()?)
-}
-
-#[cfg(not(any(
-    all(
-        unix,
-        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-    ),
-    target_os = "macos",
-    target_os = "windows"
-)))]
-fn system_store() -> keyring_core::Result<Arc<CredentialStore>> {
-    Err(Error::NoDefaultStore)
 }

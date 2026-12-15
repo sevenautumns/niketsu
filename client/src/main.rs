@@ -1,33 +1,42 @@
 #![warn(clippy::unwrap_used)]
 #![warn(clippy::too_many_lines)]
 
-use std::path::PathBuf;
-
 use anyhow::{Context, Result};
 use clap::Parser;
 use cli::{Args, UI};
+use directories::ProjectDirs;
+use keyring::Keyring;
+use logging::setup_logger;
 use niketsu::Niketsu;
-use niketsu::config::Config;
 use niketsu::file_database::FileDatabase;
-use niketsu::logging::setup_logger;
-use niketsu::playlist::file::PlaylistBrowser;
+use niketsu::storage::Files;
 use niketsu_mpv::Mpv;
 
 mod cli;
+mod keyring;
+mod logging;
 
 #[cfg(all(not(feature = "ratatui"), not(feature = "iced")))]
 compile_error!(r#"any ui feature is required ["ratatui", "iced"]"#);
 
 async fn run_app(args: Args) -> Result<()> {
-    let chat_logger = setup_logger(args.log_level_terminal.into(), args.log_level_chat.into())?;
-    let mut config: Config = Config::load_or_default();
+    let folders = ProjectDirs::from("de", "autumnal", "niketsu")
+        .context("the folders of the user are not known")?;
+    let chat_logger = setup_logger(
+        folders.cache_dir(),
+        args.log_level_terminal.into(),
+        args.log_level_chat.into(),
+    )?;
+    let passwords = Box::new(Keyring::connect());
+    let storage = Files::new(folders.config_dir(), folders.data_dir(), passwords);
+    let mut config = storage.load_config();
 
     // for this run only: the setting in the file stays what it is
     config.join_this_run = args.auto_connect;
 
     let mut file_database = FileDatabase::default();
     if !args.skip_database_refresh {
-        file_database = FileDatabase::new(config.media_dirs.iter().map(PathBuf::from).collect());
+        file_database = FileDatabase::new(&config.media_dirs);
     }
 
     let (ui, run) = Niketsu::builder()
@@ -36,11 +45,9 @@ async fn run_app(args: Args) -> Result<()> {
             Ok(Box::new(mpv))
         }))
         .file_database(Box::new(file_database))
-        .chat_logger(chat_logger)
+        .chat_logger(Some(chat_logger))
         .config(config)
-        .saved_playlist(PlaylistBrowser::latest_for_room)
-        .save_playlist(PlaylistBrowser::save)
-        .save_config(Config::save)
+        .storage(Box::new(storage))
         .build()?;
 
     tokio::task::spawn(run);

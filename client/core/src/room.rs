@@ -242,7 +242,7 @@ impl CoreModel {
     /// empty.
     fn restore_saved(&mut self, now: Instant) {
         let room = self.state.room.as_ref();
-        let saved = room.and_then(|room| (self.saved_playlist)(room));
+        let saved = room.and_then(|room| self.storage.latest_playlist(room));
         let restored = saved.is_some();
         let saved = saved.unwrap_or_default();
         let video = saved.get_current_video();
@@ -504,7 +504,7 @@ impl CoreModel {
             VideoInner::Url(url) => Some(Source::Url(url.to_string())),
             VideoInner::File(name) => {
                 let file = self.database.find_file(name)?;
-                Some(Source::File(file.path().to_path_buf()))
+                Some(Source::File(file.location().clone()))
             }
         }
     }

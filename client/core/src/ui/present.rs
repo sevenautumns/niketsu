@@ -734,7 +734,11 @@ mod tests {
     }
 
     fn file(name: &str, modified: Option<SystemTime>) -> FileEntry {
-        FileEntry::new(name.to_string(), format!("/videos/{name}").into(), modified)
+        FileEntry::new(
+            name.to_string(),
+            PathBuf::from(format!("/videos/{name}")),
+            modified,
+        )
     }
 
     fn names(videos: &[Video]) -> Vec<&str> {

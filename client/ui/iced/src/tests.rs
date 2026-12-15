@@ -68,9 +68,7 @@ use crate::widget::help::{self, HelpSection};
 use crate::widget::operation::List;
 use crate::widget::playlist::message::{AddVideo, Dragged, OpenContext, Press, Release};
 use crate::widget::playlist::{self, LIST as PLAYLIST};
-use crate::widget::search::message::{
-    Click, Query, SavedPlaylistsRead, SearchFinished, TimespanChange,
-};
+use crate::widget::search::message::{Click, Query, SearchFinished, TimespanChange};
 use crate::widget::search::{Found, Search, searches_offered};
 use crate::widget::settings::message::{
     FolderInput, PickFolder, PortInput, RemoveFolder, ThemeChange,
@@ -98,12 +96,6 @@ thread_local! {
 }
 
 thread_local! {
-    /// The saved playlists the window of this test reads, in place of the
-    /// user's data folder.
-    static SAVED_PLAYLISTS: RefCell<PlaylistBrowser> = RefCell::default();
-}
-
-thread_local! {
     /// The folder the dialog of this test answers, in place of the
     /// system's dialog: none, as if it was closed without a pick.
     static PICKED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
@@ -113,13 +105,6 @@ thread_local! {
 fn pick_folder() -> BoxFuture<'static, Option<PathBuf>> {
     let picked = PICKED.with_borrow(Clone::clone);
     Box::pin(async move { picked })
-}
-
-/// Reads the saved playlists of this test. It is called on the test's
-/// thread, and what it answers is read there.
-fn read_saved() -> BoxFuture<'static, PlaylistBrowser> {
-    let saved = SAVED_PLAYLISTS.with_borrow(Clone::clone);
-    Box::pin(async move { saved })
 }
 
 /// Keeps the window's own config where the test can read it, in place of
@@ -286,6 +271,8 @@ struct Core {
     ui: watch::Sender<UiState>,
     events: UnboundedReceiver<UserInterfaceEvent>,
     asked: Vec<UserInterfaceEvent>,
+    /// The playlists that are saved, which it reads when it is told to.
+    saved: PlaylistBrowser,
 }
 
 impl Core {
@@ -294,7 +281,8 @@ impl Core {
     }
 
     /// Takes what the front end asks for. As core does, it shows a change of
-    /// the playlist at once, and passes over one that changes nothing.
+    /// the playlist at once, and passes over one that changes nothing. That
+    /// the saved playlists are read is not kept as asked for.
     fn answer(&mut self) {
         while let Ok(event) = self.events.try_recv() {
             if let UserInterfaceEvent::PlaylistChange(change) = event.clone() {
@@ -304,6 +292,11 @@ impl Core {
                     continue;
                 }
                 self.shows(|ui| ui.playlist = Arc::new(playlist));
+            }
+            if let UserInterfaceEvent::ReadSavedPlaylists(_) = event {
+                let saved = Arc::new(self.saved.clone());
+                self.shows(|ui| ui.saved_playlists = saved);
+                continue;
             }
             self.asked.push(event);
         }
@@ -326,13 +319,13 @@ impl Window {
     /// The window as it starts with `config`.
     fn started(config: Config) -> Self {
         SAVED.with_borrow_mut(Vec::clear);
-        SAVED_PLAYLISTS.take();
         PICKED.take();
         let (model, ui, events) = channel(&config);
         let core = Core {
             ui,
             events,
             asked: Vec::new(),
+            saved: PlaylistBrowser::default(),
         };
         let renderer = iced::Renderer::new(Font::DEFAULT, text_size::BODY.into(), None);
         let renderer = futures::executor::block_on(renderer).expect("a renderer without a window");
@@ -340,7 +333,6 @@ impl Window {
             iced_config: IcedConfig::default(),
             save_iced_config: save,
             ui_model: model,
-            read_saved,
             pick_folder,
         });
         Self {
@@ -402,8 +394,11 @@ impl Window {
     /// playlists, as it does when it starts.
     async fn with_saved() -> Self {
         let mut window = Self::in_room().await;
-        SAVED_PLAYLISTS.set(saved_playlists());
-        window.send(SavedPlaylistsRead(saved_playlists())).await;
+        window.core.saved = saved_playlists();
+        window
+            .core
+            .shows(|ui| ui.saved_playlists = Arc::new(saved_playlists()));
+        window.published();
         window
     }
 
@@ -1026,8 +1021,8 @@ async fn a_relay_that_was_typed_and_not_entered_is_gone() {
 async fn a_library_folder_is_asked_for_as_it_is_added_or_removed() {
     let mut window = Window::started(config());
     let folders = |folders: &[&str]| {
-        let paths = folders.iter().map(PathBuf::from).collect();
-        UserInterfaceEvent::from(FileDatabaseChange::ChangePaths(paths))
+        let folders = folders.iter().map(ToString::to_string).collect();
+        UserInterfaceEvent::from(FileDatabaseChange::ChangeFolders(folders))
     };
 
     // nothing typed, nothing added
@@ -1067,8 +1062,8 @@ async fn a_library_folder_is_asked_for_as_it_is_added_or_removed() {
 async fn a_folder_picked_in_the_dialog_is_added_as_a_typed_one() {
     let mut window = Window::started(config());
     let folders = |folders: &[&str]| {
-        let paths = folders.iter().map(PathBuf::from).collect();
-        UserInterfaceEvent::from(FileDatabaseChange::ChangePaths(paths))
+        let folders = folders.iter().map(ToString::to_string).collect();
+        UserInterfaceEvent::from(FileDatabaseChange::ChangeFolders(folders))
     };
 
     // as core says what is added: without the separator at its end
@@ -1159,10 +1154,10 @@ async fn tab_fills_in_the_folders_a_typed_path_goes_on_to() {
     assert_eq!(typed(&window), videos);
     window.press_in(FOLDER, Named::Enter).await;
     let added = ["/videos/shows", "/videos/films", videos.as_str()];
-    let paths = added.iter().map(PathBuf::from).collect();
+    let folders = added.iter().map(ToString::to_string).collect();
     assert_eq!(
         window.asked(),
-        [FileDatabaseChange::ChangePaths(paths).into()]
+        [FileDatabaseChange::ChangeFolders(folders).into()]
     );
     assert!(listed(&window).is_empty());
 }
@@ -2717,7 +2712,7 @@ async fn a_playlist_saved_meanwhile_is_there_when_the_list_opens_again() {
     assert!(window.found_in(search).is_empty(), "none is saved yet");
     window.press(Named::Escape).await;
 
-    SAVED_PLAYLISTS.set(saved_playlists());
+    window.core.saved = saved_playlists();
     window.pick_search(Action::OpenSavedPlaylists).await;
     assert_eq!(window.found_in(search), [FIRST, PLAYING]);
 }

@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,6 +29,7 @@ pub enum UserInterfaceEvent {
     SettingsChange,
     RestoreDefaults,
     FileRequest,
+    ReadSavedPlaylists,
 }
 
 /// What the user changed of the playlist they are shown.
@@ -225,7 +225,7 @@ impl EventHandler for UserMessage {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileDatabaseChange {
-    ChangePaths(Vec<PathBuf>),
+    ChangeFolders(Vec<String>),
     StartUpdate,
     StopUpdate,
 }
@@ -233,13 +233,10 @@ pub enum FileDatabaseChange {
 impl EventHandler for FileDatabaseChange {
     fn handle(self, model: &mut CoreModel) {
         match self {
-            FileDatabaseChange::ChangePaths(paths) => {
-                trace!("filedatabase change paths message");
-                model.commit(|config| {
-                    let folder = |path: &PathBuf| path.to_string_lossy().into_owned();
-                    config.media_dirs = paths.iter().map(folder).collect();
-                });
-                model.database.change_paths(paths);
+            FileDatabaseChange::ChangeFolders(folders) => {
+                trace!("filedatabase change folders message");
+                model.commit(|config| config.media_dirs = folders.clone());
+                model.database.change_folders(folders);
             }
             FileDatabaseChange::StartUpdate => {
                 trace!("filedatabase start update message");
@@ -278,7 +275,7 @@ impl EventHandler for FileShareChange {
             return;
         };
 
-        model.video_provider.start_providing(file);
+        model.provide(&file);
         model.show_sharing(true);
     }
 }
@@ -364,6 +361,17 @@ impl EventHandler for RestoreDefaults {
     }
 }
 
+/// The saved playlists are to be shown as they are now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadSavedPlaylists;
+
+impl EventHandler for ReadSavedPlaylists {
+    fn handle(self, model: &mut CoreModel) {
+        trace!("read saved playlists message");
+        model.read_saved_playlists();
+    }
+}
+
 impl CoreModel {
     /// Changes the settings and saves them. The room is joined again
     /// where it is reached another way now, by a core that had joined one.
@@ -391,8 +399,9 @@ mod tests {
     use crate::file_database::MockFileDatabaseTrait;
     use crate::player::MockMediaPlayerTrait;
     use crate::room::Role;
+    use crate::storage::MockStorage;
     use crate::user::User;
-    use crate::{ConfigSaver, Core, MockVideoProviderTrait};
+    use crate::{Core, MockVideoProviderTrait};
 
     // What comes of a PlaylistChange and a VideoChange in the room is
     // covered by the dance suite (tests/dance), which asserts the converged
@@ -421,7 +430,7 @@ mod tests {
         communicator: MockCommunicatorTrait,
         file_database: MockFileDatabaseTrait,
         video_provider: MockVideoProviderTrait,
-        save_config: ConfigSaver,
+        save_config: fn(&Config) -> anyhow::Result<()>,
     }
 
     impl Default for Mocks {
@@ -437,15 +446,15 @@ mod tests {
 
     impl Mocks {
         fn core(self, config: Config) -> Core {
+            let mut storage = MockStorage::default();
+            storage.expect_save_config().returning(self.save_config);
             let (core, _ui) = CoreBuilder::builder()
                 .communicator(Box::new(self.communicator))
                 .player(Box::new(MockMediaPlayerTrait::default()))
                 .file_database(Box::new(self.file_database))
                 .video_provider(Box::new(self.video_provider))
                 .config(config)
-                .saved_playlist(|_| None)
-                .save_playlist(|_, _| {})
-                .save_config(self.save_config)
+                .storage(Box::new(storage))
                 .build();
             core
         }
@@ -753,10 +762,9 @@ mod tests {
 
     #[test]
     fn new_library_folders_are_saved_and_scanned() {
-        let paths: Vec<PathBuf> = vec!["/videos".into(), "/music".into()];
-        let paths_clone = paths.clone();
+        let folders = vec!["/videos".to_string(), "/music".to_string()];
         let changed = Config {
-            media_dirs: vec!["/videos".to_string(), "/music".to_string()],
+            media_dirs: folders.clone(),
             ..Default::default()
         };
 
@@ -764,13 +772,13 @@ mod tests {
         let file_database = &mut mocks.file_database;
         // which of them are new, and so to scan, is the library's to say
         file_database
-            .expect_change_paths()
+            .expect_change_folders()
             .once()
-            .with(eq(paths_clone))
+            .with(eq(folders.clone()))
             .return_const(());
         let mut core = mocks.core(Config::default());
 
-        FileDatabaseChange::ChangePaths(paths).handle(&mut core.model);
+        FileDatabaseChange::ChangeFolders(folders).handle(&mut core.model);
 
         assert_eq!(core.model.config, changed);
         assert_eq!(saved(), [changed]);

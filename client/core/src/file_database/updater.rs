@@ -152,6 +152,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::file_database::Location;
 
     /// Writes an empty file at `path` below `root`, with its directories.
     fn touch(root: &Path, path: &Path) -> PathBuf {
@@ -166,7 +167,10 @@ mod tests {
         FileDatabaseUpdater::update_all_with([root.to_path_buf()].into_iter(), progress, crawlers)
             .await
             .into_iter()
-            .map(|entry| entry.path().to_path_buf())
+            .filter_map(|entry| match entry.location() {
+                Location::Path(path) => Some(path.clone()),
+                Location::Uri(_) => None,
+            })
             .collect()
     }
 

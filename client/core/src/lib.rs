@@ -2,16 +2,17 @@ use std::sync::Arc;
 
 use arcstr::ArcStr;
 use config::Config;
-use directories::ProjectDirs;
 use enum_dispatch::enum_dispatch;
 use futures::future::OptionFuture;
 use logging::ChatLogger;
-use once_cell::sync::Lazy;
 use playlist::Video;
+use playlist::file::PlaylistBrowser;
 use playlist::handler::PlaylistHandler;
-use room::{Followed, Role, RoomName, RoomState};
+use room::{Followed, Role, RoomState};
+use storage::Storage;
 use tokio::sync::{mpsc, watch};
-use tracing::{info, trace};
+use tokio::task::{JoinError, JoinHandle};
+use tracing::{info, trace, warn};
 use video_provider::VideoProviderTrait;
 
 use self::communicator::*;
@@ -33,6 +34,7 @@ pub mod logging;
 pub mod player;
 pub mod playlist;
 pub mod room;
+pub mod storage;
 pub mod stream;
 pub mod sync;
 pub mod ui;
@@ -40,25 +42,10 @@ pub mod user;
 pub mod util;
 pub mod video_provider;
 
-pub static PROJECT_DIRS: Lazy<Option<ProjectDirs>> =
-    Lazy::new(|| ProjectDirs::from("de", "autumnal", "niketsu"));
-
 #[enum_dispatch]
 pub trait EventHandler {
     fn handle(self, model: &mut CoreModel);
 }
-
-/// Where a host's room starts from when this core has no state for the room
-/// yet: the most recently saved playlist of the room, if any.
-pub type SavedPlaylistLoader = fn(&RoomName) -> Option<PlaylistHandler>;
-
-/// Where this core persists the playlist of a room after every change.
-pub type PlaylistSaver = fn(&RoomName, &PlaylistHandler);
-
-/// Where this core writes its config when the user changed it:
-/// [`Config::save`] in the program. A test hands in its own, so none
-/// writes the user's `config.toml`.
-pub type ConfigSaver = fn(&Config) -> anyhow::Result<()>;
 
 #[derive(Debug)]
 pub struct CoreModel {
@@ -84,9 +71,9 @@ pub struct CoreModel {
     /// Whether this core decides the state or takes it from a host.
     pub role: Role,
     pub(crate) followed: Followed,
-    pub(crate) saved_playlist: SavedPlaylistLoader,
-    pub(crate) save_playlist: PlaylistSaver,
-    pub(crate) save_config: ConfigSaver,
+    pub(crate) storage: Box<dyn Storage>,
+    /// The read of the saved playlists, while it runs.
+    pub(crate) saved_read: Option<JoinHandle<PlaylistBrowser>>,
 }
 
 impl CoreModel {
@@ -95,7 +82,7 @@ impl CoreModel {
     pub(crate) fn save_config(&mut self) {
         let config = Arc::new(self.config.clone());
         self.ui.send_if_modified(|ui| set(&mut ui.config, config));
-        if let Err(error) = (self.save_config)(&self.config) {
+        if let Err(error) = self.storage.save_config(&self.config) {
             let line = format!("Your settings could not be saved: {error}.");
             self.tell(PlayerMessage::error(line));
         }
@@ -141,12 +128,35 @@ impl CoreModel {
     pub fn save_playlist(&self) {
         let playlist = self.state.playlist.clone();
         let saved = PlaylistHandler::new(playlist, self.state.video.as_ref());
-        (self.save_playlist)(&self.config.room, &saved);
+        self.storage.save_playlist(&self.config.room, &saved);
     }
 
     /// Connects to the configured room, leaving the one connected to.
     pub fn connect(&mut self) {
         self.communicator.connect(self.config.endpoint());
+    }
+
+    /// Reads the saved playlists again: one saved in this run is among them
+    /// then. The user is shown them once they are read.
+    pub(crate) fn read_saved_playlists(&mut self) {
+        self.saved_read = Some(tokio::task::spawn(self.storage.playlists()));
+    }
+
+    fn show_saved_playlists(&mut self, read: Result<PlaylistBrowser, JoinError>) {
+        self.saved_read = None;
+        match read {
+            Ok(saved) => self
+                .ui
+                .send_modify(|ui| ui.saved_playlists = Arc::new(saved)),
+            Err(error) => warn!(%error, "failed to read the saved playlists"),
+        }
+    }
+
+    /// Starts to share `file`, which the library opens.
+    pub(crate) fn provide(&mut self, file: &FileEntry) {
+        let open = self.database.open(file);
+        self.video_provider
+            .start_providing(file.file_name_arc(), open);
     }
 
     /// Stops providing the current file and tells the UI and the room.
@@ -166,7 +176,7 @@ impl CoreModel {
             .filter(|_| self.config.auto_share && self.video_provider.sharing())
             .and_then(|video| self.database.find_file(video.as_str()));
         match file {
-            Some(file) => self.video_provider.start_providing(file),
+            Some(file) => self.provide(&file),
             None => self.video_provider.stop_providing(),
         }
         self.show_sharing(self.video_provider.sharing());
@@ -184,6 +194,7 @@ pub struct Core {
 impl Core {
     pub async fn run(mut self) {
         info!("starting core");
+        self.model.read_saved_playlists();
         if self.model.config.joins_on_start() {
             info!("connecting to the configured room");
             self.model.connect();
@@ -219,6 +230,9 @@ impl Core {
                 Some(db) = self.model.database.event() => {
                     trace!("handle database event");
                     db.handle(&mut self.model);
+                }
+                Some(read) = OptionFuture::from(self.model.saved_read.as_mut()) => {
+                    self.model.show_saved_playlists(read)
                 }
                 Some(message) = OptionFuture::from(self.model.chat_logger.as_mut().map(ChatLogger::recv)) => {
                     self.model.tell(message)
