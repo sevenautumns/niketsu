@@ -21,7 +21,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                          │
 │                                                                          │
 └──────────────────────────────────────────────────────────────────────────┘
- Enter: Add to playlist, Ctrl+X: Extend selection, Esc: Back
+ Enter: Add to playlist, Ctrl+X: Extend selection down, Esc: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..15 fg:Magenta BOLD | 15..76 fg:Magenta

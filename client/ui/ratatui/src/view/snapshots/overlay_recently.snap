@@ -33,7 +33,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                                                                      │
 │                                                                                                                      │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────────────(4)┘
- Enter: Add to playlist, x: Extend selection, Left/Right: Time span, Esc: Back
+ Enter: Add to playlist, x: Extend selection down, Left/Right: Time span, Esc: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..22 fg:Magenta BOLD | 22..109 fg:Magenta | 109..119 fg:DarkGray | 119..120 fg:Magenta

@@ -88,6 +88,15 @@ impl Selection {
         self.ends = Some((first, last));
     }
 
+    /// Takes the row above the selection's first into it: the mirror of
+    /// [`extend`](Self::extend). The cursor is on its last row afterwards.
+    /// Nothing is taken in at the start of the list, or without a cursor.
+    pub fn extend_up(&mut self) {
+        self.ends = self
+            .span()
+            .map(|(first, last)| (last, first.saturating_sub(1)));
+    }
+
     /// Makes the selection reach from the cursor to `row`, whichever of
     /// the two comes first. Without a cursor, `row` gets it.
     pub fn extend_to(&mut self, row: usize) {
@@ -188,6 +197,27 @@ mod tests {
         selection.extend(6);
         assert_eq!(selection.rows(6), Some(1..=4));
         assert_eq!(selection.cursor(), Some(1), "the cursor is on the first");
+    }
+
+    #[test]
+    fn a_selection_grows_both_ways_from_whichever_end() {
+        let ends = |selection: Selection| (selection.cursor(), selection.reach());
+        let mut selection = Selection::at(2);
+        selection.extend(5);
+        selection.extend_up();
+        assert_eq!(selection.rows(5), Some(1..=3));
+        assert_eq!(ends(selection), (Some(3), Some(1)), "reaching up");
+        selection.extend(5);
+        assert_eq!(selection.rows(5), Some(1..=4));
+        assert_eq!(ends(selection), (Some(1), Some(4)), "reaching down");
+
+        selection.extend_up();
+        selection.extend_up();
+        assert_eq!(selection.rows(5), Some(0..=4), "the list starts there");
+
+        let mut nothing = Selection::default();
+        nothing.extend_up();
+        assert_eq!(nothing, Selection::default(), "no cursor, no selection");
     }
 
     #[test]

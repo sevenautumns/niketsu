@@ -39,7 +39,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 └1 not in your library─────────────────────────────────────────────────(7)┘
- Enter: Play, x: Extend selection, d: Remove, p: Paste, /: Search playlist, ?: Help, Esc: Back
+ Enter: Play, x: Extend selection down, d: Remove, p: Paste, ?: Help, /: Search playlist, Esc: Back
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..9 fg:Magenta BOLD | 9..75 fg:Magenta

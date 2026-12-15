@@ -87,8 +87,6 @@ impl PlaylistWidgetState {
 
     delegate! {
         to self.nav_state {
-            pub fn reset_offset(&mut self);
-            pub fn increase_selection_offset(&mut self);
             pub fn selected(&self) -> Option<usize>;
             pub fn select(&mut self, index: Option<usize>);
         }

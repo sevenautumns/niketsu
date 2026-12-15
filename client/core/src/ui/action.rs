@@ -27,7 +27,8 @@ pub enum Action {
     Move,
     AddToPlaylist,
     AddFromClipboard,
-    ExtendSelection,
+    ExtendDown,
+    ExtendUp,
     SearchPlaylist,
     GoToPlaying,
     GoToVideo,
@@ -179,7 +180,8 @@ impl Action {
             Action::Move => "Move",
             Action::AddToPlaylist => "Add to playlist",
             Action::AddFromClipboard => "Add from clipboard",
-            Action::ExtendSelection => "Extend selection",
+            Action::ExtendDown => "Extend selection down",
+            Action::ExtendUp => "Extend selection up",
             Action::SearchPlaylist => "Search playlist",
             Action::GoToPlaying => "Go to playing video",
             Action::GoToVideo => "Go to video",
@@ -298,9 +300,8 @@ impl Action {
                 "Add the videos to the playlist, below the current one or at the end."
             }
             Action::AddFromClipboard => "Add the name or URL in the clipboard to the playlist.",
-            Action::ExtendSelection => {
-                "Move to another video, and take it and those on the way into the selection."
-            }
+            Action::ExtendDown => "Take videos below the selection into it.",
+            Action::ExtendUp => "Take videos above the selection into it.",
             Action::SearchPlaylist => "Find videos in the playlist by a part of their name.",
             Action::GoToPlaying => "Move to the video that is playing.",
             Action::GoToVideo => "Move to the video the search found.",
@@ -377,7 +378,8 @@ impl Action {
             | Action::Move
             | Action::AddToPlaylist
             | Action::AddFromClipboard
-            | Action::ExtendSelection
+            | Action::ExtendDown
+            | Action::ExtendUp
             | Action::SearchPlaylist
             | Action::GoToPlaying
             | Action::GoToVideo

@@ -31,6 +31,12 @@ pub trait Navigate {
     fn page_down(&mut self);
     fn first(&mut self);
     fn last(&mut self);
+    /// Takes the row below the selection into it. A list that selects one
+    /// row at most takes none in.
+    fn extend_down(&mut self) {}
+    /// Takes the row above the selection into it, as `extend_down` does
+    /// the one below.
+    fn extend_up(&mut self) {}
 }
 
 impl ListNavigationState {
@@ -48,11 +54,6 @@ impl ListNavigationState {
     /// cursor alone.
     pub fn reset_offset(&mut self) {
         self.selection.move_to(self.selected());
-    }
-
-    /// Takes the next row into the selection.
-    pub fn increase_selection_offset(&mut self) {
-        self.selection.extend(self.list_len);
     }
 
     /// Puts the cursor on `first` and the `count` rows from it on into the
@@ -134,6 +135,16 @@ impl Navigate for ListNavigationState {
         self.select(Some(self.list_len.saturating_sub(1)));
         self.set_vertical_scroll_state();
     }
+
+    fn extend_down(&mut self) {
+        self.selection.extend(self.list_len);
+        self.set_vertical_scroll_state();
+    }
+
+    fn extend_up(&mut self) {
+        self.selection.extend_up();
+        self.set_vertical_scroll_state();
+    }
 }
 
 #[cfg(test)]
@@ -152,8 +163,8 @@ mod tests {
         let mut list = list(3);
         list.down();
         assert_eq!(list.selection_range(), Some(1..=1));
-        list.increase_selection_offset();
-        list.increase_selection_offset();
+        list.extend_down();
+        list.extend_down();
         assert_eq!(list.selection_range(), Some(1..=2));
         assert_eq!(list.selected(), Some(1));
         assert!(list.selects(2) && !list.selects(0));
@@ -172,7 +183,7 @@ mod tests {
         for to in moves {
             let mut list = list(20);
             list.select(Some(8));
-            list.increase_selection_offset();
+            list.extend_down();
             assert_eq!(list.selection_range(), Some(8..=9));
             to(&mut list);
             let cursor = list.selected().expect("a cursor");

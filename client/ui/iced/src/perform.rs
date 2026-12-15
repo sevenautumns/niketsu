@@ -14,7 +14,7 @@ use iced::advanced::widget::operate;
 use iced::advanced::widget::operation::focusable::unfocus;
 use niketsu_core::playlist::Video;
 use niketsu_core::room::RoomName;
-use niketsu_core::ui::{Action, SettingsChange};
+use niketsu_core::ui::{Action, Selection, SettingsChange};
 
 use crate::config::IcedConfig;
 use crate::message::Message;
@@ -160,22 +160,8 @@ impl ViewModel {
                     return Ok(iced::clipboard::read().map(video).and_then(add));
                 }
             }
-            Action::ExtendSelection => match place {
-                Place::Window => {
-                    self.playlist_widget_state.extend();
-                    return Ok(reveal(playlist::LIST));
-                }
-                // the playlist goes to one found video
-                Place::Search(of) if of.selects_several() => {
-                    self.search_mut(of).extend();
-                    return Ok(reveal(of.list()));
-                }
-                Place::Search(_)
-                | Place::Settings
-                | Place::VideoMenu
-                | Place::FullName
-                | Place::Help => {}
-            },
+            Action::ExtendDown => return Ok(self.extend(place, Selection::extend)),
+            Action::ExtendUp => return Ok(self.extend(place, |rows, _| rows.extend_up())),
             Action::SearchPlaylist => return Ok(self.open_search(Search::Playlist)),
             // the button for it is in the window, above the playlist
             Action::GoToPlaying => {
@@ -375,6 +361,27 @@ impl ViewModel {
             },
         }
         Ok(Task::none())
+    }
+
+    /// Takes a row next to the selection into it, with `by`, where several
+    /// rows can be selected, and shows the row.
+    fn extend(&mut self, place: Place, by: fn(&mut Selection, usize)) -> Task<Message> {
+        match place {
+            Place::Window => {
+                self.playlist_widget_state.extend(by);
+                reveal(playlist::LIST)
+            }
+            // the playlist goes to one found video
+            Place::Search(of) if of.selects_several() => {
+                self.search_mut(of).extend(by);
+                reveal(of.list())
+            }
+            Place::Search(_)
+            | Place::Settings
+            | Place::VideoMenu
+            | Place::FullName
+            | Place::Help => Task::none(),
+        }
     }
 
     /// Opens a search with nothing typed, with the cursor in its field if

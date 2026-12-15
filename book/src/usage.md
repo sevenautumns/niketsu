@@ -95,8 +95,9 @@ playing video.
   the room plays. In the window the playlist also scrolls to a video when
   the room starts playing it.
 - Several videos are selected to remove, move or add them together: in the
-  window by a click with `Shift` held, in the terminal by **Extend
-  selection**.
+  window by a click with `Shift` held, or with `Shift+Down` and `Shift+Up`; in
+  the terminal by **Extend selection down** and **Extend selection up**: `x`
+  and `X`, and `Shift+Down` and `Shift+Up` where you type.
 - **Undo** sets the playlist back to how it was before its last change,
   whoever made it, and **Redo** makes that change again. Both are for the
   whole room, and the chat says who did it. niketsu keeps the last 500
