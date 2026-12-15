@@ -1,0 +1,260 @@
+//! What niketsu shows, as an app reads it.
+
+use std::sync::Arc;
+
+use niketsu::file_database::FileEntry;
+use niketsu::ui::{
+    ChatLine as CoreLine, LibraryStatus, PlaylistRow, UiState, UserRow, can_share_video,
+    can_stream_from_user,
+};
+use niketsu::util::FuzzyResult;
+use tokio::sync::{Mutex, watch};
+
+type Tone = niketsu::ui::Tone;
+
+/// What a colour means (`client/ui/DESIGN.md` §5).
+#[uniffi::remote(Enum)]
+pub enum Tone {
+    Normal,
+    Muted,
+    Accent,
+    Good,
+    Warning,
+    Error,
+}
+
+/// Words, and the tone to show them in.
+#[derive(uniffi::Record)]
+pub struct Said {
+    pub text: String,
+    pub tone: Tone,
+}
+
+impl Said {
+    fn new(text: impl Into<String>, tone: Tone) -> Self {
+        let text = text.into();
+        Self { text, tone }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct User {
+    pub name: String,
+    pub is_me: bool,
+    pub ready: bool,
+    /// Whether they are ready, in words.
+    pub status: Said,
+    /// What stands behind the name: that it is the user, the host.
+    pub markers: Vec<String>,
+}
+
+impl From<UserRow> for User {
+    fn from(row: UserRow) -> Self {
+        Self {
+            name: row.name.to_string(),
+            is_me: row.is_me,
+            ready: row.ready,
+            status: Said::new(row.status(), row.tone()),
+            markers: row.markers().map(str::to_string).collect(),
+        }
+    }
+}
+
+/// A video of the playlist. Its name is what it is asked for by.
+#[derive(uniffi::Record)]
+pub struct PlaylistVideo {
+    pub name: String,
+    pub playing: bool,
+    pub tone: Tone,
+    /// What stands at the end of the row.
+    pub mark: Option<Said>,
+}
+
+impl From<PlaylistRow> for PlaylistVideo {
+    fn from(row: PlaylistRow) -> Self {
+        Self {
+            playing: row.playing,
+            tone: row.tone(),
+            mark: row.mark().map(|(mark, tone)| Said::new(mark, tone)),
+            name: row.name,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct ChatLine {
+    pub time: String,
+    /// Who wrote it, if a user did.
+    pub author: Option<String>,
+    pub text: String,
+    pub tone: Tone,
+    /// Whether the user of this app wrote it.
+    pub own: bool,
+}
+
+impl From<CoreLine> for ChatLine {
+    fn from(line: CoreLine) -> Self {
+        Self {
+            time: line.time,
+            author: line.author.map(|author| author.to_string()),
+            text: line.text,
+            tone: line.tone,
+            own: line.own,
+        }
+    }
+}
+
+/// What the join form and the settings start from.
+#[derive(uniffi::Record)]
+pub struct Settings {
+    pub username: String,
+    pub room: String,
+    pub password: String,
+    pub relay: String,
+    pub port: u16,
+    pub join_on_start: bool,
+    pub keep_sharing: bool,
+    pub folders: Vec<String>,
+}
+
+/// A video a search found.
+#[derive(uniffi::Record)]
+pub struct Found {
+    pub name: String,
+    /// Which characters of the name the search matched.
+    pub hits: Vec<u32>,
+}
+
+impl From<FuzzyResult<FileEntry>> for Found {
+    fn from(found: FuzzyResult<FileEntry>) -> Self {
+        Self {
+            name: found.entry.file_name().to_string(),
+            hits: found.hits.into_iter().map(|hit| hit as u32).collect(),
+        }
+    }
+}
+
+/// What niketsu shows at one moment. It never changes: a [`Watch`] gives the
+/// next one. An app reads the parts it draws, and only those are copied.
+#[derive(uniffi::Object)]
+pub struct State(UiState);
+
+impl State {
+    pub(crate) fn new(state: UiState) -> Self {
+        Self(state)
+    }
+
+    fn rows(&self) -> Vec<PlaylistRow> {
+        let playing = self.0.playing_video.as_ref();
+        PlaylistRow::all(&self.0.playlist, playing, &self.0.file_database)
+    }
+
+    fn user_rows(&self) -> Vec<UserRow> {
+        UserRow::all(&self.0.user_list, &self.0.user)
+    }
+}
+
+#[uniffi::export]
+impl State {
+    /// Whether the user is in a room, and in which, in words.
+    pub fn room(&self) -> Said {
+        let room = &self.0.room_status;
+        Said::new(room.phrase(), room.tone())
+    }
+
+    pub fn in_room(&self) -> bool {
+        self.0.room_status != niketsu::ui::RoomStatus::NotInRoom
+    }
+
+    pub fn users(&self) -> Vec<User> {
+        self.user_rows().into_iter().map(User::from).collect()
+    }
+
+    pub fn ready(&self) -> bool {
+        self.0.user.ready
+    }
+
+    pub fn playlist(&self) -> Vec<PlaylistVideo> {
+        self.rows().into_iter().map(PlaylistVideo::from).collect()
+    }
+
+    /// The name of the playing video.
+    pub fn playing(&self) -> Option<String> {
+        let playing = self.0.playing_video.as_ref();
+        playing.map(|video| video.as_str().to_string())
+    }
+
+    /// The lines of the chat, the oldest first.
+    pub fn chat(&self) -> Vec<ChatLine> {
+        let me = &self.0.user.name;
+        let lines = self.0.messages.iter();
+        lines.map(|line| CoreLine::new(line, me).into()).collect()
+    }
+
+    /// How many videos the library holds, or how far its scan is, in words.
+    pub fn library(&self) -> String {
+        let videos = self.0.file_database.len();
+        LibraryStatus::new(self.0.file_database_status, videos).phrase()
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.0.playlist_steps.undo
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.0.playlist_steps.redo
+    }
+
+    pub fn sharing(&self) -> bool {
+        self.0.video_share
+    }
+
+    /// Whether the playing video can be shared.
+    pub fn can_share(&self) -> bool {
+        can_share_video(self.0.playing_video.as_ref(), &self.0.file_database)
+    }
+
+    /// Whether the playing video can be streamed from another user.
+    pub fn can_stream(&self) -> bool {
+        can_stream_from_user(&self.rows(), &self.user_rows())
+    }
+
+    pub fn settings(&self) -> Settings {
+        let config = &self.0.config;
+        Settings {
+            username: config.username.to_string(),
+            room: config.room.to_string(),
+            password: config.password.clone(),
+            relay: config.relay.clone(),
+            port: config.port,
+            join_on_start: config.auto_connect,
+            keep_sharing: config.auto_share,
+            folders: config.media_dirs.clone(),
+        }
+    }
+}
+
+/// One look at what niketsu shows, which knows what it has seen.
+#[derive(uniffi::Object)]
+pub struct Watch(Mutex<watch::Receiver<UiState>>);
+
+impl Watch {
+    pub(crate) fn new(mut state: watch::Receiver<UiState>) -> Self {
+        // what is shown now is the first it gives
+        state.mark_changed();
+        Self(Mutex::new(state))
+    }
+}
+
+#[uniffi::export]
+impl Watch {
+    /// What is shown now, the first time, and then the next state as soon as
+    /// there is one this has not given. What changed while nobody asked is
+    /// in it. Nothing once niketsu has stopped.
+    pub async fn next(&self) -> Option<Arc<State>> {
+        let mut state = self.0.lock().await;
+        state.changed().await.ok()?;
+        let shown = state.borrow_and_update().clone();
+        Some(Arc::new(State(shown)))
+    }
+}

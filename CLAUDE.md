@@ -26,6 +26,8 @@ nix build .#niketsu-relay
 nix flake check                            # what CI runs (clippy lives here)
 ```
 
+`nix develop .#android -c client/ffi/kotlin/smoke.sh` tries the Kotlin bindings on the JVM: two users meet at a real relay, and one streams a video from the other. Run it after a change of `client/ffi`; neither nextest nor CI does.
+
 Runtime: the client requires `mpv` to be reachable, which the nix shell provides on macOS.
 
 ## Version control — jj *and* git
@@ -41,6 +43,7 @@ This is a **jj-colocated** repo: `.jj` and `.git` exist side by side. Either too
 ```
 client/                       niketsu-desktop (the binary `niketsu`: mpv, a UI and the user's files on the library; entry: src/main.rs)
 client/niketsu/               niketsu (the library: core + communicator behind `Niketsu::builder()`, re-exports what a platform needs)
+client/ffi/                   niketsu-ffi: the library for Kotlin and Swift, through UniFFI (traits an app implements, `State`/`Watch`); Kotlin that goes with it in kotlin/
 client/core/                  niketsu-core: traits, CoreModel, the event loop
 client/communicator/          niketsu-communicator: libp2p (one ordered stream per member to the host, request-response for file chunks, relay, QUIC/TCP)
 client/player/mpv/            niketsu-mpv: libmpv FFI; reads other peers' files through mpv's stream callbacks
@@ -56,6 +59,7 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 ## Architecture — the non-obvious bits
 
 - **`Niketsu::builder()` is the one way to start niketsu** (`client/niketsu/src/lib.rs`). It makes the chunk routes, the communicator and the video provider, and gives a `UiModel` and a future. A platform hands in its player, file database and storage. The library makes no tokio runtime and asks for no thread, and nothing of the desktop (mpv, iced, ratatui, clap, Cocoa) may be in its tree: `cargo tree -p niketsu -e normal`. `CoreBuilder` is for the tests of core and communicator.
+- **The bindings are a platform, not a part of the library** (`client/ffi`): they bring the tokio runtime and pass on what an app brings. Words, tones and what can be done come from core's view models, as in the two front ends: a getter of `State` calls one, and decides nothing. A name of JNA's (`Library`, `Structure`, …) cannot be one of ours: the generated Kotlin would mean the other.
 - **The room state is a value the core owns** (`RoomState` in `client/core/src/room/state.rs`: playlist, selected video, timeline, users). Nothing asks the player what the room's video, position or play state is; the player is an output device that reports only what its own user did.
 - **A core is the authority or a follower** (`Role` in `client/core/src/room.rs`). The authority (the room's host, or a core in no room) runs `RoomState::apply(peer, intent, now)`, which holds every rule of the room, and publishes the result. A follower sends its intent and takes the host's state once the host has handled it (`User.handled`); it never applies its own intent. Both bring player, UI and sharing in line through the one `CoreModel::follow`.
 - **Time is a parameter in pure code.** `apply` and `Timeline` take `now` (`tokio::time::Instant`); only event handlers read the clock. Test room rules as plain values next to the code, not through the dance harness.

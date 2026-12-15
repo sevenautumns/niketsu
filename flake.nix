@@ -178,6 +178,17 @@
             jujutsu
           ];
         };
+        # the default shell, and what the Kotlin bindings are tried with
+        devShells.android = pkgs.mkShell {
+          inputsFrom = [ devShells.default ];
+          nativeBuildInputs = with pkgs; [
+            kotlin
+            jdk_headless
+          ];
+          JNA_JAR = "${pkgs.jna}/share/java/jna.jar";
+          COROUTINES_JAR = "${pkgs.kotlin}/lib/kotlinx-coroutines-core-jvm.jar";
+          KOTLIN_STDLIB = "${pkgs.kotlin}/lib/kotlin-stdlib.jar";
+        };
         checks = {
           cargo-clippy = naersk-lib.buildPackage {
             src = ./.;
