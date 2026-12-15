@@ -62,11 +62,7 @@ fn apply(room: &mut Room, action: Action) {
         Action::ChangePlaylist { peer, videos } => {
             let peer = peer % room.peers.len();
             let playlist = Playlist::from_iter(videos.into_iter().map(|v| POOL[v]));
-            // the real UI shows its own edit immediately
-            // (the playlist commands of UiModel); the core only echoes remote
-            // ones
-            room.peer(peer).ui.set(|ui| ui.playlist = playlist.clone());
-            room.peer(peer).act(ui::PlaylistChange { playlist });
+            room.peer(peer).change_playlist(playlist);
         }
         Action::Select { peer, video } => {
             let peer = peer % room.peers.len();
@@ -100,8 +96,7 @@ fn apply(room: &mut Room, action: Action) {
         }
         Action::ReadyToggle { peer } => {
             let peer = peer % room.peers.len();
-            let ready = !room.peer(peer).model.ready;
-            room.peer(peer).act(ui::ReadyChange { ready });
+            room.peer(peer).act(ui::ReadyToggle);
         }
         Action::ShareToggle { peer } => {
             let peer = peer % room.peers.len();

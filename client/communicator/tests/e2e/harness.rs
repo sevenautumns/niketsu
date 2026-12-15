@@ -18,9 +18,7 @@ use niketsu_core::player::{
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::stream::{Cancel, ReadError, Reader};
-use niketsu_core::ui::{
-    PlayerMessage, RoomStatus, UserChange, UserInterfaceEvent, UserInterfaceTrait, UserMessage,
-};
+use niketsu_core::ui::{RoomStatus, UiModel, UiState, UserInterfaceEvent};
 use niketsu_core::user::UserStatus;
 use niketsu_core::video_provider::VideoProvider;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -261,15 +259,15 @@ impl MediaPlayerTrait for FakePlayer {
 }
 
 // ------------------------------------------------------------------
-// Fake UI: records what the core shows and passes on what the test
+// The UI end of a core: what its user is shown, and what the test
 // clicks.
 // ------------------------------------------------------------------
 
-#[derive(Debug, Clone, Default)]
-pub struct UiState {
+/// What of the [`UiState`] the suite looks at.
+#[derive(Debug, Clone)]
+pub struct Shown {
     pub playlist: Playlist,
     pub playing_video: Option<Video>,
-    pub playlist_steps: niketsu_core::room::HistorySteps,
     /// The room the user is shown, and whether they host it.
     pub room: RoomStatus,
     pub video_share: bool,
@@ -278,7 +276,24 @@ pub struct UiState {
     pub messages: Vec<String>,
 }
 
-impl UiState {
+impl From<&UiState> for Shown {
+    fn from(ui: &UiState) -> Self {
+        Self {
+            playlist: Playlist::clone(&ui.playlist),
+            playing_video: ui.playing_video.clone(),
+            room: ui.room_status.clone(),
+            video_share: ui.video_share,
+            users: UserList::clone(&ui.user_list),
+            messages: ui
+                .messages
+                .iter()
+                .map(|line| line.message.clone())
+                .collect(),
+        }
+    }
+}
+
+impl Shown {
     /// Whether the user hosts the room they are shown; `None` while they
     /// are shown none.
     pub fn hosts(&self) -> Option<bool> {
@@ -319,102 +334,21 @@ impl UiState {
 }
 
 #[derive(Debug, Clone)]
-pub struct UiHandle {
-    state: Arc<Mutex<UiState>>,
-    events: UnboundedSender<UserInterfaceEvent>,
-}
+pub struct UiHandle(UiModel);
 
 impl UiHandle {
-    pub fn state(&self) -> UiState {
-        self.state.lock().unwrap().clone()
+    pub fn state(&self) -> Shown {
+        Shown::from(&*self.0.state.borrow())
     }
 
     /// The person does something in the UI.
     pub fn act(&self, event: impl Into<UserInterfaceEvent>) {
-        self.events.send(event.into()).unwrap();
+        self.0.events.send(event.into()).unwrap();
     }
 
-    /// The person sends a chat line, which the UI shows right away, as
-    /// `UserInterface::send_message` does.
+    /// The person sends a chat line.
     pub fn say(&self, message: &str) {
-        self.state
-            .lock()
-            .unwrap()
-            .messages
-            .push(message.to_string());
-        self.act(UserMessage {
-            message: message.to_string(),
-        });
-    }
-}
-
-#[derive(Debug)]
-struct FakeUi {
-    state: Arc<Mutex<UiState>>,
-    events: UnboundedReceiver<UserInterfaceEvent>,
-}
-
-impl FakeUi {
-    fn new() -> (Self, UiHandle) {
-        let state = Arc::new(Mutex::new(UiState::default()));
-        let (sender, events) = unbounded_channel();
-        let handle = UiHandle {
-            state: state.clone(),
-            events: sender,
-        };
-        (Self { state, events }, handle)
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, UiState> {
-        self.state.lock().unwrap()
-    }
-}
-
-#[async_trait]
-impl UserInterfaceTrait for FakeUi {
-    fn file_database_status(&mut self, _update_status: f32) {}
-    fn file_database(&mut self, _db: FileStore) {}
-
-    fn playlist(&mut self, playlist: Playlist) {
-        self.lock().playlist = playlist;
-    }
-
-    fn video_change(&mut self, video: Option<Video>) {
-        self.lock().playing_video = video;
-    }
-
-    fn playlist_steps(&mut self, steps: niketsu_core::room::HistorySteps) {
-        self.lock().playlist_steps = steps;
-    }
-
-    fn user_list(&mut self, user_list: UserList) {
-        self.lock().users = user_list;
-    }
-
-    fn user_update(&mut self, _user: UserChange) {}
-
-    fn player_message(&mut self, msg: PlayerMessage) {
-        self.lock().messages.push(msg.message.clone());
-    }
-
-    fn username_change(&mut self, _username: ArcStr) {}
-    fn abort(&mut self) {}
-
-    fn video_share(&mut self, video_share: bool) {
-        self.lock().video_share = video_share;
-    }
-
-    fn room_status(&mut self, status: RoomStatus) {
-        self.lock().room = status;
-    }
-
-    fn config(&mut self, _config: Config) {}
-
-    async fn event(&mut self) -> UserInterfaceEvent {
-        match self.events.recv().await {
-            Some(event) => event,
-            None => std::future::pending().await,
-        }
+        self.0.send_message(message.to_string());
     }
 }
 
@@ -504,7 +438,6 @@ impl Peer {
         let provide = ChunkRoute::default();
         let communicator = P2PCommunicator::new(fetch.clone(), provide.clone()).without_mdns();
         let (player, player_handle) = FakePlayer::new();
-        let (ui, ui_handle) = FakeUi::new();
         let config = Config {
             username: ArcStr::from(name),
             relay: "127.0.0.1".to_string(),
@@ -514,10 +447,9 @@ impl Peer {
             auto_connect: true,
             ..Default::default()
         };
-        let core = CoreBuilder::builder()
+        let (core, ui) = CoreBuilder::builder()
             .communicator(Box::new(communicator))
             .player(Box::new(player))
-            .ui(Box::new(ui))
             .file_database(Box::new(FakeDatabase::new(files)))
             .video_provider(Box::new(VideoProvider::new(provide)))
             .config(config)
@@ -527,7 +459,7 @@ impl Peer {
             .build();
         Self {
             player: player_handle,
-            ui: ui_handle,
+            ui: UiHandle(ui),
             name: name.to_string(),
             fetch,
             core: tokio::spawn(core.run()),

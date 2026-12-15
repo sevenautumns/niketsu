@@ -1,191 +1,163 @@
 #![allow(dead_code)]
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Local;
+use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::{History, UserList};
 use niketsu_core::ui::{
-    MessageLevel, MessageSource, PlayerMessageInner, PlaylistStep, RoomStatus, UserChange,
-    UserInterfaceEvent, UserInterfaceTrait,
+    MessageLevel, MessageSource, PlayerMessageInner, PlaylistStep, RoomStatus, UiModel, UiState,
+    UserInterfaceEvent, channel,
 };
 use niketsu_core::user::UserStatus;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::watch;
 use tracing::info;
 
 /// The room the mock's user hosts, and the others join one by one.
 const ROOM: &str = "mock";
 
-pub struct CoreMock<T: UserInterfaceTrait> {
-    ui: T,
-    file_database_status: f32,
-    file_database: FileStore,
-    playlist: Playlist,
+/// A core that makes up a room. What it shows is all the state it has.
+pub struct CoreMock {
+    ui: watch::Sender<UiState>,
+    events: UnboundedReceiver<UserInterfaceEvent>,
     history: History,
-    user_list: UserList,
-    user_change: UserChange,
 }
 
-impl<T: UserInterfaceTrait> CoreMock<T> {
-    pub fn new(ui: T) -> Self {
-        let me = UserStatus {
-            name: "ThisUser".into(),
-            hosts: true,
-            ..Default::default()
-        };
-        Self {
+impl CoreMock {
+    pub fn new(config: &Config) -> (Self, UiModel) {
+        let (model, ui, events) = channel(config);
+        ui.send_modify(|ui| {
+            ui.user.name = "ThisUser".into();
+            let me = UserStatus {
+                hosts: true,
+                ..ui.user.clone()
+            };
+            ui.user_list = Arc::new(UserList::new(ROOM.into(), [me]));
+            ui.room_status = RoomStatus::InRoom {
+                name: ROOM.into(),
+                hosting: true,
+            };
+        });
+        let history = History::default();
+        let core = Self {
             ui,
-            file_database_status: 0.0,
-            file_database: FileStore::default(),
-            playlist: Default::default(),
-            history: History::default(),
-            user_list: UserList::new(ROOM.into(), [me]),
-            user_change: UserChange {
-                name: arcstr::literal!("ThisUser"),
-                ready: false,
-            },
-        }
+            events,
+            history,
+        };
+        (core, model)
     }
 
+    /// Runs until the front end is gone.
     pub async fn run(mut self) {
-        self.ui.room_status(RoomStatus::InRoom {
-            name: ROOM.into(),
-            hosting: true,
-        });
+        let mut seconds = tokio::time::interval(Duration::from_secs(1));
         let mut i = 0;
         loop {
             tokio::select! {
-                event = self.ui.event() => self.receive_event(event),
-                _ = tokio::time::sleep(Duration::from_secs(1)) => {
-                    self.change_inner(i);
-                    self.send_changes();
+                event = self.events.recv() => match event {
+                    Some(event) => self.receive_event(event),
+                    None => return,
+                },
+                _ = seconds.tick() => {
+                    self.ui.send_modify(|ui| Self::pass_second(ui, i));
+                    self.record_playlist();
+                    i += 1;
                 }
             }
-            i += 1;
         }
     }
 
     fn receive_event(&mut self, event: UserInterfaceEvent) {
         info!(?event, "Received Event from UI");
         match event {
-            UserInterfaceEvent::PlaylistChange(p) => {
-                self.history.record(&p.playlist);
-                self.playlist = p.playlist;
+            UserInterfaceEvent::PlaylistChange(change) => {
+                self.ui
+                    .send_modify(|ui| change.apply(Arc::make_mut(&mut ui.playlist)));
+                self.record_playlist();
             }
             UserInterfaceEvent::PlaylistStep(step) => {
                 let stepped = match step {
                     PlaylistStep::Undo => self.history.undo(),
                     PlaylistStep::Redo => self.history.redo(),
                 };
-                if let Some(playlist) = stepped {
-                    self.playlist = playlist.clone();
+                if let Some(playlist) = stepped.cloned() {
+                    let steps = self.history.steps();
+                    self.ui.send_modify(|ui| {
+                        ui.playlist = Arc::new(playlist);
+                        ui.playlist_steps = steps;
+                    });
                 }
-                self.ui.playlist(self.playlist.clone());
             }
-            UserInterfaceEvent::Join(join) => self.change_me(UserChange {
-                name: join.username,
-                ready: self.user_change.ready,
+            UserInterfaceEvent::VideoChange(change) => self
+                .ui
+                .send_modify(|ui| ui.playing_video = Some(change.video)),
+            UserInterfaceEvent::Join(join) => self.change_me(|me| me.name = join.username),
+            UserInterfaceEvent::ReadyToggle(_) => self.change_me(|me| me.ready = !me.ready),
+            UserInterfaceEvent::UserMessage(written) => self.ui.send_modify(|ui| {
+                let me = MessageSource::UserMessage(ui.user.name.clone());
+                say(ui, me, &written.message);
+                let other = MessageSource::UserMessage(arcstr::literal!("SomeUser"));
+                say(ui, other, &written.message);
             }),
-            UserInterfaceEvent::ReadyChange(change) => self.change_me(UserChange {
-                name: self.user_change.name.clone(),
-                ready: change.ready,
-            }),
-            UserInterfaceEvent::UserMessage(m) => self.ui.player_message(
-                PlayerMessageInner {
-                    message: m.message,
-                    source: MessageSource::UserMessage(arcstr::literal!("SomeUser")),
-                    level: MessageLevel::Normal,
-                    timestamp: Local::now(),
-                }
-                .into(),
-            ),
             _ => {}
         }
     }
 
-    /// This user is renamed or set ready: their row of the room as well,
-    /// which is the one under their former name.
-    fn change_me(&mut self, change: UserChange) {
-        let former = std::mem::replace(&mut self.user_change, change);
-        let me = &self.user_change;
-        let users = self
-            .user_list
-            .iter()
-            .map(|user| match user.name == former.name {
-                true => UserStatus {
-                    name: me.name.clone(),
-                    ready: me.ready,
-                    ..user.clone()
-                },
-                false => user.clone(),
-            });
-        let room = self.user_list.get_room_name().clone();
-        self.user_list = UserList::new(room, users.collect::<Vec<_>>());
+    /// This user is renamed or set ready: their row of the room as well.
+    fn change_me(&mut self, change: impl FnOnce(&mut UserStatus)) {
+        self.ui.send_modify(|ui| {
+            let former = ui.user.name.clone();
+            change(&mut ui.user);
+            let me = UserStatus {
+                hosts: true,
+                ..ui.user.clone()
+            };
+            let others = ui.user_list.iter().filter(|user| user.name != former);
+            let users: Vec<_> = others.cloned().chain([me]).collect();
+            ui.user_list = Arc::new(UserList::new(ROOM.into(), users));
+        });
     }
 
-    fn send_changes(&mut self) {
-        self.ui.file_database_status(self.file_database_status);
-        self.ui.file_database(self.file_database.clone());
-        self.ui.playlist(self.playlist.clone());
-        self.ui.playlist_steps(self.history.steps());
-        self.ui.user_list(self.user_list.clone());
-        self.ui.user_update(self.user_change.clone());
-        self.send_player_message();
+    fn record_playlist(&mut self) {
+        self.history.record(&self.ui.borrow().playlist);
+        let steps = self.history.steps();
+        self.ui.send_modify(|ui| ui.playlist_steps = steps);
     }
 
-    fn send_player_message(&mut self) {
-        let msg = PlayerMessageInner {
-            message: "Message".to_string(),
-            source: MessageSource::UserMessage(arcstr::literal!("ExternalUser")),
-            level: MessageLevel::Normal,
-            timestamp: Local::now(),
-        }
-        .into();
-        self.ui.player_message(msg);
-    }
-
-    fn change_inner(&mut self, i: usize) {
-        self.change_file_data_base_status();
-        self.change_file_database(i);
-        self.change_playlist(i);
+    /// Something of everything changes in a second: the library is
+    /// scanned, a video is found and added, someone writes, and now and then
+    /// a user joins.
+    fn pass_second(ui: &mut UiState, i: usize) {
+        ui.file_database_status = (ui.file_database_status + 0.35) % 1.0;
+        let name = format!("file{i}.mkv");
+        let found = FileEntry::new(name.clone(), PathBuf::from(format!("/folder/{name}")), None);
+        let files = ui.file_database.iter().cloned().chain([found]);
+        ui.file_database = Arc::new(FileStore::from_iter(files));
+        Playlist::push(Arc::make_mut(&mut ui.playlist), Video::from(name.as_str()));
         if i.is_multiple_of(10) || i.is_multiple_of(15) {
-            self.change_user_list(i)
+            Arc::make_mut(&mut ui.user_list).insert(UserStatus {
+                name: arcstr::format!("User{i}"),
+                ready: i.is_multiple_of(2),
+                ..Default::default()
+            });
         }
+        let other = MessageSource::UserMessage(arcstr::literal!("ExternalUser"));
+        say(ui, other, "Message");
     }
+}
 
-    fn change_file_data_base_status(&mut self) {
-        self.file_database_status += 0.35;
-        self.file_database_status %= 1.0;
-    }
-
-    fn change_file_database(&mut self, i: usize) {
-        let iter = self
-            .file_database
-            .iter()
-            .cloned()
-            .chain(std::iter::once(FileEntry::new(
-                format!("file{i}.mkv"),
-                PathBuf::from(format!("/folder/file{i}.mkv")),
-                None,
-            )));
-        self.file_database = FileStore::from_iter(iter);
-    }
-
-    fn change_playlist(&mut self, i: usize) {
-        self.playlist
-            .push(Video::from(format!("file{i}.mkv").as_str()));
-    }
-
-    fn change_user_list(&mut self, i: usize) {
-        let ready = i.is_multiple_of(2);
-        let user = UserStatus {
-            name: arcstr::format!("User{i}"),
-            ready,
-            ..Default::default()
-        };
-        self.user_list.insert(user);
-    }
+fn say(ui: &mut UiState, source: MessageSource, message: &str) {
+    let line = PlayerMessageInner {
+        message: message.to_string(),
+        source,
+        level: MessageLevel::Normal,
+        timestamp: Local::now(),
+    };
+    ui.say(line.into());
 }
 
 fn main() {}

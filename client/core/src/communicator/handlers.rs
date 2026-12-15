@@ -11,14 +11,14 @@ impl EventHandler for ConnectedMsg {
     fn handle(self, model: &mut CoreModel) {
         trace!(host = %self.host, "connected to the room");
         model.connected(self.host);
-        model.ui.player_message(PlayerMessage::from(self));
+        model.tell(PlayerMessage::from(self));
     }
 }
 
 impl EventHandler for DisconnectedMsg {
     fn handle(self, model: &mut CoreModel) {
         trace!(reason = %self.reason, "in no room");
-        model.ui.player_message(PlayerMessage::from(self));
+        model.tell(PlayerMessage::from(self));
         model.disconnected();
     }
 }
@@ -56,6 +56,6 @@ impl EventHandler for RoomStateMsg {
 impl EventHandler for LineMsg {
     fn handle(self, model: &mut CoreModel) {
         trace!(line = ?self, "received");
-        model.ui.player_message(PlayerMessage::from(self));
+        model.tell(PlayerMessage::from(self));
     }
 }

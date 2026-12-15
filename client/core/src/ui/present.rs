@@ -329,7 +329,7 @@ impl UserRow {
             .iter()
             .map(|user| Self {
                 name: user.name.clone(),
-                is_me: user == me,
+                is_me: user.name == me.name,
                 is_host: user.hosts,
                 ready: user.ready,
                 shares_playing: user.offers.is_some(),

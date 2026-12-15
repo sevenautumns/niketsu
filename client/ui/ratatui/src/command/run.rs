@@ -60,7 +60,7 @@ impl RatatuiView {
             }
             Action::Remove => {
                 let video = self.in_playlist(&value)?;
-                self.model.remove_each(&[video]);
+                self.model.remove_videos(vec![video]);
             }
             Action::GoToVideo => {
                 let video = self.in_playlist(&value)?;
@@ -69,20 +69,20 @@ impl RatatuiView {
             // a position counts from 1
             Action::Move => {
                 let video = self.in_playlist(&value)?;
-                let count = self.model.playlist.get_inner_arc().len();
+                let count = self.shown.playlist.len();
                 let to = second
                     .parse::<usize>()
                     .ok()
                     .filter(|to| (1..=count).contains(to))
                     .ok_or(LineError::NoPosition(second.clone()))?;
-                self.move_to(&video, to - 1);
+                self.move_to(video, to - 1);
             }
             Action::AddToPlaylist => {
                 let video = Video::named(&value).ok_or(LineError::NotAVideo(value.clone()))?;
                 self.add_below_cursor(vec![video]);
             }
             Action::AddLibraryFolder => {
-                let mut folders = self.model.config.get_inner().media_dirs;
+                let mut folders = self.shown.config.media_dirs.clone();
                 if let Some(folder) = folder_to_add(&value, &folders) {
                     folders.push(folder);
                     self.model
@@ -90,7 +90,7 @@ impl RatatuiView {
                 }
             }
             Action::RemoveLibraryFolder => {
-                let mut folders = self.model.config.get_inner().media_dirs;
+                let mut folders = self.shown.config.media_dirs.clone();
                 let Some(at) = folders.iter().position(|folder| *folder == value) else {
                     return Err(LineError::NoFolder(value));
                 };
@@ -141,8 +141,7 @@ impl RatatuiView {
     /// The video of the playlist called `name`.
     fn in_playlist(&self, name: &str) -> Result<Video, LineError> {
         let video = Video::from(name);
-        let playlist = self.model.playlist.get_inner_arc();
-        match playlist.find(&video) {
+        match self.shown.playlist.find(&video) {
             Some(_) => Ok(video),
             None => Err(LineError::NoVideo(name.to_string())),
         }
@@ -155,18 +154,20 @@ impl RatatuiView {
         });
     }
 
-    /// Moves the video called `video` to `position`, counted from 0.
-    fn move_to(&mut self, video: &Video, position: usize) {
-        let Some(from) = self.model.playlist.get_inner_arc().find(video) else {
+    /// Moves `video` to `position`, counted from 0.
+    fn move_to(&mut self, video: Video, position: usize) {
+        let playlist = &self.shown.playlist;
+        let Some(from) = playlist.find(&video) else {
             return;
         };
-        // core counts in the playlist as it is before the move, in which
-        // the videos behind this one are one place further down
-        let to = match position > from {
+        // it lands in front of the one that is there now, or behind that
+        // one when it comes from further up
+        let before = match position > from {
             true => position.saturating_add(1),
             false => position,
         };
-        self.model.move_videos(from..=from, to);
+        let before = playlist.get(before).cloned();
+        self.model.move_videos(vec![video], before);
     }
 
     /// Lists above the command line what fits what is typed into it: the
@@ -174,11 +175,9 @@ impl RatatuiView {
     /// them now. The videos of the library are searched for first.
     pub(crate) fn offer_completions(&mut self) {
         let line = self.app.command_input_widget_state.get_input();
-        let playlist = self.model.playlist.get_inner_arc();
-        let config = self.model.config.get_inner_arc();
         let names = Names {
-            playlist: &playlist,
-            folders: &config.media_dirs,
+            playlist: &self.shown.playlist,
+            folders: &self.shown.config.media_dirs,
         };
         // once the line names an action, the list says what it takes, and
         // which of that is typed
@@ -194,7 +193,7 @@ impl RatatuiView {
             Fits::These(candidates) => state.offer(title, about, candidates),
             Fits::Nothing => state.offer_nothing(title, about),
             Fits::Library { from, query } => {
-                let library = self.model.file_database.get_inner();
+                let library = &self.shown.file_database;
                 state.wait(
                     title,
                     about,

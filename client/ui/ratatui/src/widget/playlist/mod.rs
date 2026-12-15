@@ -27,15 +27,22 @@ pub struct PlaylistWidgetState {
     rows: Vec<PlaylistRow>,
     nav_state: ListNavigationState,
     clipboard: Option<Vec<Video>>,
+    /// The videos that were pasted and the row the first lands on, until
+    /// core shows a playlist with them.
+    pasted: Option<(usize, Vec<Video>)>,
     video_share: bool,
 }
 
 impl PlaylistWidgetState {
     /// Shows `playlist`, whose videos core describes as `rows`.
     pub fn set_playlist(&mut self, playlist: Playlist, rows: Vec<PlaylistRow>) {
+        let changed = playlist != self.playlist;
         self.playlist = playlist;
         self.rows = rows;
         self.nav_state.set_list_len(self.playlist.len());
+        if changed && let Some((first, videos)) = self.pasted.take() {
+            self.select_videos(first, &videos);
+        }
         if !self.playlist.is_empty() && self.nav_state.selected().is_none() {
             self.select(Some(0));
         }
@@ -53,10 +60,23 @@ impl PlaylistWidgetState {
         }
     }
 
-    /// Puts the cursor on `first` and the `count` videos from it on into
-    /// the selection.
-    pub fn select_from(&mut self, first: usize, count: usize) {
-        self.nav_state.select_from(first, count);
+    /// Selects the pasted `videos` as soon as they are in the playlist from
+    /// the row `first` on: a selection is of rows that are shown.
+    pub fn select_pasted(&mut self, first: usize, videos: Vec<Video>) {
+        if !self.select_videos(first, &videos) {
+            self.pasted = Some((first, videos));
+        }
+    }
+
+    /// Selects `videos` if they are in the playlist from the row `first`
+    /// on, and says whether they are.
+    fn select_videos(&mut self, first: usize, videos: &[Video]) -> bool {
+        let there = self.playlist.iter().skip(first).take(videos.len());
+        let there = there.eq(videos);
+        if there {
+            self.nav_state.select_from(first, videos.len());
+        }
+        there
     }
 
     pub fn get_current_video(&self) -> Option<&Video> {
@@ -66,10 +86,13 @@ impl PlaylistWidgetState {
         }
     }
 
-    pub fn yank_clipboard(&mut self) -> Option<(usize, usize)> {
+    /// Copies the selected videos, and gives them with the row of the
+    /// first.
+    pub fn yank_clipboard(&mut self) -> Option<(usize, Vec<Video>)> {
         let (first, last) = self.nav_state.selection_range()?.into_inner();
-        self.clipboard = Some(self.playlist.get_range(first, last).cloned().collect());
-        Some((first, last))
+        let videos: Vec<Video> = self.playlist.get_range(first, last).cloned().collect();
+        self.clipboard = Some(videos.clone());
+        Some((first, videos))
     }
 
     pub fn get_clipboard(&self) -> Option<Vec<Video>> {

@@ -12,9 +12,11 @@ use crate::harness::{Peer, Relay, eventually};
 /// What a viewer is told when the stream its player reads fails.
 const STREAM_FAILED: &str = "The stream of the video failed";
 
-fn select(peer: &Peer, playlist: &[&str], video: &str) {
-    peer.ui.act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(playlist.iter().copied()),
+/// The user of `peer` adds `videos` to the playlist and plays `video`.
+fn select(peer: &Peer, videos: &[&str], video: &str) {
+    peer.ui.act(ui::PlaylistChange::Add {
+        videos: videos.iter().copied().map(Video::from).collect(),
+        after: None,
     });
     peer.ui.act(ui::VideoChange {
         video: Video::from(video),
@@ -431,8 +433,9 @@ async fn a_room_with_5000_episodes_keeps_working() {
     })
     .await;
 
-    alice.ui.act(ui::PlaylistChange {
-        playlist: playlist.clone(),
+    alice.ui.act(ui::PlaylistChange::Add {
+        videos: playlist.iter().cloned().collect(),
+        after: None,
     });
     alice.ui.act(ui::VideoChange {
         video: first.clone(),
@@ -459,10 +462,9 @@ async fn a_room_with_5000_episodes_keeps_working() {
     .await;
 
     let mut edited = playlist.clone();
-    edited.remove_at(edited.len() - 1..);
-    bob.ui.act(ui::PlaylistChange {
-        playlist: edited.clone(),
-    });
+    let last = [edited.get(edited.len() - 1).unwrap().clone()];
+    edited.remove(&last);
+    bob.ui.act(ui::PlaylistChange::Remove(last.into()));
     eventually("alice has bob's edit", || {
         alice.ui.state().playlist == edited
     })

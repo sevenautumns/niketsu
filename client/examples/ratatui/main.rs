@@ -8,9 +8,7 @@ mod core_mock;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let config = Config::default();
-    let (ratatui, run) = RatatuiUI::create(config);
-    let core = CoreMock::new(ratatui);
+    let (core, ui) = CoreMock::new(&Config::default());
     tokio::task::spawn(core.run());
-    run.await
+    RatatuiUI::start(ui).await
 }

@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 
 use super::chunk::SharedFile;
 use super::playlist::Video;
-use super::ui::UserChange;
 
 /// A user of the room, as the room's authority keeps it and publishes it.
 /// What a user says about a video names that video, and counts while the
@@ -42,9 +41,8 @@ impl User {
 }
 
 /// A user as the UI shows it: by name, ready or not, whether it hosts the
-/// room, and what it offers of the selected video. Users are told apart
-/// and ordered by name, which is what the user list is sorted by.
-#[derive(Debug, Clone, Eq, Default)]
+/// room, and what it offers of the selected video.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UserStatus {
     pub name: ArcStr,
     pub ready: bool,
@@ -52,38 +50,4 @@ pub struct UserStatus {
     /// that a user in no room is in.
     pub hosts: bool,
     pub offers: Option<SharedFile>,
-}
-
-impl From<UserChange> for UserStatus {
-    fn from(value: UserChange) -> Self {
-        Self {
-            name: value.name,
-            ready: value.ready,
-            ..Default::default()
-        }
-    }
-}
-
-impl PartialEq for UserStatus {
-    fn eq(&self, other: &Self) -> bool {
-        self.name.eq(&other.name)
-    }
-}
-
-impl<T: AsRef<str>> PartialEq<T> for UserStatus {
-    fn eq(&self, name: &T) -> bool {
-        self.name.eq(name.as_ref())
-    }
-}
-
-impl Ord for UserStatus {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.name.cmp(&other.name)
-    }
-}
-
-impl PartialOrd for UserStatus {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
 }

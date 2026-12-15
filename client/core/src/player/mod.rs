@@ -72,11 +72,7 @@ pub struct PlayerPause;
 impl EventHandler for PlayerPause {
     fn handle(self, model: &mut CoreModel) {
         trace!("player pause");
-        model.ready = false;
-        model.ui.user_update(crate::ui::UserChange {
-            name: model.name(),
-            ready: false,
-        });
+        model.set_ready(false);
         model.request(Intent::Pause);
     }
 }
@@ -88,11 +84,7 @@ pub struct PlayerStart;
 impl EventHandler for PlayerStart {
     fn handle(self, model: &mut CoreModel) {
         trace!("player start");
-        model.ready = true;
-        model.ui.user_update(crate::ui::UserChange {
-            name: model.name(),
-            ready: true,
-        });
+        model.set_ready(true);
         model.request(Intent::Start);
     }
 }
@@ -205,7 +197,7 @@ impl EventHandler for PlayerFailed {
             Source::Stream { .. } => "The stream of the video failed",
             Source::File(_) | Source::Url(_) => "The player could not play the video",
         };
-        model.ui.player_message(PlayerMessage::error(message));
+        model.tell(PlayerMessage::error(message));
         if std::mem::take(&mut model.followed.loaded) {
             model.publish_status();
         }
@@ -219,6 +211,5 @@ impl EventHandler for PlayerExit {
     fn handle(self, model: &mut CoreModel) {
         trace!("player exit");
         model.running = false;
-        model.ui.abort();
     }
 }

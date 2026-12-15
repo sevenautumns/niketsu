@@ -1,22 +1,20 @@
-use std::hash::Hash;
-use std::pin::Pin;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use futures::Future;
-use iced::advanced::subscription::Recipe;
+use futures::{Stream, StreamExt, stream};
 use iced::widget::pane_grid;
 use iced::{Element, Event, Settings, Subscription, Task, Theme, event, window};
-use niketsu_core::config::Config;
 use niketsu_core::log_err;
-use niketsu_core::playlist::Video;
+use niketsu_core::playlist::Playlist;
 use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
 use niketsu_core::room::HistorySteps;
 use niketsu_core::ui::{
-    ChatLine, LibraryStatus, NAME, PlaylistRow, UiModel, UserInterface, UserRow, can_share_video,
+    ChatLine, LibraryStatus, NAME, PlaylistRow, UiModel, UiState, UserRow, can_share_video,
     can_stream_from_user,
 };
 use niketsu_core::user::UserStatus;
-use tokio::sync::Notify;
+use tokio::sync::watch;
+use tokio_stream::wrappers::WatchStream;
 
 use super::message::Message;
 use super::widget::chat::ChatWidgetState;
@@ -27,7 +25,7 @@ use super::widget::settings::SettingsWidgetState;
 use super::{PreExistingTokioRuntime, main_window};
 use crate::config::{IcedConfig, IcedConfigSaver};
 use crate::main_window::PaneKind;
-use crate::message::{KeyPress, MessageHandler, ModelChanged, ShiftHeld};
+use crate::message::{CoreStopped, KeyPress, MessageHandler, ShiftHeld, StateChanged};
 use crate::perform::Place;
 use crate::shortcuts::Key;
 use crate::styling::text_size;
@@ -41,6 +39,8 @@ use crate::widget::{full_name, help, modal, settings};
 #[derive(Debug)]
 pub struct ViewModel {
     pub model: UiModel,
+    /// What core showed when it last told the window: what is in it.
+    pub shown: UiState,
     /// What is the window's own: its theme and the split of its panes.
     pub iced_config: IcedConfig,
     save_iced_config: IcedConfigSaver,
@@ -69,14 +69,13 @@ pub struct ViewModel {
     /// Whether a click on a row of a list selects up to that row, where it
     /// picks the row alone otherwise: while Shift is held.
     pub selects_several: bool,
-    /// The playing video the playlist was last scrolled to.
-    playing_followed: Option<Video>,
     /// A name a list cuts, shown in full on what is open.
     pub full_name: Option<String>,
 }
 
 impl ViewModel {
-    pub fn new(flags: Flags) -> Self {
+    pub fn new(mut flags: Flags) -> Self {
+        let shown = flags.ui_model.state.borrow_and_update().clone();
         let panes = pane_grid::State::with_configuration(pane_grid::Configuration::Split {
             axis: pane_grid::Axis::Vertical,
             ratio: flags.iced_config.pane_ratio,
@@ -84,13 +83,13 @@ impl ViewModel {
             b: Box::new(pane_grid::Configuration::Pane(PaneKind::Controls)),
         });
         // a room is asked for on start, unless it is joined without asking
-        let config = flags.ui_model.config.get_inner_arc();
-        let mut settings = SettingsWidgetState::new(&config);
-        if !config.joins_on_start() {
-            settings.open(&config);
+        let mut settings = SettingsWidgetState::new(&shown.config);
+        if !shown.config.joins_on_start() {
+            settings.open(&shown.config);
         }
         let mut view_model = Self {
             model: flags.ui_model,
+            shown,
             iced_config: flags.iced_config,
             save_iced_config: flags.save_iced_config,
             settings_widget_state: settings,
@@ -108,10 +107,9 @@ impl ViewModel {
             help: HelpState::default(),
             panes,
             selects_several: false,
-            playing_followed: None,
             full_name: None,
         };
-        // what the model holds from the start is shown from the start
+        // what core shows from the start is there from the start
         view_model.show_library();
         view_model.show_chat();
         view_model.show_users();
@@ -147,8 +145,8 @@ impl ViewModel {
         message.handle(self)
     }
 
-    pub fn user(&self) -> UserStatus {
-        self.model.user.get_inner()
+    pub fn user(&self) -> &UserStatus {
+        &self.shown.user
     }
 
     pub fn search(&self, search: Search) -> &SearchState {
@@ -169,22 +167,23 @@ impl ViewModel {
         }
     }
 
-    /// Takes over what changed in the model. What core describes (the chat,
-    /// the users, the library, the playlist) is described anew when any
-    /// value it is made of changed. A search of the playlist that is open
-    /// looks through the new one, and the recently added videos, while
+    /// Takes over what core shows `now`. What core describes (the chat, the
+    /// users, the library, the playlist) is described anew when any part of
+    /// the state it is made of changed. A search of the playlist that is
+    /// open looks through the new one, and the recently added videos, while
     /// they are shown, are those of the new library.
-    pub fn update_from_inner_model(&mut self) -> Task<Message> {
-        let model = &self.model;
-        let library = model.file_database.changed();
-        let scan = model.file_database_status.changed();
-        let messages = model.messages.changed();
-        let users = model.user_list.changed();
-        let user = model.user.changed();
-        let room = model.room_status.changed();
-        let playlist = model.playlist.changed();
-        let playing = model.playing_video.changed();
-        let config = model.config.changed();
+    pub fn follow_core(&mut self, now: UiState) -> Task<Message> {
+        let before = std::mem::replace(&mut self.shown, now);
+        let shown = &self.shown;
+        let library = !Arc::ptr_eq(&shown.file_database, &before.file_database);
+        let scan = shown.file_database_status != before.file_database_status;
+        let messages = !Arc::ptr_eq(&shown.messages, &before.messages);
+        let users = !Arc::ptr_eq(&shown.user_list, &before.user_list);
+        let user = shown.user != before.user;
+        let room = shown.room_status != before.room_status;
+        let playlist = !Arc::ptr_eq(&shown.playlist, &before.playlist);
+        let playing = shown.playing_video != before.playing_video;
+        let config = !Arc::ptr_eq(&shown.config, &before.config);
 
         if library || scan {
             self.show_library();
@@ -198,13 +197,14 @@ impl ViewModel {
         if playlist || playing || library {
             self.show_playlist();
         }
-        let follow_playing = match playing {
-            true => self.follow_playing(),
+        // the playlist shows what plays when the room moves on to another
+        // video, and stays where the user has it otherwise
+        let follow_playing = match playing && self.shown.playing_video.is_some() {
+            true => reveal(self.playlist_widget_state.playing_list()),
             false => Task::none(),
         };
         if config {
-            let config = self.model.config.get_inner_arc();
-            self.settings_widget_state.follow(&config);
+            self.settings_widget_state.follow(&self.shown.config);
         }
         let looked_through = [
             (Search::Library, library),
@@ -220,52 +220,30 @@ impl ViewModel {
         Task::batch(searches.chain([follow_playing]))
     }
 
-    /// Scrolls the playlist to the playing video when the room moves on to
-    /// another one, so that the playlist shows what plays. Core tells the
-    /// window of the playing video again after the user's own changes; the
-    /// same video again scrolls nothing, so the playlist stays where the
-    /// user had it.
-    fn follow_playing(&mut self) -> Task<Message> {
-        let playing = self.model.playing_video.get_inner();
-        if playing == self.playing_followed {
-            return Task::none();
-        }
-        self.playing_followed = playing.clone();
-        match playing {
-            Some(_) => reveal(self.playlist_widget_state.playing_list()),
-            None => Task::none(),
-        }
-    }
-
     fn show_playlist(&mut self) {
-        let playlist = self.model.playlist.get_inner();
-        let playing = self.model.playing_video.get_inner_arc();
-        let library = self.model.file_database.get_inner_arc();
-        let rows = PlaylistRow::all(&playlist, playing.as_ref().as_ref(), &library);
+        let playlist = Playlist::clone(&self.shown.playlist);
+        let playing = self.shown.playing_video.as_ref();
+        let rows = PlaylistRow::all(&playlist, playing, &self.shown.file_database);
         self.playlist_widget_state.show(playlist, rows);
     }
 
     fn show_library(&mut self) {
-        let progress = self.model.file_database_status.get_inner();
-        let videos = self.model.file_database.get_inner_arc().len();
+        let progress = self.shown.file_database_status;
+        let videos = self.shown.file_database.len();
         let status = LibraryStatus::new(progress, videos);
         self.database_widget_state.set_status(status);
     }
 
     fn show_chat(&mut self) {
-        let me = self.model.user.get_inner_arc();
-        let messages = self.model.messages.get_inner_arc();
-        let lines = messages
-            .iter()
-            .map(|message| ChatLine::new(message, &me.name));
+        let me = &self.shown.user.name;
+        let lines = self.shown.messages.iter();
+        let lines = lines.map(|message| ChatLine::new(message, me));
         self.chat_widget_state.set_lines(lines.collect());
     }
 
     fn show_users(&mut self) {
-        let me = self.model.user.get_inner_arc();
-        let users = self.model.user_list.get_inner_arc();
-        let room = self.model.room_status.get_inner();
-        let rows = UserRow::all(&users, &me);
+        let rows = UserRow::all(&self.shown.user_list, &self.shown.user);
+        let room = self.shown.room_status.clone();
         self.users_widget_state.set_users(rows, room);
     }
 
@@ -281,19 +259,18 @@ impl ViewModel {
     /// Whether a video plays that this user has a file of: core says so,
     /// and the button to share is offered then.
     pub fn can_share(&self) -> bool {
-        let playing = self.model.playing_video.get_inner_arc();
-        let library = self.model.file_database.get_inner_arc();
-        can_share_video(playing.as_ref().as_ref(), &library)
+        let playing = self.shown.playing_video.as_ref();
+        can_share_video(playing, &self.shown.file_database)
     }
 
     /// Whether core says a change of the playlist can be undone, and one
     /// redone: the buttons for them are offered then.
     pub fn playlist_steps(&self) -> HistorySteps {
-        self.model.playlist_steps.get_inner()
+        self.shown.playlist_steps
     }
 
     pub fn is_sharing(&self) -> bool {
-        self.model.video_share.get_inner()
+        self.shown.video_share
     }
 }
 
@@ -314,46 +291,39 @@ pub struct View {
 }
 
 impl View {
-    pub fn create(
-        config: Config,
-    ) -> (
-        UserInterface,
-        Pin<Box<dyn Future<Output = anyhow::Result<()>>>>,
-    ) {
-        let ui = UserInterface::new(&config);
+    /// The window of the core behind `model`, which is open until the user
+    /// closes it or core stops.
+    pub async fn start(model: UiModel) -> anyhow::Result<()> {
         let flags = Flags {
             iced_config: IcedConfig::load_or_default(),
             save_iced_config: IcedConfig::save,
-            ui_model: ui.model().clone(),
+            ui_model: model,
             read_saved: PlaylistBrowser::read,
             pick_folder: browse::system,
         };
-        let view = Box::pin(async {
-            iced::application(
-                move || {
-                    let view_model = ViewModel::new(flags.clone());
-                    // the saved playlists are read as niketsu starts, and
-                    // again as their list opens
-                    let saved = Task::perform((flags.read_saved)(), |saved| {
-                        SavedPlaylistsRead(saved).into()
-                    });
-                    (View { view_model }, saved)
-                },
-                Self::update,
-                Self::view,
-            )
-            .settings(Settings {
-                default_text_size: text_size::BODY.into(),
-                ..Settings::default()
-            })
-            .title(NAME)
-            .theme(Self::theme)
-            .subscription(Self::subscription)
-            .executor::<PreExistingTokioRuntime>()
-            .run()
-            .map_err(anyhow::Error::from)
-        });
-        (ui, view)
+        iced::application(
+            move || {
+                let view_model = ViewModel::new(flags.clone());
+                // the saved playlists are read as niketsu starts, and
+                // again as their list opens
+                let saved = Task::perform((flags.read_saved)(), |saved| {
+                    SavedPlaylistsRead(saved).into()
+                });
+                (View { view_model }, saved)
+            },
+            Self::update,
+            Self::view,
+        )
+        .settings(Settings {
+            default_text_size: text_size::BODY.into(),
+            ..Settings::default()
+        })
+        .title(NAME)
+        .theme(Self::theme)
+        .subscription(Self::subscription)
+        .executor::<PreExistingTokioRuntime>()
+        .run()
+        .map_err(anyhow::Error::from)
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
@@ -369,10 +339,9 @@ impl View {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        let notify = self.view_model.model.notify.clone();
-        let model_subscription = ModelSubscription { notify };
+        let core = Shown(self.view_model.model.state.clone());
         Subscription::batch([
-            iced::advanced::subscription::from_recipe(model_subscription),
+            Subscription::run_with(core, Shown::messages),
             event::listen_with(key_press),
         ])
     }
@@ -394,24 +363,22 @@ fn key_press(event: Event, status: event::Status, _window: window::Id) -> Option
     }
 }
 
-pub struct ModelSubscription {
-    notify: Arc<Notify>,
+/// What core shows, as a subscription. A window has one core, so the type is
+/// all the subscription is known by, and there is nothing to hash.
+struct Shown(watch::Receiver<UiState>);
+
+impl Hash for Shown {
+    fn hash<H: Hasher>(&self, _: &mut H) {}
 }
 
-impl Recipe for ModelSubscription {
-    type Output = Message;
-
-    fn hash(&self, state: &mut iced::advanced::subscription::Hasher) {
-        std::any::TypeId::of::<Self>().hash(state)
-    }
-
-    fn stream(
-        self: Box<Self>,
-        _: iced::advanced::subscription::EventStream,
-    ) -> futures::stream::BoxStream<'static, Self::Output> {
-        Box::pin(futures::stream::unfold(self, |s| async {
-            s.notify.notified().await;
-            Some((ModelChanged.into(), s))
-        }))
+impl Shown {
+    /// Every state after the one the window started with, as far as the
+    /// window keeps up, and then that core has stopped.
+    fn messages(&self) -> impl Stream<Item = Message> + use<> {
+        let states = WatchStream::from_changes(self.0.clone());
+        let stopped = stream::once(async { CoreStopped.into() });
+        states
+            .map(|state| StateChanged(state).into())
+            .chain(stopped)
     }
 }

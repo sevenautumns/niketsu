@@ -48,7 +48,6 @@ mod tests {
     use crate::file_database::MockFileDatabaseTrait;
     use crate::player::MockMediaPlayerTrait;
     use crate::room::Role;
-    use crate::ui::MockUserInterfaceTrait;
 
     #[tokio::test]
     async fn test_pacemaker() {
@@ -68,10 +67,9 @@ mod tests {
     /// mocks fail the test on any call.
     #[test]
     fn a_followers_heartbeat_does_nothing() {
-        let mut core = CoreBuilder::builder()
+        let (mut core, _ui) = CoreBuilder::builder()
             .communicator(Box::new(MockCommunicatorTrait::with_peer()))
             .player(Box::new(MockMediaPlayerTrait::default()))
-            .ui(Box::new(MockUserInterfaceTrait::default()))
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())
@@ -90,12 +88,9 @@ mod tests {
     fn a_core_in_no_room_publishes_nothing() {
         let mut player = MockMediaPlayerTrait::default();
         player.expect_is_paused().return_const(None);
-        let mut ui = MockUserInterfaceTrait::default();
-        ui.expect_user_list().once().return_const(());
-        let mut core = CoreBuilder::builder()
+        let (mut core, _ui) = CoreBuilder::builder()
             .communicator(Box::new(MockCommunicatorTrait::with_peer()))
             .player(Box::new(player))
-            .ui(Box::new(ui))
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())

@@ -10,7 +10,6 @@ use niketsu_core::config::Config;
 use niketsu_core::file_database::FileDatabase;
 use niketsu_core::logging::setup_logger;
 use niketsu_core::playlist::file::PlaylistBrowser;
-use niketsu_core::ui::UserInterfaceTrait;
 use niketsu_core::video_provider::VideoProvider;
 use niketsu_mpv::Mpv;
 
@@ -24,23 +23,6 @@ async fn run_app(args: Args) -> Result<()> {
     // for this run only: the setting in the file stays what it is
     config.join_this_run = args.auto_connect;
 
-    let view: Box<dyn UserInterfaceTrait>;
-    let ui_fn;
-    match args.ui {
-        #[cfg(feature = "iced")]
-        niketsu::cli::UI::Iced => {
-            let iced = niketsu_iced::IcedUI::create(config.clone());
-            view = Box::new(iced.0);
-            ui_fn = iced.1;
-        }
-        #[cfg(feature = "ratatui")]
-        niketsu::cli::UI::Ratatui => {
-            let ratatui = niketsu_ratatui::RatatuiUI::create(config.clone());
-            view = Box::new(ratatui.0);
-            ui_fn = ratatui.1;
-        }
-    }
-
     let fetch = ChunkRoute::default();
     let provide = ChunkRoute::default();
     let player = Mpv::new(fetch.clone()).context("mpv could not be started")?;
@@ -51,8 +33,7 @@ async fn run_app(args: Args) -> Result<()> {
         file_database = FileDatabase::new(config.media_dirs.iter().map(PathBuf::from).collect());
     }
 
-    let core = CoreBuilder::builder()
-        .ui(view)
+    let (core, ui) = CoreBuilder::builder()
         .player(Box::new(player))
         .communicator(Box::new(communicator))
         .file_database(Box::new(file_database))
@@ -64,8 +45,13 @@ async fn run_app(args: Args) -> Result<()> {
         .save_config(Config::save)
         .build();
 
-    tokio::task::spawn(async move { core.run().await });
-    ui_fn.await
+    tokio::task::spawn(core.run());
+    match args.ui {
+        #[cfg(feature = "iced")]
+        niketsu::cli::UI::Iced => niketsu_iced::IcedUI::start(ui).await,
+        #[cfg(feature = "ratatui")]
+        niketsu::cli::UI::Ratatui => niketsu_ratatui::RatatuiUI::start(ui).await,
+    }
 }
 
 fn main() -> Result<()> {

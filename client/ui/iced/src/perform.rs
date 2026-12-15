@@ -124,7 +124,7 @@ impl ViewModel {
             }
             Action::Remove => {
                 let videos = self.videos_acted_on(place);
-                self.model.remove_each(&videos);
+                self.model.remove_videos(videos);
             }
             // videos are moved by dragging them: where they are dropped
             // says where they go, which the action alone does not
@@ -403,8 +403,7 @@ impl ViewModel {
     /// Opens the settings, with the join form as core has it: what was
     /// typed and not joined with is gone.
     fn open_settings(&mut self) {
-        let config = self.model.config.get_inner_arc();
-        self.settings_widget_state.open(&config);
+        self.settings_widget_state.open(&self.shown.config);
     }
 
     /// Opens the settings with the cursor in the field `id`.
@@ -468,7 +467,7 @@ impl ViewModel {
     /// Adds `videos` to the playlist where `client/ui/DESIGN.md` §7 says:
     /// below the picked video, and at the end when none is picked.
     pub fn add_below_picked(&mut self, videos: Vec<Video>) {
-        let picked = self.playlist_widget_state.picked();
+        let picked = self.playlist_widget_state.picked_video();
         self.model.add_videos(videos, picked);
     }
 

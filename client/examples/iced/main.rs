@@ -14,10 +14,8 @@ fn main() -> Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let config = Config::default();
-        let (iced, run) = IcedUI::create(config);
-        let core = CoreMock::new(iced);
+        let (core, ui) = CoreMock::new(&Config::default());
         tokio::task::spawn(core.run());
-        run.await
+        IcedUI::start(ui).await
     })
 }

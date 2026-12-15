@@ -35,23 +35,19 @@ pub fn search(search: Search, model: &mut ViewModel) -> Task<Message> {
     };
     match search {
         Search::Library => {
-            let found = model
-                .model
-                .file_database
-                .get_inner_arc()
-                .fuzzy_search(query);
+            let found = model.shown.file_database.fuzzy_search(query);
             let video = |file: FileEntry| Video::from(&file.file_name_arc());
             Task::perform(found, move |found| finished(videos(found, video)))
         }
         Search::Playlist => {
-            let found = model.model.playlist.get_inner_arc().fuzzy_search(query);
+            let found = model.shown.playlist.fuzzy_search(query);
             Task::perform(found, move |found| finished(videos(found, |video| video)))
         }
         // core picks them out, and nothing of their names is matched
         Search::Recent => {
-            let library = model.model.file_database.get_inner_arc();
+            let library = &model.shown.file_database;
             let timespan = model.search(search).timespan;
-            let recent = recently_added(&library, timespan, SystemTime::now());
+            let recent = recently_added(library, timespan, SystemTime::now());
             let found = recent
                 .into_iter()
                 .map(|video| Found::video(video, Vec::new()));

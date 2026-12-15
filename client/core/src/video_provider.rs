@@ -51,7 +51,7 @@ pub struct FileReady {
 impl EventHandler for FileReady {
     fn handle(self, model: &mut CoreModel) {
         trace!("video provider ready");
-        model.ui.video_share(true);
+        model.show_sharing(true);
         model.publish_status();
     }
 }
@@ -65,7 +65,7 @@ impl EventHandler for SharingStopped {
     fn handle(self, model: &mut CoreModel) {
         trace!("video provider stopped sharing");
         model.stop_sharing();
-        model.ui.player_message(PlayerMessage::error(
+        model.tell(PlayerMessage::error(
             "Stopped sharing: the video could not be read.",
         ));
     }

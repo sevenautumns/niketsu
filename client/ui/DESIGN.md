@@ -40,7 +40,8 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    key.
 3. **Behaviour comes from core.** Playlist edits, joining, settings and
    sharing go through `UiModel` commands. A UI does not edit a `Playlist` or a
-   `Config` value itself.
+   `Config` value itself, and only reads what core shows (`UiState`): core
+   shows what the user did, also before the room has taken it.
 4. **Core saves, implicitly.** There is no "save" action. A committed change is
    applied and written by core in the same step. A UI never writes
    `config.toml`. See §6.

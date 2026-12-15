@@ -15,7 +15,7 @@ use tokio::task::JoinHandle;
 use tracing::{trace, warn};
 
 use self::updater::FileDatabaseUpdater;
-use super::ui::{MessageLevel, MessageSource, PlayerMessage};
+use super::ui::{MessageLevel, MessageSource, PlayerMessage, set};
 use super::{CoreModel, EventHandler};
 use crate::fuzzy::{FuzzyEntry, FuzzySearch, FuzzySearchable};
 
@@ -87,11 +87,14 @@ impl From<UpdateComplete> for PlayerMessage {
 impl EventHandler for UpdateComplete {
     fn handle(self, model: &mut CoreModel) {
         trace!("database update complete");
-        let database = model.database.all_files();
-        model.ui.file_database_status(1.0);
-        model.ui.file_database(database.clone());
+        let database = Arc::new(model.database.all_files().clone());
+        // what is known of a file may have changed where its name did not
+        model.ui.send_modify(|ui| {
+            ui.file_database_status = 1.0;
+            ui.file_database = database;
+        });
         if self.scanned {
-            model.ui.player_message(PlayerMessage::from(self));
+            model.tell(PlayerMessage::from(self));
         }
         model.files_changed();
     }
@@ -105,7 +108,9 @@ pub struct UpdateProgress {
 impl EventHandler for UpdateProgress {
     fn handle(self, model: &mut CoreModel) {
         trace!("database update progress");
-        model.ui.file_database_status(self.ratio);
+        model
+            .ui
+            .send_if_modified(|ui| set(&mut ui.file_database_status, self.ratio));
     }
 }
 

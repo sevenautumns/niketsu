@@ -58,9 +58,8 @@ async fn selection_by_one_peer_loads_it_everywhere() {
     assert!(room.peer(alice).ui.state().hosting());
     assert!(!room.peer(bob).ui.state().hosting());
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -87,13 +86,12 @@ async fn the_room_does_not_start_until_everyone_has_loaded() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
     for who in [alice, bob] {
-        room.peer(who).act(ui::ReadyChange { ready: true });
+        room.peer(who).act(ui::ReadyToggle);
     }
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     // alice's mpv takes its time opening the file; bob loads instantly
     room.peer(alice).player.set(|player| player.load_lag = true);
     room.peer(alice).act(ui::VideoChange {
@@ -136,9 +134,8 @@ async fn a_small_offset_is_tolerated_and_a_larger_one_costs_one_seek() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -210,9 +207,8 @@ async fn provider_loss_fails_the_viewers_stream() {
     let bob = room.join("bob", &[]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -262,9 +258,8 @@ async fn file_end_advances_the_playlist_everywhere() {
     let bob = room.join("bob", &["ep1", "ep2"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -302,9 +297,8 @@ async fn two_peers_reaching_the_end_advance_the_playlist_once() {
     let alice = room.join("alice", &["ep1", "ep2", "ep3"]);
     let bob = room.join("bob", &["ep1", "ep2", "ep3"]);
     room.pump();
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2", "ep3"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2", "ep3"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -342,9 +336,8 @@ async fn a_new_host_is_the_position_authority() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -388,9 +381,8 @@ async fn late_joiner_gets_playlist_selection_and_position() {
     let alice = room.join("alice", &["ep1", "ep2"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -424,9 +416,8 @@ async fn late_joiner_right_after_a_seek_starts_there() {
     let mut room = Room::new();
     let alice = room.join("alice", &["ep1"]);
     room.pump();
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -453,9 +444,8 @@ async fn late_joiner_adopts_the_running_speed() {
     let alice = room.join("alice", &["ep1"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -499,9 +489,8 @@ async fn pause_propagates_and_all_ready_auto_starts() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -526,7 +515,7 @@ async fn pause_propagates_and_all_ready_auto_starts() {
 
     // alice readies up again: every user is ready now, so the host
     // publishes an auto-start and both players resume
-    room.peer(alice).act(ui::ReadyChange { ready: true });
+    room.peer(alice).act(ui::ReadyToggle);
     room.pump();
     for who in [alice, bob] {
         assert!(
@@ -546,9 +535,8 @@ async fn host_speed_change_propagates_and_scales_the_tolerance() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -600,9 +588,8 @@ async fn client_speed_change_survives_the_next_heartbeat() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -641,9 +628,8 @@ async fn auto_share_carries_the_share_to_the_next_selection() {
     let bob = room.join("bob", &[]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2", "ep3"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2", "ep3"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -704,9 +690,8 @@ async fn file_end_reshares_or_stops_like_a_manual_selection() {
     let bob = room.join("bob", &[]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -762,9 +747,8 @@ async fn a_file_request_without_a_provider_asks_nobody() {
     let bob = room.join("bob", &[]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -789,9 +773,8 @@ async fn a_refused_stream_fails() {
     let bob = room.join("bob", &[]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -853,9 +836,8 @@ fn room_with_ep1_at_bob() -> (Room, usize, usize, usize) {
     let bob = room.join("bob", &["ep1"]);
     let carol = room.join("carol", &[]);
     room.pump();
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -1051,7 +1033,7 @@ async fn the_user_list_follows_joins_ready_changes_and_departures() {
         assert_eq!(room.peer(who).ui.state().user_names(), everyone);
     }
 
-    room.peer(bob).act(ui::ReadyChange { ready: true });
+    room.peer(bob).act(ui::ReadyToggle);
     room.pump();
     let bob_ready = users(&[("alice", false), ("bob", true), ("charlie", false)]);
     for who in [alice, bob, charlie] {
@@ -1121,15 +1103,14 @@ async fn a_client_readying_up_last_auto_starts_the_room() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
     room.pump();
 
-    room.peer(alice).act(ui::ReadyChange { ready: true });
+    room.peer(alice).act(ui::ReadyToggle);
     room.pump();
     for who in [alice, bob] {
         assert!(
@@ -1138,7 +1119,7 @@ async fn a_client_readying_up_last_auto_starts_the_room() {
         );
     }
 
-    room.peer(bob).act(ui::ReadyChange { ready: true });
+    room.peer(bob).act(ui::ReadyToggle);
     room.pump();
     for who in [alice, bob] {
         assert!(
@@ -1157,9 +1138,8 @@ async fn removing_the_running_video_selects_its_successor() {
     let bob = room.join("bob", &["ep1", "ep2", "ep3"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2", "ep3"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2", "ep3"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep2"),
     });
@@ -1167,8 +1147,7 @@ async fn removing_the_running_video_selects_its_successor() {
 
     // bob deletes ep2 while it runs
     let playlist = Playlist::from_iter(["ep1", "ep3"]);
-    room.peer(bob).ui.set(|ui| ui.playlist = playlist.clone());
-    room.peer(bob).act(ui::PlaylistChange { playlist });
+    room.peer(bob).change_playlist(playlist);
     room.pump();
 
     for who in [alice, bob] {
@@ -1195,9 +1174,8 @@ async fn three_playing_ep1() -> (Room, usize, usize, usize) {
     let charlie = room.join("charlie", &["ep1"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -1476,9 +1454,8 @@ async fn clients_compensate_the_host_position_for_the_network_delay() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -1526,9 +1503,8 @@ async fn a_new_host_keeps_the_room_running() {
     let charlie = room.join("charlie", &["ep1", "ep2"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep2"),
     });
@@ -1593,9 +1569,8 @@ async fn a_new_host_of_the_same_room_ignores_the_saved_playlist() {
     let alice = room.join("alice", &["ep1", "ep2", "ep3"]);
     let bob = room.join("bob", &["ep1", "ep2", "ep3"]);
     room.pump();
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep3"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep3"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep3"),
     });
@@ -1640,9 +1615,8 @@ async fn every_peer_sees_an_action_line_once_the_actor_included() {
     let bob = room.join("bob", &["ep1"]);
     let charlie = room.join("charlie", &["ep1"]);
     room.pump();
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(bob).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -1684,9 +1658,8 @@ async fn a_selection_the_host_never_got_gives_way_to_the_rooms() {
     let bob = room.join("bob", &["ep1", "ep2"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep2"),
     });
@@ -1695,7 +1668,6 @@ async fn a_selection_the_host_never_got_gives_way_to_the_rooms() {
     // bob selects ep1, which his UI shows at once, and the request stays
     // on its way to the host
     let ep1 = Some(Video::from("ep1"));
-    room.peer(bob).ui.set(|ui| ui.playing_video = ep1.clone());
     room.peer(bob).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -1737,9 +1709,8 @@ async fn a_seek_into_another_video_is_what_a_late_joiner_is_greeted_with() {
     let bob = room.join("bob", &["ep1", "ep2"]);
     room.pump();
 
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -1787,9 +1758,7 @@ async fn a_playlist_reaches_each_member_once() {
     }
 
     let playlist = Playlist::from_iter(["ep1", "ep2"]);
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: playlist.clone(),
-    });
+    room.peer(alice).change_playlist(playlist.clone());
     room.pump();
     for _ in 0..3 {
         room.heartbeat();
@@ -1819,9 +1788,7 @@ async fn a_member_whose_message_failed_rejoins_with_the_rooms_playlist() {
 
     room.hold_link(bob);
     let playlist = Playlist::from_iter(["ep1", "ep2"]);
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: playlist.clone(),
-    });
+    room.peer(alice).change_playlist(playlist.clone());
     room.pump();
     assert_eq!(room.peer(bob).playlist(), Playlist::default());
 
@@ -1850,9 +1817,7 @@ async fn a_heartbeat_waits_behind_a_playlist_change() {
 
     room.hold_link(bob);
     let playlist = Playlist::from_iter(["ep1", "ep2"]);
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: playlist.clone(),
-    });
+    room.peer(alice).change_playlist(playlist.clone());
     room.pump();
     room.peer(alice).heartbeat();
     room.pump();
@@ -1882,9 +1847,7 @@ async fn a_joiner_gets_the_playlist_from_the_greeting() {
     let alice = room.join("alice", &["ep1"]);
     room.pump();
     let playlist = Playlist::from_iter(["ep1", "ep2"]);
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: playlist.clone(),
-    });
+    room.peer(alice).change_playlist(playlist.clone());
     room.pump();
 
     let charlie = room.join("charlie", &["ep1"]);
@@ -1916,9 +1879,7 @@ async fn a_playlist_change_while_intents_are_pending_still_reaches_the_client() 
     let intents = room.hold(bob);
 
     let playlist = Playlist::from_iter(["ep1", "ep2"]);
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: playlist.clone(),
-    });
+    room.peer(alice).change_playlist(playlist.clone());
     room.pump();
     assert_eq!(room.peer(charlie).playlist(), playlist);
     assert_eq!(
@@ -1938,6 +1899,38 @@ async fn a_playlist_change_while_intents_are_pending_still_reaches_the_client() 
     }
 }
 
+/// A client that shares is shown the room's next video with the state that
+/// brings it, though its core withdraws the offer in the same moment, which
+/// the host has yet to handle.
+#[tokio::test(start_paused = true)]
+async fn a_client_who_shares_is_shown_the_next_video_at_once() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &["ep1", "ep2"]);
+    let bob = room.join("bob", &["ep1", "ep2"]);
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
+    room.peer(alice).act(ui::VideoChange {
+        video: Video::from("ep1"),
+    });
+    room.pump();
+    room.peer(bob).act(ui::FileShareChange {});
+    room.peer(bob).act(video_provider::FileReady {
+        file_name: "ep1".into(),
+        size: 1_000,
+    });
+    room.pump();
+
+    room.peer(alice).act(ui::VideoChange {
+        video: Video::from("ep2"),
+    });
+    let sent = room.hold(alice);
+    room.release(alice, sent);
+
+    let shown = room.peer(bob).ui.state();
+    assert!(!shown.video_share);
+    assert_eq!(shown.playing_video, Some(Video::from("ep2")));
+}
+
 /// A client's playlist edit that has not reached the host shadows the
 /// room's while the host may still handle its intent. When the client's
 /// stream ends instead, the client's session ends, and the client shows
@@ -1949,16 +1942,11 @@ async fn a_playlist_edit_the_host_never_got_gives_way_to_the_rooms() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
     let playlist = Playlist::from_iter(["ep1", "ep2"]);
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: playlist.clone(),
-    });
+    room.peer(alice).change_playlist(playlist.clone());
     room.pump();
 
     let edit = Playlist::from_iter(["ep2"]);
-    room.peer(bob).ui.set(|ui| ui.playlist = edit.clone());
-    room.peer(bob).act(ui::PlaylistChange {
-        playlist: edit.clone(),
-    });
+    room.peer(bob).change_playlist(edit.clone());
     let _on_its_way = room.hold(bob);
     for _ in 0..10 {
         room.heartbeat();
@@ -2086,9 +2074,8 @@ async fn a_peer_without_the_file_plays_it_once_it_has_a_source() {
     let bob = room.join("bob", &[]);
     let carol = room.join("carol", &[]);
     room.pump();
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.peer(alice).act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -2129,9 +2116,7 @@ async fn a_peer_without_the_file_plays_it_once_it_has_a_source() {
 #[tokio::test(start_paused = true)]
 async fn a_core_in_no_room_selects_plays_and_seeks_locally() {
     let mut alice = Peer::in_no_room("alice", &["ep1", "ep2"]);
-    alice.act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    alice.change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     alice.act(ui::VideoChange {
         video: Video::from("ep1"),
     });
@@ -2284,13 +2269,11 @@ async fn an_undo_by_a_client_is_the_rooms_and_everyone_can_redo_it() {
     let alice = room.join("alice", &["ep1", "ep2"]);
     let bob = room.join("bob", &["ep1", "ep2"]);
     room.pump();
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.pump();
-    room.peer(bob).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(bob)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     room.pump();
 
     room.peer(bob).act(ui::PlaylistStep::Undo);
@@ -2326,16 +2309,14 @@ async fn a_host_that_keeps_no_history_is_asked_for_no_step() {
     let alice = room.join("alice", &["ep1", "ep2"]);
     let bob = room.join("bob", &["ep1", "ep2"]);
     room.pump();
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1"]));
     room.pump();
     assert!(room.peer(bob).ui.state().playlist_steps.undo);
 
     // alice's states reach bob as a host of the version before writes them
-    room.peer(alice).act(ui::PlaylistChange {
-        playlist: Playlist::from_iter(["ep1", "ep2"]),
-    });
+    room.peer(alice)
+        .change_playlist(Playlist::from_iter(["ep1", "ep2"]));
     let as_before = |msg| match msg {
         OutgoingMessage::RoomState(state) => OutgoingMessage::RoomState(RoomStateMsg {
             history: None,
@@ -2370,9 +2351,8 @@ async fn the_history_of_the_playlist_outlives_its_host() {
     let bob = room.join("bob", &["ep1", "ep2"]);
     room.pump();
     for playlist in [&["ep1"][..], &["ep1", "ep2"]] {
-        room.peer(alice).act(ui::PlaylistChange {
-            playlist: Playlist::from_iter(playlist.iter().copied()),
-        });
+        room.peer(alice)
+            .change_playlist(Playlist::from_iter(playlist.iter().copied()));
         room.pump();
     }
 

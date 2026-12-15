@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use arcstr::ArcStr;
 use config::Config;
 use directories::ProjectDirs;
@@ -8,6 +10,7 @@ use once_cell::sync::Lazy;
 use playlist::Video;
 use playlist::handler::PlaylistHandler;
 use room::{Followed, Role, RoomName, RoomState};
+use tokio::sync::{mpsc, watch};
 use tracing::{info, trace};
 use video_provider::VideoProviderTrait;
 
@@ -16,6 +19,7 @@ use self::file_database::*;
 use self::heartbeat::Pacemaker;
 use self::player::*;
 use self::ui::*;
+use self::user::UserStatus;
 use self::video_provider::*;
 
 pub mod builder;
@@ -60,7 +64,10 @@ pub type ConfigSaver = fn(&Config) -> anyhow::Result<()>;
 pub struct CoreModel {
     pub communicator: Box<dyn CommunicatorTrait>,
     pub player: Box<dyn MediaPlayerTrait>,
-    pub ui: Box<dyn UserInterfaceTrait>,
+    /// What the user is shown. This is its one sender: that it is gone
+    /// tells every front end that core has stopped.
+    pub ui: watch::Sender<UiState>,
+    pub(crate) ui_events: mpsc::UnboundedReceiver<UserInterfaceEvent>,
     pub database: Box<dyn FileDatabaseTrait>,
     pub video_provider: Box<dyn VideoProviderTrait>,
     chat_logger: Option<ChatLogger>,
@@ -86,11 +93,39 @@ impl CoreModel {
     /// The user changed the config: the UI is shown it and it is written
     /// down. Nobody has to ask for the writing, and nobody else does it.
     pub(crate) fn save_config(&mut self) {
-        self.ui.config(self.config.clone());
+        let config = Arc::new(self.config.clone());
+        self.ui.send_if_modified(|ui| set(&mut ui.config, config));
         if let Err(error) = (self.save_config)(&self.config) {
             let line = format!("Your settings could not be saved: {error}.");
-            self.ui.player_message(PlayerMessage::error(line));
+            self.tell(PlayerMessage::error(line));
         }
+    }
+
+    /// Writes `line` into the user's chat.
+    pub(crate) fn tell(&self, line: PlayerMessage) {
+        self.ui.send_modify(|ui| ui.say(line));
+    }
+
+    /// Shows the user under the name they go by, ready or not.
+    pub(crate) fn show_user(&self) {
+        let user = UserStatus {
+            name: self.name(),
+            ready: self.ready,
+            ..Default::default()
+        };
+        self.ui.send_if_modified(|ui| set(&mut ui.user, user));
+    }
+
+    /// The user is ready from now on, or is not.
+    pub(crate) fn set_ready(&mut self, ready: bool) {
+        self.ready = ready;
+        self.show_user();
+    }
+
+    /// Shows whether this user shares the playing video.
+    pub(crate) fn show_sharing(&self, sharing: bool) {
+        self.ui
+            .send_if_modified(|ui| set(&mut ui.video_share, sharing));
     }
 
     /// Changes the config and saves it, if that changed anything.
@@ -117,7 +152,7 @@ impl CoreModel {
     /// Stops providing the current file and tells the UI and the room.
     pub fn stop_sharing(&mut self) {
         self.video_provider.stop_providing();
-        self.ui.video_share(false);
+        self.show_sharing(false);
         self.publish_status();
     }
 
@@ -134,7 +169,7 @@ impl CoreModel {
             Some(file) => self.video_provider.start_providing(file),
             None => self.video_provider.stop_providing(),
         }
-        self.ui.video_share(self.video_provider.sharing());
+        self.show_sharing(self.video_provider.sharing());
         if self.video_provider.offered() != offered {
             self.publish_status();
         }
@@ -169,7 +204,7 @@ impl Core {
                     trace!("handle player event");
                     play.handle(&mut self.model);
                 }
-                ui = self.model.ui.event() => {
+                Some(ui) = self.model.ui_events.recv() => {
                     trace!("handle ui event");
                     ui.handle(&mut self.model);
                 }
@@ -186,10 +221,13 @@ impl Core {
                     db.handle(&mut self.model);
                 }
                 Some(message) = OptionFuture::from(self.model.chat_logger.as_mut().map(ChatLogger::recv)) => {
-                    self.model.ui.player_message(message)
+                    self.model.tell(message)
                 }
             }
         }
+        // the front ends close now, and do not wait for the player and the
+        // network to be let go of
+        drop(self.model.ui);
     }
 }
 

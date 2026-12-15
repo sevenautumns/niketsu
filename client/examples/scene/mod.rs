@@ -13,6 +13,7 @@
 //! - `alone`: in no room, the library 42 % scanned
 //! - `start`: as niketsu starts without joining, the join form open
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use chrono::{Local, TimeZone};
@@ -22,10 +23,12 @@ use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, RoomStatus, UserChange,
-    UserInterfaceTrait,
+    MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, RoomStatus, UiModel, UiState,
+    UserInterfaceEvent, channel,
 };
 use niketsu_core::user::UserStatus;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::watch;
 
 const ME: &str = "alice";
 const ROOM: &str = "lounge";
@@ -58,11 +61,11 @@ pub fn config(scene: &str) -> Config {
 }
 
 fn user(name: &str, ready: bool) -> UserStatus {
-    UserChange {
+    UserStatus {
         name: name.into(),
         ready,
+        ..Default::default()
     }
-    .into()
 }
 
 fn message(second: u32, source: MessageSource, level: MessageLevel, text: &str) -> PlayerMessage {
@@ -94,16 +97,25 @@ fn library(scene: &str) -> FileStore {
     FileStore::from_iter(videos.into_iter().chain(longest).map(video))
 }
 
-/// Tells the front end behind `core` what core would in the state `scene`.
-pub fn show(core: &mut impl UserInterfaceTrait, scene: &str) {
-    core.user_update(UserChange {
-        name: ME.into(),
-        ready: false,
-    });
-    core.file_database(library(scene));
+/// What a front end has of a core in the state `scene`, and the ends of the
+/// channels that core would hold.
+pub fn show(
+    scene: &str,
+) -> (
+    UiModel,
+    watch::Sender<UiState>,
+    UnboundedReceiver<UserInterfaceEvent>,
+) {
+    let (model, shown, asked) = channel(&config(scene));
+    shown.send_modify(|ui| fill(ui, scene));
+    (model, shown, asked)
+}
+
+fn fill(ui: &mut UiState, scene: &str) {
+    ui.file_database = Arc::new(library(scene));
     if scene == "start" || scene == "alone" {
-        core.user_list(UserList::new(Default::default(), [user(ME, false)]));
-        core.file_database_status(if scene == "alone" { 0.42 } else { 1.0 });
+        ui.user_list = Arc::new(UserList::new(Default::default(), [user(ME, false)]));
+        ui.file_database_status = if scene == "alone" { 0.42 } else { 1.0 };
         return;
     }
     use MessageLevel::*;
@@ -120,21 +132,21 @@ pub fn show(core: &mut impl UserInterfaceTrait, scene: &str) {
         ..user(ME, false)
     };
     let users = [me, user("bob", true), carol];
-    core.user_list(UserList::new(ROOM.into(), users));
-    core.room_status(RoomStatus::InRoom {
+    ui.user_list = Arc::new(UserList::new(ROOM.into(), users));
+    ui.room_status = RoomStatus::InRoom {
         name: ROOM.into(),
         hosting: true,
-    });
-    core.file_database_status(1.0);
+    };
+    ui.file_database_status = 1.0;
     let playlist = [FIRST, PLAYING, THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY];
     let long = (scene == "long").then_some(LONG_NOT_IN_LIBRARY);
-    core.playlist(Playlist::from_iter(playlist.into_iter().chain(long)));
+    ui.playlist = Arc::new(Playlist::from_iter(playlist.into_iter().chain(long)));
     let playing = match scene {
         "stream" => NOT_IN_LIBRARY,
         _ => PLAYING,
     };
-    core.video_change(Some(Video::from(playing)));
-    core.video_share(scene == "sharing");
+    ui.playing_video = Some(Video::from(playing));
+    ui.video_share = scene == "sharing";
     let lines = [
         (1, Room, Normal, "alice joined the room"),
         (7, UserMessage("bob".into()), Normal, "ready when you are"),
@@ -157,6 +169,6 @@ pub fn show(core: &mut impl UserInterfaceTrait, scene: &str) {
         (52, Internal, Error, "Nobody in the room shares this video."),
     ];
     for (second, source, level, text) in lines {
-        core.player_message(message(second, source, level, text));
+        ui.say(message(second, source, level, text));
     }
 }

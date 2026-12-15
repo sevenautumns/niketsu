@@ -69,11 +69,8 @@ impl MessageHandler for Dragged {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
         let videos = model.playlist_widget_state.picked_videos();
         debug!(?videos, to = %self.to, "playlist videos dragged");
-        // they lie together, from where the first of them is
-        let playlist = model.model.playlist.get_inner_arc();
-        if let Some(from) = videos.first().and_then(|first| playlist.find(first)) {
-            model.model.move_videos(from..from + videos.len(), self.to);
-        }
+        let before = model.shown.playlist.get(self.to).cloned();
+        model.model.move_videos(videos, before);
         Task::none()
     }
 }
