@@ -13,7 +13,7 @@ cargo run -q -p niketsu-ffi --features bindgen --bin uniffi-bindgen -- \
     generate "$target/libniketsu_ffi.so" --language kotlin --no-format --out-dir "$out/generated"
 classpath="$JNA_JAR:$COROUTINES_JAR"
 kotlinc -nowarn -classpath "$classpath" -d "$out/smoke.jar" \
-    "$out/generated" client/ffi/kotlin/src client/ffi/kotlin/smoke
+    "$out/generated" client/ffi/kotlin/{src,smoke}
 
 port=$((20000 + RANDOM % 20000))
 XDG_CONFIG_HOME="$out/relay" "$target/niketsu-relay" --port "$port" &

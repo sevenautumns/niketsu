@@ -122,7 +122,10 @@ private fun start(home: File, name: String, player: Player, videos: Videos?, pas
     return Niketsu.start(platform, player, videos, passwords)
 }
 
-fun main(args: Array<String>) = runBlocking {
+fun main(args: Array<String>) = meet(args)
+
+/** What is tried, with the relay's address, its port and a folder to use. */
+fun meet(args: Array<String>) = runBlocking {
     val (relay, port, home) = args
     val videos = File(home, "videos").apply { mkdirs() }
     val content = ByteArray(1_300_000) { (it % 251).toByte() }

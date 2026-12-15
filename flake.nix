@@ -39,7 +39,35 @@
             latest.rustfmt
             targets.${windows-rust.rustcTarget}.stable.rust-std
             targets.${static-rust-target}.stable.rust-std
+            targets.aarch64-linux-android.stable.rust-std
+            targets.x86_64-linux-android.stable.rust-std
           ];
+        # Google's SDK is under its own licence, which is accepted here, for
+        # the Android shell alone: https://developer.android.com/studio/terms
+        android =
+          let
+            androidenv =
+              (import nixpkgs {
+                inherit system;
+                config = {
+                  allowUnfree = true;
+                  android_sdk.accept_license = true;
+                };
+              }).androidenv;
+            platform = "35";
+            sdk = androidenv.composeAndroidPackages {
+              includeNDK = true;
+              platformVersions = [ platform ];
+              includeEmulator = true;
+              includeSystemImages = true;
+              systemImageTypes = [ "default" ];
+              abiVersions = [ "x86_64" ];
+            };
+          in
+          {
+            inherit platform;
+            home = "${sdk.androidsdk}/libexec/android-sdk";
+          };
         naersk-lib = (
           naersk.lib.${system}.override {
             cargo = rust-toolchain;
@@ -184,7 +212,13 @@
           nativeBuildInputs = with pkgs; [
             kotlin
             jdk_headless
+            cargo-ndk
           ];
+          ANDROID_HOME = android.home;
+          ANDROID_NDK_HOME = "${android.home}/ndk-bundle";
+          ANDROID_PLATFORM = android.platform;
+          # JNA's own libraries for Android, which its jar is without
+          JNA_ANDROID = "${pkgs.jna.src}/lib/native";
           JNA_JAR = "${pkgs.jna}/share/java/jna.jar";
           COROUTINES_JAR = "${pkgs.kotlin}/lib/kotlinx-coroutines-core-jvm.jar";
           KOTLIN_STDLIB = "${pkgs.kotlin}/lib/kotlin-stdlib.jar";
