@@ -187,7 +187,8 @@ library folders whose names end as mpv's own lists of them say, in any
 case, and in a few endings those leave out
 (`niketsu_core::file_database::is_playable`). Subtitles, pictures and the
 rest are not listed, and nothing says so. **What is pasted is added when it
-is a URL or such a name** (`Video::named`), without the spaces around it;
+is a URL or such a name** (`Video::named`), without the spaces around it,
+and a file dropped on the window when its name is one (`Video::of_file`);
 anything else adds nothing and says nothing. What others add to the
 playlist is not judged.
 

@@ -34,6 +34,13 @@ impl Video {
         let is_name = !text.contains('/') && is_playable(Path::new(text));
         (video.is_url() || is_name).then_some(video)
     }
+
+    /// The video the file at `path` is, by its own name as it is, if mpv
+    /// plays it.
+    pub fn of_file(path: &Path) -> Option<Self> {
+        let name = path.file_name()?.to_str()?;
+        is_playable(path).then(|| VideoInner::File(name.into()).into())
+    }
 }
 
 impl FuzzyEntry for Video {
@@ -497,6 +504,14 @@ mod tests {
         ] {
             assert_eq!(Video::named(text), None, "{text:?}");
         }
+    }
+
+    #[test]
+    fn a_file_mpv_plays_is_a_video_by_its_own_name() {
+        let of_file = |path| Video::of_file(Path::new(path));
+        let video = of_file("/videos/ http:film.mkv").expect("mpv plays it");
+        assert_eq!((video.as_str(), video.is_url()), (" http:film.mkv", false));
+        assert_eq!(of_file("/videos/film.srt"), None);
     }
 
     #[test]
