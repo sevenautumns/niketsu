@@ -182,6 +182,12 @@ playlist** the **Saved playlists**. Every other action's title is its label.
 with nothing selected, at the end.** This holds for search, paste, file drop
 and saved playlists. Only a drag puts a video where it is dropped.
 
+**The library holds what mpv plays, video and audio**: the files of the
+library folders whose names end as mpv's own lists of them say, in any
+case, and in a few endings those leave out
+(`niketsu_core::file_database::is_playable`). Subtitles, pictures and the
+rest are not listed, and nothing says so.
+
 **A search that has added what it found has done its part and closes**:
 the search of the library and the saved playlists, in both front ends.
 The recently added videos stay, to add more of them. **A search opens anew**,

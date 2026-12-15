@@ -46,7 +46,9 @@ enter the same room whenever it starts, without being asked.
 
 ## Library
 
-Your library is the videos niketsu found in your library folders. Add a folder
+Your library is the videos niketsu found in your library folders: the files,
+audio too, whose names end in what mpv plays, like `.mkv`, `.mp4` or `.flac`.
+Subtitles, pictures and other files are left out. Add a folder
 under **Library folders** in the settings (**Choose library folders** in the
 terminal's menu, `folders` on its command line); niketsu scans it at once.
 **Rescan library** scans again after you have added or moved videos.

@@ -23,6 +23,25 @@ mod updater;
 
 const MAX_UPDATE_FREQUENCY: Duration = Duration::from_millis(100);
 
+/// What the name of a file mpv plays ends in: `--video-exts`, then
+/// `--audio-exts` of mpv 0.42 (`mpv --list-options`), and from `mts` on
+/// what it plays and leaves out of them. mpv itself looks into a file, not
+/// at its name.
+const PLAYABLE: &[&str] = &[
+    "3g2", "3gp", "avi", "flv", "ivf", "m2ts", "m4v", "mj2", "mkv", "mov", "mp4", "mpeg", "mpg",
+    "mxf", "ogv", "rmvb", "ts", "webm", "wmv", "y4m", "aac", "ac3", "aiff", "ape", "au", "dff",
+    "dsf", "dts", "eac3", "flac", "m4a", "mka", "mp1", "mp2", "mp3", "mpc", "oga", "ogg", "ogm",
+    "opus", "tak", "thd", "tta", "wav", "wma", "wv", "mts", "vob", "divx", "asf", "f4v", "m2v",
+];
+
+/// Whether a file called `name` is one mpv plays, as video or audio.
+pub(crate) fn is_playable(name: &Path) -> bool {
+    name.extension().is_some_and(|extension| {
+        let is_it = |playable: &&str| extension.eq_ignore_ascii_case(playable);
+        PLAYABLE.iter().any(is_it)
+    })
+}
+
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait FileDatabaseTrait: std::fmt::Debug + Send {
@@ -465,8 +484,8 @@ mod tests {
         let subdir = tempdir.path().join("TestFolder");
         std::fs::create_dir(&subdir)?;
         for i in 0..size {
-            File::create(tempdir.path().join(format!("File_{i}_{fix}")))?;
-            File::create(subdir.join(format!("{fix}_SubFile_{i}")))?;
+            File::create(tempdir.path().join(format!("File_{i}_{fix}.mkv")))?;
+            File::create(subdir.join(format!("{fix}_SubFile_{i}.mkv")))?;
         }
         Ok(tempdir)
     }
