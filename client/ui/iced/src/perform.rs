@@ -155,8 +155,9 @@ impl ViewModel {
             },
             Action::AddFromClipboard => {
                 if place == Place::Window {
-                    let add = |name: String| Task::done(AddVideo::named(&name).into());
-                    return Ok(iced::clipboard::read().and_then(add));
+                    let video = |text: Option<String>| Video::named(&text?);
+                    let add = |video| Task::done(AddVideo(video).into());
+                    return Ok(iced::clipboard::read().map(video).and_then(add));
                 }
             }
             Action::ExtendSelection => match place {

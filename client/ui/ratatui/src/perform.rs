@@ -188,9 +188,10 @@ impl RatatuiView {
             Action::RedoPlaylistChange => self.model.redo_playlist_change(),
             Action::AddFromClipboard => {
                 if context == C::Playlist
-                    && let Ok(name) = self.app.get_clipboard()
+                    && let Ok(text) = self.app.get_clipboard()
+                    && let Some(video) = Video::named(&text)
                 {
-                    self.add_below_cursor(vec![Video::from(name.as_str())]);
+                    self.add_below_cursor(vec![video]);
                 }
             }
             Action::ExtendSelection => match context {

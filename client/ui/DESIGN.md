@@ -186,7 +186,10 @@ and saved playlists. Only a drag puts a video where it is dropped.
 library folders whose names end as mpv's own lists of them say, in any
 case, and in a few endings those leave out
 (`niketsu_core::file_database::is_playable`). Subtitles, pictures and the
-rest are not listed, and nothing says so.
+rest are not listed, and nothing says so. **What is pasted is added when it
+is a URL or such a name** (`Video::named`), without the spaces around it;
+anything else adds nothing and says nothing. What others add to the
+playlist is not judged.
 
 **A search that has added what it found has done its part and closes**:
 the search of the library and the saved playlists, in both front ends.

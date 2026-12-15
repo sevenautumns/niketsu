@@ -1,4 +1,5 @@
 use std::ops::{Bound, Deref, Range, RangeBounds};
+use std::path::Path;
 use std::slice::Iter;
 use std::sync::Arc;
 
@@ -7,6 +8,7 @@ use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::file_database::is_playable;
 use crate::fuzzy::{FuzzyEntry, FuzzySearch, FuzzySearchable};
 
 pub mod file;
@@ -16,6 +18,22 @@ pub mod handler;
 pub struct Video {
     #[serde(flatten)]
     inner: Arc<VideoInner>,
+}
+
+impl Video {
+    /// The video that `text`, pasted or typed, names, without the spaces
+    /// around it: a URL, or the name of a file mpv plays. Nothing for any
+    /// other text, a path and several lines included. What the room holds
+    /// already is read through `From`, which takes every name.
+    pub fn named(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if text.contains('\n') {
+            return None;
+        }
+        let video = Self::from(text);
+        let is_name = !text.contains('/') && is_playable(Path::new(text));
+        (video.is_url() || is_name).then_some(video)
+    }
 }
 
 impl FuzzyEntry for Video {
@@ -458,6 +476,27 @@ mod tests {
     #[test]
     fn an_ordinary_name_is_a_file() {
         assert!(!Video::from("[Group] Show - 01.mkv").is_url());
+    }
+
+    #[test]
+    fn only_a_url_or_the_name_of_what_mpv_plays_names_a_video() {
+        let url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+        assert_eq!(Video::named(url), Some(Video::from(url)));
+        let name = "Re:Zero - 01.mkv";
+        assert_eq!(Video::named(" Re:Zero - 01.mkv\n"), Some(Video::from(name)));
+
+        let two_urls = format!("{url}\n{url}");
+        for text in [
+            "",
+            "notes.txt",
+            "Shall we watch this one?",
+            "/videos/film.mkv",
+            "file:///videos/film.mkv",
+            "one.mkv\ntwo.mkv",
+            &two_urls,
+        ] {
+            assert_eq!(Video::named(text), None, "{text:?}");
+        }
     }
 
     #[test]

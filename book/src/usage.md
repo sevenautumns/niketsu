@@ -87,8 +87,8 @@ playing video.
 - **Open saved playlist** lists the playlists niketsu saved from your rooms, each
   by its room and when it was saved, with the videos it holds. **Add to playlist**
   adds all videos of the one you chose.
-- A name or a URL in the clipboard is added by pasting it. A URL is played by
-  mpv directly, so it needs no file.
+- The name of a video or a URL in the clipboard is added by pasting it; any
+  other text is not. A URL is played by mpv directly, so it needs no file.
 - **Play** plays a video for the room, **Remove** takes it off the playlist.
 - **Search playlist** finds a video of the playlist by a part of its name,
   and **Go to video** moves to it. **Go to playing video** moves to the one

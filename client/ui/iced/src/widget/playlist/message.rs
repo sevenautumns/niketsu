@@ -86,14 +86,10 @@ impl MessageHandler for Dragged {
 pub struct AddVideo(pub Video);
 
 impl AddVideo {
-    pub fn named(name: &str) -> Self {
-        Self(Video::from(name))
-    }
-
     /// The video a file is, by the name of the file.
     pub fn file(path: &Path) -> Option<Self> {
         let name = path.file_name()?.to_str()?;
-        Some(Self::named(name))
+        Some(Self(Video::from(name)))
     }
 }
 
