@@ -487,11 +487,11 @@ says it once it has answered, not while it looks.
   in an overlay that lies on the list: by `f` where a letter is not typed
   (the playlist, the recently added videos), by Ctrl+F where it is (the
   searches, the saved playlists, the library folders and the folder browsed
-  to), as Extend selection down
-  is `x` and Ctrl+X. Extend selection up is `X`, and Shift+Up where a letter
-  is typed, with Shift+Down beside Ctrl+X: a terminal tells no Shift from a
-  letter held with Ctrl. Where an arrow held with Shift is bound to nothing,
-  it is the arrow. Leaving it leads back to the list as it was.
+  to). Leaving it leads back to the list as it was.
+- Extend selection down is `x`, and Ctrl+X where a letter is typed; Extend
+  selection up is `X`, and Shift+Up where a letter is typed, with Shift+Down
+  beside Ctrl+X: a terminal tells no Shift from a letter held with Ctrl.
+  Where an arrow held with Shift is bound to nothing, it is the arrow.
 - What a frame says besides its title is on its right: the room on the
   users, the time span on the recently added videos, "Sharing" on the
   playlist; a count is at its lower right. How many videos of the playlist
