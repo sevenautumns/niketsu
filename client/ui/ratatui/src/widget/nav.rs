@@ -1,8 +1,9 @@
+use std::iter;
 use std::ops::RangeInclusive;
 
 use niketsu_core::ui::Selection;
 use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 use ratatui::widgets::{HighlightSpacing, List, ListState, ScrollbarState, StatefulWidget};
 
 /// A list with a cursor, of which several rows can be selected.
@@ -21,25 +22,110 @@ pub struct ListNavigationState {
     jumped: bool,
     list_len: usize,
     vertical_scroll_state: ScrollbarState,
+    drawn: Drawn,
+}
+
+/// Where the rows of a list were drawn last: what the pointer is on.
+#[derive(Debug, Default, Clone)]
+pub struct Drawn {
+    area: Rect,
+    /// The row on each line of `area`, from the top, as far as there are
+    /// rows.
+    lines: Vec<usize>,
+}
+
+impl Drawn {
+    /// A list drawn in `area` from the row `offset` on, whose rows are as
+    /// tall as `heights` says. A row that does not fit whole is not drawn.
+    pub fn new(area: Rect, offset: usize, heights: impl IntoIterator<Item = usize>) -> Self {
+        let mut free = usize::from(area.height);
+        let rows = heights.into_iter().enumerate().skip(offset);
+        let lines = rows.map_while(|(row, height)| {
+            free = free.checked_sub(height)?;
+            Some(iter::repeat_n(row, height))
+        });
+        let lines = lines.flatten().collect();
+        Self { area, lines }
+    }
+
+    /// The row drawn at `at`.
+    pub fn row_at(&self, at: Position) -> Option<usize> {
+        let line = at.y.checked_sub(self.area.y)?;
+        let row = self.lines.get(usize::from(line)).copied();
+        row.filter(|_| self.area.contains(at))
+    }
+
+    /// The row past the last one drawn, or with `up` past the first, of a
+    /// list of `rows` rows.
+    pub fn beyond(&self, up: bool, rows: usize) -> Option<usize> {
+        match up {
+            true => self.lines.first()?.checked_sub(1),
+            false => Some(self.lines.last()? + 1).filter(|row| *row < rows),
+        }
+    }
 }
 
 /// How far Page Up and Page Down move the cursor.
-pub(super) const PAGE: usize = 5;
+const PAGE: isize = 5;
 
-/// A list the cursor moves in.
+/// A list the cursor moves in. The ways it moves follow from where it is
+/// and how many rows there are.
 pub trait Navigate {
-    fn up(&mut self);
-    fn down(&mut self);
-    fn page_up(&mut self);
-    fn page_down(&mut self);
-    fn first(&mut self);
-    fn last(&mut self);
+    /// The row under the cursor.
+    fn cursor(&self) -> Option<usize>;
+    /// How many rows the list has.
+    fn rows(&self) -> usize;
+    /// Puts the cursor on `row`, and the scrollbar with it.
+    fn go_to(&mut self, row: usize);
+    /// Whether `row` is one that something would be done to.
+    fn selects(&self, row: usize) -> bool {
+        self.cursor() == Some(row)
+    }
+    /// Where its rows were drawn last.
+    fn drawn(&self) -> &Drawn;
+
+    /// Moves the cursor by `rows`, down or with a minus up, as far as the
+    /// list goes. A list without a cursor gets it on the first row.
+    fn go_by(&mut self, rows: isize) {
+        let to = self.cursor().map_or(0, |at| at.saturating_add_signed(rows));
+        self.go_to(to.min(self.rows().saturating_sub(1)));
+    }
+
+    fn up(&mut self) {
+        self.go_by(-1);
+    }
+
+    fn down(&mut self) {
+        self.go_by(1);
+    }
+
+    fn page_up(&mut self) {
+        self.go_by(-PAGE);
+    }
+
+    fn page_down(&mut self) {
+        self.go_by(PAGE);
+    }
+
+    fn first(&mut self) {
+        self.go_to(0);
+    }
+
+    fn last(&mut self) {
+        self.go_to(self.rows().saturating_sub(1));
+    }
+
     /// Takes the row below the selection into it. A list that selects one
     /// row at most takes none in.
     fn extend_down(&mut self) {}
     /// Takes the row above the selection into it, as `extend_down` does
     /// the one below.
     fn extend_up(&mut self) {}
+    /// Makes the selection reach from the cursor to `row`. A list that
+    /// selects one row at most puts the cursor there.
+    fn extend_to(&mut self, row: usize) {
+        self.go_to(row);
+    }
 }
 
 impl ListNavigationState {
@@ -76,11 +162,6 @@ impl ListNavigationState {
         self.selection.rows(self.list_len)
     }
 
-    /// Whether `row` is in the selection.
-    pub fn selects(&self, row: usize) -> bool {
-        self.selection.contains(row)
-    }
-
     /// The row under the cursor.
     pub fn selected(&self) -> Option<usize> {
         self.selection.cursor()
@@ -94,8 +175,7 @@ impl ListNavigationState {
     /// Puts the cursor on `row`, however far it is from where the cursor
     /// was, and the row in the middle of the list, as far as the list goes.
     pub fn jump_to(&mut self, row: usize) {
-        self.select(Some(row));
-        self.set_vertical_scroll_state();
+        self.go_to(row);
         self.jumped = true;
     }
 
@@ -123,11 +203,34 @@ impl ListNavigationState {
         *self.list_state.offset_mut() = offset;
         // the column of the cursor stays where the cursor is out of sight
         let list = list.highlight_spacing(HighlightSpacing::Always);
+        self.drawn = Drawn::new(area, offset, iter::repeat_n(1, list.len()));
         StatefulWidget::render(list, area, buf, &mut self.list_state);
     }
 }
 
+/// Up and Down go round the list.
 impl Navigate for ListNavigationState {
+    fn cursor(&self) -> Option<usize> {
+        self.selected()
+    }
+
+    fn rows(&self) -> usize {
+        self.list_len
+    }
+
+    fn go_to(&mut self, row: usize) {
+        self.select(Some(row));
+        self.set_vertical_scroll_state();
+    }
+
+    fn selects(&self, row: usize) -> bool {
+        self.selection.contains(row)
+    }
+
+    fn drawn(&self) -> &Drawn {
+        &self.drawn
+    }
+
     fn up(&mut self) {
         self.selection.up(self.list_len);
         self.set_vertical_scroll_state();
@@ -138,31 +241,6 @@ impl Navigate for ListNavigationState {
         self.set_vertical_scroll_state();
     }
 
-    fn page_up(&mut self) {
-        if let Some(cursor) = self.selected() {
-            self.select(Some(cursor.saturating_sub(PAGE)));
-        }
-        self.set_vertical_scroll_state();
-    }
-
-    fn page_down(&mut self) {
-        if let Some(cursor) = self.selected() {
-            let last = self.list_len.saturating_sub(1);
-            self.select(Some(cursor.saturating_add(PAGE).min(last)));
-        }
-        self.set_vertical_scroll_state();
-    }
-
-    fn first(&mut self) {
-        self.select(Some(0));
-        self.set_vertical_scroll_state();
-    }
-
-    fn last(&mut self) {
-        self.select(Some(self.list_len.saturating_sub(1)));
-        self.set_vertical_scroll_state();
-    }
-
     fn extend_down(&mut self) {
         self.selection.extend(self.list_len);
         self.set_vertical_scroll_state();
@@ -170,6 +248,11 @@ impl Navigate for ListNavigationState {
 
     fn extend_up(&mut self) {
         self.selection.extend_up();
+        self.set_vertical_scroll_state();
+    }
+
+    fn extend_to(&mut self, row: usize) {
+        self.selection.extend_to(row);
         self.set_vertical_scroll_state();
     }
 }
@@ -222,7 +305,7 @@ mod tests {
     fn a_page_is_as_far_as_the_list_goes() {
         let mut list = list(8);
         list.page_down();
-        assert_eq!(list.selected(), Some(PAGE));
+        assert_eq!(list.selected(), Some(PAGE as usize));
         list.page_down();
         assert_eq!(list.selected(), Some(7));
         list.page_up();

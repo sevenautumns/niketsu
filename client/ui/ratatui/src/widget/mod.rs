@@ -5,8 +5,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::symbols::scrollbar;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, Borders, ListState, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget,
-    Widget,
+    Block, Borders, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget, Widget,
 };
 use tui_textarea::{CursorMove, Input, TextArea};
 
@@ -55,60 +54,6 @@ pub trait OverlayWidgetState {
     fn area(&self, screen: Rect) -> Rect {
         let room = size::room(screen).as_size();
         size::place(self.size(room), self.anchor(), screen)
-    }
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct ListStateWrapper {
-    inner: ListState,
-}
-
-impl ListStateWrapper {
-    fn up(&mut self) {
-        let i = match self.inner.selected() {
-            Some(i) => i.saturating_sub(1),
-            None => 0,
-        };
-        self.inner.select(Some(i));
-    }
-
-    fn jump_up(&mut self, offset: usize) {
-        if let Some(i) = self.selected() {
-            self.inner.select(Some(i.saturating_sub(offset)));
-        }
-    }
-
-    fn down(&mut self, len: usize) {
-        let index = match self.inner.selected() {
-            Some(i) => {
-                if i >= len.saturating_sub(1) {
-                    len.saturating_sub(1)
-                } else {
-                    i.saturating_add(1)
-                }
-            }
-            None => 0,
-        };
-        self.inner.select(Some(index));
-    }
-
-    fn jump_down(&mut self, offset: usize, len: usize) {
-        if let Some(i) = self.selected() {
-            let jump_index = usize::min(i.saturating_add(offset), len.saturating_sub(1));
-            self.inner.select(Some(jump_index));
-        }
-    }
-
-    fn select(&mut self, index: Option<usize>) {
-        self.inner.select(index);
-    }
-
-    fn selected(&self) -> Option<usize> {
-        self.inner.selected()
-    }
-
-    fn inner(&mut self) -> &mut ListState {
-        &mut self.inner
     }
 }
 

@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, StatefulWidget, Widget};
 
 use super::cut::{self, cells};
-use super::nav::ListNavigationState;
+use super::nav::{ListNavigationState, Navigate};
 use super::size::BORDERS;
 use super::{count_line, note_line, pane, render_scrollbar};
 use crate::theme::{CURSOR, Theme, ThemeWrapper};

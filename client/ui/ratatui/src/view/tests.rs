@@ -25,7 +25,9 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use chrono::{Local, TimeZone};
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use niketsu_core::chunk::SharedFile;
@@ -38,15 +40,15 @@ use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, FittingFolder, Join, LISTED_AT_MOST, LineError,
     Listed, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange,
-    PlaylistStep, ReadyChange, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, Timespan,
-    Tone, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow, cut_off_note,
-    nothing_listed, port_note, sharing_note,
+    PlaylistStep, ReadyChange, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, TextField,
+    Timespan, Tone, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow,
+    VideoChange, cut_off_note, nothing_listed, port_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::{Buffer, Cell};
-use ratatui::layout::Rect;
+use ratatui::layout::{Margin, Position, Rect};
 use ratatui::style::{Color, Modifier};
 
 use super::{App, Panes, RatatuiView};
@@ -55,6 +57,7 @@ use crate::handler::{OverlayState, State};
 use crate::keymap::{Context, Key};
 use crate::theme::ThemeSelection;
 use crate::widget::OverlayWidgetState;
+use crate::widget::nav::Navigate;
 
 const SCREEN: Rect = Rect::new(0, 0, 150, 42);
 
@@ -192,6 +195,35 @@ impl Tui {
             self.press(KeyCode::Char(key));
         }
         self
+    }
+
+    fn mouse(&mut self, kind: MouseEventKind, at: Position) -> bool {
+        self.mouse_with(KeyModifiers::NONE, kind, at)
+    }
+
+    /// What the mouse does while `modifiers` are held.
+    fn mouse_with(&mut self, modifiers: KeyModifiers, kind: MouseEventKind, at: Position) -> bool {
+        let (column, row) = (at.x, at.y);
+        let event = MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers,
+        };
+        self.view.handle_event(Some(Ok(Event::Mouse(event))))
+    }
+
+    /// A click at `at` of the screen as it is drawn now.
+    fn click(&mut self, at: Position) -> &mut Self {
+        self.draw();
+        self.mouse(MouseEventKind::Down(MouseButton::Left), at);
+        self
+    }
+
+    /// A click on the row of `area` that says `text`.
+    fn click_on(&mut self, area: Rect, text: &str) -> &mut Self {
+        let at = place(self, area, text);
+        self.click(at)
     }
 
     /// Types `line` into the command line and confirms it.
@@ -2366,15 +2398,262 @@ async fn scrollbar_only_where_the_content_overflows() {
 }
 
 #[test]
-fn terminal_keeps_its_mouse() {
-    let mut asked = Vec::new();
-    RatatuiView::enter_screen(&mut asked).expect("writing to a vector");
-    RatatuiView::leave_screen(&mut asked).expect("writing to a vector");
-    let asked = String::from_utf8(asked).expect("escape sequences in ASCII");
-    // the modes a terminal reports the mouse in
-    for mode in ["?1000", "?1002", "?1003", "?1006", "?1015"] {
-        assert!(!asked.contains(mode), "asked for mode {mode}");
+fn the_terminal_gets_its_mouse_back() {
+    let modes = |escapes: fn(&mut Vec<u8>) -> std::io::Result<()>, set: char| {
+        let mut written = Vec::new();
+        escapes(&mut written).expect("writing to a vector");
+        let written = String::from_utf8(written).expect("escape sequences in ASCII");
+        // the modes a terminal reports the mouse in
+        let modes = ["1000", "1002", "1003", "1006", "1015"];
+        let is_set = |mode: &&str| written.contains(&format!("?{mode}{set}"));
+        modes.into_iter().filter(is_set).collect::<Vec<_>>()
+    };
+    let asked = modes(RatatuiView::enter_screen, 'h');
+    assert_eq!(asked, ["1000", "1006"], "clicks, and not every move");
+    let given_back = modes(RatatuiView::leave_screen, 'l');
+    assert!(asked.iter().all(|mode| given_back.contains(mode)));
+}
+
+/// Where in `area` it says `text`, as it is drawn now.
+fn place(tui: &mut Tui, area: Rect, text: &str) -> Position {
+    let buffer = tui.draw();
+    let says = |at: &Position| {
+        let cells = (at.x..area.right()).map(|x| buffer[(x, at.y)].symbol());
+        cells.collect::<String>().starts_with(text)
+    };
+    let mut cells = area.inner(Margin::new(1, 1)).positions();
+    cells
+        .find(says)
+        .unwrap_or_else(|| panic!("{text} is not on the screen"))
+}
+
+#[tokio::test]
+async fn a_click_enters_the_pane_and_puts_the_cursor_on_the_row() {
+    let mut tui = Tui::in_room().await;
+    let panes = Panes::of(SCREEN);
+    tui.click_on(panes.chat_input, "").type_text("wait");
+    assert_eq!(tui.context(), Context::ChatInput);
+
+    tui.click_on(panes.playlist, THIRD);
+    assert_eq!(tui.context(), Context::Playlist);
+    assert_eq!(tui.view.app.playlist_widget_state.selected(), Some(2));
+    assert_eq!(tui.asked(), [], "one click plays nothing");
+
+    tui.click_on(panes.users, "carol");
+    assert_eq!(tui.context(), Context::Users);
+    assert_eq!(tui.view.app.users_widget_state.cursor(), Some(2));
+
+    // the second line of a message, and what is below all of them
+    tui.click_on(panes.chat, "or why they are on");
+    assert_eq!(tui.view.app.chat_widget_state.cursor(), Some(3));
+    let below = Position::new(panes.chat.x + 3, panes.chat.bottom() - 2);
+    tui.click(below);
+    assert_eq!(tui.view.app.chat_widget_state.cursor(), Some(3));
+
+    // what was typed is there still, and the library takes no focus
+    tui.click_on(panes.database, "");
+    assert_eq!(tui.context(), Context::Chat);
+    tui.click_on(panes.chat_input, "wait");
+    assert_eq!(tui.view.app.chat_input_widget_state.get_input(), "wait");
+}
+
+#[tokio::test]
+async fn a_double_click_plays_the_video_under_the_pointer() {
+    let mut tui = Tui::in_room().await;
+    let pane = Panes::of(SCREEN).playlist;
+    // more than the pane shows, scrolled to the end
+    let names: Vec<String> = (0..90).map(|n| format!("number {n:02}.mkv")).collect();
+    let names = || names.iter().map(String::as_str);
+    tui.core.playlist(Playlist::from_iter(names()));
+    tui.published().await;
+    tui.press(KeyCode::Enter).press(KeyCode::End);
+    let at = place(&mut tui, pane, "number 70.mkv");
+    tui.click(at).click(at);
+    let play = |name: &str| UserInterfaceEvent::from(VideoChange { video: name.into() });
+    assert_eq!(tui.asked(), [play("number 70.mkv")]);
+    tui.click(at);
+    assert_eq!(tui.asked(), [], "a third click is a first one");
+    assert_eq!(place(&mut tui, pane, "number 70.mkv"), at, "nothing moved");
+
+    // another member takes a video away between two clicks
+    let others = names().filter(|name| *name != "number 10.mkv");
+    tui.core.playlist(Playlist::from_iter(others));
+    tui.published().await;
+    tui.click(at);
+    assert_eq!(tui.asked(), [], "it is another video than the one clicked");
+}
+
+#[tokio::test]
+async fn a_double_click_on_what_a_search_found_goes_there_as_in_the_window() {
+    let mut tui = playlist_search().await;
+    tui.click_on(SCREEN, PLAYING).click_on(SCREEN, PLAYING);
+    assert_eq!(tui.context(), Context::Playlist);
+    let video = tui.view.app.playlist_widget_state.get_current_video();
+    assert_eq!(video, Some(&Video::from(PLAYING)));
+    assert_eq!(tui.asked(), []);
+}
+
+#[tokio::test]
+async fn a_click_with_ctrl_held_selects_up_to_the_row_either_way() {
+    let mut tui = Tui::in_room().await;
+    let pane = Panes::of(SCREEN).playlist;
+    let click = MouseEventKind::Down(MouseButton::Left);
+    let rows = |tui: &mut Tui| tui.view.app.playlist_widget_state.nav().selection_range();
+    tui.click_on(pane, THIRD);
+    // twice, as no double click comes of it
+    for (reach, selected) in [(ACCENTED, 2..=3), (FIRST, 0..=2), (FIRST, 0..=2)] {
+        let at = place(&mut tui, pane, reach);
+        tui.mouse_with(KeyModifiers::CONTROL, click, at);
+        assert_eq!(rows(&mut tui), Some(selected));
     }
+    assert_eq!(tui.asked(), []);
+}
+
+#[tokio::test]
+async fn a_right_click_opens_the_menu_where_it_is_and_keeps_what_is_selected() {
+    let mut tui = Tui::in_room().await;
+    let panes = Panes::of(SCREEN);
+    let right = MouseEventKind::Down(MouseButton::Right);
+    tui.click_on(panes.playlist, FIRST)
+        .press(KeyCode::Char('x'));
+    for (reach, selected) in [(PLAYING, 0..=1), (THIRD, 2..=2)] {
+        let at = place(&mut tui, panes.playlist, reach);
+        tui.mouse(right, at);
+        assert_eq!(tui.context(), Context::Menu);
+        tui.press(KeyCode::Esc);
+        assert_eq!(tui.context(), Context::Playlist);
+        let playlist = &mut tui.view.app.playlist_widget_state;
+        assert_eq!(playlist.nav().selection_range(), Some(selected));
+    }
+
+    // on a pane that has no row there
+    tui.mouse(right, panes.chat_input.as_position());
+    assert_eq!(tui.context(), Context::Menu);
+    tui.press(KeyCode::Esc);
+    assert_eq!(tui.context(), Context::ChatInput);
+}
+
+#[tokio::test]
+async fn a_click_beside_an_overlay_leaves_it_and_does_nothing_beneath() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('/'));
+    let footer = Panes::of(SCREEN).footer;
+    tui.click(footer.as_position()).click(Position::new(40, 20));
+    assert_eq!(tui.context(), Context::SearchLibrary);
+    tui.click_on(Panes::of(SCREEN).users, "carol");
+    assert_eq!(tui.context(), Context::Panes);
+}
+
+#[tokio::test]
+async fn the_wheel_moves_the_list_under_the_pointer_and_stops_at_its_ends() {
+    let mut tui = Tui::in_room().await;
+    let panes = Panes::of(SCREEN);
+    tui.click_on(panes.chat_input, "").draw();
+    let cursor = |tui: &Tui| tui.view.app.playlist_widget_state.selected();
+    let on_playlist = panes.playlist.as_position();
+    tui.mouse(MouseEventKind::ScrollDown, on_playlist);
+    assert_eq!(cursor(&tui), Some(1));
+    assert_eq!(tui.context(), Context::ChatInput, "no pane is entered");
+    for (turn, end) in [
+        (MouseEventKind::ScrollUp, 0),
+        (MouseEventKind::ScrollDown, playlist().len() - 1),
+    ] {
+        for _ in 0..20 {
+            tui.mouse(turn, on_playlist);
+        }
+        assert_eq!(cursor(&tui), Some(end));
+    }
+
+    // an overlay hides what is beneath
+    tui.click_on(panes.playlist, FIRST)
+        .press(KeyCode::Char('?'));
+    tui.draw();
+    tui.mouse(MouseEventKind::ScrollDown, on_playlist);
+    assert_eq!(cursor(&tui), Some(0));
+}
+
+#[tokio::test]
+async fn the_wheel_scrolls_a_chat_that_is_not_entered_at_once_and_back() {
+    let mut tui = Tui::in_room().await;
+    let chat = Panes::of(SCREEN).chat;
+    let turn = |tui: &mut Tui, turn| {
+        tui.mouse(turn, chat.as_position());
+        tui.pane(|panes| panes.chat)
+    };
+    for n in 0..SCREEN.height.into() {
+        let line = format!("number {n:02}");
+        let line = message(0, MessageSource::Room, MessageLevel::Normal, &line);
+        tui.core.player_message(line);
+        tui.published().await;
+    }
+    let newest = tui.pane(|panes| panes.chat);
+    assert!(newest.contains("number 41"));
+    let above = turn(&mut tui, MouseEventKind::ScrollUp);
+    assert!(!above.contains("number 41"), "{above}");
+    let back = turn(&mut tui, MouseEventKind::ScrollDown);
+    assert_eq!(back, newest);
+    assert_eq!(turn(&mut tui, MouseEventKind::ScrollDown), newest);
+}
+
+#[tokio::test]
+async fn a_click_on_an_entry_of_the_menu_or_on_a_field_goes_there() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' '));
+    tui.click_on(SCREEN, Action::OpenSettings.label());
+    assert_eq!(tui.context(), Context::Settings);
+    tui.click_on(SCREEN, Action::ChooseTheme.label());
+    assert_eq!(tui.context(), Context::SettingsTheme);
+    assert_eq!(saved_themes(), [""; 0], "it is gone to, and stays");
+    tui.click_on(SCREEN, Action::SetKeepSharing.label());
+    let turned = settings(&config(), |settings| settings.auto_share = true);
+    assert_eq!(tui.asked(), [turned], "a switch is turned");
+    tui.press(KeyCode::Esc);
+
+    tui.press(KeyCode::Char(' '));
+    tui.click_on(SCREEN, Action::JoinRoom.label());
+    tui.click_on(SCREEN, TextField::Room.label());
+    tui.type_text("2").press(KeyCode::Enter);
+    let join = Join {
+        username: ME.into(),
+        room: format!("{ROOM}2").into(),
+        password: "secret".to_string(),
+    };
+    assert_eq!(tui.asked(), [join.into()]);
+
+    tui.press(KeyCode::Char('?'));
+    tui.click_on(SCREEN, TextField::HelpFilter.placeholder());
+    assert_eq!(tui.context(), Context::HelpFilter);
+}
+
+#[tokio::test]
+async fn a_click_on_the_line_of_the_tab_turns_the_help() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char('?'));
+    let help = tui.overlay_area(SCREEN).expect("the help");
+    tui.click_on(help, "1/16").click_on(help, "2/16");
+    tui.click_on(help, Context::Chat.title());
+    tui.click_on(help, "2/16");
+}
+
+#[tokio::test]
+async fn a_folder_that_fits_is_clicked_to_fill_it_in_and_twice_to_go_in_while_browsing() {
+    let (_root, base) = disk(&["videos/shows", "music"]);
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
+    tui.type_text(&format!("{base}/"));
+    tui.searched().await;
+    tui.click_on(SCREEN, "/videos").click_on(SCREEN, "/videos");
+    assert_eq!(typed_folder(&tui), format!("{base}/videos"));
+    assert_eq!(tui.context(), Context::LibraryFolders);
+
+    let mut tui = browsing(&base).await;
+    tui.click_on(SCREEN, "/videos").click_on(SCREEN, "/videos");
+    tui.searched().await;
+    assert_eq!(under_cursor(&tui), Some(format!("{base}/videos/shows")));
+    // the field is typed into
+    let field = tui.overlay_area(SCREEN).expect("an overlay");
+    tui.click(Position::new(field.x + 3, field.y + 1));
+    assert_eq!(tui.context(), Context::LibraryFolders);
 }
 
 #[tokio::test]

@@ -10,7 +10,7 @@ use ratatui::widgets::{List, ListItem, Padding, StatefulWidget, Widget};
 use tui_textarea::Input;
 
 use super::cut::{self, behind_cursor};
-use super::nav::ListNavigationState;
+use super::nav::{ListNavigationState, Navigate};
 use super::size::Span;
 use super::{
     OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, render_nothing_listed,

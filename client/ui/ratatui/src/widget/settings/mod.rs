@@ -2,7 +2,7 @@ use crossterm::event::KeyEvent;
 use niketsu_core::config::Config;
 use niketsu_core::ui::{Action, TextField, port_note, switch, typed_port};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect, Size};
+use ratatui::layout::{Constraint, Layout, Position, Rect, Size};
 use ratatui::text::Line;
 use ratatui::widgets::{StatefulWidget, Widget};
 
@@ -112,6 +112,14 @@ impl SettingsWidgetState {
 
     pub fn focus(&mut self, field: Field) {
         self.field = field;
+    }
+
+    /// Puts the cursor on the field at `at` of the form drawn in `area`, and
+    /// says whether there is one.
+    pub fn focus_at(&mut self, area: Rect, at: Position) -> bool {
+        let field = size::form_field_at(area, FIELDS.len() as u16, at);
+        self.field = field.map_or(self.field, |field| FIELDS[field]);
+        field.is_some()
     }
 
     pub fn previous_field(&mut self) {

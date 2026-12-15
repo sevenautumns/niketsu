@@ -29,7 +29,8 @@ niketsu --ui ratatui
 <img src="./images/niketsu_ratatui.png" alt="niketsu in a terminal, in the same room" style="max-width: 100%;"/>
 
 Both show the same room in the same words. The window is worked with the
-mouse, the terminal with keys.
+mouse, the terminal with keys, and [with the mouse](#the-mouse-in-the-terminal)
+where that is quicker.
 
 ## Join a room
 
@@ -97,7 +98,8 @@ playing video.
 - Several videos are selected to remove, move or add them together: in the
   window by a click with `Shift` held, or with `Shift+Down` and `Shift+Up`; in
   the terminal by **Extend selection down** and **Extend selection up**: `x`
-  and `X`, and `Shift+Down` and `Shift+Up` where you type.
+  and `X`, and `Shift+Down` and `Shift+Up` where you type, or by a click with
+  `Ctrl` held, which xterm keeps for its own menu.
 - **Undo** sets the playlist back to how it was before its last change,
   whoever made it, and **Redo** makes that change again. Both are for the
   whole room, and the chat says who did it. niketsu keeps the last 500
@@ -202,6 +204,21 @@ have chosen one, it shows what the command takes, like `mv <video>
 fills in the next of them, `Shift+Tab` the one before; `Up` and `Down` bring
 back the lines you typed before. Once you press `Enter`, the bottom row shows
 briefly that the command ran, or why it did not.
+
+## The mouse in the terminal
+
+A click enters a pane and puts the cursor on the row under the pointer. A
+double click plays a video of the playlist, adds what a search found, the
+recently added videos or the saved playlists list, and goes to a video of the
+playlist that you searched for. A right click opens the menu. The wheel moves
+through the list under the pointer, also while you write a message. In an
+overlay a click goes to a field, turns a switch or does an entry of the menu;
+beside it, it closes the overlay. In the help a click on the line that names a
+tab turns to the next, or, on its left half, to the one before.
+
+While niketsu runs, your terminal selects text with `Shift` held: `Shift` and
+drag. In iTerm2 and the Terminal of macOS it is `Option`. In tmux the mouse
+reaches niketsu only with tmux's own option on: `set -g mouse on`.
 
 ## When something does not work
 

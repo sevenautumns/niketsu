@@ -28,9 +28,10 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    are produced by `niketsu_core::ui` (`Action::label`, the view models in
    `present`, the label and the placeholder of a `TextField`, the program's
    own name in `NAME`). No word in a UI crate is shown to the user, except
-   the names of keys in the TUI keymap and of commands of its command
-   line (`command::name`), the names of keys and of what the mouse does in
-   iced's table of shortcuts, and the names of a UI's own themes. What joins two of core's words or stands around a number, a
+   the names of keys and of what the mouse does in the TUI keymap and of
+   commands of its command line (`command::name`), the names of keys and of
+   what the mouse does in iced's table of shortcuts, and the names of a UI's
+   own themes. What joins two of core's words or stands around a number, a
    space, a comma, a colon, brackets, is drawing.
 2. **Every action is an `Action`.** A UI binds an `Action` to a key or a
    control; it never invents an action of its own. Both UIs match on `Action`
@@ -484,6 +485,30 @@ says it once it has answered, not while it looks.
 - An overlay is left by Esc. The menu, the help and a name shown in full
   are also left by the key that opened them, and a key they do not bind
   does nothing there.
+- The mouse does nothing that no key does. A click enters the pane it is
+  on and puts the cursor on the row under it, or on the field of a form,
+  where it turns a switch as well; one on an entry of the menu does it, and
+  one on a folder that fits fills it in. A double click does what it does in the window: it plays the
+  video, adds what is under it, or goes to the video found; while a folder
+  is browsed for it goes into the folder. A second click counts while it is
+  soon after the first (`ui::DOUBLE_CLICK`, for both front ends) and on the
+  same name: the list may have changed. A click beside an overlay is Back
+  and does nothing to what is beneath, as beside a modal of the window; on
+  the footer it does nothing.
+- A right click opens the menu in the pane under it, with the cursor on the
+  row: in every pane, also where a message is typed and Space is a letter.
+  A row that is selected stays so, with the others, as in the window.
+- A click on the line of the help that names its tab turns to the next one,
+  and on the left half of it to the one before.
+- The wheel moves the cursor of the list under the pointer by a row, and the
+  list follows; it stops at the first and the last row, where Up and Down
+  go round. It enters no pane, so that the chat can be read while a
+  message is written. Where the cursor does not show, in the chat and the
+  users that are not entered, it goes on from the edge of what shows: every
+  turn scrolls.
+- The terminal is asked for clicks and the wheel, not for the moves of the
+  pointer, and gets its mouse back when niketsu ends. Meanwhile it selects
+  text with Shift held, which the frame of the help says.
 - A name a list cuts (§7) is shown in full, for the row under the cursor,
   in an overlay that lies on the list: by `f` where a letter is not typed
   (the playlist, the recently added videos), by Ctrl+F where it is (the
@@ -492,6 +517,9 @@ says it once it has answered, not while it looks.
 - Extend selection down is `x`, and Ctrl+X where a letter is typed; Extend
   selection up is `X`, and Shift+Up where a letter is typed, with Shift+Down
   beside Ctrl+X: a terminal tells no Shift from a letter held with Ctrl.
+  A click with Ctrl held selects the rows from the one under the cursor to
+  it, as one with Shift held does in the window: most terminals keep Shift
+  to mark text. Where one passes it on, it does the same.
   Where an arrow held with Shift is bound to nothing, it is the arrow.
 - What a frame says besides its title is on its right: the room on the
   users, the time span on the recently added videos, "Sharing" on the
@@ -506,7 +534,8 @@ says it once it has answered, not while it looks.
 - A list scrolls to the row a key moved its cursor to or took into the
   selection, and to the middle the row it went to, as the window's do, and
   so does its scrollbar, which is drawn only when the content overflows.
-- The footer shows the bindings of the current context, from the keymap.
+- The footer shows the bindings of the current context, from the keymap,
+  without what the mouse does, which the help says.
   The help has a tab for every context, lists all of its bindings, and says
   what the action under the cursor does. A tab says a key once: a binding
   of a part of its context (the filter of the help, browsing for a folder)

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 use arboard::Clipboard;
-use crossterm::event::{Event, EventStream, KeyEventKind};
+use crossterm::event::{DisableMouseCapture, Event, EventStream, KeyEventKind};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -20,7 +20,7 @@ use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
 use niketsu_core::ui::{
     ChatLine, FolderSearch, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface, UserRow,
 };
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::prelude::CrosstermBackend;
 use ratatui::{Frame, Terminal};
 use tokio::task::JoinHandle;
@@ -31,6 +31,7 @@ use crate::command::widget::CommandInputWidgetState;
 use crate::config::{RatatuiConfig, ThemeSaver};
 use crate::handler::{OverlayState, State};
 use crate::keymap::Context;
+use crate::mouse::{Clicked, ReportClicks};
 use crate::theme::{Theme, ThemeSelection, ThemeState, ThemeWrapper};
 use crate::widget::chat::{ChatWidget, ChatWidgetState};
 use crate::widget::chat_input::{ChatInputWidget, ChatInputWidgetState};
@@ -56,6 +57,8 @@ pub struct RatatuiView {
     pub app: App,
     pub model: UiModel,
     pub running: bool,
+    /// The row clicked last, until it is too long ago for a second click.
+    pub(crate) clicked: Option<Clicked>,
 }
 
 /// How far into the screen the user is.
@@ -71,13 +74,14 @@ pub enum Mode {
 }
 
 /// Where the panes of the main screen are drawn.
-struct Panes {
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Panes {
     users: Rect,
     chat: Rect,
     chat_input: Rect,
     database: Rect,
     playlist: Rect,
-    footer: Rect,
+    pub(crate) footer: Rect,
 }
 
 impl Panes {
@@ -107,6 +111,18 @@ impl Panes {
             playlist,
             footer,
         }
+    }
+
+    /// The pane at `at` that takes the focus.
+    pub(crate) fn at(&self, at: Position) -> Option<State> {
+        let panes = [
+            (self.users, State::Users),
+            (self.chat, State::Chat),
+            (self.chat_input, State::ChatInput),
+            (self.playlist, State::Playlist),
+        ];
+        let under = panes.into_iter().find(|(area, _)| area.contains(at));
+        under.map(|(_, pane)| pane)
     }
 }
 
@@ -146,6 +162,9 @@ pub struct App {
     pane_state: ThemeState,
     mode: Mode,
     prev_mode: Option<Mode>,
+    /// Where the panes were drawn last, and the overlay.
+    pub(crate) panes: Panes,
+    pub(crate) overlay_area: Rect,
 }
 
 impl App {
@@ -205,6 +224,8 @@ impl App {
             pane_state: ThemeState::Focused,
             mode: Mode::Normal,
             prev_mode: None,
+            panes: Panes::default(),
+            overlay_area: Rect::default(),
         };
         // a room is asked for on start, unless niketsu joins one itself
         if !joins_on_start {
@@ -352,6 +373,7 @@ impl RatatuiView {
             app,
             model,
             running: true,
+            clicked: None,
         };
         view.show_users();
         view.show_chat();
@@ -378,8 +400,7 @@ impl RatatuiView {
         while self.running {
             tokio::select! {
                 ct_event = event.next() => {
-                    self.handle_event(ct_event);
-                    needs_update = true;
+                    needs_update |= self.handle_event(ct_event);
                 },
                 Some(search_result) = OptionFuture::from(self.app.current_browser_search.as_mut()) => {
                     self.app.browser_search_widget_state.set_result(search_result);
@@ -446,22 +467,25 @@ impl RatatuiView {
         Ok(())
     }
 
-    /// The mouse is not asked for: no mouse event is handled, and a terminal
-    /// that reports the mouse no longer selects text with it.
     fn enter_screen(out: &mut impl io::Write) -> io::Result<()> {
-        execute!(out, EnterAlternateScreen)
+        execute!(out, EnterAlternateScreen, ReportClicks)
     }
 
+    /// Gives the mouse back as well: a terminal left reporting it selects
+    /// no text.
     fn leave_screen(out: &mut impl io::Write) -> io::Result<()> {
-        execute!(out, LeaveAlternateScreen)
+        execute!(out, DisableMouseCapture, LeaveAlternateScreen)
     }
 
-    fn handle_event(&mut self, ct_event: Option<Result<Event, std::io::Error>>) {
-        if let Some(Ok(Event::Key(key))) = ct_event
-            && key.kind == KeyEventKind::Press
-        {
-            self.press(key);
+    /// Takes what the terminal reports, and says whether the screen may
+    /// have changed by it.
+    fn handle_event(&mut self, ct_event: Option<Result<Event, std::io::Error>>) -> bool {
+        match ct_event {
+            Some(Ok(Event::Key(key))) if key.kind == KeyEventKind::Press => self.press(key),
+            Some(Ok(Event::Mouse(mouse))) => return self.point(mouse),
+            _ => {}
         }
+        true
     }
 
     pub fn transition_enter(&mut self, state: State) {
@@ -577,6 +601,7 @@ impl RatatuiView {
 
     fn render(f: &mut Frame, app: &mut App) {
         let panes = Panes::of(f.area());
+        app.panes = panes;
 
         let theme = app.theme();
         // the library is never focused

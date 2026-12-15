@@ -62,7 +62,7 @@ impl FooterWidgetState {
     pub fn set_content(&mut self, context: Context) {
         self.content = keymap::bindings(context)
             .filter(|binding| binding.in_footer)
-            .map(|binding| format!("{}: {}", binding.key_names("/"), binding.action.label()))
+            .map(|binding| format!("{}: {}", binding.footer_names(), binding.action.label()))
             .collect::<Vec<_>>()
             .join(", ");
     }

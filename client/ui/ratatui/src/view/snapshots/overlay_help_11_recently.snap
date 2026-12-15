@@ -6,21 +6,21 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │ / Part of a name or a key                                               │
 │Recently added videos───────────────────────────────────────────────12/16│
-│ > Enter        Add to playlist                                          │
-│   x            Extend selection down                                    │
-│   X            Extend selection up                                      │
-│   Left, Right  Time span                                                │
-│   f            Show full name                                           │
-│   Up           Move up                                                  │
-│   Down         Move down                                                │
-│   Page Up      Move up a page                                           │
-│   Page Down    Move down a page                                         │
-│   Home         Move to first                                            │
-│   End          Move to last                                             │
-│   Esc          Back                                                     │
+│ > Enter, Double click  Add to playlist                                  │
+│   x, Ctrl+Click        Extend selection down                            │
+│   X, Ctrl+Click        Extend selection up                              │
+│   Left, Right          Time span                                        │
+│   f                    Show full name                                   │
+│   Up, Wheel up         Move up                                          │
+│   Down, Wheel down     Move down                                        │
+│   Page Up              Move up a page                                   │
+│   Page Down            Move down a page                                 │
+│   Home                 Move to first                                    │
+│   End                  Move to last                                     │
+│   Esc                  Back                                             │
 │                                                                         │
 │                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘
+└Shift+Drag: Mark text────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
 
 styles, by row and columns
@@ -30,4 +30,4 @@ styles, by row and columns
     4  0..1 fg:Magenta | 69..74 fg:DarkGray | 74..75 fg:Magenta
     5  0..1 fg:Magenta | 2..74 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
  6-18  0..1 fg:Magenta | 74..75 fg:Magenta
-   19  0..75 fg:Magenta
+   19  0..1 fg:Magenta | 1..22 fg:DarkGray | 22..75 fg:Magenta

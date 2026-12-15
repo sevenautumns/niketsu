@@ -8,7 +8,7 @@
 //!
 //! Every number an overlay is sized by is a constant of this file.
 
-use ratatui::layout::{Margin, Rect, Size};
+use ratatui::layout::{Margin, Position, Rect, Size};
 use ratatui::text;
 
 /// The rows the footer takes at the bottom of the screen.
@@ -129,6 +129,13 @@ pub(crate) fn form_rows(inner: Rect, fields: u16) -> Vec<Rect> {
             row.intersection(fields_area)
         })
         .collect()
+}
+
+/// The field of a form of `fields` fields, drawn in `area`, that `at` is on.
+pub(crate) fn form_field_at(area: Rect, fields: u16, at: Position) -> Option<usize> {
+    let inner = area.inner(Margin::new(BORDERS / 2, BORDERS / 2));
+    let rows = form_rows(inner, fields);
+    rows.iter().position(|row| row.contains(at))
 }
 
 /// The free rows of a form of `fields` fields that has `rows` rows inside

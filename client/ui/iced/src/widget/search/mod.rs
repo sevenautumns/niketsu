@@ -13,8 +13,8 @@ use iced::widget::{Column, Container, Id, Row, Scrollable, Text, TextInput, pick
 use iced::{Alignment, Element, Length};
 use niketsu_core::playlist::Video;
 use niketsu_core::ui::{
-    Action, Listed, SEARCHES, Selection, TextField, Timespan, Tone, cut_off_note, nothing_listed,
-    video_count,
+    Action, DOUBLE_CLICK, Listed, SEARCHES, Selection, TextField, Timespan, Tone, cut_off_note,
+    nothing_listed, video_count,
 };
 
 use self::message::{Click, Query, TimespanChange};
@@ -26,7 +26,6 @@ use crate::widget::Heading;
 use crate::widget::control::{control, row as row_button};
 use crate::widget::cut::cut;
 use crate::widget::operation::List;
-use crate::widget::playlist::MAX_DOUBLE_CLICK_INTERVAL;
 
 pub mod message;
 
@@ -411,7 +410,7 @@ impl SearchState {
     pub fn click(&mut self, index: usize, extend: bool) -> bool {
         let soon = self
             .last_click
-            .is_some_and(|click| click.elapsed() < MAX_DOUBLE_CLICK_INTERVAL);
+            .is_some_and(|click| click.elapsed() < DOUBLE_CLICK);
         self.last_click = None;
         if extend {
             self.selection.extend_to(index);

@@ -3,10 +3,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{List, ListItem, ScrollbarState, StatefulWidget};
+use ratatui::widgets::{List, ListItem, ListState, ScrollbarState, StatefulWidget};
 
-use super::nav::{Navigate, PAGE};
-use super::{ListStateWrapper, pane, render_scrollbar};
+use super::nav::{Drawn, Navigate};
+use super::{pane, render_scrollbar};
 use crate::theme::{Theme, ThemeWrapper};
 
 /// How close to the newest line the cursor has to be to follow a new one.
@@ -19,8 +19,9 @@ pub struct ChatWidget {
 #[derive(Debug, Default, Clone)]
 pub struct ChatWidgetState {
     vertical_scroll_state: ScrollbarState,
-    list_state: ListStateWrapper,
+    list_state: ListState,
     lines: Vec<ChatLine>,
+    drawn: Drawn,
 }
 
 impl ChatWidgetState {
@@ -29,12 +30,6 @@ impl ChatWidgetState {
     pub fn set_lines(&mut self, lines: Vec<ChatLine>) {
         self.lines = lines;
         self.update_cursor_latest();
-    }
-
-    fn set_vertical_scroll_state(&mut self) {
-        if let Some(i) = self.list_state.selected() {
-            self.vertical_scroll_state = self.vertical_scroll_state.position(i);
-        }
     }
 
     fn update_cursor_latest(&mut self) {
@@ -49,35 +44,21 @@ impl ChatWidgetState {
 }
 
 impl Navigate for ChatWidgetState {
-    fn up(&mut self) {
-        self.list_state.up();
-        self.set_vertical_scroll_state();
+    fn cursor(&self) -> Option<usize> {
+        self.list_state.selected()
     }
 
-    fn down(&mut self) {
-        self.list_state.down(self.lines.len());
-        self.set_vertical_scroll_state();
+    fn rows(&self) -> usize {
+        self.lines.len()
     }
 
-    fn page_up(&mut self) {
-        self.list_state.jump_up(PAGE);
-        self.set_vertical_scroll_state();
+    fn go_to(&mut self, row: usize) {
+        self.list_state.select(Some(row));
+        self.vertical_scroll_state = self.vertical_scroll_state.position(row);
     }
 
-    fn page_down(&mut self) {
-        self.list_state.jump_down(PAGE, self.lines.len());
-        self.set_vertical_scroll_state();
-    }
-
-    fn first(&mut self) {
-        self.list_state.select(Some(0));
-        self.set_vertical_scroll_state();
-    }
-
-    fn last(&mut self) {
-        self.list_state
-            .select(Some(self.lines.len().saturating_sub(1)));
-        self.set_vertical_scroll_state();
+    fn drawn(&self) -> &Drawn {
+        &self.drawn
     }
 }
 
@@ -127,7 +108,8 @@ impl StatefulWidget for ChatWidget {
         let block = pane(Pane::Chat.title(), &self.theme);
         // the scrollbar is drawn on the border, so the lines have all of
         // what is between the borders
-        let width = block.inner(area).width as usize;
+        let inside = block.inner(area);
+        let width = inside.width as usize;
 
         let lines: Vec<ListItem> = state
             .lines
@@ -135,15 +117,16 @@ impl StatefulWidget for ChatWidget {
             .map(|line| ListItem::new(rows(line, width, theme)))
             .collect();
 
-        let lines_len = lines.len();
-        let rows = lines.iter().map(ListItem::height).sum();
+        let heights: Vec<usize> = lines.iter().map(ListItem::height).collect();
+        let (lines_len, rows) = (heights.len(), heights.iter().sum());
         let mut list = List::new(lines).block(block);
         // outside the chat its newest line keeps its tone
         if self.theme.entered() {
             list = list.highlight_style(theme.cursor());
         }
 
-        StatefulWidget::render(list, area, buf, state.list_state.inner());
+        StatefulWidget::render(list, area, buf, &mut state.list_state);
+        state.drawn = Drawn::new(inside, state.list_state.offset(), heights);
 
         let scroll_state = state.vertical_scroll_state.content_length(lines_len);
         render_scrollbar(area, buf, scroll_state, rows);

@@ -1,3 +1,4 @@
+use std::iter;
 use std::path::is_separator;
 
 use delegate::delegate;
@@ -13,7 +14,7 @@ use ratatui::widgets::{
 use tui_textarea::Input;
 
 use super::cut::{self, behind_cursor};
-use super::nav::ListNavigationState;
+use super::nav::{Drawn, ListNavigationState, Navigate};
 use super::size::{self, Span};
 use super::{OverlayWidgetState, TextAreaWrapper, cut_off_line, mark_hits, overlay, rule};
 use crate::keymap::Step;
@@ -37,6 +38,9 @@ pub struct MediaDirWidgetState {
     /// The folder gone up out of while browsing, as [`inside`] writes it:
     /// the cursor goes onto it once the folder above is listed.
     left: Option<String>,
+    /// Where the field and the folders that fit were drawn last.
+    field_area: Rect,
+    drawn: Drawn,
 }
 
 impl MediaDirWidgetState {
@@ -49,6 +53,8 @@ impl MediaDirWidgetState {
             stepped: ListState::default(),
             browsing: false,
             left: None,
+            field_area: Rect::default(),
+            drawn: Drawn::default(),
         };
         widget.select(Some(0));
         widget.update_len();
@@ -137,10 +143,12 @@ impl MediaDirWidgetState {
             (Some(at), Step::Forward) => (at + 1) % count,
             (Some(at), Step::Back) => (at + count - 1) % count,
         };
-        self.stepped.select(Some(to));
-        if !self.browsing {
-            self.input_field = TextAreaWrapper::filled(&self.fitting[to].path);
-        }
+        self.go_to(to);
+    }
+
+    /// Where the field is.
+    pub fn field_area(&self) -> Rect {
+        self.field_area
     }
 
     /// Starts to browse for a folder: the field holds the folder whose
@@ -227,6 +235,40 @@ impl MediaDirWidgetState {
     }
 }
 
+/// The folders that fit. Up and Down go round them.
+impl Navigate for MediaDirWidgetState {
+    fn cursor(&self) -> Option<usize> {
+        self.stepped.selected()
+    }
+
+    fn rows(&self) -> usize {
+        self.fitting.len()
+    }
+
+    /// The field takes the folder, but while browsing.
+    fn go_to(&mut self, row: usize) {
+        let Some(found) = self.fitting.get(row) else {
+            return;
+        };
+        self.stepped.select(Some(row));
+        if !self.browsing {
+            self.input_field = TextAreaWrapper::filled(&found.path);
+        }
+    }
+
+    fn drawn(&self) -> &Drawn {
+        &self.drawn
+    }
+
+    fn up(&mut self) {
+        self.step(Step::Back);
+    }
+
+    fn down(&mut self) {
+        self.step(Step::Forward);
+    }
+}
+
 impl OverlayWidgetState for MediaDirWidgetState {
     fn size(&self, room: Size) -> Size {
         Size::new(Span::NARROW.of(room.width), Span::SHORT.of(room.height))
@@ -279,6 +321,8 @@ impl StatefulWidget for MediaDirWidget {
             .render(input, buf, theme, TextField::LibraryFolder, true);
         block.render(folders, buf);
         state.nav_state.render(media_path_list, rows, buf);
+        state.field_area = input;
+        state.drawn = Drawn::default();
         if !state.fitting.is_empty() {
             render_fitting(state, fitting, buf, theme);
         }
@@ -293,7 +337,8 @@ fn render_fitting(state: &mut MediaDirWidgetState, area: Rect, buf: &mut Buffer,
     let block = rule(format!("{count}"), theme)
         .title_top(cut_off_line(count, theme))
         .padding(Padding::left(1));
-    let width = behind_cursor(block.inner(area));
+    let inside = block.inner(area);
+    let width = behind_cursor(inside);
     let rows: Vec<ListItem> = state
         .fitting
         .iter()
@@ -312,4 +357,5 @@ fn render_fitting(state: &mut MediaDirWidgetState, area: Rect, buf: &mut Buffer,
         .highlight_spacing(HighlightSpacing::Always)
         .highlight_style(theme.cursor());
     StatefulWidget::render(list, area, buf, &mut state.stepped);
+    state.drawn = Drawn::new(inside, state.stepped.offset(), iter::repeat_n(1, count));
 }

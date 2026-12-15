@@ -2,7 +2,7 @@ use crossterm::event::KeyEvent;
 use niketsu_core::config::Config;
 use niketsu_core::ui::{Action, TextField};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect, Size};
+use ratatui::layout::{Constraint, Layout, Position, Rect, Size};
 use ratatui::widgets::{StatefulWidget, Widget};
 
 use super::{OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, overlay, size};
@@ -43,6 +43,14 @@ impl LoginWidgetState {
 
     pub fn next_state(&mut self) {
         self.current = (self.current + 1) % FIELDS.len();
+    }
+
+    /// Puts the cursor on the field at `at` of the form drawn in `area`, and
+    /// says whether there is one.
+    pub fn focus_at(&mut self, area: Rect, at: Position) -> bool {
+        let field = size::form_field_at(area, FIELDS.len() as u16, at);
+        self.current = field.unwrap_or(self.current);
+        field.is_some()
     }
 
     /// The room, its password and the username, as typed.
