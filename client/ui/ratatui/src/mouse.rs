@@ -95,7 +95,7 @@ impl RatatuiView {
             }
             return;
         };
-        let Some(context) = self.go_there(context, at) else {
+        let Some(context) = self.go_there(context, at, key) else {
             return;
         };
 
@@ -117,8 +117,9 @@ impl RatatuiView {
 
     /// Puts the user where they clicked: into the pane, and on the row or
     /// the field at `at`. Says where that is, or nothing where there is
-    /// neither. An entry of the menu is done at once.
-    fn go_there(&mut self, context: Context, at: Position) -> Option<Context> {
+    /// neither. An entry of the menu is done at once, and so is a click that
+    /// extends the selection: no key reaches as far.
+    fn go_there(&mut self, context: Context, at: Position, key: Key) -> Option<Context> {
         use Context as C;
         let app = &mut self.app;
         let area = app.overlay_area;
@@ -149,11 +150,13 @@ impl RatatuiView {
                     self.transition_enter(pane);
                 }
                 let mut on_row = false;
-                self.in_list(context, |list| {
-                    if let Some(row) = list.drawn().row_at(at) {
+                self.in_list(context, |list| match list.drawn().row_at(at) {
+                    Some(row) if key == Key::CtrlClick => list.extend_to(row),
+                    Some(row) => {
                         list.go_to(row);
                         on_row = true;
                     }
+                    None => {}
                 });
                 on_row.then_some(context)
             }

@@ -510,6 +510,9 @@ says it once it has answered, not while it looks.
 - Extend selection down is `x`, and Ctrl+X where a letter is typed; Extend
   selection up is `X`, and Shift+Up where a letter is typed, with Shift+Down
   beside Ctrl+X: a terminal tells no Shift from a letter held with Ctrl.
+  A click with Ctrl held selects the rows from the one under the cursor to
+  it, as one with Shift held does in the window: most terminals keep Shift
+  to mark text. Where one passes it on, it does the same.
   Where an arrow held with Shift is bound to nothing, it is the arrow.
 - What a frame says besides its title is on its right: the room on the
   users, the time span on the recently added videos, "Sharing" on the

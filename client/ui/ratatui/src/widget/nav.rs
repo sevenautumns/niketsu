@@ -108,6 +108,11 @@ pub trait Navigate {
     /// Takes the row above the selection into it, as `extend_down` does
     /// the one below.
     fn extend_up(&mut self) {}
+    /// Makes the selection reach from the cursor to `row`. A list that
+    /// selects one row at most puts the cursor there.
+    fn extend_to(&mut self, row: usize) {
+        self.go_to(row);
+    }
 }
 
 impl ListNavigationState {
@@ -231,6 +236,11 @@ impl Navigate for ListNavigationState {
 
     fn extend_up(&mut self) {
         self.selection.extend_up();
+        self.set_vertical_scroll_state();
+    }
+
+    fn extend_to(&mut self, row: usize) {
+        self.selection.extend_to(row);
         self.set_vertical_scroll_state();
     }
 }

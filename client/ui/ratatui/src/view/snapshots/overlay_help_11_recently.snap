@@ -7,8 +7,8 @@ source: client/ui/ratatui/src/view/tests.rs
 │ / Part of a name or a key                                               │
 │Recently added videos───────────────────────────────────────────────12/16│
 │ > Enter, Double click  Add to playlist                                  │
-│   x                    Extend selection down                            │
-│   X                    Extend selection up                              │
+│   x, Ctrl+Click        Extend selection down                            │
+│   X, Ctrl+Click        Extend selection up                              │
 │   Left, Right          Time span                                        │
 │   f                    Show full name                                   │
 │   Up, Wheel up         Move up                                          │

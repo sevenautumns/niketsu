@@ -7,8 +7,8 @@ source: client/ui/ratatui/src/view/tests.rs
 │ / Part of a name or a key                                               │
 │Playlist─────────────────────────────────────────────────────────────5/16│
 │ > Enter, Double click  Play                                             │
-│   x                    Extend selection down                            │
-│   X                    Extend selection up                              │
+│   x, Ctrl+Click        Extend selection down                            │
+│   X, Ctrl+Click        Extend selection up                              │
 │   d                    Remove                                           │
 │   y                    Copy                                             │
 │   p                    Paste                                            │

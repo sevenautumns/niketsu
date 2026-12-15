@@ -198,12 +198,19 @@ impl Tui {
     }
 
     fn mouse(&mut self, kind: MouseEventKind, at: Position) -> bool {
-        self.view.handle_event(Some(Ok(Event::Mouse(MouseEvent {
+        self.mouse_with(KeyModifiers::NONE, kind, at)
+    }
+
+    /// What the mouse does while `modifiers` are held.
+    fn mouse_with(&mut self, modifiers: KeyModifiers, kind: MouseEventKind, at: Position) -> bool {
+        let (column, row) = (at.x, at.y);
+        let event = MouseEvent {
             kind,
-            column: at.x,
-            row: at.y,
-            modifiers: KeyModifiers::NONE,
-        }))))
+            column,
+            row,
+            modifiers,
+        };
+        self.view.handle_event(Some(Ok(Event::Mouse(event))))
     }
 
     /// A click at `at` of the screen as it is drawn now.
@@ -2483,6 +2490,22 @@ async fn a_double_click_on_what_a_search_found_goes_there_as_in_the_window() {
     assert_eq!(tui.context(), Context::Playlist);
     let video = tui.view.app.playlist_widget_state.get_current_video();
     assert_eq!(video, Some(&Video::from(PLAYING)));
+    assert_eq!(tui.asked(), []);
+}
+
+#[tokio::test]
+async fn a_click_with_ctrl_held_selects_up_to_the_row_either_way() {
+    let mut tui = Tui::in_room().await;
+    let pane = Panes::of(SCREEN).playlist;
+    let click = MouseEventKind::Down(MouseButton::Left);
+    let rows = |tui: &mut Tui| tui.view.app.playlist_widget_state.nav().selection_range();
+    tui.click_on(pane, THIRD);
+    // twice, as no double click comes of it
+    for (reach, selected) in [(ACCENTED, 2..=3), (FIRST, 0..=2), (FIRST, 0..=2)] {
+        let at = place(&mut tui, pane, reach);
+        tui.mouse_with(KeyModifiers::CONTROL, click, at);
+        assert_eq!(rows(&mut tui), Some(selected));
+    }
     assert_eq!(tui.asked(), []);
 }
 

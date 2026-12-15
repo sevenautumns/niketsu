@@ -98,7 +98,8 @@ playing video.
 - Several videos are selected to remove, move or add them together: in the
   window by a click with `Shift` held, or with `Shift+Down` and `Shift+Up`; in
   the terminal by **Extend selection down** and **Extend selection up**: `x`
-  and `X`, and `Shift+Down` and `Shift+Up` where you type.
+  and `X`, and `Shift+Down` and `Shift+Up` where you type, or by a click with
+  `Ctrl` held, which xterm keeps for its own menu.
 - **Undo** sets the playlist back to how it was before its last change,
   whoever made it, and **Redo** makes that change again. Both are for the
   whole room, and the chat says who did it. niketsu keeps the last 500

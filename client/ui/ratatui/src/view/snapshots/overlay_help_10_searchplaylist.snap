@@ -6,20 +6,20 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │ / Part of a name or a key                                               │
 │Search playlist─────────────────────────────────────────────────────11/16│
-│ > Enter                 Move                                            │
-│   Ctrl+X                Extend selection down                           │
-│   Shift+Down            Extend selection down                           │
-│   Shift+Up              Extend selection up                             │
-│   Ctrl+D                Remove                                          │
-│   Esc                   Back                                            │
-│   Ctrl+J, Double click  Go to video                                     │
-│   Ctrl+F                Show full name                                  │
-│   Up, Wheel up          Move up                                         │
-│   Down, Wheel down      Move down                                       │
-│   Page Up               Move up a page                                  │
-│   Page Down             Move down a page                                │
-│   Home                  Move to first                                   │
-│   End                   Move to last                                    │
+│ > Enter                   Move                                          │
+│   Ctrl+X                  Extend selection down                         │
+│   Shift+Down, Ctrl+Click  Extend selection down                         │
+│   Shift+Up, Ctrl+Click    Extend selection up                           │
+│   Ctrl+D                  Remove                                        │
+│   Esc                     Back                                          │
+│   Ctrl+J, Double click    Go to video                                   │
+│   Ctrl+F                  Show full name                                │
+│   Up, Wheel up            Move up                                       │
+│   Down, Wheel down        Move down                                     │
+│   Page Up                 Move up a page                                │
+│   Page Down               Move down a page                              │
+│   Home                    Move to first                                 │
+│   End                     Move to last                                  │
 └Shift+Drag: Mark text────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
 

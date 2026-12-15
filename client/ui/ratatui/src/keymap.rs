@@ -42,6 +42,9 @@ pub enum Key {
     Click,
     /// A second click on a row soon after the first.
     DoubleClick,
+    /// A click with Ctrl held, or with Shift where the terminal passes
+    /// that on: most keep it, to mark text.
+    CtrlClick,
     WheelUp,
     WheelDown,
 }
@@ -84,7 +87,11 @@ impl Key {
     /// What the mouse did, if it is anything here. A double click is told
     /// from a click by where the first one was.
     pub const fn of_mouse(event: &MouseEvent) -> Option<Key> {
+        const HELD: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
         match event.kind {
+            MouseEventKind::Down(MouseButton::Left) if event.modifiers.intersects(HELD) => {
+                Some(Key::CtrlClick)
+            }
             MouseEventKind::Down(MouseButton::Left) => Some(Key::Click),
             MouseEventKind::ScrollUp => Some(Key::WheelUp),
             MouseEventKind::ScrollDown => Some(Key::WheelDown),
@@ -97,7 +104,7 @@ impl Key {
     const fn is_mouse(self) -> bool {
         matches!(
             self,
-            Key::Click | Key::DoubleClick | Key::WheelUp | Key::WheelDown
+            Key::Click | Key::DoubleClick | Key::CtrlClick | Key::WheelUp | Key::WheelDown
         )
     }
 
@@ -133,6 +140,7 @@ impl Key {
             Key::Char(char) => return char.to_string(),
             Key::Click => "Click",
             Key::DoubleClick => "Double click",
+            Key::CtrlClick => "Ctrl+Click",
             Key::WheelUp => "Wheel up",
             Key::WheelDown => "Wheel down",
             Key::Ctrl(char) => return format!("Ctrl+{}", char.to_ascii_uppercase()),
@@ -366,8 +374,8 @@ pub const KEYMAP: &[Binding] = &[
     show(C::ChatInput, &[K::Esc], A::Back),
     // in the playlist
     show(C::Playlist, &[K::Enter, K::DoubleClick], A::Play),
-    show(C::Playlist, &[K::Char('x')], A::ExtendDown),
-    bind(C::Playlist, &[K::Char('X')], A::ExtendUp),
+    show(C::Playlist, &[K::Char('x'), K::CtrlClick], A::ExtendDown),
+    bind(C::Playlist, &[K::Char('X'), K::CtrlClick], A::ExtendUp),
     show(C::Playlist, &[K::Char('d')], A::Remove),
     bind(C::Playlist, &[K::Char('y')], A::CopyVideos),
     show(C::Playlist, &[K::Char('p')], A::PasteVideos),
@@ -454,8 +462,12 @@ pub const KEYMAP: &[Binding] = &[
         A::AddToPlaylist,
     ),
     show(C::SearchLibrary, &[K::Ctrl('x')], A::ExtendDown),
-    bind(C::SearchLibrary, &[K::ShiftDown], A::ExtendDown),
-    bind(C::SearchLibrary, &[K::ShiftUp], A::ExtendUp),
+    bind(
+        C::SearchLibrary,
+        &[K::ShiftDown, K::CtrlClick],
+        A::ExtendDown,
+    ),
+    bind(C::SearchLibrary, &[K::ShiftUp, K::CtrlClick], A::ExtendUp),
     bind(C::SearchLibrary, &[K::Ctrl('f')], A::ShowFullName),
     bind(C::SearchLibrary, &[K::Up, K::WheelUp], A::MoveUp),
     bind(C::SearchLibrary, &[K::Down, K::WheelDown], A::MoveDown),
@@ -467,8 +479,12 @@ pub const KEYMAP: &[Binding] = &[
     // searching the playlist: every other key is typed
     show(C::SearchPlaylist, &[K::Enter], A::Move),
     show(C::SearchPlaylist, &[K::Ctrl('x')], A::ExtendDown),
-    bind(C::SearchPlaylist, &[K::ShiftDown], A::ExtendDown),
-    bind(C::SearchPlaylist, &[K::ShiftUp], A::ExtendUp),
+    bind(
+        C::SearchPlaylist,
+        &[K::ShiftDown, K::CtrlClick],
+        A::ExtendDown,
+    ),
+    bind(C::SearchPlaylist, &[K::ShiftUp, K::CtrlClick], A::ExtendUp),
     show(C::SearchPlaylist, &[K::Ctrl('d')], A::Remove),
     // before going to a video: at 80 columns the footer cuts the last off
     show(C::SearchPlaylist, &[K::Esc], A::Back),
@@ -486,8 +502,8 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::SearchPlaylist, &[K::End], A::MoveToLast),
     // the recently added videos: Enter leaves them open, to add more
     show(C::Recently, &[K::Enter, K::DoubleClick], A::AddToPlaylist),
-    show(C::Recently, &[K::Char('x')], A::ExtendDown),
-    bind(C::Recently, &[K::Char('X')], A::ExtendUp),
+    show(C::Recently, &[K::Char('x'), K::CtrlClick], A::ExtendDown),
+    bind(C::Recently, &[K::Char('X'), K::CtrlClick], A::ExtendUp),
     step(C::Recently, &[K::Left], &[K::Right], A::ChooseTimespan),
     bind(C::Recently, &[K::Char('f')], A::ShowFullName),
     bind(C::Recently, &[K::Up, K::WheelUp], A::MoveUp),
@@ -614,7 +630,9 @@ mod tests {
     fn no_key_is_bound_twice_in_a_context() {
         for context in Context::iter() {
             let mut bound = HashSet::new();
-            for key in keys(context) {
+            // the click that extends the selection reaches either way, and is
+            // answered without a look into the table
+            for key in keys(context).filter(|key| *key != Key::CtrlClick) {
                 assert!(bound.insert(key), "{key:?} is bound twice in {context:?}");
             }
         }
