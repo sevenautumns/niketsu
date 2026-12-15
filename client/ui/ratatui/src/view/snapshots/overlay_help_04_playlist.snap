@@ -6,21 +6,21 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │ / Part of a name or a key                                               │
 │Playlist─────────────────────────────────────────────────────────────5/16│
-│ > Enter      Play                                                       │
-│   x          Extend selection down                                      │
-│   X          Extend selection up                                        │
-│   d          Remove                                                     │
-│   y          Copy                                                       │
-│   p          Paste                                                      │
-│   r          Reverse selection                                          │
-│   u          Undo                                                       │
-│   U          Redo                                                       │
-│   ?          Help                                                       │
-│   /          Search playlist                                            │
-│   Backspace  Go to playing video                                        │
-│   Ctrl+V     Add from clipboard                                         │
-│   Ctrl+C     Copy name                                                  │
-└─────────────────────────────────────────────────────────────────────────┘
+│ > Enter, Double click  Play                                             │
+│   x                    Extend selection down                            │
+│   X                    Extend selection up                              │
+│   d                    Remove                                           │
+│   y                    Copy                                             │
+│   p                    Paste                                            │
+│   r                    Reverse selection                                │
+│   u                    Undo                                             │
+│   U                    Redo                                             │
+│   ?                    Help                                             │
+│   /                    Search playlist                                  │
+│   Backspace            Go to playing video                              │
+│   Ctrl+V               Add from clipboard                               │
+│   Ctrl+C               Copy name                                        │
+└Shift+Drag: Mark text────────────────────────────────────────────────────┘
  Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
 
 styles, by row and columns
@@ -30,4 +30,4 @@ styles, by row and columns
     4  0..1 fg:Magenta | 70..74 fg:DarkGray | 74..75 fg:Magenta
     5  0..1 fg:Magenta | 2..74 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
  6-18  0..1 fg:Magenta | 74..75 fg:Magenta
-   19  0..75 fg:Magenta
+   19  0..1 fg:Magenta | 1..22 fg:DarkGray | 22..75 fg:Magenta

@@ -25,17 +25,19 @@ use crate::widget::{
 };
 
 /// The line in place of the footer, and above it what fits what is
-/// typed.
-pub(crate) fn draw(frame: &mut Frame, theme: Theme, state: &mut CommandInputWidgetState) {
+/// typed. Says where that is.
+pub(crate) fn draw(frame: &mut Frame, theme: Theme, state: &mut CommandInputWidgetState) -> Rect {
     let area = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(0), Constraint::Length(1)].as_ref())
         .split(frame.area());
 
-    if let Some(list) = state.list_area(frame.area()) {
+    let list = state.list_area(frame.area());
+    if let Some(list) = list {
         frame.render_stateful_widget(CompletionWidget { theme }, list, state);
     }
     frame.render_stateful_widget(CommandInputWidget { theme }, area[1], state);
+    list.unwrap_or_default()
 }
 
 pub struct CommandInputWidget {

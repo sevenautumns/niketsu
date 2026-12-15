@@ -1,13 +1,15 @@
+use std::iter;
+
 use crossterm::event::KeyEvent;
-use niketsu_core::ui::{Action, Listed, TextField, Tone, help_fits, nothing_listed};
+use niketsu_core::ui::{Action, Listed, MARK_TEXT, TextField, Tone, help_fits, nothing_listed};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{Padding, Row, StatefulWidget, Table, TableState, Widget};
 
-use super::nav::Navigate;
+use super::nav::{Drawn, Navigate};
 use super::size::{BORDERS, Span};
-use super::{OverlayWidgetState, TextAreaWrapper, overlay, rule, size};
+use super::{OverlayWidgetState, TextAreaWrapper, note_line, overlay, rule, size};
 use crate::command;
 use crate::keymap::{self, Binding, Context};
 use crate::theme::{CURSOR, Theme};
@@ -46,6 +48,9 @@ pub struct HelpWidgetState {
     filter: TextAreaWrapper,
     /// Whether what is typed goes into the filter.
     filtering: bool,
+    /// Where the filter and the bindings were drawn last.
+    filter_area: Rect,
+    drawn: Drawn,
 }
 
 impl HelpWidgetState {
@@ -55,6 +60,8 @@ impl HelpWidgetState {
             table: TableState::new().with_selected(0),
             filter: TextAreaWrapper::default(),
             filtering: false,
+            filter_area: Rect::default(),
+            drawn: Drawn::default(),
         }
     }
 
@@ -70,6 +77,11 @@ impl HelpWidgetState {
     /// Whether what is typed goes into the filter.
     pub fn filtering(&self) -> bool {
         self.filtering
+    }
+
+    /// Where the filter is.
+    pub fn filter_area(&self) -> Rect {
+        self.filter_area
     }
 
     /// What is typed goes into the filter, behind what it holds.
@@ -148,6 +160,10 @@ impl Navigate for HelpWidgetState {
     fn go_to(&mut self, row: usize) {
         self.table.select(Some(row));
     }
+
+    fn drawn(&self) -> &Drawn {
+        &self.drawn
+    }
 }
 
 impl OverlayWidgetState for HelpWidgetState {
@@ -169,7 +185,7 @@ impl OverlayWidgetState for HelpWidgetState {
 fn keys(binding: &Binding) -> String {
     let typed = binding.context == Context::CommandLine && binding.keys.is_empty();
     match command::signature(binding.action) {
-        (name, parameters) if typed => std::iter::once(name.to_string())
+        (name, parameters) if typed => iter::once(name.to_string())
             .chain(parameters)
             .collect::<Vec<_>>()
             .join(" "),
@@ -219,7 +235,12 @@ impl StatefulWidget for HelpWidget {
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
         let theme = self.theme;
-        let help_block = overlay(Action::OpenHelp.label(), theme);
+        let terminals = format!("{}: {MARK_TEXT}", keymap::MARK_TEXT);
+        let help_block = overlay(Action::OpenHelp.label(), theme).title_bottom(note_line(
+            terminals,
+            Tone::Muted,
+            theme,
+        ));
         let inner = help_block.inner(area);
         let [said_area, filter_area, listed] = Layout::vertical([
             Constraint::Length(said_rows(inner.width)),
@@ -296,14 +317,17 @@ impl StatefulWidget for HelpWidget {
                     .render(filter_area, buf);
             }
         }
+        state.filter_area = filter_area;
+        let inside = block.inner(listed);
         if bindings.is_empty() {
             let (note, tone) = nothing_listed(Listed::Found);
-            let inside = block.inner(listed);
             block.render(listed, buf);
             Line::styled(note, theme.tone(tone)).render(inside, buf);
         } else {
             StatefulWidget::render(table, listed, buf, &mut state.table);
         }
+        let heights = iter::repeat_n(1, bindings.len());
+        state.drawn = Drawn::new(inside, state.table.offset(), heights);
     }
 }
 

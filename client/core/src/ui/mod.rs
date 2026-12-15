@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use arcstr::ArcStr;
 use async_trait::async_trait;
 
@@ -38,6 +40,12 @@ pub const NAME: &str = "niketsu";
 /// What a front end calls the control that bundles the actions that open a
 /// search, where it offers them together: the window's list of searches.
 pub const SEARCHES: &str = "Search";
+
+/// How soon after a click on a row a second one on it makes a double click.
+pub const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+
+/// What a terminal does with a drag that it keeps to itself.
+pub const MARK_TEXT: &str = "Mark text";
 
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]

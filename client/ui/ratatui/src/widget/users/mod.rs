@@ -1,10 +1,12 @@
+use std::iter;
+
 use niketsu_core::ui::{Pane, RoomStatus, Tone, UserRow};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, ListState, ScrollbarState, StatefulWidget};
 
-use super::nav::Navigate;
+use super::nav::{Drawn, Navigate};
 use super::{count_line, note_line, pane, render_scrollbar};
 use crate::theme::{Theme, ThemeWrapper};
 
@@ -22,6 +24,7 @@ pub struct UsersWidgetState {
     room: RoomStatus,
     list_state: ListState,
     vertical_scroll_state: ScrollbarState,
+    drawn: Drawn,
 }
 
 impl UsersWidgetState {
@@ -49,6 +52,10 @@ impl Navigate for UsersWidgetState {
     fn go_to(&mut self, row: usize) {
         self.list_state.select(Some(row));
         self.vertical_scroll_state = self.vertical_scroll_state.position(row);
+    }
+
+    fn drawn(&self) -> &Drawn {
+        &self.drawn
     }
 }
 
@@ -84,12 +91,15 @@ impl StatefulWidget for UsersWidget {
             .title_top(room.right_aligned())
             .title_bottom(count_line(state.rows.len(), theme));
 
+        let inside = block.inner(area);
         let mut users = List::new(users).block(block);
         // the cursor shows while the user is inside the pane
         if self.theme.entered() {
             users = users.highlight_style(theme.cursor());
         }
         StatefulWidget::render(users, area, buf, &mut state.list_state);
+        let heights = iter::repeat_n(1, state.rows.len());
+        state.drawn = Drawn::new(inside, state.list_state.offset(), heights);
 
         let scroll_state = state.vertical_scroll_state.content_length(state.rows.len());
         render_scrollbar(area, buf, scroll_state, state.rows.len());

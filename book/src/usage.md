@@ -29,7 +29,8 @@ niketsu --ui ratatui
 <img src="./images/niketsu_ratatui.png" alt="niketsu in a terminal, in the same room" style="max-width: 100%;"/>
 
 Both show the same room in the same words. The window is worked with the
-mouse, the terminal with keys.
+mouse, the terminal with keys, and [with the mouse](#the-mouse-in-the-terminal)
+where that is quicker.
 
 ## Join a room
 
@@ -202,6 +203,19 @@ have chosen one, it shows what the command takes, like `mv <video>
 fills in the next of them, `Shift+Tab` the one before; `Up` and `Down` bring
 back the lines you typed before. Once you press `Enter`, the bottom row shows
 briefly that the command ran, or why it did not.
+
+## The mouse in the terminal
+
+A click enters a pane and puts the cursor on the row under the pointer. A
+double click plays a video of the playlist, adds what a search found, the
+recently added videos or the saved playlists list, and goes to a video of the
+playlist that you searched for. The wheel moves through the list under the
+pointer, also while you write a message. In an overlay a click goes to a
+field or does an entry of the menu; beside it, it closes the overlay.
+
+While niketsu runs, your terminal selects text with `Shift` held: `Shift` and
+drag. In iTerm2 and the Terminal of macOS it is `Option`. In tmux the mouse
+reaches niketsu only with tmux's own option on: `set -g mouse on`.
 
 ## When something does not work
 

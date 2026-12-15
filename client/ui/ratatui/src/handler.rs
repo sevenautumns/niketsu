@@ -1,4 +1,5 @@
 use ratatui::Frame;
+use ratatui::layout::Rect;
 use ratatui::widgets::{Clear, StatefulWidget};
 
 use crate::command;
@@ -125,10 +126,10 @@ impl OverlayState {
         }
     }
 
-    /// Draws the overlay over the panes.
+    /// Draws the overlay over the panes, and keeps where it lies.
     pub fn render(&self, frame: &mut Frame, app: &mut App) {
         let theme = app.theme();
-        match self {
+        app.overlay_area = match self {
             OverlayState::Login => over(frame, LoginWidget { theme }, &mut app.login_widget_state),
             OverlayState::Settings => over(
                 frame,
@@ -171,19 +172,19 @@ impl OverlayState {
                     frame,
                     FullNameWidget { theme },
                     &mut app.full_name_widget_state,
-                );
+                )
             }
             OverlayState::Help => over(frame, HelpWidget { theme }, &mut app.help_widget_state),
             OverlayState::Command => {
                 command::widget::draw(frame, theme, &mut app.command_input_widget_state)
             }
-        }
+        };
     }
 }
 
 /// Draws `widget` where its state says the overlay lies, over what is
-/// beneath.
-fn over<W>(frame: &mut Frame, widget: W, state: &mut W::State)
+/// beneath, and says where that is.
+fn over<W>(frame: &mut Frame, widget: W, state: &mut W::State) -> Rect
 where
     W: StatefulWidget,
     W::State: OverlayWidgetState,
@@ -191,6 +192,7 @@ where
     let area = state.area(frame.area());
     frame.render_widget(Clear, area);
     frame.render_stateful_widget(widget, area, state);
+    area
 }
 
 #[cfg(test)]

@@ -1,8 +1,9 @@
+use std::iter;
 use std::ops::RangeInclusive;
 
 use niketsu_core::ui::Selection;
 use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 use ratatui::widgets::{HighlightSpacing, List, ListState, ScrollbarState, StatefulWidget};
 
 /// A list with a cursor, of which several rows can be selected.
@@ -21,6 +22,38 @@ pub struct ListNavigationState {
     jumped: bool,
     list_len: usize,
     vertical_scroll_state: ScrollbarState,
+    drawn: Drawn,
+}
+
+/// Where the rows of a list were drawn last: what the pointer is on.
+#[derive(Debug, Default, Clone)]
+pub struct Drawn {
+    area: Rect,
+    /// The row on each line of `area`, from the top, as far as there are
+    /// rows.
+    lines: Vec<usize>,
+}
+
+impl Drawn {
+    /// A list drawn in `area` from the row `offset` on, whose rows are as
+    /// tall as `heights` says. A row that does not fit whole is not drawn.
+    pub fn new(area: Rect, offset: usize, heights: impl IntoIterator<Item = usize>) -> Self {
+        let mut free = usize::from(area.height);
+        let rows = heights.into_iter().enumerate().skip(offset);
+        let lines = rows.map_while(|(row, height)| {
+            free = free.checked_sub(height)?;
+            Some(iter::repeat_n(row, height))
+        });
+        let lines = lines.flatten().collect();
+        Self { area, lines }
+    }
+
+    /// The row drawn at `at`.
+    pub fn row_at(&self, at: Position) -> Option<usize> {
+        let line = at.y.checked_sub(self.area.y)?;
+        let row = self.lines.get(usize::from(line)).copied();
+        row.filter(|_| self.area.contains(at))
+    }
 }
 
 /// How far Page Up and Page Down move the cursor.
@@ -35,6 +68,8 @@ pub trait Navigate {
     fn rows(&self) -> usize;
     /// Puts the cursor on `row`, and the scrollbar with it.
     fn go_to(&mut self, row: usize);
+    /// Where its rows were drawn last.
+    fn drawn(&self) -> &Drawn;
 
     /// Moves the cursor by `rows`, down or with a minus up, as far as the
     /// list goes. A list without a cursor gets it on the first row.
@@ -155,6 +190,7 @@ impl ListNavigationState {
         *self.list_state.offset_mut() = offset;
         // the column of the cursor stays where the cursor is out of sight
         let list = list.highlight_spacing(HighlightSpacing::Always);
+        self.drawn = Drawn::new(area, offset, iter::repeat_n(1, list.len()));
         StatefulWidget::render(list, area, buf, &mut self.list_state);
     }
 }
@@ -172,6 +208,10 @@ impl Navigate for ListNavigationState {
     fn go_to(&mut self, row: usize) {
         self.select(Some(row));
         self.set_vertical_scroll_state();
+    }
+
+    fn drawn(&self) -> &Drawn {
+        &self.drawn
     }
 
     fn up(&mut self) {

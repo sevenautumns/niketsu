@@ -11,13 +11,13 @@ use std::sync::LazyLock;
 use Action as A;
 use Context as C;
 use Key as K;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use niketsu_core::ui::{Action, Pane};
 use strum::{EnumIter, IntoEnumIterator};
 
 use crate::command;
 
-/// A key, or a key held with Ctrl or Shift.
+/// A key, or a key held with Ctrl or Shift, or what the mouse does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Key {
     Up,
@@ -39,7 +39,16 @@ pub enum Key {
     Char(char),
     /// The letter, in lower case, held with Ctrl.
     Ctrl(char),
+    Click,
+    /// A second click on a row soon after the first.
+    DoubleClick,
+    WheelUp,
+    WheelDown,
 }
+
+/// What marks text while the terminal reports the mouse: that is the
+/// terminal's own, and reaches no table.
+pub const MARK_TEXT: &str = "Shift+Drag";
 
 impl Key {
     /// The key of an event of the terminal, if the keymap can name it.
@@ -72,6 +81,26 @@ impl Key {
         Some(key)
     }
 
+    /// What the mouse did, if it is anything here. A double click is told
+    /// from a click by where the first one was.
+    pub const fn of_mouse(event: &MouseEvent) -> Option<Key> {
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => Some(Key::Click),
+            MouseEventKind::ScrollUp => Some(Key::WheelUp),
+            MouseEventKind::ScrollDown => Some(Key::WheelDown),
+            _ => None,
+        }
+    }
+
+    /// Whether it is the mouse's. The help lists what that does, and the
+    /// footer, which is short, does not.
+    const fn is_mouse(self) -> bool {
+        matches!(
+            self,
+            Key::Click | Key::DoubleClick | Key::WheelUp | Key::WheelDown
+        )
+    }
+
     /// What the key is where it is bound to nothing with Shift held: an
     /// arrow moves the cursor either way.
     const fn without_shift(self) -> Option<Key> {
@@ -102,6 +131,10 @@ impl Key {
             Key::Space => "Space",
             Key::Backspace => "Backspace",
             Key::Char(char) => return char.to_string(),
+            Key::Click => "Click",
+            Key::DoubleClick => "Double click",
+            Key::WheelUp => "Wheel up",
+            Key::WheelDown => "Wheel down",
             Key::Ctrl(char) => return format!("Ctrl+{}", char.to_ascii_uppercase()),
         };
         name.to_string()
@@ -221,13 +254,20 @@ pub struct Binding {
 }
 
 impl Binding {
-    /// Its keys as the footer and the help write them, the ones that step
-    /// back first.
+    /// Its keys as the help writes them, the ones that step back first.
     pub fn key_names(&self, separator: &str) -> String {
-        let keys = self.back.iter().chain(self.keys);
-        keys.map(|key| key.name())
-            .collect::<Vec<_>>()
-            .join(separator)
+        self.names(separator, |_| true)
+    }
+
+    /// Its keys as the footer writes them: without what the mouse does.
+    pub fn footer_names(&self) -> String {
+        self.names("/", |key| !key.is_mouse())
+    }
+
+    fn names(&self, separator: &str, shown: fn(&Key) -> bool) -> String {
+        let keys = self.back.iter().chain(self.keys).copied();
+        let names = keys.filter(shown).map(Key::name);
+        names.collect::<Vec<_>>().join(separator)
     }
 
     /// Whether the help says this binding already where it lists
@@ -292,14 +332,14 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Panes, &[K::Right], A::MoveRight),
     show(C::Panes, &[K::Tab], A::FocusNext),
     bind(C::Panes, &[K::ShiftTab], A::FocusPrevious),
-    show(C::Panes, &[K::Enter], A::Open),
+    show(C::Panes, &[K::Enter, K::Click], A::Open),
     show(C::Panes, &[K::Space], A::OpenMenu),
     bind(C::Panes, &[K::Char(':')], A::OpenCommandLine),
     show(C::Panes, &[K::Char('?')], A::OpenHelp),
     show(C::Panes, &[K::Char('q')], A::Quit),
     // in the users
-    bind(C::Users, &[K::Up], A::MoveUp),
-    bind(C::Users, &[K::Down], A::MoveDown),
+    bind(C::Users, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::Users, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::Users, &[K::Tab], A::FocusNext),
     bind(C::Users, &[K::ShiftTab], A::FocusPrevious),
     show(C::Users, &[K::Space], A::OpenMenu),
@@ -307,8 +347,8 @@ pub const KEYMAP: &[Binding] = &[
     show(C::Users, &[K::Char('?')], A::OpenHelp),
     show(C::Users, &[K::Esc], A::Back),
     // in the chat
-    bind(C::Chat, &[K::Up], A::MoveUp),
-    bind(C::Chat, &[K::Down], A::MoveDown),
+    bind(C::Chat, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::Chat, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::Chat, &[K::PageUp], A::PageUp),
     bind(C::Chat, &[K::PageDown], A::PageDown),
     bind(C::Chat, &[K::Home], A::MoveToFirst),
@@ -325,7 +365,7 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::ChatInput, &[K::ShiftTab], A::FocusPrevious),
     show(C::ChatInput, &[K::Esc], A::Back),
     // in the playlist
-    show(C::Playlist, &[K::Enter], A::Play),
+    show(C::Playlist, &[K::Enter, K::DoubleClick], A::Play),
     show(C::Playlist, &[K::Char('x')], A::ExtendDown),
     bind(C::Playlist, &[K::Char('X')], A::ExtendUp),
     show(C::Playlist, &[K::Char('d')], A::Remove),
@@ -341,8 +381,8 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Playlist, &[K::Ctrl('v')], A::AddFromClipboard),
     bind(C::Playlist, &[K::Ctrl('c')], A::CopyName),
     bind(C::Playlist, &[K::Char('f')], A::ShowFullName),
-    bind(C::Playlist, &[K::Up], A::MoveUp),
-    bind(C::Playlist, &[K::Down], A::MoveDown),
+    bind(C::Playlist, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::Playlist, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::Playlist, &[K::PageUp], A::PageUp),
     bind(C::Playlist, &[K::PageDown], A::PageDown),
     bind(C::Playlist, &[K::Home], A::MoveToFirst),
@@ -394,27 +434,31 @@ pub const KEYMAP: &[Binding] = &[
         &[K::Tab],
         A::Complete,
     )),
-    bind(C::LibraryFolders, &[K::Up], A::MoveUp),
-    bind(C::LibraryFolders, &[K::Down], A::MoveDown),
+    bind(C::LibraryFolders, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::LibraryFolders, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::LibraryFolders, &[K::Ctrl('f')], A::ShowFullName),
     show(C::LibraryFolders, &[K::Esc], A::Back),
     // browsing for a folder: the list under the field has the keyboard, and
     // every other key goes back to typing
-    bind(C::FolderBrowser, &[K::Up], A::MoveUp),
-    bind(C::FolderBrowser, &[K::Down], A::MoveDown),
+    bind(C::FolderBrowser, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::FolderBrowser, &[K::Down, K::WheelDown], A::MoveDown),
     show(C::FolderBrowser, &[K::Left], A::MoveLeft),
-    show(C::FolderBrowser, &[K::Right], A::MoveRight),
+    show(C::FolderBrowser, &[K::Right, K::DoubleClick], A::MoveRight),
     show(C::FolderBrowser, &[K::Enter], A::AddLibraryFolder),
     show(C::FolderBrowser, &[K::Esc], A::Back),
     bind(C::FolderBrowser, &[K::Ctrl('f')], A::ShowFullName),
     // searching the library: every other key is typed
-    show(C::SearchLibrary, &[K::Enter], A::AddToPlaylist),
+    show(
+        C::SearchLibrary,
+        &[K::Enter, K::DoubleClick],
+        A::AddToPlaylist,
+    ),
     show(C::SearchLibrary, &[K::Ctrl('x')], A::ExtendDown),
     bind(C::SearchLibrary, &[K::ShiftDown], A::ExtendDown),
     bind(C::SearchLibrary, &[K::ShiftUp], A::ExtendUp),
     bind(C::SearchLibrary, &[K::Ctrl('f')], A::ShowFullName),
-    bind(C::SearchLibrary, &[K::Up], A::MoveUp),
-    bind(C::SearchLibrary, &[K::Down], A::MoveDown),
+    bind(C::SearchLibrary, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::SearchLibrary, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::SearchLibrary, &[K::PageUp], A::PageUp),
     bind(C::SearchLibrary, &[K::PageDown], A::PageDown),
     bind(C::SearchLibrary, &[K::Home], A::MoveToFirst),
@@ -428,32 +472,40 @@ pub const KEYMAP: &[Binding] = &[
     show(C::SearchPlaylist, &[K::Ctrl('d')], A::Remove),
     // before going to a video: at 80 columns the footer cuts the last off
     show(C::SearchPlaylist, &[K::Esc], A::Back),
-    show(C::SearchPlaylist, &[K::Ctrl('j')], A::GoToVideo),
+    show(
+        C::SearchPlaylist,
+        &[K::Ctrl('j'), K::DoubleClick],
+        A::GoToVideo,
+    ),
     bind(C::SearchPlaylist, &[K::Ctrl('f')], A::ShowFullName),
-    bind(C::SearchPlaylist, &[K::Up], A::MoveUp),
-    bind(C::SearchPlaylist, &[K::Down], A::MoveDown),
+    bind(C::SearchPlaylist, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::SearchPlaylist, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::SearchPlaylist, &[K::PageUp], A::PageUp),
     bind(C::SearchPlaylist, &[K::PageDown], A::PageDown),
     bind(C::SearchPlaylist, &[K::Home], A::MoveToFirst),
     bind(C::SearchPlaylist, &[K::End], A::MoveToLast),
     // the recently added videos: Enter leaves them open, to add more
-    show(C::Recently, &[K::Enter], A::AddToPlaylist),
+    show(C::Recently, &[K::Enter, K::DoubleClick], A::AddToPlaylist),
     show(C::Recently, &[K::Char('x')], A::ExtendDown),
     bind(C::Recently, &[K::Char('X')], A::ExtendUp),
     step(C::Recently, &[K::Left], &[K::Right], A::ChooseTimespan),
     bind(C::Recently, &[K::Char('f')], A::ShowFullName),
-    bind(C::Recently, &[K::Up], A::MoveUp),
-    bind(C::Recently, &[K::Down], A::MoveDown),
+    bind(C::Recently, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::Recently, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::Recently, &[K::PageUp], A::PageUp),
     bind(C::Recently, &[K::PageDown], A::PageDown),
     bind(C::Recently, &[K::Home], A::MoveToFirst),
     bind(C::Recently, &[K::End], A::MoveToLast),
     show(C::Recently, &[K::Esc], A::Back),
     // the saved playlists: every other key is typed
-    show(C::SavedPlaylists, &[K::Enter], A::AddToPlaylist),
+    show(
+        C::SavedPlaylists,
+        &[K::Enter, K::DoubleClick],
+        A::AddToPlaylist,
+    ),
     bind(C::SavedPlaylists, &[K::Ctrl('f')], A::ShowFullName),
-    bind(C::SavedPlaylists, &[K::Up], A::MoveUp),
-    bind(C::SavedPlaylists, &[K::Down], A::MoveDown),
+    bind(C::SavedPlaylists, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::SavedPlaylists, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::SavedPlaylists, &[K::PageUp], A::PageUp),
     bind(C::SavedPlaylists, &[K::PageDown], A::PageDown),
     bind(C::SavedPlaylists, &[K::Home], A::MoveToFirst),
@@ -470,8 +522,8 @@ pub const KEYMAP: &[Binding] = &[
     // the help: left by Esc and by the key that opened it
     show(C::Help, &[K::Left, K::ShiftTab], A::FocusPrevious),
     show(C::Help, &[K::Right, K::Tab], A::FocusNext),
-    bind(C::Help, &[K::Up], A::MoveUp),
-    bind(C::Help, &[K::Down], A::MoveDown),
+    bind(C::Help, &[K::Up, K::WheelUp], A::MoveUp),
+    bind(C::Help, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::Help, &[K::PageUp], A::PageUp),
     bind(C::Help, &[K::PageDown], A::PageDown),
     bind(C::Help, &[K::Home], A::MoveToFirst),

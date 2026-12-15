@@ -1,6 +1,6 @@
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use iced::advanced::widget::Operation;
 use iced::mouse::Cursor;
@@ -9,7 +9,7 @@ use iced::{
     Alignment, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, border,
 };
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::ui::{Action, PlaylistRow, Selection, Tone, video_count};
+use niketsu_core::ui::{Action, DOUBLE_CLICK, PlaylistRow, Selection, Tone, video_count};
 use tracing::trace;
 
 use self::message::*;
@@ -22,8 +22,6 @@ use crate::widget::operation::List;
 
 pub mod message;
 
-// TODO make configurable
-pub const MAX_DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(500);
 /// The space between two rows, which the line of a drag is drawn into.
 const BETWEEN_ROWS: f32 = gap::XS;
 /// The middle of something is half of it.
@@ -621,7 +619,7 @@ impl PlaylistWidgetState {
         };
         let soon = matches!(
             self.interaction,
-            FileInteraction::Released(when) if when.elapsed() < MAX_DOUBLE_CLICK_INTERVAL
+            FileInteraction::Released(when) if when.elapsed() < DOUBLE_CLICK
         );
         let again = soon && !extend && self.selection == Selection::at(row);
         self.held = None;

@@ -359,12 +359,10 @@ impl RatatuiView {
 
             Action::MoveUp => match context {
                 C::Panes => self.focus(self.app.current_state().above()),
-                C::FolderBrowser => self.app.media_widget_state.step(Step::Back),
                 _ => self.in_list(context, |list| list.up()),
             },
             Action::MoveDown => match context {
                 C::Panes => self.focus(self.app.current_state().below()),
-                C::FolderBrowser => self.app.media_widget_state.step(Step::Forward),
                 _ => self.in_list(context, |list| list.down()),
             },
             // while browsing, out of the folder listed and into the one
@@ -555,7 +553,7 @@ impl RatatuiView {
 
     /// The name of the row under the cursor of the list where the user is,
     /// whole, as the row shows it where it has the room.
-    fn name_under_cursor(&self, context: Context) -> Option<String> {
+    pub(crate) fn name_under_cursor(&self, context: Context) -> Option<String> {
         let app = &self.app;
         match context {
             Context::Playlist => {
@@ -662,7 +660,7 @@ impl RatatuiView {
 
     /// Does `to` to the list of `context`, if it has one: moves its cursor,
     /// or takes rows into its selection.
-    fn in_list(&mut self, context: Context, to: fn(&mut dyn Navigate)) {
+    pub(crate) fn in_list(&mut self, context: Context, to: impl FnOnce(&mut dyn Navigate)) {
         let app = &mut self.app;
         let list: &mut dyn Navigate = match context {
             Context::Users => &mut app.users_widget_state,
@@ -670,6 +668,7 @@ impl RatatuiView {
             Context::Recently => app.recently_widget_state.nav(),
             Context::Playlist => app.playlist_widget_state.nav(),
             Context::LibraryFolders => app.media_widget_state.nav(),
+            Context::FolderBrowser => &mut app.media_widget_state,
             Context::SearchLibrary => app.browser_search_widget_state.nav(),
             Context::SearchPlaylist => app.playlist_search_widget_state.nav(),
             Context::SavedPlaylists => app.playlist_browser_widget_state.nav(),
@@ -677,7 +676,6 @@ impl RatatuiView {
             Context::Panes
             | Context::ChatInput
             | Context::HelpFilter
-            | Context::FolderBrowser
             | Context::Menu
             | Context::JoinRoom
             | Context::Settings

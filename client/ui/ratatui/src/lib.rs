@@ -7,6 +7,7 @@ mod command;
 mod config;
 mod handler;
 mod keymap;
+mod mouse;
 mod perform;
 #[allow(clippy::disallowed_types, clippy::disallowed_methods)]
 mod theme;
