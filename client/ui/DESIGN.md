@@ -486,9 +486,9 @@ says it once it has answered, not while it looks.
   are also left by the key that opened them, and a key they do not bind
   does nothing there.
 - The mouse does nothing that no key does. A click enters the pane it is
-  on and puts the cursor on the row under it, or on the field of a form;
-  one on an entry of the menu does it, and one on a folder that fits fills
-  it in. A double click does what it does in the window: it plays the
+  on and puts the cursor on the row under it, or on the field of a form,
+  where it turns a switch as well; one on an entry of the menu does it, and
+  one on a folder that fits fills it in. A double click does what it does in the window: it plays the
   video, adds what is under it, or goes to the video found; while a folder
   is browsed for it goes into the folder. A second click counts while it is
   soon after the first (`ui::DOUBLE_CLICK`, for both front ends) and on the

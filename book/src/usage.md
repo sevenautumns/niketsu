@@ -212,7 +212,8 @@ double click plays a video of the playlist, adds what a search found, the
 recently added videos or the saved playlists list, and goes to a video of the
 playlist that you searched for. The wheel moves through the list under the
 pointer, also while you write a message. In an overlay a click goes to a
-field or does an entry of the menu; beside it, it closes the overlay.
+field, turns a switch or does an entry of the menu; beside it, it closes the
+overlay.
 
 While niketsu runs, your terminal selects text with `Shift` held: `Shift` and
 drag. In iTerm2 and the Terminal of macOS it is `Option`. In tmux the mouse

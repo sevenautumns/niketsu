@@ -425,8 +425,16 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Settings, &[K::Down, K::Tab], A::FocusNext),
     field(C::Settings, A::SetRelay),
     field(C::Settings, A::SetPort),
-    show(C::SettingsJoinOnStart, &[K::Space], A::SetJoinOnStart),
-    show(C::SettingsKeepSharing, &[K::Space], A::SetKeepSharing),
+    show(
+        C::SettingsJoinOnStart,
+        &[K::Space, K::Click],
+        A::SetJoinOnStart,
+    ),
+    show(
+        C::SettingsKeepSharing,
+        &[K::Space, K::Click],
+        A::SetKeepSharing,
+    ),
     step(C::SettingsTheme, &[K::Left], &[K::Right], A::ChooseTheme),
     show(C::Settings, &[K::Enter], A::Confirm),
     show(C::Settings, &[K::Ctrl('d')], A::RestoreDefaults),

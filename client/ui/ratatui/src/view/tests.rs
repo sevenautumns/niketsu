@@ -2557,6 +2557,9 @@ async fn a_click_on_an_entry_of_the_menu_or_on_a_field_goes_there() {
     tui.click_on(SCREEN, Action::ChooseTheme.label());
     assert_eq!(tui.context(), Context::SettingsTheme);
     assert_eq!(saved_themes(), [""; 0], "it is gone to, and stays");
+    tui.click_on(SCREEN, Action::SetKeepSharing.label());
+    let turned = settings(&config(), |settings| settings.auto_share = true);
+    assert_eq!(tui.asked(), [turned], "a switch is turned");
     tui.press(KeyCode::Esc);
 
     tui.press(KeyCode::Char(' '));
