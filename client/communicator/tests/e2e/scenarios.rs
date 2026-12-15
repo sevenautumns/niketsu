@@ -7,7 +7,7 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::stream::ReadError;
 use niketsu_core::ui;
 
-use crate::harness::{Peer, Relay, eventually};
+use crate::harness::{Nat, Peer, Relay, eventually};
 
 /// What a viewer is told when the stream its player reads fails.
 const STREAM_FAILED: &str = "The stream of the video failed";
@@ -43,6 +43,20 @@ async fn two_peers_meet_in_a_room() {
         })
         .await;
     }
+}
+
+/// Between two NATs a hole punch only gets through to the port the relay saw
+/// the other peer at. Peers on one machine also meet without it, so the
+/// scenario asks whether the punch went there, in both directions.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hole_punch_goes_to_the_port_a_nat_opened() {
+    let relay = Relay::start();
+    let (alices, bobs) = (Nat::before(&relay).await, Nat::before(&relay).await);
+    let _alice = Peer::join(&alices.relay, "alice", &[]).hosting().await;
+    let _bob = Peer::join(&bobs.relay, "bob", &[]);
+
+    eventually("bob punches to alice's NAT", || alices.knocked()).await;
+    eventually("alice punches to bob's NAT", || bobs.knocked()).await;
 }
 
 /// A peer with the wrong password is told so once and stays out of the

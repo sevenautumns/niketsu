@@ -11,7 +11,10 @@ use libp2p::identity::Keypair;
 use libp2p::multiaddr::Protocol;
 use libp2p::request_response::{self, OutboundRequestId, ProtocolSupport, ResponseChannel};
 use libp2p::swarm::behaviour::toggle::Toggle;
-use libp2p::swarm::{ConnectionError, ConnectionId, NetworkBehaviour, Swarm, SwarmEvent};
+use libp2p::swarm::{
+    ConnectionError, ConnectionId, FromSwarm, NetworkBehaviour, NewExternalAddrCandidate, Swarm,
+    SwarmEvent,
+};
 use libp2p::{
     Multiaddr, PeerId, StreamProtocol, dcutr, identify, mdns, noise, ping, relay, tcp, yamux,
 };
@@ -298,10 +301,15 @@ pub(crate) trait Role: Send {
         debug!(?event, "Handling event from swarm");
         use BehaviourEvent::*;
         use FileShareBehaviourEvent as F;
+        use TransportBehaviourEvent as T;
         match event {
             SwarmEvent::Behaviour(FileShare(F::RequestResponse(e))) => {
                 self.session().fs_req_resp_event(e)
             }
+            SwarmEvent::Behaviour(Transport(T::Identify(identify::Event::Received {
+                info,
+                ..
+            }))) => self.session().net.swarm.seen_at(&info.observed_addr),
             SwarmEvent::ConnectionEstablished {
                 peer_id,
                 connection_id,
@@ -329,6 +337,12 @@ pub(crate) trait Role: Send {
 /// Shorthands for what the session asks of its swarm's behaviours.
 pub(super) trait SwarmExt {
     fn auth(&mut self) -> &mut auth::AuthBehaviour;
+    /// Has hole punches aim at `observed`, where another peer saw this one.
+    ///
+    /// Behind a NAT that changes ports this is the only address a punch gets
+    /// through to. Identify offers it with the port of a listener in place
+    /// of the NAT's (as of libp2p-identify 0.48.0; re-check when upgrading).
+    fn seen_at(&mut self, observed: &Multiaddr);
     fn send_file_response(
         &mut self,
         channel: ResponseChannel<FileShareResponseResult>,
@@ -339,6 +353,12 @@ pub(super) trait SwarmExt {
 impl SwarmExt for Swarm<Behaviour> {
     fn auth(&mut self) -> &mut auth::AuthBehaviour {
         &mut self.behaviour_mut().transport.auth
+    }
+
+    fn seen_at(&mut self, observed: &Multiaddr) {
+        let candidate = NewExternalAddrCandidate { addr: observed };
+        let dcutr = &mut self.behaviour_mut().transport.dcutr;
+        dcutr.on_swarm_event(FromSwarm::NewExternalAddrCandidate(candidate));
     }
 
     fn send_file_response(

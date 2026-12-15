@@ -171,6 +171,9 @@ impl Setup {
                     }),
                 )) => {
                     debug!(%observed_addr, %peer_id, "Relay identified");
+                    // before a circuit opens, which takes the addresses known
+                    // by then
+                    self.swarm.seen_at(&observed_addr);
                     self.swarm
                         .auth()
                         .initiate(peer_id, self.room.clone(), self.password.clone());
