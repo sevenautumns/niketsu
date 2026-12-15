@@ -4589,22 +4589,11 @@ name = "niketsu"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "arcstr",
- "chrono",
- "clap",
- "clap_complete",
- "clap_mangen",
+ "futures",
  "niketsu-communicator",
  "niketsu-core",
- "niketsu-iced",
- "niketsu-mpv",
- "niketsu-ratatui",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "strum",
  "tokio",
- "tracing",
+ "typed-builder",
 ]
 
 [[package]]
@@ -4673,6 +4662,28 @@ dependencies = [
  "whoami",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
+]
+
+[[package]]
+name = "niketsu-desktop"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "arcstr",
+ "chrono",
+ "clap",
+ "clap_complete",
+ "clap_mangen",
+ "niketsu",
+ "niketsu-iced",
+ "niketsu-mpv",
+ "niketsu-ratatui",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "strum",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

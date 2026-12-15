@@ -3,7 +3,7 @@ use strum::Display;
 use tracing::Level;
 
 #[derive(Parser, Debug)]
-#[command(author, version, about, long_about = None)]
+#[command(name = "niketsu", author, version, about, long_about = None)]
 pub struct Args {
     /// Run in a window (iced) or in the terminal (ratatui)
     #[arg(value_enum, short, long, default_value_t = UI::default())]

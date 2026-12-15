@@ -23,16 +23,16 @@ jobs:
           - aarch64-linux
           - x86_64-linux
         package:
-          - niketsu-client
+          - niketsu-desktop
         isMain:
           - ${{ contains(github.ref, 'main') }}
         exclude:
           - target: aarch64-linux
-            package: niketsu-client
+            package: niketsu-desktop
             isMain: false
         include:
           - target: x86_64-linux
-            package: niketsu-client-windows
+            package: niketsu-desktop-windows
     steps:
       - uses: actions/checkout@v7
       - name: Install Nix
@@ -48,10 +48,10 @@ jobs:
       - name: Run build
         run: nix build .#packages.${{ matrix.target }}.${{ matrix.package }} --fallback
       - name: Rename
-        if: ${{ matrix.package == 'niketsu-client-windows' }}
+        if: ${{ matrix.package == 'niketsu-desktop-windows' }}
         run: mkdir out && cp result out/x86_64-${{ matrix.package }}.zip
       - uses: actions/upload-artifact@v7
-        if: ${{ matrix.package == 'niketsu-client-windows' }}
+        if: ${{ matrix.package == 'niketsu-desktop-windows' }}
         with:
           name: nightly-client-windows
           path: out/*

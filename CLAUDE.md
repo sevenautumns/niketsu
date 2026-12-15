@@ -4,7 +4,7 @@ Notes for working in this repo. Only things that aren't already obvious from `ls
 
 ## What this is
 
-niketsu — mpv-based video sync between peers over libp2p. Cargo workspace: client binary, relay-server binary, mdbook docs.
+niketsu — mpv-based video sync between peers over libp2p. Cargo workspace: the library `niketsu` (room, network, what the UI shows), the desktop binary built on it, relay-server binary, mdbook docs.
 
 ## Build / dev environment — Nix
 
@@ -16,12 +16,12 @@ Common commands:
 
 ```bash
 cargo build --release                      # everything
-cargo build --release --bin niketsu        # client only
+cargo build --release --bin niketsu        # desktop client only
 cargo build --release --bin niketsu-relay
 cargo nextest run                          # tests (CI uses nextest)
 cargo insta review                         # look at and accept changed TUI screen snapshots
 treefmt                                    # rustfmt + nixfmt across the tree — use this instead of `cargo fmt`
-nix build .#niketsu-client
+nix build .#niketsu-desktop
 nix build .#niketsu-relay
 nix flake check                            # what CI runs (clippy lives here)
 ```
@@ -39,7 +39,8 @@ This is a **jj-colocated** repo: `.jj` and `.git` exist side by side. Either too
 ## Workspace layout
 
 ```
-client/                       niketsu (binary; wires everything together; entry: src/main.rs)
+client/                       niketsu-desktop (the binary `niketsu`: mpv, a UI and the user's files on the library; entry: src/main.rs)
+client/niketsu/               niketsu (the library: core + communicator behind `Niketsu::builder()`, re-exports what a platform needs)
 client/core/                  niketsu-core: traits, CoreModel, the event loop
 client/communicator/          niketsu-communicator: libp2p (one ordered stream per member to the host, request-response for file chunks, relay, QUIC/TCP)
 client/player/mpv/            niketsu-mpv: libmpv FFI; reads other peers' files through mpv's stream callbacks
@@ -54,6 +55,7 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 
 ## Architecture — the non-obvious bits
 
+- **`Niketsu::builder()` is the one way to start niketsu** (`client/niketsu/src/lib.rs`). It makes the chunk routes, the communicator and the video provider, and gives a `UiModel` and a future. A platform hands in its player, file database and savers. The library makes no tokio runtime and asks for no thread, and nothing of the desktop (mpv, iced, ratatui, clap, Cocoa) may be in its tree: `cargo tree -p niketsu -e normal`. `CoreBuilder` is for the tests of core and communicator.
 - **The room state is a value the core owns** (`RoomState` in `client/core/src/room/state.rs`: playlist, selected video, timeline, users). Nothing asks the player what the room's video, position or play state is; the player is an output device that reports only what its own user did.
 - **A core is the authority or a follower** (`Role` in `client/core/src/room.rs`). The authority (the room's host, or a core in no room) runs `RoomState::apply(peer, intent, now)`, which holds every rule of the room, and publishes the result. A follower sends its intent and takes the host's state once the host has handled it (`User.handled`); it never applies its own intent. Both bring player, UI and sharing in line through the one `CoreModel::follow`.
 - **Time is a parameter in pure code.** `apply` and `Timeline` take `now` (`tokio::time::Instant`); only event handlers read the clock. Test room rules as plain values next to the code, not through the dance harness.
@@ -91,7 +93,7 @@ The rules that most often get broken:
 
 Four checks hold this up. The TUI's screens are snapshots (`client/ui/ratatui/src/view/tests.rs`, `insta`): a change to a screen fails until its snapshot is reviewed and committed. `client/core/tests/vocabulary.rs` fails on a string, or a doc comment `niketsu --help` is written from, that says a word of DESIGN.md §4's "Never say" column or of the further words of §8; it excuses no file. Each UI crate has a `clippy.toml` that bans literal colours, and in iced the button styles that show a state: only `theme.rs` (TUI) and `styling.rs` (iced) name one. The iced window is tested without a window (`client/ui/iced/src/tests.rs`, `iced_test`): a click or a key goes into its laid-out view, and the test reads what core is asked for. That checks what the window does and says, not how it looks.
 
-To look at the TUI without mpv or a relay: `cargo run -p niketsu --no-default-features --features ratatui --example ratatui` (mock core). Set `XDG_CONFIG_HOME` to a scratch directory first — the UI writes its theme there. The iced window runs on the same mock core with `--features iced --example iced`, and on a scene that holds still with `--example iced_scene` (`SCENE=room|sharing|stream|alone|start`); it writes `iced.toml` there when its theme or its split changes. `--features ratatui --example ratatui_scene` shows the TUI on the same scene, from the one module both take it from (`client/examples/scene/mod.rs`); the book's screenshots are taken from the two. Inside tmux, set it in the session's own command (`tmux new-session -d … "env XDG_CONFIG_HOME=… cargo run …"`): a tmux server that is already running does not pass on the environment of the shell that asks for the session.
+To look at the TUI without mpv or a relay: `cargo run -p niketsu-desktop --no-default-features --features ratatui --example ratatui` (mock core). Set `XDG_CONFIG_HOME` to a scratch directory first — the UI writes its theme there. The iced window runs on the same mock core with `--features iced --example iced`, and on a scene that holds still with `--example iced_scene` (`SCENE=room|sharing|stream|alone|start`); it writes `iced.toml` there when its theme or its split changes. `--features ratatui --example ratatui_scene` shows the TUI on the same scene, from the one module both take it from (`client/examples/scene/mod.rs`); the book's screenshots are taken from the two. Inside tmux, set it in the session's own command (`tmux new-session -d … "env XDG_CONFIG_HOME=… cargo run …"`): a tmux server that is already running does not pass on the environment of the shell that asks for the session.
 
 ## Code style
 

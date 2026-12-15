@@ -1,6 +1,6 @@
 use anyhow::Result;
 use core_mock::CoreMock;
-use niketsu_core::config::Config;
+use niketsu::config::Config;
 use niketsu_ratatui::RatatuiUI;
 
 #[path = "../core_mock.rs"]

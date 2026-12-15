@@ -5,15 +5,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Local;
-use niketsu_core::config::Config;
-use niketsu_core::file_database::{FileEntry, FileStore};
-use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::room::{History, UserList};
-use niketsu_core::ui::{
+use niketsu::config::Config;
+use niketsu::file_database::{FileEntry, FileStore};
+use niketsu::playlist::{Playlist, Video};
+use niketsu::room::{History, UserList};
+use niketsu::ui::{
     MessageLevel, MessageSource, PlayerMessageInner, PlaylistStep, RoomStatus, UiModel, UiState,
     UserInterfaceEvent, channel,
 };
-use niketsu_core::user::UserStatus;
+use niketsu::user::UserStatus;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::watch;
 use tracing::info;

@@ -1,9 +1,15 @@
 [package]
-name = "niketsu"
+name = "niketsu-desktop"
 version = "0.1.0"
 edition = "2024"
 authors = ["Sven Friedrich <sven@autumnal.de>"]
 license = "Apache-2.0"
+
+[[bin]]
+name = "niketsu"
+path = "src/main.rs"
+# its page would take the place of the library's
+doc = false
 
 [features]
 default = ["iced", "ratatui"]
@@ -12,9 +18,8 @@ ratatui = ["dep:niketsu-ratatui"]
 
 
 [dependencies]
-niketsu-core.path = "core"
+niketsu.path = "niketsu"
 niketsu-mpv.path = "player/mpv"
-niketsu-communicator.path = "communicator"
 niketsu-iced = { path = "ui/iced", optional = true }
 niketsu-ratatui = { path = "ui/ratatui", optional = true }
 anyhow.workspace = true

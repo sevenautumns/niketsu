@@ -3,6 +3,7 @@ members = [
   "client", 
   "client/communicator",
   "client/core",
+  "client/niketsu",
   "client/player/mpv",
   "client/ui/iced",
   "client/ui/ratatui",

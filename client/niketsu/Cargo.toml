@@ -1,0 +1,17 @@
+[package]
+name = "niketsu"
+version = "0.1.0"
+edition = "2024"
+authors = ["Sven Friedrich <sven@autumnal.de>"]
+license = "Apache-2.0"
+description = "Video synchronization between peers, without a player or a user interface"
+
+[dependencies]
+niketsu-core.path = "../core"
+niketsu-communicator.path = "../communicator"
+anyhow.workspace = true
+futures = "0.3"
+typed-builder = "0.23"
+
+[dev-dependencies]
+tokio.workspace = true

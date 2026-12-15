@@ -84,13 +84,13 @@
       in
       rec {
         packages = {
-          default = packages.niketsu-client;
-          niketsu-client = naersk-lib.buildPackage rec {
+          default = packages.niketsu-desktop;
+          niketsu-desktop = naersk-lib.buildPackage {
             name = "niketsu";
             version = VERSION;
             root = ./.;
-            cargoBuildOptions = lib.concat [ "-p ${name}" ];
-            cargoTestOptions = lib.concat [ "-p ${name}" ];
+            cargoBuildOptions = lib.concat [ "-p niketsu-desktop" ];
+            cargoTestOptions = lib.concat [ "-p niketsu-desktop" ];
             nativeBuildInputs = with pkgs; [
               cmake
               pkg-config
@@ -115,13 +115,13 @@
                 '';
             };
           };
-          niketsu-client-windows = naersk-lib.buildPackage rec {
+          niketsu-desktop-windows = naersk-lib.buildPackage {
             name = "niketsu";
             version = VERSION;
             root = ./.;
             CARGO_BUILD_TARGET = windows-rust.rustcTarget;
-            cargoBuildOptions = lib.concat [ "-p ${name}" ];
-            cargoTestOptions = lib.concat [ "-p ${name}" ];
+            cargoBuildOptions = lib.concat [ "-p niketsu-desktop" ];
+            cargoTestOptions = lib.concat [ "-p niketsu-desktop" ];
             buildInputs = with pkgs.pkgsCross.mingwW64.windows; [
               mingw_w64_pthreads
               pthreads
@@ -157,7 +157,7 @@
           };
         };
         devShells.default = pkgs.mkShell {
-          inputsFrom = [ packages.niketsu-client ];
+          inputsFrom = [ packages.niketsu-desktop ];
           LD_LIBRARY_PATH = lib.optionalString isLinux (lib.makeLibraryPath libraries);
           # the tests of the iced window lay it out in software, whatever
           # graphics the machine has

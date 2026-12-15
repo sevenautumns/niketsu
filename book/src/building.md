@@ -82,7 +82,7 @@ All you need, conveniently packed into one shell.
 Want even more control? Utilize our `flake.nix` to tailor your build.
 
 - **Relay-Server**: `nix build .#niketsu-relay`
-- **Client**: `nix build .#niketsu-client`
+- **Client**: `nix build .#niketsu-desktop`
 
 <br>
 <hr>
