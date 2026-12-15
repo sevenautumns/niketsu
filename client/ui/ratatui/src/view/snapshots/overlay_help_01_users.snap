@@ -6,14 +6,14 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │ / Part of a name or a key                                               │
 │Users────────────────────────────────────────────────────────────────2/16│
-│ > Up, Wheel up      Move up                                             │
-│   Down, Wheel down  Move down                                           │
-│   Tab               Next                                                │
-│   Shift+Tab         Previous                                            │
-│   Space             Menu                                                │
-│   :                 Command line                                        │
-│   ?                 Help                                                │
-│   Esc               Back                                                │
+│ > Up, Wheel up        Move up                                           │
+│   Down, Wheel down    Move down                                         │
+│   Tab                 Next                                              │
+│   Shift+Tab           Previous                                          │
+│   Space, Right click  Menu                                              │
+│   :                   Command line                                      │
+│   ?                   Help                                              │
+│   Esc                 Back                                              │
 │                                                                         │
 │                                                                         │
 │                                                                         │

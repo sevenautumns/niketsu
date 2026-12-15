@@ -495,6 +495,9 @@ says it once it has answered, not while it looks.
   same name: the list may have changed. A click beside an overlay is Back
   and does nothing to what is beneath, as beside a modal of the window; on
   the footer it does nothing.
+- A right click opens the menu in the pane under it, with the cursor on the
+  row: in every pane, also where a message is typed and Space is a letter.
+  A row that is selected stays so, with the others, as in the window.
 - A click on the line of the help that names its tab turns to the next one,
   and on the left half of it to the one before.
 - The wheel moves the cursor of the list under the pointer by a row, and the

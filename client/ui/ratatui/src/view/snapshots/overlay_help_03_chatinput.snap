@@ -6,11 +6,11 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │ / Part of a name or a key                                               │
 │Message──────────────────────────────────────────────────────────────4/16│
-│ > Enter      Send message                                               │
-│   Tab        Next                                                       │
-│   Shift+Tab  Previous                                                   │
-│   Esc        Back                                                       │
-│                                                                         │
+│ > Enter        Send message                                             │
+│   Tab          Next                                                     │
+│   Shift+Tab    Previous                                                 │
+│   Right click  Menu                                                     │
+│   Esc          Back                                                     │
 │                                                                         │
 │                                                                         │
 │                                                                         │

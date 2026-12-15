@@ -6,18 +6,18 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │ / Part of a name or a key                                               │
 │Chat─────────────────────────────────────────────────────────────────3/16│
-│ > Up, Wheel up      Move up                                             │
-│   Down, Wheel down  Move down                                           │
-│   Page Up           Move up a page                                      │
-│   Page Down         Move down a page                                    │
-│   Home              Move to first                                       │
-│   End               Move to last                                        │
-│   Tab               Next                                                │
-│   Shift+Tab         Previous                                            │
-│   Space             Menu                                                │
-│   :                 Command line                                        │
-│   ?                 Help                                                │
-│   Esc               Back                                                │
+│ > Up, Wheel up        Move up                                           │
+│   Down, Wheel down    Move down                                         │
+│   Page Up             Move up a page                                    │
+│   Page Down           Move down a page                                  │
+│   Home                Move to first                                     │
+│   End                 Move to last                                      │
+│   Tab                 Next                                              │
+│   Shift+Tab           Previous                                          │
+│   Space, Right click  Menu                                              │
+│   :                   Command line                                      │
+│   ?                   Help                                              │
+│   Esc                 Back                                              │
 │                                                                         │
 │                                                                         │
 └Shift+Drag: Mark text────────────────────────────────────────────────────┘

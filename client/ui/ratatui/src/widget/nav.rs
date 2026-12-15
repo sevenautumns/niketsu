@@ -68,6 +68,10 @@ pub trait Navigate {
     fn rows(&self) -> usize;
     /// Puts the cursor on `row`, and the scrollbar with it.
     fn go_to(&mut self, row: usize);
+    /// Whether `row` is one that something would be done to.
+    fn selects(&self, row: usize) -> bool {
+        self.cursor() == Some(row)
+    }
     /// Where its rows were drawn last.
     fn drawn(&self) -> &Drawn;
 
@@ -149,11 +153,6 @@ impl ListNavigationState {
         self.selection.rows(self.list_len)
     }
 
-    /// Whether `row` is in the selection.
-    pub fn selects(&self, row: usize) -> bool {
-        self.selection.contains(row)
-    }
-
     /// The row under the cursor.
     pub fn selected(&self) -> Option<usize> {
         self.selection.cursor()
@@ -213,6 +212,10 @@ impl Navigate for ListNavigationState {
     fn go_to(&mut self, row: usize) {
         self.select(Some(row));
         self.set_vertical_scroll_state();
+    }
+
+    fn selects(&self, row: usize) -> bool {
+        self.selection.contains(row)
     }
 
     fn drawn(&self) -> &Drawn {

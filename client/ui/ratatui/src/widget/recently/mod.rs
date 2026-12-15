@@ -10,7 +10,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{List, ListItem, StatefulWidget, Widget};
 
 use super::cut::{self, behind_cursor};
-use super::nav::ListNavigationState;
+use super::nav::{ListNavigationState, Navigate};
 use super::size::Span;
 use super::{
     OverlayWidgetState, count_line, cut_off_line, note_line, overlay, render_nothing_listed,

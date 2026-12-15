@@ -45,6 +45,7 @@ pub enum Key {
     /// A click with Ctrl held, or with Shift where the terminal passes
     /// that on: most keep it, to mark text.
     CtrlClick,
+    RightClick,
     WheelUp,
     WheelDown,
 }
@@ -93,6 +94,7 @@ impl Key {
                 Some(Key::CtrlClick)
             }
             MouseEventKind::Down(MouseButton::Left) => Some(Key::Click),
+            MouseEventKind::Down(MouseButton::Right) => Some(Key::RightClick),
             MouseEventKind::ScrollUp => Some(Key::WheelUp),
             MouseEventKind::ScrollDown => Some(Key::WheelDown),
             _ => None,
@@ -104,7 +106,12 @@ impl Key {
     const fn is_mouse(self) -> bool {
         matches!(
             self,
-            Key::Click | Key::DoubleClick | Key::CtrlClick | Key::WheelUp | Key::WheelDown
+            Key::Click
+                | Key::DoubleClick
+                | Key::CtrlClick
+                | Key::RightClick
+                | Key::WheelUp
+                | Key::WheelDown
         )
     }
 
@@ -141,6 +148,7 @@ impl Key {
             Key::Click => "Click",
             Key::DoubleClick => "Double click",
             Key::CtrlClick => "Ctrl+Click",
+            Key::RightClick => "Right click",
             Key::WheelUp => "Wheel up",
             Key::WheelDown => "Wheel down",
             Key::Ctrl(char) => return format!("Ctrl+{}", char.to_ascii_uppercase()),
@@ -350,7 +358,7 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Users, &[K::Down, K::WheelDown], A::MoveDown),
     bind(C::Users, &[K::Tab], A::FocusNext),
     bind(C::Users, &[K::ShiftTab], A::FocusPrevious),
-    show(C::Users, &[K::Space], A::OpenMenu),
+    show(C::Users, &[K::Space, K::RightClick], A::OpenMenu),
     bind(C::Users, &[K::Char(':')], A::OpenCommandLine),
     show(C::Users, &[K::Char('?')], A::OpenHelp),
     show(C::Users, &[K::Esc], A::Back),
@@ -363,7 +371,7 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Chat, &[K::End], A::MoveToLast),
     bind(C::Chat, &[K::Tab], A::FocusNext),
     bind(C::Chat, &[K::ShiftTab], A::FocusPrevious),
-    show(C::Chat, &[K::Space], A::OpenMenu),
+    show(C::Chat, &[K::Space, K::RightClick], A::OpenMenu),
     bind(C::Chat, &[K::Char(':')], A::OpenCommandLine),
     show(C::Chat, &[K::Char('?')], A::OpenHelp),
     show(C::Chat, &[K::Esc], A::Back),
@@ -371,6 +379,7 @@ pub const KEYMAP: &[Binding] = &[
     show(C::ChatInput, &[K::Enter], A::SendMessage),
     bind(C::ChatInput, &[K::Tab], A::FocusNext),
     bind(C::ChatInput, &[K::ShiftTab], A::FocusPrevious),
+    bind(C::ChatInput, &[K::RightClick], A::OpenMenu),
     show(C::ChatInput, &[K::Esc], A::Back),
     // in the playlist
     show(C::Playlist, &[K::Enter, K::DoubleClick], A::Play),
@@ -397,7 +406,7 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Playlist, &[K::End], A::MoveToLast),
     bind(C::Playlist, &[K::Tab], A::FocusNext),
     bind(C::Playlist, &[K::ShiftTab], A::FocusPrevious),
-    bind(C::Playlist, &[K::Space], A::OpenMenu),
+    bind(C::Playlist, &[K::Space, K::RightClick], A::OpenMenu),
     bind(C::Playlist, &[K::Char(':')], A::OpenCommandLine),
     show(C::Playlist, &[K::Esc], A::Back),
     // the menu: left by Esc and by the key that opened it

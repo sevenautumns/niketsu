@@ -2510,6 +2510,30 @@ async fn a_click_with_ctrl_held_selects_up_to_the_row_either_way() {
 }
 
 #[tokio::test]
+async fn a_right_click_opens_the_menu_where_it_is_and_keeps_what_is_selected() {
+    let mut tui = Tui::in_room().await;
+    let panes = Panes::of(SCREEN);
+    let right = MouseEventKind::Down(MouseButton::Right);
+    tui.click_on(panes.playlist, FIRST)
+        .press(KeyCode::Char('x'));
+    for (reach, selected) in [(PLAYING, 0..=1), (THIRD, 2..=2)] {
+        let at = place(&mut tui, panes.playlist, reach);
+        tui.mouse(right, at);
+        assert_eq!(tui.context(), Context::Menu);
+        tui.press(KeyCode::Esc);
+        assert_eq!(tui.context(), Context::Playlist);
+        let playlist = &mut tui.view.app.playlist_widget_state;
+        assert_eq!(playlist.nav().selection_range(), Some(selected));
+    }
+
+    // on a pane that has no row there
+    tui.mouse(right, panes.chat_input.as_position());
+    assert_eq!(tui.context(), Context::Menu);
+    tui.press(KeyCode::Esc);
+    assert_eq!(tui.context(), Context::ChatInput);
+}
+
+#[tokio::test]
 async fn a_click_beside_an_overlay_leaves_it_and_does_nothing_beneath() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('/'));

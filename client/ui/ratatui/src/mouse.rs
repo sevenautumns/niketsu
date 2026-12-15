@@ -101,7 +101,10 @@ impl RatatuiView {
 
         let name = self.name_under_cursor(context);
         let again = last.is_some_and(|(when, list, before)| {
-            when.elapsed() < DOUBLE_CLICK && list == context && Some(before) == name
+            key == Key::Click
+                && when.elapsed() < DOUBLE_CLICK
+                && list == context
+                && Some(before) == name
         });
         let key = match again {
             true => Key::DoubleClick,
@@ -117,8 +120,9 @@ impl RatatuiView {
 
     /// Puts the user where they clicked: into the pane, and on the row or
     /// the field at `at`. Says where that is, or nothing where there is
-    /// neither. An entry of the menu is done at once, and so is a click that
-    /// extends the selection: no key reaches as far.
+    /// neither; a right click asks for neither. An entry of the menu is done
+    /// at once, and so is a click that extends the selection: no key reaches
+    /// as far.
     fn go_there(&mut self, context: Context, at: Position, key: Key) -> Option<Context> {
         use Context as C;
         let app = &mut self.app;
@@ -162,13 +166,15 @@ impl RatatuiView {
                 let mut on_row = false;
                 self.in_list(context, |list| match list.drawn().row_at(at) {
                     Some(row) if key == Key::CtrlClick => list.extend_to(row),
+                    // what is selected stays so, as in the window
+                    Some(row) if key == Key::RightClick && list.selects(row) => {}
                     Some(row) => {
                         list.go_to(row);
                         on_row = true;
                     }
                     None => {}
                 });
-                on_row.then_some(context)
+                (on_row || key == Key::RightClick).then_some(context)
             }
         }
     }

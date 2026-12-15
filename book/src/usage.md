@@ -210,11 +210,11 @@ briefly that the command ran, or why it did not.
 A click enters a pane and puts the cursor on the row under the pointer. A
 double click plays a video of the playlist, adds what a search found, the
 recently added videos or the saved playlists list, and goes to a video of the
-playlist that you searched for. The wheel moves through the list under the
-pointer, also while you write a message. In an overlay a click goes to a
-field, turns a switch or does an entry of the menu; beside it, it closes the
-overlay. In the help a click on the line that names a tab turns to the next,
-or, on its left half, to the one before.
+playlist that you searched for. A right click opens the menu. The wheel moves
+through the list under the pointer, also while you write a message. In an
+overlay a click goes to a field, turns a switch or does an entry of the menu;
+beside it, it closes the overlay. In the help a click on the line that names a
+tab turns to the next, or, on its left half, to the one before.
 
 While niketsu runs, your terminal selects text with `Shift` held: `Shift` and
 drag. In iTerm2 and the Terminal of macOS it is `Option`. In tmux the mouse
