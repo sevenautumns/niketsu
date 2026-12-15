@@ -80,9 +80,21 @@ impl RatatuiView {
     /// of the list, where a key goes round, and enters no pane: the chat can
     /// be read while a message is written.
     fn scroll(&mut self, at: Position, rows: isize) {
-        if let Some(context) = self.under(at) {
-            self.in_list(context, |list| list.go_by(rows));
-        }
+        let Some(context) = self.under(at) else {
+            return;
+        };
+        // a cursor that is hidden until its pane is entered goes on from
+        // the edge of what shows, or the list would not move until it is there
+        let hides = matches!(context, Context::Users | Context::Chat);
+        let hidden = hides && self.app.context() != context;
+        self.in_list(context, |list| match hidden {
+            true => {
+                if let Some(row) = list.drawn().beyond(rows < 0, list.rows()) {
+                    list.go_to(row);
+                }
+            }
+            false => list.go_by(rows),
+        });
     }
 
     fn click(&mut self, at: Position, key: Key) {

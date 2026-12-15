@@ -54,6 +54,15 @@ impl Drawn {
         let row = self.lines.get(usize::from(line)).copied();
         row.filter(|_| self.area.contains(at))
     }
+
+    /// The row past the last one drawn, or with `up` past the first, of a
+    /// list of `rows` rows.
+    pub fn beyond(&self, up: bool, rows: usize) -> Option<usize> {
+        match up {
+            true => self.lines.first()?.checked_sub(1),
+            false => Some(self.lines.last()? + 1).filter(|row| *row < rows),
+        }
+    }
 }
 
 /// How far Page Up and Page Down move the cursor.

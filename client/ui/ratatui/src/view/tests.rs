@@ -2573,6 +2573,29 @@ async fn the_wheel_moves_the_list_under_the_pointer_and_stops_at_its_ends() {
 }
 
 #[tokio::test]
+async fn the_wheel_scrolls_a_chat_that_is_not_entered_at_once_and_back() {
+    let mut tui = Tui::in_room().await;
+    let chat = Panes::of(SCREEN).chat;
+    let turn = |tui: &mut Tui, turn| {
+        tui.mouse(turn, chat.as_position());
+        tui.pane(|panes| panes.chat)
+    };
+    for n in 0..SCREEN.height.into() {
+        let line = format!("number {n:02}");
+        let line = message(0, MessageSource::Room, MessageLevel::Normal, &line);
+        tui.core.player_message(line);
+        tui.published().await;
+    }
+    let newest = tui.pane(|panes| panes.chat);
+    assert!(newest.contains("number 41"));
+    let above = turn(&mut tui, MouseEventKind::ScrollUp);
+    assert!(!above.contains("number 41"), "{above}");
+    let back = turn(&mut tui, MouseEventKind::ScrollDown);
+    assert_eq!(back, newest);
+    assert_eq!(turn(&mut tui, MouseEventKind::ScrollDown), newest);
+}
+
+#[tokio::test]
 async fn a_click_on_an_entry_of_the_menu_or_on_a_field_goes_there() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(' '));

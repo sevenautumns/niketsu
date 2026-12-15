@@ -503,7 +503,9 @@ says it once it has answered, not while it looks.
 - The wheel moves the cursor of the list under the pointer by a row, and the
   list follows; it stops at the first and the last row, where Up and Down
   go round. It enters no pane, so that the chat can be read while a
-  message is written.
+  message is written. Where the cursor does not show, in the chat and the
+  users that are not entered, it goes on from the edge of what shows: every
+  turn scrolls.
 - The terminal is asked for clicks and the wheel, not for the moves of the
   pointer, and gets its mouse back when niketsu ends. Meanwhile it selects
   text with Shift held, which the frame of the help says.
