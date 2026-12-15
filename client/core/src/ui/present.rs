@@ -494,6 +494,8 @@ pub enum LineError {
     NotParted,
     /// No video of the playlist has this name.
     NoVideo(String),
+    /// This is nothing to add: neither a URL nor the name of a video.
+    NotAVideo(String),
     /// No library folder has this name.
     NoFolder(String),
     /// No theme has this name.
@@ -517,6 +519,9 @@ impl LineError {
             LineError::NotParted => "Put a name with a space in double quotes.".to_string(),
             LineError::NoVideo(typed) => {
                 format!("There is no video called \"{typed}\" in the playlist.")
+            }
+            LineError::NotAVideo(typed) => {
+                format!("This is neither a URL nor the name of a video: \"{typed}\".")
             }
             LineError::NoFolder(typed) => {
                 format!("There is no library folder called \"{typed}\".")
@@ -831,6 +836,7 @@ mod tests {
         let errors = [
             LineError::NoAction(typed()),
             LineError::NoVideo(typed()),
+            LineError::NotAVideo(typed()),
             LineError::NoFolder(typed()),
             LineError::NoTheme(typed()),
             LineError::NoTimespan(typed()),

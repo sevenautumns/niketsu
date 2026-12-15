@@ -20,7 +20,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use futures::future::BoxFuture;
@@ -1696,8 +1696,8 @@ async fn a_picked_video_stays_picked_where_the_playlist_moves_it() {
 async fn a_video_from_outside_lands_at_the_end_with_none_picked() {
     let mut window = Window::in_room().await;
     // a file dropped on the window, by its name
-    let dropped = AddVideo::file(&PathBuf::from("/downloads/Dropped.mkv")).expect("a name");
-    window.send(dropped).await;
+    let dropped = Video::of_file(Path::new("/downloads/Dropped.mkv")).expect("a video");
+    window.send(AddVideo(dropped)).await;
     assert_eq!(
         window.asked_playlist(),
         [FIRST, PLAYING, THIRD, NOT_IN_LIBRARY, "Dropped.mkv"]

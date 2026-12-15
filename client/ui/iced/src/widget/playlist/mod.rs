@@ -220,8 +220,8 @@ impl<'a> PlaylistWidget<'a> {
     ) {
         match &self.state.interaction {
             FileInteraction::PressingExternal => {
-                if let Some(video) = file.as_deref().and_then(AddVideo::file) {
-                    shell.publish(video.into());
+                if let Some(video) = file.as_deref().and_then(Video::of_file) {
+                    shell.publish(AddVideo(video).into());
                 }
                 shell.publish(Interaction(FileInteraction::None).into());
             }

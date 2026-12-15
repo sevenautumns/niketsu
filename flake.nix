@@ -94,18 +94,24 @@
             nativeBuildInputs = with pkgs; [
               cmake
               pkg-config
+              makeWrapper
               rustPlatform.bindgenHook
             ];
-            buildInputs = with pkgs; [ yt-dlp ] ++ libraries;
+            buildInputs = libraries;
             C_INCLUDE_PATH = "$C_INCLUDE_PATH:${pkgs.mpv}/include";
             # the window asks the desktop portal for a folder through
             # libdbus, which rfd loads at run time: the binary finds it
-            # itself, not only by way of mpv's pulseaudio
+            # itself, not only by way of mpv's pulseaudio. Last, the wrapper
+            # gives mpv a yt-dlp for web streams, behind the user's own, which
+            # may be newer
             overrideMain = old: {
               postFixup =
                 (old.postFixup or "")
                 + lib.optionalString isLinux ''
                   patchelf --add-rpath ${lib.makeLibraryPath [ pkgs.dbus ]} $out/bin/niketsu
+                ''
+                + ''
+                  wrapProgram $out/bin/niketsu --suffix PATH : ${lib.makeBinPath [ pkgs.yt-dlp ]}
                 '';
             };
           };

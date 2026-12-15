@@ -182,6 +182,16 @@ playlist** the **Saved playlists**. Every other action's title is its label.
 with nothing selected, at the end.** This holds for search, paste, file drop
 and saved playlists. Only a drag puts a video where it is dropped.
 
+**The library holds what mpv plays, video and audio**: the files of the
+library folders whose names end as mpv's own lists of them say, in any
+case, and in a few endings those leave out
+(`niketsu_core::file_database::is_playable`). Subtitles, pictures and the
+rest are not listed, and nothing says so. **What is pasted is added when it
+is a URL or such a name** (`Video::named`), without the spaces around it,
+and a file dropped on the window when its name is one (`Video::of_file`);
+anything else adds nothing and says nothing. What others add to the
+playlist is not judged.
+
 **A search that has added what it found has done its part and closes**:
 the search of the library and the saved playlists, in both front ends.
 The recently added videos stay, to add more of them. **A search opens anew**,
@@ -530,7 +540,8 @@ says it once it has answered, not while it looks.
   of the keys, as one tile of the prompt and what it says: in the tone
   `Good` with the line, for less than a second; or in `Warning` with why
   it did not run, for two seconds, in core's words (`LineError`): no command of that name, a
-  parameter not given, a quote not closed, or what it names not there.
+  parameter not given, a quote not closed, what it names not there, or a
+  video to add that is none (`Video::named`, as for a paste).
   The chat is not told.
 
 ## 8. Copy

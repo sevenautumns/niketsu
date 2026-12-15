@@ -46,7 +46,9 @@ enter the same room whenever it starts, without being asked.
 
 ## Library
 
-Your library is the videos niketsu found in your library folders. Add a folder
+Your library is the videos niketsu found in your library folders: the files,
+audio too, whose names end in what mpv plays, like `.mkv`, `.mp4` or `.flac`.
+Subtitles, pictures and other files are left out. Add a folder
 under **Library folders** in the settings (**Choose library folders** in the
 terminal's menu, `folders` on its command line); niketsu scans it at once.
 **Rescan library** scans again after you have added or moved videos.
@@ -85,8 +87,8 @@ playing video.
 - **Open saved playlist** lists the playlists niketsu saved from your rooms, each
   by its room and when it was saved, with the videos it holds. **Add to playlist**
   adds all videos of the one you chose.
-- A name or a URL in the clipboard is added by pasting it. A URL is played by
-  mpv directly, so it needs no file.
+- The name of a video or a URL in the clipboard is added by pasting it; any
+  other text is not. A URL is played by mpv directly, so it needs no file.
 - **Play** plays a video for the room, **Remove** takes it off the playlist.
 - **Search playlist** finds a video of the playlist by a part of its name,
   and **Go to video** moves to it. **Go to playing video** moves to the one

@@ -2,8 +2,6 @@
 //! the pointer is on, where the dragged ones were dropped, which one came
 //! from outside.
 
-use std::path::Path;
-
 use iced::Task;
 use iced::widget::Id;
 use iced::widget::scrollable::AbsoluteOffset;
@@ -84,18 +82,6 @@ impl MessageHandler for Dragged {
 /// or URL out of the clipboard.
 #[derive(Debug, Clone)]
 pub struct AddVideo(pub Video);
-
-impl AddVideo {
-    pub fn named(name: &str) -> Self {
-        Self(Video::from(name))
-    }
-
-    /// The video a file is, by the name of the file.
-    pub fn file(path: &Path) -> Option<Self> {
-        let name = path.file_name()?.to_str()?;
-        Some(Self::named(name))
-    }
-}
 
 impl MessageHandler for AddVideo {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {

@@ -77,7 +77,10 @@ impl RatatuiView {
                     .ok_or(LineError::NoPosition(second.clone()))?;
                 self.move_to(&video, to - 1);
             }
-            Action::AddToPlaylist => self.add_below_cursor(vec![Video::from(value.as_str())]),
+            Action::AddToPlaylist => {
+                let video = Video::named(&value).ok_or(LineError::NotAVideo(value.clone()))?;
+                self.add_below_cursor(vec![video]);
+            }
             Action::AddLibraryFolder => {
                 let mut folders = self.model.config.get_inner().media_dirs;
                 if let Some(folder) = folder_to_add(&value, &folders) {
