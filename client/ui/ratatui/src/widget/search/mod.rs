@@ -198,7 +198,6 @@ where
             })
             .collect();
         let search_list = List::new(search_result)
-            .block(rule)
             .highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 
@@ -206,7 +205,8 @@ where
         state
             .input_field
             .render(input, buf, theme, state.field, true);
-        state.nav_state.render(search_list, found, buf);
+        rule.render(found, buf);
+        state.nav_state.render(search_list, rows, buf);
         // a search that has answered and found nothing says so
         if filtered_files == 0 && state.current_result.is_some() {
             render_nothing_listed(Listed::Found, rows, buf, theme);

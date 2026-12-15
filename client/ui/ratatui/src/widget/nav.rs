@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 use niketsu_core::ui::Selection;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::widgets::{List, ListState, ScrollbarState, StatefulWidget};
+use ratatui::widgets::{HighlightSpacing, List, ListState, ScrollbarState, StatefulWidget};
 
 /// A list with a cursor, of which several rows can be selected.
 ///
@@ -41,7 +41,7 @@ pub trait Navigate {
 
 impl ListNavigationState {
     pub fn set_vertical_scroll_state(&mut self) {
-        if let Some(i) = self.selected() {
+        if let Some(i) = self.selection.reach() {
             self.vertical_scroll_state = self.vertical_scroll_state.position(i);
         }
     }
@@ -88,15 +88,27 @@ impl ListNavigationState {
         self.selection.move_to(index);
     }
 
-    /// Draws `list` with the cursor where the selection has it.
+    /// Draws `list`, a line for each row and no frame around them, with the
+    /// cursor where the selection has it. It is scrolled to the row the
+    /// selection reaches to, where a key moved or which it took in, as in
+    /// the window: the cursor itself may be out of sight then.
     pub fn render(&mut self, list: List, area: Rect, buf: &mut Buffer) {
-        self.list_state.select(self.selected());
-        StatefulWidget::render(list, area, buf, &mut self.list_state);
-        // ratatui keeps the cursor on a row the list it draws has, and off
-        // a list without rows: the selection follows
-        if self.list_state.selected() != self.selected() {
-            self.selection.move_to(self.list_state.selected());
+        // the cursor is on a row the list has, and on none without rows
+        let last = list.len().checked_sub(1);
+        if self.selected() > last {
+            self.selection.move_to(last);
         }
+        let rows = usize::from(area.height).max(1);
+        let mut offset = self.list_state.offset();
+        if let Some(reach) = self.selection.reach().min(last) {
+            offset = offset.clamp((reach + 1).saturating_sub(rows), reach);
+        }
+        let seen = |cursor: &usize| (offset..offset + rows).contains(cursor);
+        self.list_state.select(self.selected().filter(seen));
+        *self.list_state.offset_mut() = offset;
+        // the column of the cursor stays where the cursor is out of sight
+        let list = list.highlight_spacing(HighlightSpacing::Always);
+        StatefulWidget::render(list, area, buf, &mut self.list_state);
     }
 }
 
@@ -223,5 +235,26 @@ mod tests {
         assert_eq!(list.selected(), Some(1));
         list.render(List::new(Vec::<&str>::new()), area, &mut buf);
         assert_eq!(list.selected(), None);
+    }
+
+    #[test]
+    fn a_list_scrolls_to_the_row_taken_into_the_selection() {
+        let mut list = list(5);
+        let drawn = |list: &mut ListNavigationState| {
+            let mut buf = Buffer::empty(Rect::new(0, 0, 3, 2));
+            let rows = List::new(["a", "b", "c", "d", "e"]).highlight_symbol("> ");
+            list.render(rows, buf.area, &mut buf);
+            buf
+        };
+        list.down();
+        assert_eq!(drawn(&mut list), Buffer::with_lines(["  a", "> b"]));
+        list.extend_down();
+        assert_eq!(drawn(&mut list), Buffer::with_lines(["> b", "  c"]));
+        list.extend_down();
+        assert_eq!(drawn(&mut list), Buffer::with_lines(["  c", "  d"]));
+        list.extend_up();
+        assert_eq!(drawn(&mut list), Buffer::with_lines(["  a", "  b"]));
+        list.up();
+        assert_eq!(drawn(&mut list), Buffer::with_lines(["  b", "> c"]));
     }
 }

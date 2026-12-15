@@ -502,7 +502,9 @@ says it once it has answered, not while it looks.
   `Accent`. A name too long for the row is cut (§7) so that the `!` is
   read: the cell free after the `…` is the one before the `!`. Under the
   cursor the `!` keeps its `Warning`, on the cursor's ground.
-- A scrollbar is drawn only when the content overflows.
+- A list scrolls to the row a key moved its cursor to or took into the
+  selection, as the window's do, and so does its scrollbar, which is drawn
+  only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says
   what the action under the cursor does. A tab says a key once: a binding

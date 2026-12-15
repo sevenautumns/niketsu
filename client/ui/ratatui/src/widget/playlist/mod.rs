@@ -4,7 +4,7 @@ use niketsu_core::ui::{Pane, PlaylistRow, not_in_library_note, sharing_note};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{List, ListItem, StatefulWidget};
+use ratatui::widgets::{List, ListItem, StatefulWidget, Widget};
 
 use super::cut::{self, cells};
 use super::nav::ListNavigationState;
@@ -163,9 +163,11 @@ impl StatefulWidget for PlaylistWidget {
             .collect();
 
         let playlist_len = playlist.len();
-        let list = List::new(playlist).block(block).highlight_symbol(CURSOR);
+        let list = List::new(playlist).highlight_symbol(CURSOR);
 
-        state.nav_state.render(list, area, buf);
+        let rows = block.inner(area);
+        block.render(area, buf);
+        state.nav_state.render(list, rows, buf);
 
         let scroll_state = state
             .nav_state
