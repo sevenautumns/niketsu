@@ -165,15 +165,16 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
             .iter()
             .cloned()
             .chain(std::iter::once(FileEntry::new(
-                format!("file{i}"),
-                PathBuf::from(format!("/folder/file{i}")),
+                format!("file{i}.mkv"),
+                PathBuf::from(format!("/folder/file{i}.mkv")),
                 None,
             )));
         self.file_database = FileStore::from_iter(iter);
     }
 
     fn change_playlist(&mut self, i: usize) {
-        self.playlist.push(Video::from(format!("file{i}").as_str()));
+        self.playlist
+            .push(Video::from(format!("file{i}.mkv").as_str()));
     }
 
     fn change_user_list(&mut self, i: usize) {

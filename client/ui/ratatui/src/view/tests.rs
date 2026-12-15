@@ -1629,6 +1629,7 @@ async fn a_line_that_names_nothing_its_action_is_done_to_says_so() {
         ("rm Lost Episode.mkv", lost()),
         ("goto Lost Episode.mkv", lost()),
         ("mv Lost Episode.mkv 2", lost()),
+        ("add notes.txt", LineError::NotAVideo("notes.txt".into())),
         ("rmfolder /nowhere", LineError::NoFolder("/nowhere".into())),
         ("theme Mauve", LineError::NoTheme("Mauve".into())),
         ("span fortnight", LineError::NoTimespan("fortnight".into())),

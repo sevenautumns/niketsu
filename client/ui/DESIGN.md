@@ -540,7 +540,8 @@ says it once it has answered, not while it looks.
   of the keys, as one tile of the prompt and what it says: in the tone
   `Good` with the line, for less than a second; or in `Warning` with why
   it did not run, for two seconds, in core's words (`LineError`): no command of that name, a
-  parameter not given, a quote not closed, or what it names not there.
+  parameter not given, a quote not closed, what it names not there, or a
+  video to add that is none (`Video::named`, as for a paste).
   The chat is not told.
 
 ## 8. Copy
