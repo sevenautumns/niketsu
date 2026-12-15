@@ -7,7 +7,7 @@ use niketsu_core::ui::{Action, Listed, Timespan, Tone, recently_added};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Rect, Size};
 use ratatui::text::Line;
-use ratatui::widgets::{List, ListItem, StatefulWidget};
+use ratatui::widgets::{List, ListItem, StatefulWidget, Widget};
 
 use super::cut::{self, behind_cursor};
 use super::nav::ListNavigationState;
@@ -105,7 +105,6 @@ impl RecentlyWidgetState {
 
     delegate! {
         to self.nav_state {
-            pub fn increase_selection_offset(&mut self);
             pub fn selected(&self) -> Option<usize>;
             pub fn select(&mut self, index: Option<usize>);
         }
@@ -146,11 +145,11 @@ impl StatefulWidget for RecentlyWidget {
             .collect();
 
         let video_list = List::new(recently_added)
-            .block(block)
             .highlight_symbol(CURSOR)
             .highlight_style(theme.cursor());
 
-        state.nav_state.render(video_list, area, buf);
+        block.render(area, buf);
+        state.nav_state.render(video_list, rows, buf);
         if state.len() == 0 {
             render_nothing_listed(Listed::RecentlyAdded, rows, buf, theme);
         }

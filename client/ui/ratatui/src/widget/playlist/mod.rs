@@ -4,7 +4,7 @@ use niketsu_core::ui::{Pane, PlaylistRow, not_in_library_note, sharing_note};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{List, ListItem, StatefulWidget};
+use ratatui::widgets::{List, ListItem, StatefulWidget, Widget};
 
 use super::cut::{self, cells};
 use super::nav::ListNavigationState;
@@ -43,13 +43,13 @@ impl PlaylistWidgetState {
 
     pub fn jump_to_playing_video(&mut self) {
         if let Some(index) = self.rows.iter().position(|row| row.playing) {
-            self.select(Some(index));
+            self.nav_state.jump_to(index);
         }
     }
 
     pub fn jump_to_video(&mut self, video: &Video) {
         if let Some(index) = self.playlist.find(video) {
-            self.select(Some(index));
+            self.nav_state.jump_to(index);
         }
     }
 
@@ -87,8 +87,6 @@ impl PlaylistWidgetState {
 
     delegate! {
         to self.nav_state {
-            pub fn reset_offset(&mut self);
-            pub fn increase_selection_offset(&mut self);
             pub fn selected(&self) -> Option<usize>;
             pub fn select(&mut self, index: Option<usize>);
         }
@@ -165,9 +163,11 @@ impl StatefulWidget for PlaylistWidget {
             .collect();
 
         let playlist_len = playlist.len();
-        let list = List::new(playlist).block(block).highlight_symbol(CURSOR);
+        let list = List::new(playlist).highlight_symbol(CURSOR);
 
-        state.nav_state.render(list, area, buf);
+        let rows = block.inner(area);
+        block.render(area, buf);
+        state.nav_state.render(list, rows, buf);
 
         let scroll_state = state
             .nav_state

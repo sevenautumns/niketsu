@@ -655,9 +655,10 @@ impl PlaylistWidgetState {
         self.interaction = interaction;
     }
 
-    /// Takes the video below the picked ones in as well.
-    pub fn extend(&mut self) {
-        self.selection.extend(self.playlist.len());
+    /// Takes a video next to the picked ones in as well: `by` does, and is
+    /// told how many the playlist has.
+    pub fn extend(&mut self, by: fn(&mut Selection, usize)) {
+        by(&mut self.selection, self.playlist.len());
         self.moved_by_key();
     }
 

@@ -254,7 +254,8 @@ impl StatefulWidget for MediaDirWidget {
 
         let count = format!("{}", state.media_paths.len());
         let block = rule(count, theme).padding(Padding::left(1));
-        let width = behind_cursor(block.inner(folders));
+        let rows = block.inner(folders);
+        let width = behind_cursor(rows);
         let media_dirs: Vec<ListItem> = state
             .media_paths
             .iter()
@@ -269,7 +270,6 @@ impl StatefulWidget for MediaDirWidget {
             false => theme.cursor(),
         };
         let media_path_list = List::new(media_dirs)
-            .block(block)
             .highlight_style(cursor)
             .highlight_symbol(CURSOR);
 
@@ -277,7 +277,8 @@ impl StatefulWidget for MediaDirWidget {
         state
             .input_field
             .render(input, buf, theme, TextField::LibraryFolder, true);
-        state.nav_state.render(media_path_list, folders, buf);
+        block.render(folders, buf);
+        state.nav_state.render(media_path_list, rows, buf);
         if !state.fitting.is_empty() {
             render_fitting(state, fitting, buf, theme);
         }

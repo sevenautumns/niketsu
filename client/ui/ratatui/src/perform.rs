@@ -144,7 +144,9 @@ impl RatatuiView {
                 C::Playlist => {
                     if let Some((first, last)) = self.app.playlist_widget_state.yank_clipboard() {
                         self.model.remove_videos(first..=last);
-                        self.app.playlist_widget_state.reset_offset();
+                        // on what followed them, from whichever end the
+                        // selection grew
+                        self.app.playlist_widget_state.select(Some(first));
                     }
                 }
                 C::SearchPlaylist => {
@@ -194,19 +196,8 @@ impl RatatuiView {
                     self.add_below_cursor(vec![video]);
                 }
             }
-            Action::ExtendSelection => match context {
-                C::Playlist => self.app.playlist_widget_state.increase_selection_offset(),
-                C::Recently => self.app.recently_widget_state.increase_selection_offset(),
-                C::SearchLibrary => {
-                    let search = &mut self.app.browser_search_widget_state;
-                    search.increase_selection_offset();
-                }
-                C::SearchPlaylist => {
-                    let search = &mut self.app.playlist_search_widget_state;
-                    search.increase_selection_offset();
-                }
-                _ => {}
-            },
+            Action::ExtendDown => self.in_list(context, |list| list.extend_down()),
+            Action::ExtendUp => self.in_list(context, |list| list.extend_up()),
             Action::SearchPlaylist => {
                 self.app.open(OverlayState::PlaylistSearch);
                 self.app.search_playlist("".to_string());
@@ -669,7 +660,8 @@ impl RatatuiView {
         self.hover_highlight();
     }
 
-    /// Moves the cursor of the list of `context`, if it has one.
+    /// Does `to` to the list of `context`, if it has one: moves its cursor,
+    /// or takes rows into its selection.
     fn in_list(&mut self, context: Context, to: fn(&mut dyn Navigate)) {
         let app = &mut self.app;
         let list: &mut dyn Navigate = match context {

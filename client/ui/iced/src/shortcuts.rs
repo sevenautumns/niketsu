@@ -76,6 +76,7 @@ impl Key {
 
     pub const UP: Key = Key::plain(Code::Up);
     pub const DOWN: Key = Key::plain(Code::Down);
+    pub const SHIFT_UP: Key = Key::plain(Code::Up).shift();
     pub const SHIFT_DOWN: Key = Key::plain(Code::Down).shift();
     pub const ENTER: Key = Key::plain(Code::Enter);
     pub const ESC: Key = Key::plain(Code::Esc);
@@ -323,6 +324,7 @@ const fn also(section: Section, inputs: &'static [Input], action: Action) -> Bin
 
 const UP: Input = I::Key(Key::UP);
 const DOWN: Input = I::Key(Key::DOWN);
+const SHIFT_UP: Input = I::Key(Key::SHIFT_UP);
 const SHIFT_DOWN: Input = I::Key(Key::SHIFT_DOWN);
 const ENTER: Input = I::Key(Key::ENTER);
 const ESC: Input = I::Key(Key::ESC);
@@ -376,8 +378,9 @@ pub const BINDINGS: &[Binding] = &[
     also(
         S::SearchLibrary,
         &[SHIFT_DOWN, I::ShiftClick],
-        A::ExtendSelection,
+        A::ExtendDown,
     ),
+    also(S::SearchLibrary, &[SHIFT_UP, I::ShiftClick], A::ExtendUp),
     also(S::SearchLibrary, &[UP], A::MoveUp),
     also(S::SearchLibrary, &[DOWN], A::MoveDown),
     also(S::SearchLibrary, &[FULL_NAME], A::ShowFullName),
@@ -388,8 +391,9 @@ pub const BINDINGS: &[Binding] = &[
     also(
         S::RecentlyAdded,
         &[SHIFT_DOWN, I::ShiftClick],
-        A::ExtendSelection,
+        A::ExtendDown,
     ),
+    also(S::RecentlyAdded, &[SHIFT_UP, I::ShiftClick], A::ExtendUp),
     also(S::RecentlyAdded, &[UP], A::MoveUp),
     also(S::RecentlyAdded, &[DOWN], A::MoveDown),
     also(S::RecentlyAdded, &[FULL_NAME], A::ShowFullName),
@@ -410,11 +414,8 @@ pub const BINDINGS: &[Binding] = &[
     also(S::Playlist, &[I::DoubleClick], A::Play),
     also(S::Playlist, &[DEL], A::Remove),
     also(S::Playlist, &[I::Drag], A::Move),
-    also(
-        S::Playlist,
-        &[SHIFT_DOWN, I::ShiftClick],
-        A::ExtendSelection,
-    ),
+    also(S::Playlist, &[SHIFT_DOWN, I::ShiftClick], A::ExtendDown),
+    also(S::Playlist, &[SHIFT_UP, I::ShiftClick], A::ExtendUp),
     also(S::Playlist, &[PASTE], A::AddFromClipboard),
     also(S::Playlist, &[UP], A::MoveUp),
     also(S::Playlist, &[DOWN], A::MoveDown),
@@ -783,7 +784,7 @@ mod tests {
         );
         assert_eq!(
             lookup(Place::Search(Search::Recent), Key::SHIFT_DOWN, all),
-            Some(Action::ExtendSelection)
+            Some(Action::ExtendDown)
         );
     }
 }

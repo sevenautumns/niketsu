@@ -396,9 +396,10 @@ impl SearchState {
         self.last_click = None;
     }
 
-    /// Takes the found video below the selected ones in as well.
-    pub fn extend(&mut self) {
-        self.selection.extend(self.results.len());
+    /// Takes a found video next to the selected ones in as well: `by` does,
+    /// and is told how many were found.
+    pub fn extend(&mut self, by: fn(&mut Selection, usize)) {
+        by(&mut self.selection, self.results.len());
         self.last_click = None;
     }
 

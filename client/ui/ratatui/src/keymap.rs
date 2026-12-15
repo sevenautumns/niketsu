@@ -17,11 +17,13 @@ use strum::{EnumIter, IntoEnumIterator};
 
 use crate::command;
 
-/// A key, or a key held with Ctrl.
+/// A key, or a key held with Ctrl or Shift.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Key {
     Up,
     Down,
+    ShiftUp,
+    ShiftDown,
     Left,
     Right,
     PageUp,
@@ -44,6 +46,8 @@ impl Key {
     pub fn of(event: &KeyEvent) -> Option<Key> {
         let held = |modifier| event.modifiers.contains(modifier);
         let key = match event.code {
+            KeyCode::Up if held(KeyModifiers::SHIFT) => Key::ShiftUp,
+            KeyCode::Down if held(KeyModifiers::SHIFT) => Key::ShiftDown,
             KeyCode::Up => Key::Up,
             KeyCode::Down => Key::Down,
             KeyCode::Left => Key::Left,
@@ -68,11 +72,23 @@ impl Key {
         Some(key)
     }
 
+    /// What the key is where it is bound to nothing with Shift held: an
+    /// arrow moves the cursor either way.
+    const fn without_shift(self) -> Option<Key> {
+        match self {
+            Key::ShiftUp => Some(Key::Up),
+            Key::ShiftDown => Some(Key::Down),
+            _ => None,
+        }
+    }
+
     /// The key as the footer and the help write it.
     pub fn name(self) -> String {
         let name = match self {
             Key::Up => "Up",
             Key::Down => "Down",
+            Key::ShiftUp => "Shift+Up",
+            Key::ShiftDown => "Shift+Down",
             Key::Left => "Left",
             Key::Right => "Right",
             Key::PageUp => "Page Up",
@@ -310,13 +326,16 @@ pub const KEYMAP: &[Binding] = &[
     show(C::ChatInput, &[K::Esc], A::Back),
     // in the playlist
     show(C::Playlist, &[K::Enter], A::Play),
-    show(C::Playlist, &[K::Char('x')], A::ExtendSelection),
+    show(C::Playlist, &[K::Char('x')], A::ExtendDown),
+    bind(C::Playlist, &[K::Char('X')], A::ExtendUp),
     show(C::Playlist, &[K::Char('d')], A::Remove),
     bind(C::Playlist, &[K::Char('y')], A::CopyVideos),
     show(C::Playlist, &[K::Char('p')], A::PasteVideos),
     bind(C::Playlist, &[K::Char('r')], A::ReverseSelection),
     bind(C::Playlist, &[K::Char('u')], A::UndoPlaylistChange),
     bind(C::Playlist, &[K::Char('U')], A::RedoPlaylistChange),
+    // before the search: at 80 columns the footer has no room for both
+    show(C::Playlist, &[K::Char('?')], A::OpenHelp),
     show(C::Playlist, &[K::Char('/')], A::SearchPlaylist),
     bind(C::Playlist, &[K::Backspace], A::GoToPlaying),
     bind(C::Playlist, &[K::Ctrl('v')], A::AddFromClipboard),
@@ -332,7 +351,6 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::Playlist, &[K::ShiftTab], A::FocusPrevious),
     bind(C::Playlist, &[K::Space], A::OpenMenu),
     bind(C::Playlist, &[K::Char(':')], A::OpenCommandLine),
-    show(C::Playlist, &[K::Char('?')], A::OpenHelp),
     show(C::Playlist, &[K::Esc], A::Back),
     // the menu: left by Esc and by the key that opened it
     bind(C::Menu, &[K::Char('l')], A::JoinRoom),
@@ -391,7 +409,9 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::FolderBrowser, &[K::Ctrl('f')], A::ShowFullName),
     // searching the library: every other key is typed
     show(C::SearchLibrary, &[K::Enter], A::AddToPlaylist),
-    show(C::SearchLibrary, &[K::Ctrl('x')], A::ExtendSelection),
+    show(C::SearchLibrary, &[K::Ctrl('x')], A::ExtendDown),
+    bind(C::SearchLibrary, &[K::ShiftDown], A::ExtendDown),
+    bind(C::SearchLibrary, &[K::ShiftUp], A::ExtendUp),
     bind(C::SearchLibrary, &[K::Ctrl('f')], A::ShowFullName),
     bind(C::SearchLibrary, &[K::Up], A::MoveUp),
     bind(C::SearchLibrary, &[K::Down], A::MoveDown),
@@ -402,8 +422,12 @@ pub const KEYMAP: &[Binding] = &[
     show(C::SearchLibrary, &[K::Esc], A::Back),
     // searching the playlist: every other key is typed
     show(C::SearchPlaylist, &[K::Enter], A::Move),
-    show(C::SearchPlaylist, &[K::Ctrl('x')], A::ExtendSelection),
+    show(C::SearchPlaylist, &[K::Ctrl('x')], A::ExtendDown),
+    bind(C::SearchPlaylist, &[K::ShiftDown], A::ExtendDown),
+    bind(C::SearchPlaylist, &[K::ShiftUp], A::ExtendUp),
     show(C::SearchPlaylist, &[K::Ctrl('d')], A::Remove),
+    // before going to a video: at 80 columns the footer cuts the last off
+    show(C::SearchPlaylist, &[K::Esc], A::Back),
     show(C::SearchPlaylist, &[K::Ctrl('j')], A::GoToVideo),
     bind(C::SearchPlaylist, &[K::Ctrl('f')], A::ShowFullName),
     bind(C::SearchPlaylist, &[K::Up], A::MoveUp),
@@ -412,10 +436,10 @@ pub const KEYMAP: &[Binding] = &[
     bind(C::SearchPlaylist, &[K::PageDown], A::PageDown),
     bind(C::SearchPlaylist, &[K::Home], A::MoveToFirst),
     bind(C::SearchPlaylist, &[K::End], A::MoveToLast),
-    show(C::SearchPlaylist, &[K::Esc], A::Back),
     // the recently added videos: Enter leaves them open, to add more
     show(C::Recently, &[K::Enter], A::AddToPlaylist),
-    show(C::Recently, &[K::Char('x')], A::ExtendSelection),
+    show(C::Recently, &[K::Char('x')], A::ExtendDown),
+    bind(C::Recently, &[K::Char('X')], A::ExtendUp),
     step(C::Recently, &[K::Left], &[K::Right], A::ChooseTimespan),
     bind(C::Recently, &[K::Char('f')], A::ShowFullName),
     bind(C::Recently, &[K::Up], A::MoveUp),
@@ -463,14 +487,15 @@ pub const KEYMAP: &[Binding] = &[
 
 /// What `key` triggers in `context`, and which way it steps.
 pub fn lookup(context: Context, key: Key) -> Option<(Action, Step)> {
-    bindings(context).find_map(|binding| {
+    let bound = bindings(context).find_map(|binding| {
         let step = match (binding.keys.contains(&key), binding.back.contains(&key)) {
             (true, _) => Step::Forward,
             (_, true) => Step::Back,
             _ => return None,
         };
         Some((binding.action, step))
-    })
+    });
+    bound.or_else(|| lookup(context, key.without_shift()?))
 }
 
 /// The bindings that hold in `context`: its own, then those of the context
@@ -664,6 +689,8 @@ mod tests {
             Some(Key::ShiftTab)
         );
         assert_eq!(of(KeyCode::Tab, KeyModifiers::SHIFT), Some(Key::ShiftTab));
+        assert_eq!(of(KeyCode::Up, KeyModifiers::SHIFT), Some(Key::ShiftUp));
+        assert_eq!(of(KeyCode::Down, KeyModifiers::SHIFT), Some(Key::ShiftDown));
         assert_eq!(of(KeyCode::F(1), none), None);
     }
 
@@ -678,6 +705,14 @@ mod tests {
             Some((Action::ChooseTimespan, Step::Back))
         );
         assert_eq!(lookup(Context::Recently, Key::Char('q')), None);
+    }
+
+    #[test]
+    fn an_arrow_held_with_shift_is_the_arrow_where_it_is_bound_to_nothing_else() {
+        let does = |context| lookup(context, Key::ShiftUp).map(|(action, _)| action);
+        assert_eq!(does(Context::SearchLibrary), Some(Action::ExtendUp));
+        assert_eq!(does(Context::Playlist), Some(Action::MoveUp));
+        assert_eq!(does(Context::ChatInput), None);
     }
 
     #[test]

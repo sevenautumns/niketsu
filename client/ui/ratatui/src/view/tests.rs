@@ -1842,7 +1842,9 @@ async fn help_says_what_the_action_under_the_cursor_does() {
     tui.press(KeyCode::Enter).press(KeyCode::Char('?'));
     assert!(tui.overlay().contains(Action::Play.description()));
 
-    tui.press(KeyCode::Down).press(KeyCode::Down);
+    tui.press(KeyCode::Down)
+        .press(KeyCode::Down)
+        .press(KeyCode::Down);
     assert!(tui.overlay().contains(Action::Remove.description()));
 
     // the last binding of the playlist is the way back, wherever it scrolls
@@ -1899,6 +1901,20 @@ async fn removed_videos_are_pasted_below_the_cursor_and_selected() {
         tui.asked_playlist(),
         [THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
     );
+}
+
+#[tokio::test]
+async fn a_selection_grown_both_ways_is_removed_whole_and_the_cursor_is_on_what_follows() {
+    let mut tui = Tui::in_room().await;
+    tui.press(KeyCode::Enter)
+        .press(KeyCode::Down)
+        .press(KeyCode::Char('x'))
+        .press(KeyCode::Char('X'))
+        .press(KeyCode::Char('d'));
+    assert_eq!(tui.asked_playlist(), [ACCENTED, LONG, URL, NOT_IN_LIBRARY]);
+    tui.published().await;
+    tui.press(KeyCode::Char('d'));
+    assert_eq!(tui.asked_playlist(), [LONG, URL, NOT_IN_LIBRARY]);
 }
 
 #[tokio::test]

@@ -21,7 +21,7 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                          │
 │                                                                          │
 └──────────────────────────────────────────────────────────────────────────┘
- Enter: Move, Ctrl+X: Extend selection, Ctrl+D: Remove, Ctrl+J: Go to video, Esc
+ Enter: Move, Ctrl+X: Extend selection down, Ctrl+D: Remove, Esc: Back, Ctrl+J:
 
 styles, by row and columns
     0  0..1 fg:Magenta | 1..16 fg:Magenta BOLD | 16..76 fg:Magenta

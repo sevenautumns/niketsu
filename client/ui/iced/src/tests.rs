@@ -430,6 +430,15 @@ impl Window {
         top >= shown.y - PIXEL && top + row.height <= shown.y + shown.height + PIXEL
     }
 
+    /// Whether the row the selection of `list` reaches to is in its middle.
+    fn centres_reached(&mut self, list: List) -> bool {
+        let mut look = Look::at(list);
+        self.operate(&mut look);
+        let (shown, scrolled) = look.scrolling.expect("the list scrolls in something");
+        let row = look.reached.expect("the selection reaches to a row");
+        (row.center_y() - scrolled.y - shown.center_y()).abs() <= PIXEL
+    }
+
     /// How far `list` is scrolled.
     fn scrolled(&mut self, list: List) -> f32 {
         let mut look = Look::at(list);
@@ -1511,7 +1520,7 @@ async fn shift_and_a_click_pick_the_videos_up_to_the_clicked_one() {
 }
 
 #[tokio::test]
-async fn shift_and_down_take_the_next_video_in() {
+async fn shift_and_an_arrow_take_the_next_video_that_way_in() {
     let mut window = Window::in_room().await;
     window.press_with_shift(Named::ArrowDown).await;
     assert!(
@@ -1522,9 +1531,13 @@ async fn shift_and_down_take_the_next_video_in() {
     window.pick(PLAYING).await;
     window.press_with_shift(Named::ArrowDown).await;
     assert_eq!(window.picked(), [PLAYING, THIRD]);
-    window.send(Action::ExtendSelection).await;
-    window.send(Action::ExtendSelection).await;
-    assert_eq!(window.picked(), [PLAYING, THIRD, NOT_IN_LIBRARY]);
+    window.press_with_shift(Named::ArrowUp).await;
+    assert_eq!(window.picked(), [FIRST, PLAYING, THIRD]);
+    window.press_with_shift(Named::ArrowUp).await;
+    assert_eq!(window.picked(), [FIRST, PLAYING, THIRD], "no row above");
+    window.press_with_shift(Named::ArrowDown).await;
+    window.press_with_shift(Named::ArrowDown).await;
+    assert_eq!(window.picked(), [FIRST, PLAYING, THIRD, NOT_IN_LIBRARY]);
 
     // not while the key is typed into a field, and not below a modal
     window.pick(FIRST).await;
@@ -1853,12 +1866,11 @@ async fn the_playlist_scrolls_to_a_video_taken_into_the_selection() {
 
 #[tokio::test]
 async fn the_playlist_goes_to_the_playing_video() {
-    let playing = MANY - 10;
+    let playing = MANY / 2;
     let mut window = Window::with_many(playing).await;
     window.pick_search(Action::GoToPlaying).await;
     assert_eq!(window.picked(), [numbered(playing)]);
-    assert!(window.shows_reached(PLAYLIST));
-    assert!(window.scrolled(PLAYLIST) > 0.0);
+    assert!(window.centres_reached(PLAYLIST));
     assert_eq!(window.asked(), [], "going to a video asks for nothing");
 
     // nothing of the playlist plays: there is nowhere to go, and the list
@@ -2082,7 +2094,7 @@ async fn several_found_videos_are_added_together() {
 }
 
 #[tokio::test]
-async fn shift_and_down_take_the_next_found_video_in() {
+async fn shift_and_an_arrow_take_the_next_found_video_that_way_in() {
     let mut window = Window::in_room().await;
     window.core.playlist(Playlist::default());
     window.published();
@@ -2094,6 +2106,8 @@ async fn shift_and_down_take_the_next_found_video_in() {
     // a cursor that moves leaves them
     window.press(Named::ArrowDown).await;
     assert_eq!(window.found(), [found[1].as_str()]);
+    window.press_with_shift(Named::ArrowUp).await;
+    assert_eq!(window.found(), found, "taken in from below");
     window.press(Named::ArrowUp).await;
 
     // Enter adds them, and the search closes

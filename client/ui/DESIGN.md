@@ -203,10 +203,13 @@ among them.
 **A selection is a cursor and the rows next to it that were taken in as
 well**: in both front ends the one value `niketsu_core::ui::Selection`. Its
 rows lie together. A cursor that moves leaves the selection, and what is
-selected then is the row under it alone. What is done to a video is done to
-every video of a selection: they are removed, moved or added together, in
-their order. One video plays: of several, the one under the cursor. An added
-video lands below the cursor.
+selected then is the row under it alone. **Extend selection down** takes in
+the row below its last and **Extend selection up** the row above its first,
+whichever was taken in before, and the cursor is at the other end then:
+neither makes a selection smaller. What is done to a video is done to every
+video of a selection: they are removed, moved or added together, in their
+order. One video plays: of several, the one under the cursor. An added video
+lands below the cursor.
 
 **A field that takes a library folder offers the folders that the path
 typed may go on to** (`niketsu_core::ui::fitting_folders`), in both front
@@ -371,9 +374,10 @@ says it once it has answered, not while it looks.
   last, with the keyboard in its filter: what is typed shows the actions of
   every part that fit it, under the title of their part, as core decides it
   (`ui::help_fits`); a tab shows its part whole again.
-- A list scrolls to the row a key moved its cursor to, took into the
-  selection or went to: just far enough to show the row in full, and not
-  at all when it shows already.
+- A list scrolls to the row a key moved its cursor to or took into the
+  selection: just far enough to show the row in full, and not at all when
+  it shows already. "Go to playing video" and "Go to video" put the row
+  they go to in the middle, as far as the list goes, wherever it was.
 - A chat line is its time, who wrote it, and what was said; a line too long
   for the pane goes on below what was said, not below the time.
 - The settings are one modal: the join form, whose button "Join room" is
@@ -408,8 +412,8 @@ says it once it has answered, not while it looks.
   press is matched by it, so no name differs from the key that works. Esc leaves a modal,
   Space sets ready, Up and Down move the cursor of the playlist and of a
   search, Enter does what the button of a search does, Shift with Down
-  takes the next row into the selection, of the playlist, of the library's
-  search and of the recently added videos, Del removes the picked videos,
+  or Up takes the row below or above into the selection, of the playlist, of
+  the library's search and of the recently added videos, Del removes the picked videos,
   Ctrl+V adds from the clipboard, Ctrl+Z and Ctrl+Shift+Z undo and
   redo a change of the playlist, and Ctrl+I shows the name under the
   cursor of the playlist or of a search in full, and leaves it again. A key that a field took is the
@@ -455,8 +459,8 @@ says it once it has answered, not while it looks.
 - The recently added videos are an overlay, as they are a modal in the
   window: opened from the menu and by `recent` on the command line, and
   on a time span typed there (`span past week`). Left and Right step
-  through the time spans, `x` takes the next row into the selection, and
-  Enter adds the selected videos below the cursor of the playlist and
+  through the time spans, `x` and `X` take the row below or above into the
+  selection, and Enter adds the selected videos below the cursor of the playlist and
   leaves the overlay open, to add more of them.
 - A form is a row for each field, its label and then its value, with a free
   row between two fields and free cells around them all. No field has a
@@ -484,8 +488,11 @@ says it once it has answered, not while it looks.
   in an overlay that lies on the list: by `f` where a letter is not typed
   (the playlist, the recently added videos), by Ctrl+F where it is (the
   searches, the saved playlists, the library folders and the folder browsed
-  to), as Extend selection
-  is `x` and Ctrl+X. Leaving it leads back to the list as it was.
+  to). Leaving it leads back to the list as it was.
+- Extend selection down is `x`, and Ctrl+X where a letter is typed; Extend
+  selection up is `X`, and Shift+Up where a letter is typed, with Shift+Down
+  beside Ctrl+X: a terminal tells no Shift from a letter held with Ctrl.
+  Where an arrow held with Shift is bound to nothing, it is the arrow.
 - What a frame says besides its title is on its right: the room on the
   users, the time span on the recently added videos, "Sharing" on the
   playlist; a count is at its lower right. How many videos of the playlist
@@ -496,7 +503,9 @@ says it once it has answered, not while it looks.
   `Accent`. A name too long for the row is cut (§7) so that the `!` is
   read: the cell free after the `…` is the one before the `!`. Under the
   cursor the `!` keeps its `Warning`, on the cursor's ground.
-- A scrollbar is drawn only when the content overflows.
+- A list scrolls to the row a key moved its cursor to or took into the
+  selection, and to the middle the row it went to, as the window's do, and
+  so does its scrollbar, which is drawn only when the content overflows.
 - The footer shows the bindings of the current context, from the keymap.
   The help has a tab for every context, lists all of its bindings, and says
   what the action under the cursor does. A tab says a key once: a binding

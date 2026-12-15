@@ -150,7 +150,6 @@ impl StatefulWidget for PlaylistBrowserWidget {
             .map(|playlist| mark_playlist_hits(playlist, theme.base(), behind_cursor(rows)))
             .collect();
         let playlists = List::new(playlists)
-            .block(rule)
             .highlight_style(theme.cursor())
             .highlight_symbol(CURSOR);
 
@@ -173,7 +172,8 @@ impl StatefulWidget for PlaylistBrowserWidget {
 
         outer_block.render(area, buf);
         state.input_field.render(input, buf, theme, field, true);
-        state.nav_state.render(playlists, found, buf);
+        rule.render(found, buf);
+        state.nav_state.render(playlists, rows, buf);
         if filtered_files == 0 {
             render_nothing_listed(Listed::Found, rows, buf, theme);
         }
