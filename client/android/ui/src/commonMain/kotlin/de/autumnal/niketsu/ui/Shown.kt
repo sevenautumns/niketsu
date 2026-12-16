@@ -226,6 +226,12 @@ interface Player {
 
 /** The screen of the device. */
 interface Display {
+    /**
+     * Whether niketsu is a small window over the other apps, which has its own
+     * controls. A composition sees it change.
+     */
+    val small: Boolean
+
     /** Holds the screen sideways, or lets go of it and has it upright. */
     fun turn(sideways: Boolean)
 

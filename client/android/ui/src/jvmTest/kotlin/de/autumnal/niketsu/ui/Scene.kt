@@ -321,6 +321,7 @@ internal class StillDisplay : Display {
     var sideways: Boolean? = null
     var bars = true
     var light: Boolean? = null
+    override var small by mutableStateOf(false)
 
     override fun turn(sideways: Boolean) {
         this.sideways = sideways

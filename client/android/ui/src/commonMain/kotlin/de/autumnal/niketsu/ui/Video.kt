@@ -70,6 +70,7 @@ private const val LINES_OVER = 3
 /**
  * The picture, with the controls on it after a touch. Where it is [alone] on
  * the screen it has those of the room as well, and says what happens there.
+ * In a [small] window it is the picture and no more.
  */
 @Composable
 internal fun Video(
@@ -79,6 +80,7 @@ internal fun Video(
     player: Player,
     picture: @Composable (Modifier) -> Unit,
     alone: Boolean,
+    small: Boolean,
     fill: (Boolean) -> Unit,
     openPlayback: () -> Unit,
     modifier: Modifier,
@@ -100,6 +102,7 @@ internal fun Video(
     CompositionLocalProvider(LocalContentColor provides OnPicture) {
         Box(modifier.background(PictureGround).then(toggles), Alignment.Center) {
             picture(Modifier.fillMaxSize())
+            if (small) return@Box
             if (controls) {
                 Box(Modifier.fillMaxSize().background(PictureShade))
                 val place = if (alone) Modifier.safeDrawingPadding() else Modifier

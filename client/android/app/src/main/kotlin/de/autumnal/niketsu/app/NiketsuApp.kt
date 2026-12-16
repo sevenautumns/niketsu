@@ -1,7 +1,9 @@
 package de.autumnal.niketsu.app
 
+import android.app.ActivityManager
 import android.app.Application
 import android.net.wifi.WifiManager
+import android.os.Process
 import de.autumnal.niketsu.AndroidContext
 import de.autumnal.niketsu.Niketsu
 import de.autumnal.niketsu.Platform
@@ -49,5 +51,11 @@ class NiketsuApp : Application() {
         val niketsu = Niketsu.start(platform, player = null, documents, KeptPasswords(this))
         niketsu.screen()?.let { scope.launch(Dispatchers.Main) { Sound(this@NiketsuApp, it).share() } }
         return niketsu
+    }
+
+    /** Leaves niketsu, as closing its window does on a desktop: the process is what runs it. */
+    fun quit() {
+        getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
+        Process.killProcess(Process.myPid())
     }
 }

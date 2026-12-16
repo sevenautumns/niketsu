@@ -3,6 +3,9 @@ package de.autumnal.niketsu.app
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.view.OrientationEventListener
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -13,6 +16,8 @@ private const val LEANS = 30
 
 /** The screen of the phone, as `activity` may turn and fill it. */
 internal class PhoneDisplay(private val activity: Activity) : Display {
+    override var small by mutableStateOf(activity.isInPictureInPictureMode)
+
     /**
      * Holds the screen upright until the phone is as well: let go of before,
      * it would turn sideways again at once.

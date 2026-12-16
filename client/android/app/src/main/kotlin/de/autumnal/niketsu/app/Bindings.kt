@@ -96,6 +96,7 @@ private val offered = listOf(
     Action.RESTORE_DEFAULTS,
     Action.OPEN_HELP,
     Action.FILTER_HELP,
+    Action.QUIT,
 )
 
 internal fun words() = Words(

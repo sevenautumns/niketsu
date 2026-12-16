@@ -64,7 +64,7 @@ fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Dis
             }
         }
         BackHandler(page != Page.Room) { back() }
-        when (page) {
+        when (if (display.small) Page.Room else page) {
             Page.Menu -> Menu(shown, words, look, { page = it }, back)
             Page.Library -> Library(shown, words, asks, back)
             Page.Themes -> Themes(words, look, back)
@@ -154,7 +154,7 @@ private fun Room(
     var filled by remember { mutableStateOf(false) }
     // a phone held sideways has no room for anything but the video
     val low = maxWidth > maxHeight && maxHeight < Size.Low
-    val alone = shown.playing != null && (filled || low)
+    val alone = shown.playing != null && (filled || low || display.small)
     val phone = min(maxWidth, maxHeight) < Size.Phone
     val fill = { on: Boolean ->
         filled = on
@@ -168,7 +168,7 @@ private fun Room(
     val picture = remember(player) { movableContentOf { modifier: Modifier -> player.Picture(modifier) } }
     val open = { to: Pane -> show(if (pane == to) Pane.Chat else to) }
     val video = @Composable { modifier: Modifier ->
-        Video(shown, words, asks, player, picture, alone, fill, { open(Pane.Playback) }, modifier)
+        Video(shown, words, asks, player, picture, alone, display.small, fill, { open(Pane.Playback) }, modifier)
     }
     val below = @Composable { modifier: Modifier, opened: Pane ->
         when (opened) {

@@ -501,6 +501,18 @@ says it once it has answered, not while it looks.
 - "Stream from another user" stands on the empty picture, and only while core
   says there is something to stream and the player has nothing loaded.
 - A wide screen has the chat beside the video, and the playlist below it.
+- **Who does not see the video does not play it.** A video that plays goes on
+  in a small window when niketsu is left. Once that is closed, or the phone is
+  locked, the user has paused. Where nothing plays they are not ready from then
+  on, so that the room does not start without them. They say so again
+  themselves when they are back.
+- **They stay in the room**, as with a window that lies behind others. A
+  notification says in which, with the playing video and "Pause" or "Play", and
+  "Quit". That, or swiping niketsu away among the recent apps, is what closing
+  the window is on a desktop.
+- The small window is the picture alone: its controls are the system's.
+- Another app that takes the sound, a call among them, and headphones that are
+  pulled out pause as the user does. Nothing goes on by itself afterwards.
 - The player's controls show a glyph, and core names them
   (`PlayerControl`) for who does not see it. The mark of the playing video is
   drawn as well: a phone's font makes a coloured picture of `▶`.

@@ -1,6 +1,10 @@
 package de.autumnal.niketsu.app
 
+import android.Manifest
 import android.content.ClipboardManager
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
@@ -11,10 +15,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.autumnal.niketsu.Niketsu
 import de.autumnal.niketsu.StartException
@@ -28,6 +35,9 @@ import kotlinx.coroutines.flow.map
 
 /** The screen. What it shows is the process's. */
 class MainActivity : ComponentActivity() {
+    private val display by lazy { PhoneDisplay(this) }
+    private val small by lazy { SmallWindow(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -41,19 +51,28 @@ class MainActivity : ComponentActivity() {
                         Result.failure(failed)
                     }
                 }
-                started?.onSuccess { Running(it, app) }?.onFailure {
+                started?.onSuccess { Running(it, app, display, small) }?.onFailure {
                     Text(it.message.orEmpty(), Modifier.safeDrawingPadding())
                 }
             }
         }
     }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        small.leave()
+    }
+
+    override fun onPictureInPictureModeChanged(isIn: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isIn, newConfig)
+        display.small = isIn
+    }
 }
 
 @Composable
-private fun Running(niketsu: Niketsu, app: NiketsuApp) {
+private fun Running(niketsu: Niketsu, app: NiketsuApp, display: PhoneDisplay, small: SmallWindow) {
     val documents = app.documents
     val activity = checkNotNull(LocalActivity.current)
-    val display = remember(activity) { PhoneDisplay(activity) }
     val states = remember(niketsu) {
         niketsu.states().map { state -> state.use { it.shown(documents) } }.conflate().flowOn(Dispatchers.Default)
     }
@@ -68,8 +87,43 @@ private fun Running(niketsu: Niketsu, app: NiketsuApp) {
         Asked(niketsu, documents, activity.getSystemService(ClipboardManager::class.java)) { picker.launch(null) }
     }
     // it is there: the app brings no player of its own
-    val player = remember(niketsu) { MpvPlayer(checkNotNull(niketsu.screen())) }
+    val screen = remember(niketsu) { checkNotNull(niketsu.screen()) }
+    val player = remember(screen) { MpvPlayer(screen) }
+    LaunchedEffect(screen) { small.follow(screen) }
+    LifecycleStartEffect(niketsu) {
+        onStopOrDispose { if (!activity.isChangingConfigurations) niketsu.unseen() }
+    }
+    shown?.let { InBackground(it.inRoom) }
     shown?.let {
         Screens(it, app.words, asks, player, display, app.look)
+    }
+}
+
+/**
+ * The user sees the video no more: the phone is locked, or niketsu was left
+ * and its small window closed. They pause, and are not ready until they say so.
+ */
+private fun Niketsu.unseen() {
+    val screen = checkNotNull(screen())
+    when {
+        screen.playback() == Playback.Plays -> screen.pause()
+        state().use { it.ready() } -> toggleReady()
+    }
+}
+
+/** From the first room on niketsu goes on in the background, and says so where it may. */
+@Composable
+private fun InBackground(inRoom: Boolean) {
+    val context = LocalContext.current
+    LifecycleStartEffect(inRoom) {
+        if (inRoom) RoomService.start(context)
+        onStopOrDispose {}
+    }
+    // without a yes the room goes on all the same, only nothing says so
+    val asked = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(inRoom) {
+        if (!inRoom || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
+        val notify = Manifest.permission.POST_NOTIFICATIONS
+        if (context.checkSelfPermission(notify) != PackageManager.PERMISSION_GRANTED) asked.launch(notify)
     }
 }

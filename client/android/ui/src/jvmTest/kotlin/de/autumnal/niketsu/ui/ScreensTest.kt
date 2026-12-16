@@ -21,6 +21,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -461,6 +462,20 @@ class ScreensTest {
             shown.value = inRoom
             waitForIdle()
             gone(why.text)
+        }
+    }
+
+    @Test
+    fun `a small window is the picture alone, whatever page was open`() {
+        shown.value = inRoom.now()
+        screens {
+            press(words.menu)
+            display.small = true
+            onRoot().onChildren().assertCountEquals(1)
+            gone(words.settings)
+            gone("alice paused playback")
+            display.small = false
+            onNodeWithText(words.settings).assertIsDisplayed()
         }
     }
 
