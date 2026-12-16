@@ -14,7 +14,7 @@ fn main() -> Result<()> {
         bindings = bindings.clang_arg(format!("-I{}/include", mpv_source()));
         // cargo-ndk names the target without its API level, which the
         // headers of the NDK want; it makes no difference to mpv's
-        bindings = bindings.clang_arg("-D__ANDROID_MIN_SDK_VERSION__=26");
+        bindings = bindings.clang_arg("-D__ANDROID_MIN_SDK_VERSION__=28");
     }
     let bindings = bindings
         .header_contents(

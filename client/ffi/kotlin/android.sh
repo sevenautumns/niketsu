@@ -15,7 +15,7 @@ case $abi in
     *) echo "no build for an Android of $abi" >&2 && exit 1 ;;
 esac
 
-cargo ndk -t "$abi" --platform 26 build -p niketsu-ffi -p niketsu-relay
+cargo ndk -t "$abi" --platform 28 build -p niketsu-ffi -p niketsu-relay
 target=${CARGO_TARGET_DIR:-target}/$triple/debug
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
@@ -26,7 +26,7 @@ sdk=$ANDROID_HOME/platforms/android-$ANDROID_PLATFORM/android.jar
 kotlinc -nowarn -classpath "$JNA_JAR:$COROUTINES_JAR:$sdk" -d "$out/smoke.jar" \
     "$out/generated" client/ffi/kotlin/{src,smoke,android,smoke-android}
 mkdir "$out/push"
-"$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)d8" --min-api 26 --lib "$sdk" \
+"$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)d8" --min-api 28 --lib "$sdk" \
     --output "$out/push/smoke.jar" \
     "$out/smoke.jar" "$JNA_JAR" "$COROUTINES_JAR" "$KOTLIN_STDLIB"
 unzip -q -j "$JNA_ANDROID/$jna.jar" libjnidispatch.so -d "$out/push"
