@@ -108,8 +108,9 @@ mod tests {
     #[test]
     fn a_line_says_whether_it_is_about_the_playback() {
         let bob = ArcStr::from("bob");
+        let peer = PeerId::from_bytes(&[0x00, 4, 1, 1, 1, 1]).unwrap();
         let source = |intent: Intent| {
-            let line = intent.line(&bob, PeerId::random()).expect("a line");
+            let line = intent.line(&bob, peer).expect("a line");
             PlayerMessage::from(line).source.clone()
         };
         let playback = MessageSource::Playback(bob.clone());
