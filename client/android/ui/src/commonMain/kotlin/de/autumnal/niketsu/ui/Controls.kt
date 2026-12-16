@@ -1,6 +1,8 @@
 package de.autumnal.niketsu.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,15 +27,25 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 
 // The controls that more than one part of the screen has.
 
@@ -78,16 +91,90 @@ internal fun Pill(
     }
 }
 
-/** A button as wide as the page, which is not the one the page is for. */
+/** What heads a part of a page. */
+@Composable
+internal fun Heading(text: String) = Text(
+    text,
+    Modifier.padding(horizontal = Size.L, vertical = Size.S),
+    style = MaterialTheme.typography.titleSmall,
+)
+
+/** One of several short ones that stand beside each other, of which one is chosen. */
+@Composable
+internal fun Chip(name: String, chosen: Boolean, modifier: Modifier, choose: () -> Unit) {
+    val colours = MaterialTheme.colorScheme
+    Surface(
+        modifier.selectable(chosen, role = Role.RadioButton, onClick = choose),
+        RoundedCornerShape(Size.Round),
+        color = if (chosen) colours.primary else colours.surfaceContainerHighest,
+        contentColor = if (chosen) colours.onPrimary else colours.onSurface,
+    ) {
+        Text(
+            name,
+            Modifier.padding(vertical = Size.M + Size.S),
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * A row of what a search found, with what it matched underlined. Holding it
+ * shows its name in full.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FoundRow(
+    found: Found,
+    words: Words,
+    picked: Boolean = false,
+    end: @Composable () -> Unit = {},
+    touch: () -> Unit,
+) {
+    var named by remember { mutableStateOf(false) }
+    val ground = MaterialTheme.colorScheme.run { if (picked) secondaryContainer else surface }
+    Row(
+        Modifier.fillMaxWidth()
+            .background(ground)
+            .combinedClickable(
+                onClick = touch,
+                onLongClickLabel = words.showFullName,
+                onLongClick = { named = true },
+            )
+            .semantics { selected = picked }
+            .heightIn(min = Size.Row)
+            .padding(horizontal = Size.L),
+        Arrangement.spacedBy(Size.M),
+        Alignment.CenterVertically,
+    ) {
+        Text(
+            buildAnnotatedString {
+                append(found.name)
+                val marks = SpanStyle(textDecoration = TextDecoration.Underline)
+                for (hit in found.hits) addStyle(marks, hit.first, hit.last + 1)
+            },
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        end()
+    }
+    if (named) FullName(found.name, words) { named = false }
+}
+
+/** A button that is not the one its page is for. */
 @Composable
 internal fun Plain(
     name: String,
     tone: Tone = Tone.Normal,
+    modifier: Modifier = Modifier.fillMaxWidth().padding(horizontal = Size.L, vertical = Size.S),
     glyph: ImageVector? = null,
     press: () -> Unit,
 ) = Surface(
     press,
-    Modifier.fillMaxWidth().padding(horizontal = Size.L, vertical = Size.S),
+    modifier,
     shape = RoundedCornerShape(Size.Round),
     color = MaterialTheme.colorScheme.surfaceVariant,
     contentColor = tone.colour(),
@@ -98,7 +185,7 @@ internal fun Plain(
         Alignment.CenterVertically,
     ) {
         glyph?.let { Icon(it, null, Modifier.size(Size.Glyph)) }
-        Text(name, style = MaterialTheme.typography.labelLarge)
+        Text(name, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
 

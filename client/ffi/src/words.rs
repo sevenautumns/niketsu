@@ -4,14 +4,16 @@
 
 use std::time::Duration;
 
-use niketsu::ui::{Listed, cut_off_note, nothing_listed};
+use niketsu::ui::{Theme as CoreTheme, cut_off_note, help_fits, nothing_listed};
 
 use crate::state::Said;
 
 type Action = niketsu::ui::Action;
+type Listed = niketsu::ui::Listed;
 type Pane = niketsu::ui::Pane;
 type PlayerControl = niketsu::ui::PlayerControl;
 type TextField = niketsu::ui::TextField;
+type Timespan = niketsu::ui::Timespan;
 
 /// Something a user can do.
 #[uniffi::remote(Enum)]
@@ -121,6 +123,68 @@ pub enum TextField {
     HelpFilter,
 }
 
+/// A list that can be empty.
+#[uniffi::remote(Enum)]
+pub enum Listed {
+    Found,
+    RecentlyAdded,
+}
+
+/// How far back the recently added videos go.
+#[uniffi::remote(Enum)]
+pub enum Timespan {
+    Day,
+    Week,
+    Month,
+}
+
+/// A theme, as the palette it is made of. A colour is `0xRRGGBB`.
+#[derive(uniffi::Record)]
+pub struct Theme {
+    pub name: String,
+    pub background: u32,
+    pub text: u32,
+    pub accent: u32,
+    pub good: u32,
+    pub warning: u32,
+    pub error: u32,
+}
+
+impl From<CoreTheme> for Theme {
+    fn from(theme: CoreTheme) -> Self {
+        Self {
+            name: theme.name.to_string(),
+            background: theme.background,
+            text: theme.text,
+            accent: theme.accent,
+            good: theme.good,
+            warning: theme.warning,
+            error: theme.error,
+        }
+    }
+}
+
+/// Every theme, in the order a list offers them.
+#[uniffi::export]
+pub fn themes() -> Vec<Theme> {
+    CoreTheme::ALL.iter().copied().map(Theme::from).collect()
+}
+
+/// What a system looks like that is set to light, or to dark.
+#[uniffi::export]
+pub fn system_theme(dark: bool) -> Theme {
+    match dark {
+        true => CoreTheme::DARK.into(),
+        false => CoreTheme::LIGHT.into(),
+    }
+}
+
+/// The choice of the [`system_theme`].
+#[uniffi::export]
+pub fn same_as_system() -> String {
+    CoreTheme::SAME_AS_SYSTEM.to_string()
+}
+
 /// What the program is called.
 #[uniffi::export]
 pub fn program_name() -> String {
@@ -139,17 +203,54 @@ pub fn action_title(action: Action) -> String {
     action.title().to_string()
 }
 
-/// What is said at a list of `found` videos that a search gave: that it is
-/// empty, or that it was cut off.
+/// What the action does, in a sentence.
 #[uniffi::export]
-pub fn found_note(found: u32) -> Option<Said> {
-    let (note, tone) = match found {
+pub fn action_description(action: Action) -> String {
+    action.description().to_string()
+}
+
+/// Whether the help shows `action` for what was typed into its filter. No
+/// key triggers one here.
+#[uniffi::export]
+pub fn action_fits(action: Action, typed: String) -> bool {
+    help_fits(&typed, action, "")
+}
+
+/// What is said at a list of `rows` rows: that it is empty, or that it was
+/// cut off.
+#[uniffi::export]
+pub fn list_note(list: Listed, rows: u32) -> Option<Said> {
+    let (note, tone) = match rows {
         0 => {
-            let (note, tone) = nothing_listed(Listed::Found);
+            let (note, tone) = nothing_listed(list);
             (note.to_string(), tone)
         }
-        _ => cut_off_note(found as usize)?,
+        _ => cut_off_note(rows as usize)?,
     };
+    Some(Said::new(note, tone))
+}
+
+#[uniffi::export]
+pub fn timespan_label(timespan: Timespan) -> String {
+    timespan.label().to_string()
+}
+
+/// The time span until another is picked.
+#[uniffi::export]
+pub fn usual_timespan() -> Timespan {
+    Timespan::default()
+}
+
+/// The port typed into the settings, if it is one.
+#[uniffi::export]
+pub fn typed_port(typed: String) -> Option<u16> {
+    niketsu::ui::typed_port(&typed)
+}
+
+/// What is said while the port typed is none.
+#[uniffi::export]
+pub fn port_note(typed: String) -> Option<Said> {
+    let (note, tone) = niketsu::ui::port_note(&typed)?;
     Some(Said::new(note, tone))
 }
 

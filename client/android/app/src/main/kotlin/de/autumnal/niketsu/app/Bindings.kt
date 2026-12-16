@@ -3,38 +3,53 @@ package de.autumnal.niketsu.app
 import android.content.ClipboardManager
 import android.net.Uri
 import de.autumnal.niketsu.Action
+import de.autumnal.niketsu.Listed
 import de.autumnal.niketsu.Niketsu
 import de.autumnal.niketsu.Pane
 import de.autumnal.niketsu.PlayerControl
 import de.autumnal.niketsu.State
 import de.autumnal.niketsu.TextField
+import de.autumnal.niketsu.actionDescription
+import de.autumnal.niketsu.actionFits
 import de.autumnal.niketsu.actionLabel
 import de.autumnal.niketsu.actionTitle
 import de.autumnal.niketsu.fieldLabel
 import de.autumnal.niketsu.fieldPlaceholder
 import de.autumnal.niketsu.forTheRoom
-import de.autumnal.niketsu.foundNote
+import de.autumnal.niketsu.listNote
 import de.autumnal.niketsu.noSubtitles
 import de.autumnal.niketsu.onlyForYou
 import de.autumnal.niketsu.paneTitle
 import de.autumnal.niketsu.playerControlLabel
 import de.autumnal.niketsu.playingMark
+import de.autumnal.niketsu.portNote
 import de.autumnal.niketsu.programName
+import de.autumnal.niketsu.sameAsSystem
 import de.autumnal.niketsu.skip
 import de.autumnal.niketsu.speedName
 import de.autumnal.niketsu.speeds
+import de.autumnal.niketsu.systemTheme
+import de.autumnal.niketsu.themes
+import de.autumnal.niketsu.timespanLabel
+import de.autumnal.niketsu.typedPort
 import de.autumnal.niketsu.ui.Asks
 import de.autumnal.niketsu.ui.ChatLine
+import de.autumnal.niketsu.ui.Described
 import de.autumnal.niketsu.ui.Field
 import de.autumnal.niketsu.ui.Found
 import de.autumnal.niketsu.ui.JoinForm
 import de.autumnal.niketsu.ui.PlaylistVideo
 import de.autumnal.niketsu.ui.Said
+import de.autumnal.niketsu.ui.SavedPlaylist
+import de.autumnal.niketsu.ui.Settings
 import de.autumnal.niketsu.ui.Shown
 import de.autumnal.niketsu.ui.Speed
+import de.autumnal.niketsu.ui.Theme
+import de.autumnal.niketsu.ui.Timespan
 import de.autumnal.niketsu.ui.Tone
 import de.autumnal.niketsu.ui.User
 import de.autumnal.niketsu.ui.Words
+import de.autumnal.niketsu.usualTimespan
 import de.autumnal.niketsu.videoCount
 import kotlin.time.ExperimentalTime
 import kotlin.time.toKotlinDuration
@@ -43,6 +58,45 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // What the bindings say, as the screens take it. Nothing is decided here.
+
+/** What the screens offer, in the order the help lists it. */
+private val offered = listOf(
+    Action.JOIN_ROOM,
+    Action.SET_READY,
+    Action.SEND_MESSAGE,
+    Action.SHARE_VIDEO,
+    Action.STOP_SHARING,
+    Action.STREAM_FROM_USER,
+    Action.PLAY,
+    Action.REMOVE,
+    Action.MOVE,
+    Action.ADD_TO_PLAYLIST,
+    Action.ADD_FROM_CLIPBOARD,
+    Action.SEARCH_PLAYLIST,
+    Action.GO_TO_PLAYING,
+    Action.GO_TO_VIDEO,
+    Action.UNDO_PLAYLIST_CHANGE,
+    Action.REDO_PLAYLIST_CHANGE,
+    Action.SHOW_FULL_NAME,
+    Action.SEARCH_LIBRARY,
+    Action.SHOW_RECENTLY_ADDED,
+    Action.CHOOSE_TIMESPAN,
+    Action.OPEN_SAVED_PLAYLISTS,
+    Action.OPEN_LIBRARY_FOLDERS,
+    Action.ADD_LIBRARY_FOLDER,
+    Action.REMOVE_LIBRARY_FOLDER,
+    Action.RESCAN_LIBRARY,
+    Action.STOP_SCAN,
+    Action.OPEN_SETTINGS,
+    Action.SET_RELAY,
+    Action.SET_PORT,
+    Action.SET_JOIN_ON_START,
+    Action.SET_KEEP_SHARING,
+    Action.CHOOSE_THEME,
+    Action.RESTORE_DEFAULTS,
+    Action.OPEN_HELP,
+    Action.FILTER_HELP,
+)
 
 internal fun words() = Words(
     niketsu = programName(),
@@ -64,6 +118,24 @@ internal fun words() = Words(
     removeFolder = actionLabel(Action.REMOVE_LIBRARY_FOLDER),
     rescanLibrary = actionLabel(Action.RESCAN_LIBRARY),
     stopScan = actionLabel(Action.STOP_SCAN),
+    searchPlaylist = actionLabel(Action.SEARCH_PLAYLIST),
+    goToPlaying = actionLabel(Action.GO_TO_PLAYING),
+    savedPlaylists = actionTitle(Action.OPEN_SAVED_PLAYLISTS),
+    recentlyAdded = actionTitle(Action.SHOW_RECENTLY_ADDED),
+    timespans = Timespan.entries.map { it to timespanLabel(it.asked()) },
+    usualTimespan = Timespan.entries.first { it.asked() == usualTimespan() },
+    settings = actionLabel(Action.OPEN_SETTINGS),
+    joinOnStart = actionLabel(Action.SET_JOIN_ON_START),
+    keepSharing = actionLabel(Action.SET_KEEP_SHARING),
+    confirm = actionLabel(Action.CONFIRM),
+    restoreDefaults = actionLabel(Action.RESTORE_DEFAULTS),
+    theme = actionLabel(Action.CHOOSE_THEME),
+    sameAsSystem = sameAsSystem(),
+    themes = themes().map { it.shown() },
+    light = systemTheme(dark = false).shown(),
+    dark = systemTheme(dark = true).shown(),
+    help = actionLabel(Action.OPEN_HELP),
+    helpDoes = actionDescription(Action.OPEN_HELP),
     sendMessage = actionLabel(Action.SEND_MESSAGE),
     resume = playerControlLabel(PlayerControl.RESUME),
     pause = playerControlLabel(PlayerControl.PAUSE),
@@ -84,14 +156,42 @@ internal fun words() = Words(
     playlist = paneTitle(Pane.PLAYLIST),
     chat = paneTitle(Pane.CHAT),
     users = paneTitle(Pane.USERS),
+    library = paneTitle(Pane.LIBRARY),
     username = field(TextField.USERNAME),
     room = field(TextField.ROOM),
     password = field(TextField.PASSWORD),
     message = field(TextField.MESSAGE),
     librarySearch = field(TextField.LIBRARY_SEARCH),
+    playlistSearch = field(TextField.PLAYLIST_SEARCH),
+    savedSearch = field(TextField.SAVED_PLAYLIST_SEARCH),
+    helpFilter = field(TextField.HELP_FILTER),
+    relay = field(TextField.RELAY),
+    port = field(TextField.PORT),
     playingMark = playingMark(),
     videoCount = { videoCount(it.toUInt()) },
-    foundNote = { foundNote(it.toUInt())?.shown() },
+    foundNote = { listNote(Listed.FOUND, it.toUInt())?.shown() },
+    recentNote = { listNote(Listed.RECENTLY_ADDED, it.toUInt())?.shown() },
+    typedPort = { typedPort(it)?.toInt() },
+    portNote = { portNote(it)?.shown() },
+    actions = { typed ->
+        offered.filter { actionFits(it, typed) }.map { Described(actionLabel(it), actionDescription(it)) }
+    },
+)
+
+private fun Timespan.asked() = when (this) {
+    Timespan.Day -> de.autumnal.niketsu.Timespan.DAY
+    Timespan.Week -> de.autumnal.niketsu.Timespan.WEEK
+    Timespan.Month -> de.autumnal.niketsu.Timespan.MONTH
+}
+
+private fun de.autumnal.niketsu.Theme.shown() = Theme(
+    name,
+    background.toInt(),
+    text.toInt(),
+    accent.toInt(),
+    good.toInt(),
+    warning.toInt(),
+    error.toInt(),
 )
 
 private fun field(field: TextField) = Field(fieldLabel(field), fieldPlaceholder(field))
@@ -126,7 +226,7 @@ internal fun State.shown(documents: Documents): Shown {
             ChatLine(it.time, it.author, it.text, it.tone.shown(), it.own, it.overVideo, written)
         },
         joinForm = JoinForm(settings.username, settings.room, settings.password),
-        joinsOnStart = settings.joinOnStart,
+        settings = settings.run { Settings(relay, port.toInt(), joinOnStart, keepSharing) },
     )
 }
 
@@ -139,6 +239,12 @@ private fun de.autumnal.niketsu.Tone.shown() = when (this) {
     de.autumnal.niketsu.Tone.GOOD -> Tone.Good
     de.autumnal.niketsu.Tone.WARNING -> Tone.Warning
     de.autumnal.niketsu.Tone.ERROR -> Tone.Error
+}
+
+/** [name] with what a search matched of it: a character of core's may be two of Kotlin's. */
+private fun found(name: String, hits: List<UInt>): Found {
+    fun at(hit: Int) = name.offsetByCodePoints(0, hit)
+    return Found(name, hits.map { at(it.toInt()) until at(it.toInt() + 1) })
 }
 
 /** The library folders as they are now. */
@@ -172,11 +278,20 @@ internal class Asked(
     override fun toggleSharing() = niketsu.toggleSharing()
 
     override suspend fun search(query: String) = withContext(Dispatchers.Default) {
-        niketsu.searchLibrary(query).map { found ->
-            // a character of core's may be two of Kotlin's
-            fun at(hit: Int) = found.name.offsetByCodePoints(0, hit)
-            Found(found.name, found.hits.map { at(it.toInt()) until at(it.toInt() + 1) })
-        }
+        niketsu.searchLibrary(query).map { found(it.name, it.hits) }
+    }
+
+    override suspend fun recentlyAdded(timespan: Timespan) = withContext(Dispatchers.Default) {
+        niketsu.recentlyAdded(timespan.asked())
+    }
+
+    override fun searchPlaylist(query: String) =
+        niketsu.searchPlaylist(query).map { found(it.name, it.hits) }
+
+    override suspend fun readSavedPlaylists() = niketsu.readSavedPlaylists()
+
+    override suspend fun searchSavedPlaylists(query: String) = withContext(Dispatchers.Default) {
+        niketsu.searchSavedPlaylists(query).map { SavedPlaylist(found(it.title, it.hits), it.videos) }
     }
 
     override fun add(videos: List<String>) = niketsu.addVideos(videos, after = null)
@@ -196,4 +311,9 @@ internal class Asked(
     override fun rescanLibrary() = niketsu.rescanLibrary()
 
     override fun stopScan() = niketsu.stopScan()
+
+    override fun changeSettings(settings: Settings) =
+        settings.run { niketsu.changeSettings(relay, port.toUShort(), joinOnStart, keepSharing) }
+
+    override fun restoreDefaults() = niketsu.restoreDefaults()
 }

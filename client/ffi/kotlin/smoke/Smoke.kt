@@ -14,6 +14,7 @@ import de.autumnal.niketsu.Scan
 import de.autumnal.niketsu.Screen
 import de.autumnal.niketsu.Source
 import de.autumnal.niketsu.State
+import de.autumnal.niketsu.Timespan
 import de.autumnal.niketsu.VideoFile
 import de.autumnal.niketsu.Videos
 import de.autumnal.niketsu.states
@@ -182,6 +183,7 @@ fun meet(args: Array<String>, onScreen: suspend (Screen) -> Unit = {}) = runBloc
     alice.changeFolders(listOf("content://videos"))
     alice.until("the app's library is scanned, without what is no video") { it.library() == "1 video" }
     check(alice.searchLibrary("harbour").map { it.name } == listOf(CLIP))
+    check(alice.recentlyAdded(Timespan.DAY) == listOf(CLIP))
 
     alice.join("alice", relay, port)
     bob.join("bob", relay, port)
@@ -201,6 +203,7 @@ fun meet(args: Array<String>, onScreen: suspend (Screen) -> Unit = {}) = runBloc
     bob.until("bob has alice's playlist and what plays") { state ->
         state.playlist().size == 2 && state.playing() == CLIP
     }
+    check(bob.searchPlaylist("reel").map { it.name } == listOf("Lost Reel.mkv"))
     until("alice's player has the video by its URI") {
         (alicePlayer.source as? Source.Uri)?.uri == "content://videos/$CLIP"
     }
@@ -253,6 +256,10 @@ fun meet(args: Array<String>, onScreen: suspend (Screen) -> Unit = {}) = runBloc
     carol.close()
     alice.until("alice sees carol leave") { it.names() == listOf("alice") }
     check(screen.playing() == null)
+    alice.readSavedPlaylists()
+    val saved = alice.searchSavedPlaylists("lounge").single()
+    check(saved.title.startsWith("lounge, ") && saved.videos == listOf(CLIP, "Lost Reel.mkv"))
+    println("ok: the playlist is among alice's saved ones")
     alice.close()
     println("SMOKE OK")
 }

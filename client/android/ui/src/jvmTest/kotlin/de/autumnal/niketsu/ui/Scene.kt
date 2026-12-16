@@ -20,6 +20,17 @@ import kotlin.time.ExperimentalTime
 // A room that holds still, and writes down what it is asked for. The words
 // are core's, again: the bindings are not here.
 
+private val Light = Theme("Light", 0xFFFFFF, 0x000000, 0x5865F2, 0x12664F, 0xB77E33, 0xC3423F)
+private val Dark = Theme("Dark", 0x2B2D31, 0xE6E6E6, 0x5865F2, 0x12664F, 0xFFC14E, 0xC3423F)
+private val Latte = Theme("Catppuccin Latte", 0xEFF1F5, 0x4C4F69, 0x1E66F5, 0x40A02B, 0xDF8E1D, 0xD20F39)
+internal val TokyoNight = Theme("Tokyo Night", 0x1A1B26, 0x9AA5CE, 0x2AC3DE, 0x9ECE6A, 0xE0AF68, 0xF7768E)
+
+private val actions = listOf(
+    Described("Join room", "Enter a room with a username, a room name and a password."),
+    Described("Ready", "Tell the room whether you are ready to watch."),
+    Described("Play", "Play this video for the room."),
+)
+
 internal val words = Words(
     niketsu = "niketsu",
     menu = "Menu",
@@ -40,6 +51,24 @@ internal val words = Words(
     removeFolder = "Remove folder",
     rescanLibrary = "Rescan library",
     stopScan = "Stop scan",
+    searchPlaylist = "Search playlist",
+    goToPlaying = "Go to playing video",
+    savedPlaylists = "Saved playlists",
+    recentlyAdded = "Recently added videos",
+    timespans = Timespan.entries.map { it to it.name },
+    usualTimespan = Timespan.Month,
+    settings = "Settings",
+    joinOnStart = "Join on start",
+    keepSharing = "Keep sharing",
+    confirm = "Confirm",
+    restoreDefaults = "Restore defaults",
+    theme = "Theme",
+    sameAsSystem = "Same as the system",
+    themes = listOf(Light, Dark, Latte, TokyoNight),
+    light = Light,
+    dark = Dark,
+    help = "Help",
+    helpDoes = "Show every action and how to trigger it.",
     sendMessage = "Send message",
     resume = "Resume",
     pause = "Pause",
@@ -60,14 +89,24 @@ internal val words = Words(
     playlist = "Playlist",
     chat = "Chat",
     users = "Users",
+    library = "Library",
     username = Field("Username", "Your name in the room"),
     room = Field("Room", "Room name"),
     password = Field("Password", "Room password, if it has one"),
     message = Field("Message", "Message to the room"),
     librarySearch = Field("Search library", "Part of a name"),
+    playlistSearch = Field("Search playlist", "Part of a name"),
+    savedSearch = Field("Search saved playlists", "Part of a room or date"),
+    helpFilter = Field("Filter", "Part of a name"),
+    relay = Field("Relay", "Address of the relay"),
+    port = Field("Port", "Port of the relay"),
     playingMark = "▶",
     videoCount = { if (it == 1) "1 video" else "$it videos" },
     foundNote = { if (it == 0) Said("Nothing found", Tone.Muted) else null },
+    recentNote = { if (it == 0) Said("Nothing was added in this time span", Tone.Muted) else null },
+    typedPort = { it.toIntOrNull()?.takeIf { port -> port in 1..65535 } },
+    portNote = { if (it.toIntOrNull() == null) Said("This is not a port", Tone.Error) else null },
+    actions = { typed -> actions.filter { typed in it.name } },
 )
 
 internal val alone = Shown(
@@ -92,7 +131,7 @@ internal val alone = Shown(
     folders = emptyList(),
     chat = emptyList(),
     joinForm = JoinForm("", "", ""),
-    joinsOnStart = false,
+    settings = Settings("relay.example", 7766, joinOnStart = false, keepSharing = false),
 )
 
 private fun video(name: String, missing: Boolean = false) = PlaylistVideo(
@@ -147,7 +186,7 @@ internal val inRoom = alone.copy(
         line("alice paused playback", over = true),
         line("Nobody in the room shares this video.", tone = Tone.Error, over = true),
     ),
-    joinsOnStart = true,
+    settings = alone.settings.copy(joinOnStart = true),
 )
 
 /** With a chat that was written just now. */
@@ -155,11 +194,23 @@ internal fun Shown.now() = copy(chat = chat.map { it.copy(written = Clock.System
 
 internal val keptOut = alone.copy(
     roomFailure = Said("Could not establish a direct connection to the host", Tone.Warning),
-    joinsOnStart = true,
+    settings = alone.settings.copy(joinOnStart = true),
 )
 
 /** What the library holds, which is found by a part of its name. */
 private val library = (1..12).map { "Night Ferry - %02d.mkv".format(it) } + PLAYS + "A Short Film About Rain.webm"
+
+private val recent = listOf("Night Ferry - 12.mkv", "Night Ferry - 11.mkv")
+
+private val saved = listOf(
+    SavedPlaylist(Found("lounge, 2026-12-12 21:40", emptyList()), listOf("Night Ferry - 01.mkv", PLAYS)),
+    SavedPlaylist(Found("cinema, 2026-11-30 20:05", emptyList()), listOf("A Short Film About Rain.webm")),
+)
+
+private fun find(names: List<String>, query: String) = names.mapNotNull { name ->
+    val at = name.indexOf(query, ignoreCase = true)
+    if (at < 0) null else Found(name, listOf(at until at + query.length).filter { query.isNotEmpty() })
+}
 
 internal class Asked : Asks {
     val asked = mutableListOf<String>()
@@ -187,10 +238,16 @@ internal class Asked : Asks {
 
     override fun toggleSharing() = ask("share")
 
-    override suspend fun search(query: String) = library.mapNotNull { name ->
-        val at = name.indexOf(query, ignoreCase = true)
-        if (at < 0) null else Found(name, listOf(at until at + query.length).filter { query.isNotEmpty() })
-    }
+    override suspend fun search(query: String) = find(library, query)
+
+    override suspend fun recentlyAdded(timespan: Timespan) =
+        if (timespan == Timespan.Day) emptyList() else recent
+
+    override fun searchPlaylist(query: String) = find(inRoom.playlist.map { it.name }, query)
+
+    override suspend fun readSavedPlaylists() = Unit
+
+    override suspend fun searchSavedPlaylists(query: String) = saved.filter { query in it.title.name }
 
     override fun add(videos: List<String>) = ask("add $videos")
 
@@ -206,6 +263,10 @@ internal class Asked : Asks {
     override fun rescanLibrary() = ask("rescan")
 
     override fun stopScan() = ask("stop scan")
+
+    override fun changeSettings(settings: Settings) = ask("$settings")
+
+    override fun restoreDefaults() = ask("defaults")
 
     private fun ask(what: String) {
         asked += what
@@ -259,6 +320,7 @@ internal class StillPlayer(loaded: Boolean) : Player {
 internal class StillDisplay : Display {
     var sideways: Boolean? = null
     var bars = true
+    var light: Boolean? = null
 
     override fun turn(sideways: Boolean) {
         this.sideways = sideways
@@ -266,5 +328,17 @@ internal class StillDisplay : Display {
 
     override fun bars(shown: Boolean) {
         bars = shown
+    }
+
+    override fun ground(light: Boolean) {
+        this.light = light
+    }
+}
+
+internal class StillLook(theme: Theme? = null) : Look {
+    override var theme by mutableStateOf(theme)
+
+    override fun choose(theme: Theme?) {
+        this.theme = theme
     }
 }

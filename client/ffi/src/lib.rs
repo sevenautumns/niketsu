@@ -10,17 +10,19 @@
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
+use std::time::SystemTime;
 
 use niketsu::file_database::{FileDatabase, FileDatabaseTrait};
+use niketsu::fuzzy::best;
 use niketsu::playlist::Video;
 use niketsu::room::RoomName;
 use niketsu::storage::Files;
-use niketsu::ui::{LineError, SettingsChange, Tone, UiModel};
+use niketsu::ui::{LineError, SettingsChange, Timespan, Tone, UiModel, recently_added};
 use niketsu_mpv::Mpv;
 use passwords::{AppPasswords, Passwords};
 use player::{AppPlayer, Player};
 use screen::Screen;
-use state::{Found, Said, State, Watch};
+use state::{Found, Said, SavedPlaylist, State, Watch};
 use tokio::runtime::Runtime;
 use videos::{AppVideos, Videos};
 
@@ -259,6 +261,40 @@ impl Niketsu {
             library.fuzzy_search(query)
         };
         search.await.into_iter().map(Found::from).collect()
+    }
+
+    /// The videos of the playlist that fit `query` best, the best first.
+    pub fn search_playlist(&self, query: String) -> Vec<Found> {
+        let playlist = self.ui.state.borrow().playlist.clone();
+        let found = best(playlist.iter().cloned(), &query);
+        found.into_iter().map(Found::from).collect()
+    }
+
+    /// The videos that came into the library within `timespan`, the newest
+    /// first.
+    pub fn recently_added(&self, timespan: Timespan) -> Vec<String> {
+        let library = self.ui.state.borrow().file_database.clone();
+        let videos = recently_added(&library, timespan, SystemTime::now());
+        let names = videos.iter().map(|video| video.as_str().to_string());
+        names.collect()
+    }
+
+    /// Reads the saved playlists again, and is done once they are read.
+    pub async fn read_saved_playlists(&self) {
+        let mut state = self.ui.state.clone();
+        let before = state.borrow_and_update().saved_playlists.clone();
+        self.ui.read_saved_playlists();
+        // an error is that niketsu has stopped
+        let read = state.wait_for(|now| !Arc::ptr_eq(&now.saved_playlists, &before));
+        let _ = read.await;
+    }
+
+    /// The saved playlists that fit `query` best, the best first, as they
+    /// were when they were last read.
+    pub fn search_saved_playlists(&self, query: String) -> Vec<SavedPlaylist> {
+        let saved = self.ui.state.borrow().saved_playlists.clone();
+        let found = saved.fuzzy_search(&query);
+        found.into_iter().map(SavedPlaylist::from).collect()
     }
 }
 

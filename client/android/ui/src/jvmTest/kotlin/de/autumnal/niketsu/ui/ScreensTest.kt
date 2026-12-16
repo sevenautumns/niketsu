@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -47,13 +49,14 @@ class ScreensTest {
     private val asks = Asked()
     private val shown = mutableStateOf(inRoom)
     private val display = StillDisplay()
+    private val look = StillLook()
 
     private fun screens(
         player: StillPlayer = StillPlayer(loaded = true),
         window: Window = Upright,
         test: ComposeUiTest.() -> Unit,
     ) = SkikoComposeUiTest(window.width.toInt(), window.height.toInt(), density = Density(2f)).runTest {
-        setContent { NiketsuTheme { Niketsu(shown.value, words, asks, player, display) } }
+        setContent { NiketsuTheme(words, look) { Niketsu(shown.value, words, asks, player, display, look) } }
         test()
     }
 
@@ -287,6 +290,104 @@ class ScreensTest {
         onNodeWithText(words.stopScan).performClick()
         val asked = listOf("remove folder content://series", "add a folder", "rescan", "stop scan")
         assertEquals(asked, asks.asked)
+    }
+
+    @Test
+    fun `the recently added videos are there until something is typed`() = screens {
+        openPlaylist()
+        press(words.addToPlaylist)
+        onNodeWithText(words.recentlyAdded).assertIsDisplayed()
+        onNodeWithText("Day").performClick()
+        onNodeWithText("Nothing was added in this time span").assertIsDisplayed()
+        onNode(hasSetTextAction()).performTextInput("rain")
+        gone(words.recentlyAdded)
+        press(words.back)
+        // the time span stays as it was picked, what was typed does not
+        press(words.addToPlaylist)
+        onNodeWithText("Day").assertIsSelected()
+    }
+
+    @Test
+    fun `a saved playlist is added whole`() = screens {
+        openPlaylist()
+        press(words.addToPlaylist)
+        onNodeWithText(words.savedPlaylists).performClick()
+        onNode(hasText(words.addToPlaylist) and hasClickAction()).assertIsNotEnabled()
+        onNodeWithText("lounge, 2026-12-12 21:40").performClick()
+        onNodeWithText("Night Ferry - 01.mkv").assertIsDisplayed()
+        onNodeWithText("${words.addToPlaylist} (2)").performClick()
+        assertEquals(listOf("add [Night Ferry - 01.mkv, $PLAYS]"), asks.asked)
+        onNodeWithText(FIRST).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a video of the playlist is searched for, and gone to`() = screens {
+        openPlaylist()
+        press(words.searchPlaylist)
+        onNode(hasSetTextAction()).performTextInput("03")
+        gone(FIRST)
+        onNodeWithText(THIRD).performClick()
+        // it is the one picked, in the whole playlist
+        onNodeWithText("1 video").assertIsDisplayed()
+        onNodeWithText(THIRD).assertIsSelected()
+        onNodeWithText(FIRST).assertIsDisplayed()
+        assertEquals(emptyList(), asks.asked)
+    }
+
+    @Test
+    fun `the way back to the playing video is there once it is out of sight`() {
+        val others = (1..60).map { inRoom.playlist.first().copy(name = "Night Ferry - %02d.mkv".format(it)) }
+        shown.value = inRoom.copy(playlist = inRoom.playlist + others)
+        screens {
+            openPlaylist()
+            onAllNodesWithContentDescription(words.goToPlaying).assertCountEquals(0)
+            onNode(hasScrollToIndexAction()).performScrollToIndex(50)
+            gone(FIRST)
+            press(words.goToPlaying)
+            onNodeWithText(FIRST).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `a switch takes effect at once, the relay and its port once confirmed`() = screens {
+        press(words.menu)
+        onNodeWithText(words.settings).performClick()
+        val kept = inRoom.settings
+        onNodeWithText(words.keepSharing).performClick()
+        onNodeWithText(words.confirm).assertIsNotEnabled()
+        onNodeWithText(words.port.label).performTextReplacement("port")
+        onNodeWithText("This is not a port").assertIsDisplayed()
+        onNodeWithText(words.confirm).assertIsNotEnabled()
+        onNodeWithText(words.port.label).performTextReplacement("7000")
+        onNodeWithText(words.confirm).performClick()
+        assertEquals(listOf("${kept.copy(keepSharing = true)}", "${kept.copy(port = 7000)}"), asks.asked)
+    }
+
+    @Test
+    fun `a chosen theme is the look until the defaults are restored`() = screens {
+        press(words.menu)
+        onNodeWithText(words.theme).performClick()
+        onNodeWithText(words.sameAsSystem).assertIsSelected()
+        onNodeWithText(TokyoNight.name).performClick()
+        assertEquals(TokyoNight, look.theme)
+        runOnIdle { assertEquals(false, display.light) }
+        onNodeWithText("Light").performClick()
+        runOnIdle { assertEquals(true, display.light) }
+        press(words.back)
+        onNodeWithText(words.settings).performClick()
+        onNodeWithText(words.restoreDefaults).performClick()
+        assertEquals(null, look.theme)
+        assertEquals(listOf("defaults"), asks.asked)
+    }
+
+    @Test
+    fun `the help says what can be done, as far as it fits what is typed`() = screens {
+        press(words.menu)
+        onNodeWithText(words.help).performClick()
+        onNodeWithText("Play this video for the room.").assertIsDisplayed()
+        onNode(hasSetTextAction()).performTextInput("Join")
+        gone("Play this video for the room.")
+        onNodeWithText("Enter a room with a username, a room name and a password.").assertIsDisplayed()
     }
 
     @Test

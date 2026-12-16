@@ -81,7 +81,7 @@ core set, with the same words and the same result. *How* it is triggered
 |---|---|---|---|
 | Join a room (username, room, password); asked for on start unless joining automatically | yes | yes | yes |
 | See whether you are in a room, and which | yes | yes | yes |
-| Settings: relay, port, join on start, keep sharing | yes | yes | no |
+| Settings: relay, port, join on start, keep sharing | yes | yes | yes |
 | Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes | yes |
 | Library: file count, scan progress, rescan, stop | yes | yes | yes |
 | Search the library, matches marked | yes | yes | yes |
@@ -93,25 +93,24 @@ core set, with the same words and the same result. *How* it is triggered
 | Playlist: which video plays, which are not in your library | yes | yes | yes |
 | Playlist: add by pasting a name or URL | yes | yes | yes |
 | Playlist: select several, act on all | yes | yes | yes |
-| Playlist: search and go to a found video, jump to the playing video | yes | yes | no |
+| Playlist: search and go to a found video, jump to the playing video | yes | yes | yes |
 | Playlist: undo and redo its changes, for the whole room | yes | yes | yes |
 | Share the playing video, stop sharing | yes | yes | yes |
 | See who shares the playing video; stream it from them | yes | yes | yes |
-| Recently added videos | yes | yes | no |
-| Saved playlists: browse, load | yes | yes | no |
+| Recently added videos | yes | yes | yes |
+| Saved playlists: browse, load | yes | yes | yes |
 | A name a list cuts: show it in full | yes | yes | yes |
-| Choose a theme | yes | yes | no |
-| Help: every action and how to trigger it, filtered by what is typed | yes | yes | no |
+| Choose a theme | yes | yes | yes |
+| Help: every action and how to trigger it, filtered by what is typed | yes | yes | yes |
 
 Not in the core set, and free to exist in one UI only: drag and drop, dropping
 files from the desktop, resizing panes, the context menu (iced); the command
 line, yank/paste registers, reversing a selection, copying a name (ratatui).
 These still use core's words and commands.
 
-A row of Android that says what is missing is a "no" for that. Two rows mean
-something else on a phone: a folder is picked in the system's picker, not
-typed, and every action is a control, so that its help, once it is there, has
-no keys to list.
+Two rows mean something else on a phone: a folder is picked in the system's
+picker, not typed, and every action is a control, so that its help has no
+keys to list.
 
 A capability enters the core set by adding a row here. A row that is "no"
 for one UI is a known gap to be closed, not a licence.
@@ -444,9 +443,10 @@ says it once it has answered, not while it looks.
 
 - Colours, the tones among them, and sizes are in `Theme.kt`, and nowhere
   else. What is not ours is Material's: its type, its spacing inside a
-  control. The themes are palettes of the window's, Light and Dark, and the
-  system says which; every colour is moved until it reads on every ground.
-  What stands on a picture has the dark one's colours in both.
+  control. The theme is one of core's, or "Same as the system"
+  (`Theme::SAME_AS_SYSTEM`), Light or Dark as the phone is set, which is what
+  Restore defaults sets it back to; every colour is moved until it reads on
+  every ground. What stands on a picture has Dark's colours in every theme.
 - The screens (`client/android/ui`) know nothing of Android: they are handed
   what they show and the words, and what they can ask for. Turning the screen
   and hiding the system's bars is asked of a `Display`.
@@ -477,9 +477,15 @@ says it once it has answered, not while it looks.
   while one is picked a touch picks another or leaves it, wherever it lies:
   a finger has no Shift, so this is no `Selection`. The picked ones are
   removed, or dragged by the grip at the end of their rows.
+- The search above the playlist lists what it finds in the playlist's place.
+  A touch on a found video goes back to the playlist, to that video, which is
+  picked there. Scrolled away from the playing video, the list has a button
+  that goes back to it.
 - The `+` above the playlist opens the page to add videos: what the search of
-  the library finds, all of it while nothing is typed, and what the clipboard
-  holds. A touch picks a video, which stays picked while another is searched
+  the library finds, and while nothing is typed the recently added videos,
+  with their time spans, above all of the library; and what the clipboard
+  holds. The saved playlists open from there: a touch on one shows its
+  videos, which are added together. A touch picks a video, which stays picked while another is searched
   for, and holding one shows its name in full. The picked ones are added in
   the order they were picked, at the end, as the playlist has none selected,
   and the page goes back to it. A clipboard that names no video says so there
@@ -487,6 +493,9 @@ says it once it has answered, not while it looks.
 - The library folders are a page of the menu, which says how many videos there
   are or how far the scan is. A folder shows its name and, where the system
   knows it, the folder it lies in; its URI is never shown.
+- Themes, settings and help are pages of the menu as well. A theme shows its
+  tones on its ground beside its name, and a touch is the choice. The relay
+  and its port are taken over by Confirm; going back drops what was typed.
 - "Share this video" is a switch among what is "For the whole room" of the
   playback, and "Sharing" stands beside the name of the room.
 - "Stream from another user" stands on the empty picture, and only while core

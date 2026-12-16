@@ -5,6 +5,7 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.LocalSystemTheme
 import androidx.compose.ui.SystemTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -45,13 +46,20 @@ class Pictures {
             draw("stream", inRoom, loaded = false)
             draw("no-room", keptOut)
             draw("menu", inRoom, listOf(Offset(676f, 44f)))
-            draw("library", inRoom, listOf(Offset(676f, 44f), Offset(200f, 230f)))
+            val menu = Offset(676f, 44f)
+            draw("library", inRoom, listOf(menu, Offset(200f, 230f)))
+            draw("themes", inRoom, listOf(menu, Offset(200f, 350f)))
+            draw("settings", inRoom, listOf(menu, Offset(200f, 470f)))
+            draw("help", inRoom, listOf(menu, Offset(200f, 590f)))
+            draw("saved", inRoom, listOf(playlist, Offset(676f, 628f), Offset(540f, 240f), Offset(200f, 350f)))
+            draw("search", inRoom, listOf(playlist, Offset(396f, 628f)))
             draw("add", inRoom, listOf(playlist, Offset(676f, 628f), Offset(300f, 500f), Offset(300f, 660f)))
             val shares = inRoom.copy(sharing = true, sharingNote = Said("Sharing", Tone.Good))
             draw("sharing", shares)
             draw("small", inRoom, window = Window(720, 1100))
             draw("tablet", inRoom, window = Window(2360, 1640))
         }
+        picture(File(folder, "tokyo.png"), inRoom, true, true, emptyList(), Upright, TokyoNight)
         picture(File(folder, "alone.png"), inRoom, true, true, emptyList(), Sideways)
         picture(File(folder, "alone-controls.png"), inRoom, true, true, listOf(picture), Sideways)
         val lost = inRoom.copy(inRoom = false, room = keptOut.room, roomFailure = keptOut.roomFailure)
@@ -73,11 +81,15 @@ class Pictures {
         dark: Boolean,
         touches: List<Offset?>,
         window: Window,
+        chosen: Theme? = null,
     ) {
         val theme = if (dark) SystemTheme.Dark else SystemTheme.Light
         val scene = ImageComposeScene(window.width, window.height, Density(2f)) {
             CompositionLocalProvider(LocalSystemTheme provides theme) {
-                NiketsuTheme { Niketsu(shown.now(), words, Asked(), StillPlayer(loaded), StillDisplay()) }
+                val look = remember { StillLook(chosen) }
+                NiketsuTheme(words, look) {
+                    Niketsu(shown.now(), words, Asked(), StillPlayer(loaded), StillDisplay(), look)
+                }
             }
         }
         var now = 0L

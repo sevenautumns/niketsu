@@ -44,7 +44,8 @@ use niketsu_communicator::P2PCommunicator;
 use niketsu_core::builder::CoreBuilder;
 use niketsu_core::video_provider::VideoProvider;
 pub use niketsu_core::{
-    chunk, config, file_database, logging, player, playlist, room, storage, stream, ui, user, util,
+    chunk, config, file_database, fuzzy, logging, player, playlist, room, storage, stream, ui,
+    user, util,
 };
 use typed_builder::TypedBuilder;
 

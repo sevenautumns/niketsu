@@ -46,6 +46,8 @@ internal object Glyphs {
     val Add = drawn("M12 5v14M5 12h14")
     val Search = drawn("M17.5 11a6.5 6.5 0 1 0-13 0a6.5 6.5 0 1 0 13 0M16 16l4.5 4.5")
     val Clipboard = drawn("M8 5h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM9.5 5V3h5v2")
+    val Target = drawn("M17.5 12a5.5 5.5 0 1 0-11 0a5.5 5.5 0 1 0 11 0M12 3v4M12 17v4M3 12h4M17 12h4")
+    val List = drawn("M4 6h16M4 12h16M4 18h10")
     val Check = drawn("M5 12.5l4.5 4.5L19 7.5")
 
     private fun filled(path: String) =

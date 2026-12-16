@@ -46,18 +46,19 @@ internal fun JoinRoom(
         heading()
         Typed(words.username, username, { username = it })
         Typed(words.room, room, { room = it })
-        Typed(words.password, password, { password = it }, secret = true, confirm)
+        Typed(words.password, password, { password = it }, secret = true, confirm = confirm)
         Button(confirm, Modifier.fillMaxWidth()) { Text(words.joinRoom) }
     }
 }
 
-/** A line of the form. The keyboard goes on to the next, or does [confirm]. */
+/** A line of a form. The keyboard goes on to the next, or does [confirm]. */
 @Composable
-private fun Typed(
+internal fun Typed(
     field: Field,
     value: String,
     change: (String) -> Unit,
     secret: Boolean = false,
+    number: Boolean = false,
     confirm: (() -> Unit)? = null,
 ) = OutlinedTextField(
     value,
@@ -70,7 +71,11 @@ private fun Typed(
     keyboardOptions = KeyboardOptions(
         KeyboardCapitalization.None,
         autoCorrectEnabled = false,
-        keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
+        keyboardType = when {
+            secret -> KeyboardType.Password
+            number -> KeyboardType.Number
+            else -> KeyboardType.Text
+        },
         imeAction = if (confirm == null) ImeAction.Next else ImeAction.Go,
     ),
     keyboardActions = KeyboardActions(onGo = { confirm?.invoke() }),

@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,50 +74,24 @@ internal object Size {
     const val VIDEO_HEIGHT = 0.6f
 }
 
-/** What a theme is made of: the palette of the desktop window's themes. */
-@Immutable
-internal class Palette(
-    val ground: Color,
-    val text: Color,
-    val accent: Color,
-    val good: Color,
-    val warning: Color,
-    val error: Color,
-)
-
-private val Light = Palette(
-    ground = Color(0xFFFFFFFF),
-    text = Color(0xFF000000),
-    accent = Color(0xFF5865F2),
-    good = Color(0xFF12664F),
-    warning = Color(0xFFB77E33),
-    error = Color(0xFFC3423F),
-)
-
-private val Dark = Palette(
-    ground = Color(0xFF2B2D31),
-    text = Color(0xFFE6E6E6),
-    accent = Color(0xFF5865F2),
-    good = Color(0xFF12664F),
-    warning = Color(0xFFFFC14E),
-    error = Color(0xFFC3423F),
-)
+private fun opaque(rgb: Int) = Color(0xFF000000.toInt() or rgb)
 
 /** A palette as the screens draw with it: each colour reads on every ground. */
 @Immutable
-private class Colours(palette: Palette) {
-    private val ground = palette.ground
-    private val raised = lerp(ground, palette.text, 0.07f)
-    private val picked = lerp(ground, palette.accent, 0.28f)
+internal class Colours(theme: Theme) {
+    val ground = opaque(theme.background)
+    private val plain = opaque(theme.text)
+    private val raised = lerp(ground, plain, 0.07f)
+    private val picked = lerp(ground, opaque(theme.accent), 0.28f)
 
     /** The ground that is nearest to the text: what reads there reads on all. */
-    private val hardest = listOf(ground, raised, picked).minBy { contrast(it, palette.text) }
-    private val text = palette.text.readOn(hardest)
-    private val muted = lerp(palette.text, ground, 0.3f).readOn(hardest)
-    private val accent = palette.accent.readOn(hardest)
-    val good = palette.good.readOn(hardest)
-    val warning = palette.warning.readOn(hardest)
-    private val error = palette.error.readOn(hardest)
+    private val hardest = listOf(ground, raised, picked).minBy { contrast(it, plain) }
+    val text = plain.readOn(hardest)
+    private val muted = lerp(plain, ground, 0.3f).readOn(hardest)
+    val accent = opaque(theme.accent).readOn(hardest)
+    val good = opaque(theme.good).readOn(hardest)
+    val warning = opaque(theme.warning).readOn(hardest)
+    val error = opaque(theme.error).readOn(hardest)
 
     val material: ColorScheme = run {
         val onAccent = listOf(Color.Black, Color.White).maxBy { contrast(it, accent) }
@@ -134,7 +109,7 @@ private class Colours(palette: Palette) {
             onSurfaceVariant = muted,
             surfaceContainer = raised,
             surfaceContainerHigh = raised,
-            surfaceContainerHighest = lerp(ground, palette.text, 0.13f),
+            surfaceContainerHighest = lerp(ground, plain, 0.13f),
             outline = lerp(ground, text, 0.5f),
             outlineVariant = lerp(ground, text, 0.16f),
             error = error,
@@ -157,15 +132,16 @@ private fun Color.readOn(ground: Color): Color {
     return steps.map { lerp(this, away, it) }.firstOrNull { contrast(it, ground) >= READS } ?: away
 }
 
-private val LightColours by lazy { Colours(Light) }
-private val DarkColours by lazy { Colours(Dark) }
 private val LocalColours = staticCompositionLocalOf<Colours> { error("no NiketsuTheme around it") }
+private val LocalPictureColours = staticCompositionLocalOf<Colours> { error("no NiketsuTheme around it") }
 
-/** The theme is the system's, dark or light. */
+/** The theme is the one that was chosen, or as the system is, dark or light. */
 @Composable
-fun NiketsuTheme(content: @Composable () -> Unit) {
-    val colours = if (isSystemInDarkTheme()) DarkColours else LightColours
-    CompositionLocalProvider(LocalColours provides colours) {
+fun NiketsuTheme(words: Words, look: Look, content: @Composable () -> Unit) {
+    val theme = look.theme ?: if (isSystemInDarkTheme()) words.dark else words.light
+    val colours = remember(theme) { Colours(theme) }
+    val onPicture = remember(words) { Colours(words.dark) }
+    CompositionLocalProvider(LocalColours provides colours, LocalPictureColours provides onPicture) {
         MaterialTheme(colours.material, content = content)
     }
 }
@@ -193,10 +169,12 @@ internal val PictureNote = Color.Black.copy(alpha = 0.65f)
 
 /** What stands on a picture has the colours of the dark theme. */
 @Composable
-internal fun PictureTheme(content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalColours provides DarkColours) {
-        MaterialTheme(DarkColours.material, content = content)
+internal fun PictureTheme(content: @Composable () -> Unit) {
+    val colours = LocalPictureColours.current
+    CompositionLocalProvider(LocalColours provides colours) {
+        MaterialTheme(colours.material, content = content)
     }
+}
 
 @Composable
 internal fun Toned(

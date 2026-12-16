@@ -45,11 +45,16 @@ internal class PhoneDisplay(private val activity: Activity) : Display {
         activity.requestedOrientation = orientation
     }
 
+    private val bars = activity.window.let { WindowCompat.getInsetsController(it, it.decorView) }
+
     override fun bars(shown: Boolean) {
-        val window = activity.window
-        val bars = WindowCompat.getInsetsController(window, window.decorView)
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val all = WindowInsetsCompat.Type.systemBars()
         if (shown) bars.show(all) else bars.hide(all)
+    }
+
+    override fun ground(light: Boolean) {
+        bars.isAppearanceLightStatusBars = light
+        bars.isAppearanceLightNavigationBars = light
     }
 }

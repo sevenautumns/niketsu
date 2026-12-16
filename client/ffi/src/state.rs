@@ -3,7 +3,8 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use niketsu::file_database::FileEntry;
+use niketsu::fuzzy::FuzzyEntry;
+use niketsu::playlist::file::NamedPlaylist;
 use niketsu::ui::{
     ChatLine as CoreLine, LibraryStatus, PlayerMessage, PlaylistRow, UiState, UserRow,
     can_share_video, can_stream_from_user, not_in_library_note, playlist_place, sharing_note,
@@ -134,13 +135,38 @@ pub struct Found {
     pub hits: Vec<u32>,
 }
 
-impl From<FuzzyResult<FileEntry>> for Found {
-    fn from(found: FuzzyResult<FileEntry>) -> Self {
+impl<E: FuzzyEntry> From<FuzzyResult<E>> for Found {
+    fn from(found: FuzzyResult<E>) -> Self {
         Self {
-            name: found.entry.file_name().to_string(),
-            hits: found.hits.into_iter().map(|hit| hit as u32).collect(),
+            name: found.entry.key().to_string(),
+            hits: places(found.hits),
         }
     }
+}
+
+/// A saved playlist a search found.
+#[derive(uniffi::Record)]
+pub struct SavedPlaylist {
+    /// The room it is from, and when it was saved.
+    pub title: String,
+    /// Which characters of the title the search matched.
+    pub hits: Vec<u32>,
+    pub videos: Vec<String>,
+}
+
+impl From<FuzzyResult<NamedPlaylist>> for SavedPlaylist {
+    fn from(found: FuzzyResult<NamedPlaylist>) -> Self {
+        let videos = found.entry.videos();
+        Self {
+            title: found.entry.title(),
+            hits: places(found.hits),
+            videos: videos.iter().map(|it| it.as_str().to_string()).collect(),
+        }
+    }
+}
+
+fn places(hits: Vec<usize>) -> Vec<u32> {
+    hits.into_iter().map(|hit| hit as u32).collect()
 }
 
 /// What niketsu shows at one moment. It never changes: a [`Watch`] gives the

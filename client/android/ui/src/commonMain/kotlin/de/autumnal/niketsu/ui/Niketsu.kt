@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,33 +43,34 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.min
 
 /** A page, the one behind it being the one that is gone back to. */
-private enum class Page { Room, Menu, JoinRoom, Library, Add }
+internal enum class Page { Room, Menu, JoinRoom, Library, Themes, Settings, Help, Add }
 
 /** All of niketsu: the room, or the form to join one, and what is behind the menu. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Display) =
+fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Display, look: Look) =
     Surface(Modifier.fillMaxSize()) {
         var page by rememberSaveable { mutableStateOf(Page.Room) }
         // what is opened below the video still is after another page
         var pane by rememberSaveable { mutableStateOf(Pane.Chat) }
+        // the time span of the recently added videos stays as it was picked
+        var timespan by rememberSaveable { mutableStateOf(words.usualTimespan) }
+        val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        LaunchedEffect(light) { display.ground(light) }
         val back = {
             page = when (page) {
-                Page.JoinRoom, Page.Library -> Page.Menu
                 Page.Room, Page.Menu, Page.Add -> Page.Room
+                else -> Page.Menu
             }
         }
         BackHandler(page != Page.Room) { back() }
         when (page) {
-            Page.Menu -> Menu(
-                shown,
-                words,
-                joinRoom = { page = Page.JoinRoom },
-                library = { page = Page.Library },
-                back,
-            )
+            Page.Menu -> Menu(shown, words, look, { page = it }, back)
             Page.Library -> Library(shown, words, asks, back)
-            Page.Add -> Add(shown, words, asks, back)
+            Page.Themes -> Themes(words, look, back)
+            Page.Settings -> Settings(shown, words, asks, look, back)
+            Page.Help -> Help(words, back)
+            Page.Add -> Add(shown, words, asks, timespan, { timespan = it }, back)
             Page.JoinRoom -> Column(Modifier.safeDrawingPadding()) {
                 PageBar(words.joinRoom, words, back)
                 JoinRoom(shown.joinForm, words) {

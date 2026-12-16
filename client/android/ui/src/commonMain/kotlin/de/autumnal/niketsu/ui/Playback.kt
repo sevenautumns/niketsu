@@ -48,7 +48,7 @@ internal fun Playback(shown: Shown, words: Words, asks: Asks, player: Player, mo
                 Arrangement.spacedBy(Size.S),
             ) {
                 for (choice in words.speeds) {
-                    Chip(choice, choice.speed == speed, Modifier.weight(1f)) {
+                    Chip(choice.name, choice.speed == speed, Modifier.weight(1f)) {
                         player.setSpeed(choice.speed)
                     }
                 }
@@ -77,13 +77,6 @@ internal fun Playback(shown: Shown, words: Words, asks: Asks, player: Player, mo
     }
 
 @Composable
-private fun Heading(text: String) = Text(
-    text,
-    Modifier.padding(horizontal = Size.L, vertical = Size.S),
-    style = MaterialTheme.typography.titleSmall,
-)
-
-@Composable
 private fun Label(text: String) = Toned(
     Said(text, Tone.Muted),
     Modifier.padding(start = Size.L, top = Size.S, end = Size.L),
@@ -91,31 +84,18 @@ private fun Label(text: String) = Toned(
 )
 
 @Composable
-private fun Chip(speed: Speed, chosen: Boolean, modifier: Modifier, choose: () -> Unit) {
-    val colours = MaterialTheme.colorScheme
-    Surface(
-        modifier.selectable(chosen, role = Role.RadioButton, onClick = choose),
-        RoundedCornerShape(Size.Round),
-        color = if (chosen) colours.primary else colours.surfaceContainerHighest,
-        contentColor = if (chosen) colours.onPrimary else colours.onSurface,
-    ) {
-        Text(
-            speed.name,
-            Modifier.padding(vertical = Size.M + Size.S),
-            style = MaterialTheme.typography.labelMedium,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
 private fun Choices(tracks: List<Track>, player: Player) {
     for (track in tracks) Choice(track.name, track.chosen) { player.choose(track.kind, track.id) }
 }
 
+/** One of several, of which one is chosen. What stands [before] its name is the caller's. */
 @Composable
-private fun Choice(name: String, chosen: Boolean, choose: () -> Unit) = Row(
+internal fun Choice(
+    name: String,
+    chosen: Boolean,
+    before: @Composable () -> Unit = {},
+    choose: () -> Unit,
+) = Row(
     Modifier.fillMaxWidth()
         .selectable(chosen, role = Role.RadioButton, onClick = choose)
         .heightIn(min = Size.Row)
@@ -124,6 +104,7 @@ private fun Choice(name: String, chosen: Boolean, choose: () -> Unit) = Row(
     Alignment.CenterVertically,
 ) {
     val tone = if (chosen) Tone.Accent else Tone.Normal
+    before()
     Toned(Said(name, tone), Modifier.weight(1f))
     if (chosen) Icon(Glyphs.Check, null, tint = tone.colour())
 }

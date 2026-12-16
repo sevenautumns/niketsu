@@ -53,6 +53,41 @@ data class Found(
     val hits: List<IntRange>,
 )
 
+/** A saved playlist that a search found. */
+@Immutable
+data class SavedPlaylist(
+    /** The room it is from, and when it was saved, with what the search matched. */
+    val title: Found,
+    val videos: List<String>,
+)
+
+/** How far back the recently added videos go. */
+enum class Timespan { Day, Week, Month }
+
+@Immutable
+data class Settings(
+    val relay: String,
+    val port: Int,
+    val joinOnStart: Boolean,
+    val keepSharing: Boolean,
+)
+
+/** A theme, as the palette it is made of. A colour is `0xRRGGBB`. */
+@Immutable
+data class Theme(
+    val name: String,
+    val background: Int,
+    val text: Int,
+    val accent: Int,
+    val good: Int,
+    val warning: Int,
+    val error: Int,
+)
+
+/** Something a user can do, and what it does. */
+@Immutable
+data class Described(val name: String, val does: String)
+
 /** What is typed to join a room. */
 @Immutable
 data class JoinForm(val username: String, val room: String, val password: String)
@@ -89,7 +124,7 @@ data class Shown(
     val chat: List<ChatLine>,
     /** What the join form starts from. */
     val joinForm: JoinForm,
-    val joinsOnStart: Boolean,
+    val settings: Settings,
 )
 
 /** What the user can ask for. The answer is the next [Shown]. */
@@ -118,6 +153,18 @@ interface Asks {
     /** The videos of the library that fit [query] best, the best first. */
     suspend fun search(query: String): List<Found>
 
+    /** The videos that came into the library within [timespan], the newest first. */
+    suspend fun recentlyAdded(timespan: Timespan): List<String>
+
+    /** The videos of the playlist that fit [query] best, the best first. */
+    fun searchPlaylist(query: String): List<Found>
+
+    /** Reads the saved playlists again, and returns once they are read. */
+    suspend fun readSavedPlaylists()
+
+    /** The saved playlists that fit [query] best, as they were last read. */
+    suspend fun searchSavedPlaylists(query: String): List<SavedPlaylist>
+
     fun add(videos: List<String>)
 
     /** Adds the video the clipboard names, or says why not. */
@@ -131,6 +178,11 @@ interface Asks {
     fun rescanLibrary()
 
     fun stopScan()
+
+    fun changeSettings(settings: Settings)
+
+    /** The settings are as niketsu starts with them. The theme is the [Look]'s. */
+    fun restoreDefaults()
 }
 
 @Immutable
@@ -179,6 +231,17 @@ interface Display {
 
     /** Shows the bars of the system, or hides them. */
     fun bars(shown: Boolean)
+
+    /** What the bars of the system show lies on a ground that is light, or dark. */
+    fun ground(light: Boolean)
+}
+
+/** How niketsu looks here. It is kept by the platform, and the room does not hear of it. */
+interface Look {
+    /** Nothing where it is the same as the system. A composition sees it change. */
+    val theme: Theme?
+
+    fun choose(theme: Theme?)
 }
 
 /** Every word the screens show that is in no [Shown]. They are core's. */
@@ -204,6 +267,26 @@ data class Words(
     val removeFolder: String,
     val rescanLibrary: String,
     val stopScan: String,
+    val searchPlaylist: String,
+    val goToPlaying: String,
+    val savedPlaylists: String,
+    val recentlyAdded: String,
+    /** The time spans of the recently added videos, the shortest first. */
+    val timespans: List<Pair<Timespan, String>>,
+    val usualTimespan: Timespan,
+    val settings: String,
+    val joinOnStart: String,
+    val keepSharing: String,
+    val confirm: String,
+    val restoreDefaults: String,
+    val theme: String,
+    val sameAsSystem: String,
+    val themes: List<Theme>,
+    /** What a system looks like that is set to light, and one that is set to dark. */
+    val light: Theme,
+    val dark: Theme,
+    val help: String,
+    val helpDoes: String,
     val sendMessage: String,
     val resume: String,
     val pause: String,
@@ -226,17 +309,30 @@ data class Words(
     val playlist: String,
     val chat: String,
     val users: String,
+    val library: String,
     val username: Field,
     val room: Field,
     val password: Field,
     val message: Field,
     val librarySearch: Field,
+    val playlistSearch: Field,
+    val savedSearch: Field,
+    val helpFilter: Field,
+    val relay: Field,
+    val port: Field,
     /** What marks the playing video. */
     val playingMark: String,
     /** How many videos, in words. */
     val videoCount: (Int) -> String,
     /** What is said at a list of so many found videos: that there is none, or that it is cut off. */
     val foundNote: (Int) -> Said?,
+    /** The same at the recently added videos. */
+    val recentNote: (Int) -> Said?,
+    /** The port that is typed, if it is one, and what is said while it is none. */
+    val typedPort: (String) -> Int?,
+    val portNote: (String) -> Said?,
+    /** What can be done here, as far as it fits what is typed. */
+    val actions: (String) -> List<Described>,
 )
 
 @Immutable

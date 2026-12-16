@@ -10,21 +10,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -34,6 +39,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,6 +48,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.launch
 
 /**
  * The videos of the room. A touch plays one. Holding one picks it, and while
@@ -60,10 +69,24 @@ internal fun Playlist(
     // in the order of the playlist; a video that is gone is picked no more
     val picked = shown.playlist.map { it.name }.filter { it in touched }
     val leave = { touched = emptyList() }
+    // what is searched for, while something is
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    // the found video, until the list is there again and has gone to it
+    var goal by remember { mutableStateOf<String?>(null) }
+    BackHandler(query != null) { query = null }
+    query?.let { typed ->
+        Search(shown, words, asks, typed, { query = it }) { found ->
+            // as a cursor is put on it elsewhere
+            touched = listOf(found)
+            goal = found
+            query = null
+        }
+        return@Column
+    }
     BackHandler(picked.isNotEmpty()) { leave() }
 
     if (picked.isEmpty()) {
-        Steps(shown, words, asks, add)
+        Steps(shown, words, asks, { query = "" }, add)
     } else {
         Row(Modifier.heightIn(min = Size.Touch), verticalAlignment = Alignment.CenterVertically) {
             GlyphButton(Glyphs.Close, words.back, leave)
@@ -75,6 +98,7 @@ internal fun Playlist(
         words,
         picked,
         Modifier.weight(1f),
+        goal = { goal.also { goal = null } },
         play = asks::play,
         pick = { touched = if (it in picked) picked - it else picked + it },
         move = { before -> asks.move(picked, before) },
@@ -99,16 +123,53 @@ internal fun Playlist(
 
 /** What the playlist says of itself, the steps along its changes, and the way to add to it. */
 @Composable
-private fun Steps(shown: Shown, words: Words, asks: Asks, add: () -> Unit) = Row(
+private fun Steps(
+    shown: Shown,
+    words: Words,
+    asks: Asks,
+    search: () -> Unit,
+    add: () -> Unit,
+) = Row(
     Modifier.padding(start = Size.L, end = Size.S),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.weight(1f)) {
         shown.playlistNote?.let { Toned(it, style = MaterialTheme.typography.labelMedium) }
     }
+    GlyphButton(Glyphs.Search, words.searchPlaylist, search)
     GlyphButton(Glyphs.Undo, words.undo, asks::undo, enabled = shown.canUndo)
     GlyphButton(Glyphs.Redo, words.redo, asks::redo, enabled = shown.canRedo)
     GlyphButton(Glyphs.Add, words.addToPlaylist, add, colour = Tone.Accent.colour())
+}
+
+/** What is typed, and the videos of the playlist it fits: a touch goes to one. */
+@Composable
+private fun Search(
+    shown: Shown,
+    words: Words,
+    asks: Asks,
+    typed: String,
+    type: (String?) -> Unit,
+    goTo: (String) -> Unit,
+) {
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { field.requestFocus() }
+    Row(Modifier.padding(end = Size.L), verticalAlignment = Alignment.CenterVertically) {
+        GlyphButton(Glyphs.Close, words.back, { type(null) })
+        Pill(
+            typed,
+            type,
+            words.playlistSearch.placeholder,
+            Modifier.weight(1f).focusRequester(field),
+            ImeAction.Search,
+            glyph = Glyphs.Search,
+        )
+    }
+    val found = remember(typed, shown.playlist) { asks.searchPlaylist(typed) }
+    words.foundNote(found.size)?.let { Toned(it, Modifier.padding(horizontal = Size.L, vertical = Size.S)) }
+    LazyColumn(Modifier.fillMaxWidth()) {
+        items(found) { video -> FoundRow(video, words) { goTo(video.name) } }
+    }
 }
 
 /** Something that can be done to what is picked. */
@@ -136,13 +197,17 @@ private fun Videos(
     words: Words,
     picked: List<String>,
     modifier: Modifier,
+    goal: () -> String?,
     play: (String) -> Unit,
     pick: (String) -> Unit,
     move: (before: String?) -> Unit,
-) {
+) = Box(modifier) {
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val playing = shown.playlist.indexOfFirst { it.playing }
     LaunchedEffect(shown.playing) {
-        val row = shown.playlist.indexOfFirst { it.playing }
+        val found = goal()
+        val row = if (found == null) playing else shown.playlist.indexOfFirst { it.name == found }
         if (row >= 0) list.goTo(row)
     }
     // where the finger is that drags the picked videos, and what it is over
@@ -162,7 +227,7 @@ private fun Videos(
     }
     val held by rememberUpdatedState { row: Int -> shown.playlist.getOrNull(row)?.name in picked }
     val drags = Modifier.dragsRows(list, edge, { held(it) }, { finger = it }) { drop(it) }
-    LazyColumn(modifier.fillMaxWidth().then(drags), list) {
+    LazyColumn(Modifier.fillMaxSize().then(drags), list) {
         itemsIndexed(shown.playlist) { row, video ->
             val line = MaterialTheme.colorScheme.primary
             val last = row == shown.playlist.lastIndex
@@ -175,6 +240,24 @@ private fun Videos(
                 hold = { pick(video.name) },
             )
         }
+    }
+    // only while the list was scrolled away from it
+    val away by remember(playing) {
+        derivedStateOf {
+            val rows = list.layoutInfo.visibleItemsInfo
+            playing >= 0 && rows.isNotEmpty() && rows.none { it.index == playing }
+        }
+    }
+    if (away) {
+        GlyphButton(
+            Glyphs.Target,
+            words.goToPlaying,
+            { scope.launch { list.goTo(playing) } },
+            Modifier.align(Alignment.BottomEnd)
+                .padding(Size.M)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+            colour = Tone.Accent.colour(),
+        )
     }
 }
 

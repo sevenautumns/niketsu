@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as NiketsuApp
         setContent {
-            NiketsuTheme {
+            NiketsuTheme(app.words, app.look) {
                 val started by produceState<Result<Niketsu>?>(null) {
                     value = try {
                         Result.success(app.niketsu.await())
@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
                         Result.failure(failed)
                     }
                 }
-                started?.onSuccess { Running(it, app.documents) }?.onFailure {
+                started?.onSuccess { Running(it, app) }?.onFailure {
                     Text(it.message.orEmpty(), Modifier.safeDrawingPadding())
                 }
             }
@@ -50,14 +50,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Running(niketsu: Niketsu, documents: Documents) {
+private fun Running(niketsu: Niketsu, app: NiketsuApp) {
+    val documents = app.documents
     val activity = checkNotNull(LocalActivity.current)
     val display = remember(activity) { PhoneDisplay(activity) }
     val states = remember(niketsu) {
         niketsu.states().map { state -> state.use { it.shown(documents) } }.conflate().flowOn(Dispatchers.Default)
     }
     val shown by states.collectAsStateWithLifecycle(initialValue = null)
-    val words = remember { words() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
         folder?.let {
             documents.keep(it)
@@ -70,6 +70,6 @@ private fun Running(niketsu: Niketsu, documents: Documents) {
     // it is there: the app brings no player of its own
     val player = remember(niketsu) { MpvPlayer(checkNotNull(niketsu.screen())) }
     shown?.let {
-        Screens(it, words, asks, player, display)
+        Screens(it, app.words, asks, player, display, app.look)
     }
 }

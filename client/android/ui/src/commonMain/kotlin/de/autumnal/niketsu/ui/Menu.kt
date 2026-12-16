@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,17 +18,18 @@ import androidx.compose.ui.Modifier
 
 /** What is behind the dots: a page for each thing, with how it is now. */
 @Composable
-internal fun Menu(
-    shown: Shown,
-    words: Words,
-    joinRoom: () -> Unit,
-    library: () -> Unit,
-    back: () -> Unit,
-) = Column(Modifier.safeDrawingPadding()) {
-    PageBar(words.menu, words, back)
-    Entry(words.joinRoom, shown.room.text, joinRoom)
-    Entry(words.libraryFolders, shown.library, library)
-}
+internal fun Menu(shown: Shown, words: Words, look: Look, open: (Page) -> Unit, back: () -> Unit) =
+    Column(Modifier.safeDrawingPadding()) {
+        PageBar(words.menu, words, back)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Entry(words.joinRoom, shown.room.text) { open(Page.JoinRoom) }
+            Entry(words.libraryFolders, shown.library) { open(Page.Library) }
+            Entry(words.theme, look.theme?.name ?: words.sameAsSystem) { open(Page.Themes) }
+            val kept = listOf(words.relay.label, words.port.label, words.joinOnStart, words.keepSharing)
+            Entry(words.settings, kept.joinToString()) { open(Page.Settings) }
+            Entry(words.help, words.helpDoes) { open(Page.Help) }
+        }
+    }
 
 @Composable
 private fun Entry(name: String, now: String, open: () -> Unit) = Row(

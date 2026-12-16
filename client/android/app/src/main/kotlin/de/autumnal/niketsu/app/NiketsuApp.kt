@@ -26,6 +26,8 @@ class NiketsuApp : Application() {
     private var multicast: WifiManager.MulticastLock? = null
 
     internal val documents by lazy { Documents(this) }
+    internal val words by lazy { words() }
+    internal val look by lazy { KeptLook(this, words.themes) }
 
     /** Fails with a `StartException` where niketsu does not start. */
     lateinit var niketsu: Deferred<Niketsu>
