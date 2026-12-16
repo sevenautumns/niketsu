@@ -779,6 +779,7 @@ mod tests {
                 actor: "alice_synergy".into(),
                 message: "hi".into(),
                 kind: LineKind::Chat { author: impostor },
+                playback: false,
             }]
         );
     }

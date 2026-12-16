@@ -85,6 +85,7 @@ mod tests {
                 actor: "alice".into(),
                 message: "alice paused playback".into(),
                 kind: LineKind::Action,
+                playback: true,
             }),
             NiketsuMessage::Line(LineMsg {
                 actor: "alice".into(),
@@ -92,6 +93,7 @@ mod tests {
                 kind: LineKind::Chat {
                     author: PeerId::random(),
                 },
+                playback: false,
             }),
         ];
         for msg in messages {
@@ -105,7 +107,7 @@ mod tests {
         use std::collections::BTreeMap;
 
         use libp2p::PeerId;
-        use niketsu_core::communicator::LineMsg;
+        use niketsu_core::communicator::LineKind;
         use niketsu_core::playlist::{Playlist, Video};
         use niketsu_core::user::User;
         use serde::{Deserialize, Serialize};
@@ -121,6 +123,14 @@ mod tests {
             pub paused: bool,
             pub speed: f64,
             pub users: BTreeMap<PeerId, User>,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+        #[serde(rename_all = "camelCase")]
+        pub struct LineMsg {
+            pub actor: String,
+            pub message: String,
+            pub kind: LineKind,
         }
 
         #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -182,6 +192,29 @@ mod tests {
         assert_eq!(read.history, None);
         assert_eq!(read.playlist, playlist);
         assert_eq!(read.position, Duration::from_millis(1500));
+    }
+
+    /// The same for a line: the old one reads past what it is about, and
+    /// the new one takes it from the old as about nothing.
+    #[test]
+    fn a_line_is_read_by_the_version_before_and_from_it() {
+        let new = NiketsuMessage::Line(LineMsg {
+            actor: "alice".into(),
+            message: "alice paused playback".into(),
+            kind: LineKind::Action,
+            playback: true,
+        });
+        let old = released::NiketsuMessage::Line(released::LineMsg {
+            actor: "alice".into(),
+            message: "alice paused playback".into(),
+            kind: LineKind::Action,
+        });
+
+        assert_eq!(cbor::<_, released::NiketsuMessage>(&new), Ok(old.clone()));
+        let NiketsuMessage::Line(read) = cbor::<_, NiketsuMessage>(&old).unwrap() else {
+            panic!("not a line");
+        };
+        assert!(!read.playback);
     }
 
     /// Why a follower asks only a host that keeps a history for a step:

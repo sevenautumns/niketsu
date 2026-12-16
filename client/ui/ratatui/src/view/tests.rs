@@ -454,7 +454,7 @@ fn chat() -> [(u32, MessageSource, MessageLevel, &'static str); 7] {
             "I have only seen the first one, and that was years ago, so do not expect me to \
              remember who anybody is or why they are on that boat",
         ),
-        (41, UserAction("bob".into()), Normal, "bob started playback"),
+        (41, Playback("bob".into()), Normal, "bob started playback"),
         (42, Room, Warn, "Username changed to alice_synergy"),
         (55, Internal, Error, "Nobody in the room shares this video."),
     ]
