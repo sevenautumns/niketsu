@@ -3,6 +3,7 @@ package de.autumnal.niketsu.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import kotlin.time.Duration
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -237,6 +238,9 @@ interface Display {
 
     /** Shows the bars of the system, or hides them. */
     fun bars(shown: Boolean)
+
+    /** Where the video is in the window, which the small window grows out of. */
+    fun picture(place: Rect)
 
     /** What the bars of the system show lies on a ground that is light, or dark. */
     fun ground(light: Boolean)

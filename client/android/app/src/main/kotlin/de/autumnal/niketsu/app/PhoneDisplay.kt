@@ -6,6 +6,7 @@ import android.view.OrientationEventListener
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -15,7 +16,10 @@ import de.autumnal.niketsu.ui.Display
 private const val LEANS = 30
 
 /** The screen of the phone, as `activity` may turn and fill it. */
-internal class PhoneDisplay(private val activity: Activity) : Display {
+internal class PhoneDisplay(
+    private val activity: Activity,
+    private val placed: (Rect) -> Unit,
+) : Display {
     override var small by mutableStateOf(activity.isInPictureInPictureMode)
 
     /**
@@ -57,6 +61,8 @@ internal class PhoneDisplay(private val activity: Activity) : Display {
         val all = WindowInsetsCompat.Type.systemBars()
         if (shown) bars.show(all) else bars.hide(all)
     }
+
+    override fun picture(place: Rect) = placed(place)
 
     override fun ground(light: Boolean) {
         bars.isAppearanceLightStatusBars = light

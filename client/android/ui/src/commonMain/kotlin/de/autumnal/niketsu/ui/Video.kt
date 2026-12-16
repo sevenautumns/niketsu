@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -78,7 +81,6 @@ internal fun Video(
     words: Words,
     asks: Asks,
     player: Player,
-    picture: @Composable (Modifier) -> Unit,
     alone: Boolean,
     small: Boolean,
     fill: (Boolean) -> Unit,
@@ -89,8 +91,10 @@ internal fun Video(
     var controls by rememberSaveable { mutableStateOf(false) }
     // counts what is done with the controls: each time they stay anew
     var used by remember { mutableStateOf(0) }
-    LaunchedEffect(controls, used, playing?.paused) {
-        if (controls && playing?.paused == false) {
+    // where it fills the screen the video is all that is to be seen
+    LaunchedEffect(alone) { if (alone) controls = false }
+    LaunchedEffect(controls, used, alone, playing?.paused) {
+        if (controls && (alone || playing?.paused == false)) {
             delay(CONTROLS_STAY)
             controls = false
         }
@@ -101,11 +105,11 @@ internal fun Video(
     }
     CompositionLocalProvider(LocalContentColor provides OnPicture) {
         Box(modifier.background(PictureGround).then(toggles), Alignment.Center) {
-            picture(Modifier.fillMaxSize())
+            player.Picture(Modifier.fillMaxSize())
             if (small) return@Box
             if (controls) {
                 Box(Modifier.fillMaxSize().background(PictureShade))
-                val place = if (alone) Modifier.safeDrawingPadding() else Modifier
+                val place = if (alone) Modifier.clearOfCorners() else Modifier
                 Box(place.fillMaxSize()) {
                     Controls(shown, words, asks, player, playing, alone, fill, openPlayback) { used++ }
                 }
@@ -115,13 +119,18 @@ internal fun Video(
                 Button(asks::streamFromUser) { Text(words.streamFromUser) }
             }
             if (alone) {
-                val above = if (controls) Size.Touch + Size.M else Size.L
-                val place = Modifier.align(Alignment.BottomStart).safeDrawingPadding()
-                Told(shown, place.padding(start = Size.L, bottom = above))
+                val above = if (controls) Size.Touch + Size.M else Size.M
+                val place = Modifier.align(Alignment.BottomStart).clearOfCorners()
+                Told(shown, place.padding(bottom = above))
             }
         }
     }
 }
+
+/** What stands at the edges of a whole screen keeps out of its round corners, which no inset tells of. */
+@Composable
+private fun Modifier.clearOfCorners() =
+    windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets(Size.XL, Size.M, Size.XL, Size.M)))
 
 @Composable
 private fun BoxScope.Controls(

@@ -234,9 +234,10 @@ over the screen:
   opens the users. The same touch closes them again.
 - A touch on a video of the playlist plays it. Hold one to pick it, then touch
   others to pick more: you can remove them, or drag them by the grip at the
-  end of their rows.
-- The `+` above the playlist adds videos, from your library, the clipboard or a
-  saved playlist.
+  end of their rows. To move a single video, hold it and drag it right away.
+- The `+` above the playlist adds videos below the playing one, from your
+  library, the clipboard or a saved playlist. The videos you added to your
+  library lately are at the top there, until you type something.
 - The three dots at the top lead to the library folders, the themes, the
   settings and the help. A folder is picked in Android's own dialog.
 

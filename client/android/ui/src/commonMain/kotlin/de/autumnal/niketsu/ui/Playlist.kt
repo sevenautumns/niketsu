@@ -52,8 +52,9 @@ import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.launch
 
 /**
- * The videos of the room. A touch plays one. Holding one picks it, and while
- * one is picked a touch picks more: they are removed, or dragged elsewhere.
+ * The videos of the room. A touch plays one. Holding one picks it, and the
+ * finger that holds it drags it elsewhere. While one is picked a touch picks
+ * more: they are removed, or dragged together.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -101,7 +102,11 @@ internal fun Playlist(
         goal = { goal.also { goal = null } },
         play = asks::play,
         pick = { touched = if (it in picked) picked - it else picked + it },
-        move = { before -> asks.move(picked, before) },
+        move = { before ->
+            asks.move(picked, before)
+            // with one there is nothing left to do
+            if (picked.size == 1) leave()
+        },
     )
     if (picked.isNotEmpty()) {
         val one = picked.singleOrNull()
@@ -237,18 +242,19 @@ private fun Videos(
                 video.name in picked,
                 Modifier.dropLine(line, above = gap == row, below = last && gap == row + 1),
                 touch = { if (picked.isEmpty()) play(video.name) else pick(video.name) },
-                hold = { pick(video.name) },
+                // a picked one is held to be dragged
+                hold = { if (video.name !in picked) pick(video.name) },
             )
         }
     }
-    // only while the list was scrolled away from it
+    // only while the list was scrolled away from it, and not over a grip
     val away by remember(playing) {
         derivedStateOf {
             val rows = list.layoutInfo.visibleItemsInfo
             playing >= 0 && rows.isNotEmpty() && rows.none { it.index == playing }
         }
     }
-    if (away) {
+    if (away && picked.isEmpty()) {
         GlyphButton(
             Glyphs.Target,
             words.goToPlaying,

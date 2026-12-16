@@ -462,7 +462,8 @@ says it once it has answered, not while it looks.
 - The picture is as wide as the phone. With a keyboard the two rows go, and
   the picture shrinks only as far as the chat needs (`LeastChat`).
 - A touch on the picture shows its controls, another hides them, and while
-  the video plays they go by themselves. The speed is said only where it is
+  the video plays they go by themselves, on a full screen while it is paused
+  as well. The speed is said only where it is
   not the normal one.
 - The options of the playback are in two parts, what is "For the whole room"
   and what is "Only for you".
@@ -470,29 +471,36 @@ says it once it has answered, not while it looks.
   the button turns the screen for it. Over the video stands, for a few
   seconds and at most three at once, what another user did to the playback,
   and longer what went wrong (`ChatLine::over_video`); that the room is lost
-  stays until there is one again. The chat does not show there.
+  stays until there is one again. The chat does not show there. What stands at
+  the edges keeps clear of the round corners of a phone (`clearOfCorners`).
+- The picture is at one place of the composition, whatever lies around it:
+  moved to another, it would get a new surface, and the video hang for it.
 - In no room and with no video playing, the form to join one is the screen,
   below why a room was lost or could not be joined (`UiState::room_failure`).
 - A touch on a video of the playlist plays it. Holding one picks it, and
   while one is picked a touch picks another or leaves it, wherever it lies:
   a finger has no Shift, so this is no `Selection`. The picked ones are
-  removed, or dragged by the grip at the end of their rows.
+  removed, or dragged by the grip at the end of their rows. The finger that
+  holds a video drags it at once, and a single one is picked no more where it
+  is dropped.
 - The search above the playlist lists what it finds in the playlist's place.
   A touch on a found video goes back to the playlist, to that video, which is
   picked there. Scrolled away from the playing video, the list has a button
-  that goes back to it.
+  that goes back to it, but not while a video is picked: it would lie on a grip.
 - The `+` above the playlist opens the page to add videos: what the search of
   the library finds, and while nothing is typed the recently added videos,
   with their time spans, above all of the library; and what the clipboard
   holds. The saved playlists open from there: a touch on one shows its
   videos, which are added together. A touch picks a video, which stays picked while another is searched
   for, and holding one shows its name in full. The picked ones are added in
-  the order they were picked, at the end, as the playlist has none selected,
-  and the page goes back to it. A clipboard that names no video says so there
+  the order they were picked, below the playing video, which stands in for the
+  selected one here, or at the end while there is none, and the page goes back
+  to the playlist. A clipboard that names no video says so there
   (`LineError::NotAVideo`).
 - The library folders are a page of the menu, which says how many videos there
   are or how far the scan is. A folder shows its name and, where the system
-  knows it, the folder it lies in; its URI is never shown.
+  knows it, the folder it lies in; its URI is never shown. It is a card with a
+  glyph, and what can be done on the page is plain text beside it.
 - Themes, settings and help are pages of the menu as well. A theme shows its
   tones on its ground beside its name, and a touch is the choice. The relay
   and its port are taken over by Confirm; going back drops what was typed.

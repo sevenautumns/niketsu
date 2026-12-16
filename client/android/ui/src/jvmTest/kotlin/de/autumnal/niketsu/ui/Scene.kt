@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import kotlin.time.Clock
@@ -274,6 +276,8 @@ internal class Asked : Asks {
 }
 
 internal class StillPlayer(loaded: Boolean) : Player {
+    /** How many pictures there were: on a phone each has a surface of its own. */
+    var pictures = 0
     var now by mutableStateOf(if (loaded) Playing(12.minutes, 24.minutes, paused = true, 1.0) else null)
     private var tracks = listOf(
         Track(TrackKind.Audio, 1, "Japanese", chosen = true),
@@ -311,6 +315,7 @@ internal class StillPlayer(loaded: Boolean) : Player {
 
     @Composable
     override fun Picture(modifier: Modifier) {
+        remember { pictures++ }
         val colours = listOf(Color(0xFF20304A), Color(0xFFC77B4A))
         Box(if (now == null) modifier else modifier.background(Brush.verticalGradient(colours)))
     }
@@ -330,6 +335,8 @@ internal class StillDisplay : Display {
     override fun bars(shown: Boolean) {
         bars = shown
     }
+
+    override fun picture(place: Rect) = Unit
 
     override fun ground(light: Boolean) {
         this.light = light

@@ -25,7 +25,6 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +34,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -164,12 +165,7 @@ private fun Room(
     BackHandler(alone) { fill(false) }
     BackHandler(pane != Pane.Chat) { show(Pane.Chat) }
 
-    // the same picture wherever it is: mpv need not draw on another one
-    val picture = remember(player) { movableContentOf { modifier: Modifier -> player.Picture(modifier) } }
     val open = { to: Pane -> show(if (pane == to) Pane.Chat else to) }
-    val video = @Composable { modifier: Modifier ->
-        Video(shown, words, asks, player, picture, alone, display.small, fill, { open(Pane.Playback) }, modifier)
-    }
     val below = @Composable { modifier: Modifier, opened: Pane ->
         when (opened) {
             Pane.Chat -> Chat(shown.chat, words, asks, modifier)
@@ -181,51 +177,49 @@ private fun Room(
     val room = @Composable {
         RoomRow(shown, words, asks) { if (shown.inRoom) open(Pane.Users) else joinRoom() }
     }
-    val height = min(maxWidth * Size.VIDEO_SIDE / Size.PICTURE, maxHeight * Size.VIDEO_HEIGHT)
-    when {
-        alone -> Row {
-            video(Modifier.weight(1f).fillMaxSize())
-            if (pane == Pane.Playback) below(Modifier.fillMaxHeight().width(Size.Form), pane)
+    val wide = !alone && maxWidth >= Size.Wide
+    // The video is at one place of this tree, whatever lies around it: where
+    // it came to another, Android would make its surface anew, and mpv begin
+    // to draw all over again.
+    BoxWithConstraints(if (alone) Modifier else Modifier.safeDrawingPadding()) {
+        // a keyboard leaves room for the picture and what is written
+        val typing = !wide && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val size = when {
+            alone -> Modifier.fillMaxSize()
+            wide -> {
+                val height = min(maxWidth * Size.VIDEO_SIDE / Size.PICTURE, maxHeight * Size.VIDEO_HEIGHT)
+                Modifier.fillMaxWidth().height(height)
+            }
+            else -> Modifier.fillMaxWidth().height(pictureHeight(maxWidth, maxHeight, typing))
         }
-        maxWidth >= Size.Wide -> Column(Modifier.safeDrawingPadding()) {
-            NameBar(words, menu)
-            Row {
-                Column(Modifier.weight(Size.VIDEO_SIDE)) {
-                    if (shown.playing != null) video(Modifier.fillMaxWidth().height(height))
-                    room()
-                    below(Modifier.weight(1f), if (pane == Pane.Chat) Pane.Playlist else pane)
+        Column {
+            if (!alone) NameBar(words, menu)
+            Row(Modifier.weight(1f)) {
+                Column(Modifier.weight(if (wide) Size.VIDEO_SIDE else 1f)) {
+                    if (shown.playing != null) {
+                        val placed = Modifier.onGloballyPositioned { display.picture(it.boundsInWindow()) }
+                        val playback = { open(Pane.Playback) }
+                        Video(shown, words, asks, player, alone, display.small, fill, playback, size.then(placed))
+                    }
+                    if (wide) {
+                        room()
+                        below(Modifier.weight(1f), if (pane == Pane.Chat) Pane.Playlist else pane)
+                    } else if (!alone) {
+                        if (!typing) {
+                            NowPlaying(shown, words, pane == Pane.Playlist) { open(Pane.Playlist) }
+                            if (pane == Pane.Chat || pane == Pane.Users) room()
+                        }
+                        below(Modifier.weight(1f), pane)
+                    }
                 }
-                VerticalDivider()
-                below(Modifier.weight(1f - Size.VIDEO_SIDE), Pane.Chat)
+                if (wide) {
+                    VerticalDivider()
+                    below(Modifier.weight(1f - Size.VIDEO_SIDE), Pane.Chat)
+                } else if (alone && pane == Pane.Playback && !display.small) {
+                    below(Modifier.fillMaxHeight().width(Size.Form), pane)
+                }
             }
         }
-        else -> Upright(shown, words, menu, video, room, below, pane) { open(Pane.Playlist) }
-    }
-}
-
-/** A phone held upright: the video as wide as it is, and one thing below it. */
-@Composable
-private fun Upright(
-    shown: Shown,
-    words: Words,
-    menu: () -> Unit,
-    video: @Composable (Modifier) -> Unit,
-    room: @Composable () -> Unit,
-    below: @Composable (Modifier, Pane) -> Unit,
-    pane: Pane,
-    openPlaylist: () -> Unit,
-) = BoxWithConstraints(Modifier.safeDrawingPadding()) {
-    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val height = pictureHeight(maxWidth, maxHeight, typing)
-    Column {
-        NameBar(words, menu)
-        if (shown.playing != null) video(Modifier.fillMaxWidth().height(height))
-        // a keyboard leaves room for the picture and what is written
-        if (!typing) {
-            NowPlaying(shown, words, pane == Pane.Playlist, openPlaylist)
-            if (pane == Pane.Chat || pane == Pane.Users) room()
-        }
-        below(Modifier.weight(1f), pane)
     }
 }
 

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -169,6 +170,31 @@ class ScreensTest {
         val both = "[$FIRST, $THIRD]"
         assertEquals(listOf("move $both before null", "move $both before $PLAYS"), asks.asked)
         onNodeWithText("2 videos").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the finger that holds a video drags it`() = screens {
+        openPlaylist()
+        onNodeWithText(FIRST).performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            move()
+        }
+        onNodeWithText("1 video").assertIsDisplayed()
+        onNodeWithText(FIRST).performTouchInput {
+            moveBy(Offset(0f, height * 3f))
+            up()
+        }
+        assertEquals(listOf("move [$FIRST] before null"), asks.asked)
+        gone(words.remove)
+    }
+
+    @Test
+    fun `a finger that moves at once drags nothing`() = screens {
+        openPlaylist()
+        onNodeWithText(FIRST).performTouchInput { swipeDown(centerY, centerY + height * 2f) }
+        assertEquals(emptyList(), asks.asked)
+        gone(words.remove)
     }
 
     @Test
@@ -344,6 +370,11 @@ class ScreensTest {
             onAllNodesWithContentDescription(words.goToPlaying).assertCountEquals(0)
             onNode(hasScrollToIndexAction()).performScrollToIndex(50)
             gone(FIRST)
+            // it lies where the last of the picked ones has its grip
+            val last = onNodeWithText(others[48].name)
+            last.performTouchInput { longClick() }
+            onAllNodesWithContentDescription(words.goToPlaying).assertCountEquals(0)
+            last.performClick()
             press(words.goToPlaying)
             onNodeWithText(FIRST).assertIsDisplayed()
         }
@@ -420,6 +451,34 @@ class ScreensTest {
         assertEquals(false, display.sideways)
         assertEquals(true, display.bars)
         onNodeWithText("Room lounge").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a full screen is the video alone again, paused as well`() = screens(window = Sideways) {
+        touchPicture()
+        onNodeWithText(words.ready).assertIsDisplayed()
+        mainClock.advanceTimeBy(4_000)
+        gone(words.ready)
+    }
+
+    @Test
+    fun `it is the same picture wherever it is`() {
+        val player = StillPlayer(loaded = true)
+        screens(player) {
+            touchPicture()
+            press(words.fullScreen)
+            waitForIdle()
+            display.small = true
+            waitForIdle()
+            display.small = false
+            touchPicture()
+            press(words.leaveFullScreen)
+            waitForIdle()
+            onNodeWithText("Room lounge").assertIsDisplayed()
+            display.small = true
+            waitForIdle()
+            assertEquals(1, player.pictures)
+        }
     }
 
     @Test

@@ -295,12 +295,15 @@ internal class Asked(
         niketsu.searchSavedPlaylists(query).map { SavedPlaylist(found(it.title, it.hits), it.videos) }
     }
 
-    override fun add(videos: List<String>) = niketsu.addVideos(videos, after = null)
+    override fun add(videos: List<String>) = niketsu.addVideos(videos, after = playing())
 
     override fun addFromClipboard(): Said? {
         val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
-        return niketsu.addFromClipboard(text?.toString().orEmpty(), after = null)?.shown()
+        return niketsu.addFromClipboard(text?.toString().orEmpty(), after = playing())?.shown()
     }
+
+    /** What is added goes below it, as below the selected video on a desktop. */
+    private fun playing() = niketsu.state().use { it.playing() }
 
     override fun addFolder() = pickFolder()
 

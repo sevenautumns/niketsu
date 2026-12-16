@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.map
 
 /** The screen. What it shows is the process's. */
 class MainActivity : ComponentActivity() {
-    private val display by lazy { PhoneDisplay(this) }
+    private val display by lazy { PhoneDisplay(this, small::grownFrom) }
     private val small by lazy { SmallWindow(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {

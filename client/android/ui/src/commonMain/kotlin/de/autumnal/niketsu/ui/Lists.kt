@@ -4,7 +4,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 
 /** Puts the row in the middle, as far as the list goes, wherever it was. */
@@ -34,9 +36,10 @@ internal fun LazyListState.pullAt(y: Float, edge: Float): Float {
 }
 
 /**
- * Drags rows by the grip at their end, which is as wide as [grip], where a
- * row [has] one. It says where the [finger] is while it drags, and the row it
- * is [dropped] in front of. The list does not scroll with that finger.
+ * Drags rows: by the grip at their end, which is as wide as [grip], where a
+ * row [has] one, and from anywhere on a row by the finger that held it until
+ * it had. It says where the [finger] is while it drags, and the row it is
+ * [dropped] in front of. The list does not scroll with that finger.
  */
 internal fun Modifier.dragsRows(
     list: LazyListState,
@@ -50,13 +53,18 @@ internal fun Modifier.dragsRows(
         val down = awaitFirstDown(pass = PointerEventPass.Initial)
         val y = down.position.y.toInt()
         val row = list.layoutInfo.visibleItemsInfo.find { y in it.offset until it.offset + it.size }
-        if (row == null || down.position.x < size.width - grip || !has(row.index)) return@awaitEachGesture
-        down.consume()
+            ?: return@awaitEachGesture
+        val grips = down.position.x >= size.width - grip && has(row.index)
+        if (grips) down.consume() else if (!holds(down)) return@awaitEachGesture
         var at: Float? = null
         try {
             while (true) {
                 val changes = awaitPointerEvent(PointerEventPass.Initial).changes
                 val change = changes.find { it.id == down.id } ?: break
+                // the row hears that it is held at about the same time
+                if (!has(row.index)) if (change.pressed) continue else break
+                // a finger that only holds does not lie still
+                if (!grips && at == null && change.pressed && near(change, down)) continue
                 change.consume()
                 if (!change.pressed) {
                     at?.let { dropped(list.gapAt(it)) }
@@ -69,4 +77,19 @@ internal fun Modifier.dragsRows(
             finger(null)
         }
     }
+}
+
+private fun AwaitPointerEventScope.near(change: PointerInputChange, down: PointerInputChange) =
+    (change.position - down.position).getDistance() <= viewConfiguration.touchSlop
+
+/** Whether the finger stays where it came down for as long as it takes to hold something. */
+private suspend fun AwaitPointerEventScope.holds(down: PointerInputChange): Boolean {
+    val left = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        while (true) {
+            val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+            val change = changes.find { it.id == down.id }
+            if (change == null || !change.pressed || !near(change, down)) break
+        }
+    }
+    return left == null
 }
