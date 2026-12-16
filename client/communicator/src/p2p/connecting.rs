@@ -92,10 +92,13 @@ impl Setup {
                     .with(Protocol::P2pCircuit)
                     .with(Protocol::P2p(host_peer_id));
                 self.swarm.dial(peer_addr)?;
+                let file_share = self.swarm.behaviour_mut().file_share.inner_mut();
+                let local_network = file_share.mdns.is_enabled();
                 Box::new(ClientRole::new(
                     self.swarm,
                     membership,
                     host_peer_id,
+                    local_network,
                     self.core_receiver,
                     self.message_sender,
                     self.chunk_routes,
