@@ -20,6 +20,8 @@ if [ "${1:-}" = --window ]; then
     shift
     width=720 height=1600 density=320
     options=()
+    # its Qt is without Wayland, which a desktop may have asked every Qt for
+    export QT_QPA_PLATFORM=xcb
 fi
 while [ $# -gt 0 ] && [ "$1" != -- ]; do
     options+=("$1")
