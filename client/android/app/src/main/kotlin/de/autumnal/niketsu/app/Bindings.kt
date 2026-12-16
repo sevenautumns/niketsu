@@ -202,6 +202,7 @@ internal fun State.shown(documents: Documents): Shown {
     val settings = settings()
     return Shown(
         inRoom = inRoom(),
+        joining = joining(),
         room = room().shown(),
         roomNote = roomNote().shown(),
         roomFailure = roomFailure()?.shown(),

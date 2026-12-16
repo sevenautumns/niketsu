@@ -714,6 +714,8 @@ pub fn can_share_video(playing: Option<&Video>, library: &FileStore) -> bool {
 pub enum RoomStatus {
     #[default]
     NotInRoom,
+    /// The user asked for a room, and neither is in it nor was told why not.
+    Joining { name: RoomName },
     InRoom {
         name: RoomName,
         /// Whether this user hosts the room. Who hosts shows on the host's
@@ -727,6 +729,7 @@ impl RoomStatus {
     pub fn phrase(&self) -> String {
         match self {
             Self::NotInRoom => "Not in a room".to_string(),
+            Self::Joining { name } => format!("Joining room {name}"),
             Self::InRoom { name, .. } => format!("Room {name}"),
         }
     }
@@ -736,6 +739,7 @@ impl RoomStatus {
     pub const fn tone(&self) -> Tone {
         match self {
             Self::NotInRoom => Tone::Warning,
+            Self::Joining { .. } => Tone::Accent,
             Self::InRoom { .. } => Tone::Normal,
         }
     }

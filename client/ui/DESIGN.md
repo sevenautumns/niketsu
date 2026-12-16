@@ -124,6 +124,7 @@ One word per thing. The left column is the only word the user ever reads.
 | Room | server, session | what you join |
 | Join room | login, connect | entering a room |
 | Not in a room | disconnected, offline | no room joined |
+| Joining room lounge | connecting | a room asked for, until it is there or is known not to be; every front end says it at once |
 | host | server, authority | the user whose clock the room follows; shown on their row only |
 | Library | database, db, file database, files | the videos found in your folders |
 | Library folders | media dirs, media paths, directories, path | where the library is scanned from |
@@ -477,6 +478,8 @@ says it once it has answered, not while it looks.
   moved to another, it would get a new surface, and the video hang for it.
 - In no room and with no video playing, the form to join one is the screen,
   below why a room was lost or could not be joined (`UiState::room_failure`).
+  While one is joined the form says so and its button turns, and the form can
+  be sent again. Below it are the settings, where the relay is.
 - A touch on a video of the playlist plays it. Holding one picks it, and
   while one is picked a touch picks another or leaves it, wherever it lies:
   a finger has no Shift, so this is no `Selection`. The picked ones are

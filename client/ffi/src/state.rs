@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use niketsu::fuzzy::FuzzyEntry;
 use niketsu::playlist::file::NamedPlaylist;
 use niketsu::ui::{
-    ChatLine as CoreLine, LibraryStatus, PlayerMessage, PlaylistRow, UiState, UserRow,
+    ChatLine as CoreLine, LibraryStatus, PlayerMessage, PlaylistRow, RoomStatus, UiState, UserRow,
     can_share_video, can_stream_from_user, not_in_library_note, playlist_place, sharing_note,
     waiting_note,
 };
@@ -208,7 +208,13 @@ impl State {
     }
 
     pub fn in_room(&self) -> bool {
-        self.0.room_status != niketsu::ui::RoomStatus::NotInRoom
+        matches!(self.0.room_status, RoomStatus::InRoom { .. })
+    }
+
+    /// Whether a room was asked for that the user is not in yet, which
+    /// [`State::room`] says in words.
+    pub fn joining(&self) -> bool {
+        matches!(self.0.room_status, RoomStatus::Joining { .. })
     }
 
     /// Who the room waits for, or how many users it has, in words.

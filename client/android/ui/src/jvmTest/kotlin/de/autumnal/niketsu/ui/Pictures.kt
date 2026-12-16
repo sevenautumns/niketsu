@@ -45,6 +45,7 @@ class Pictures {
             draw("playback", inRoom, listOf(picture, Offset(676f, 132f)))
             draw("stream", inRoom, loaded = false)
             draw("no-room", keptOut)
+            draw("joining", joins)
             draw("menu", inRoom, listOf(Offset(676f, 44f)))
             val menu = Offset(676f, 44f)
             draw("library", inRoom, listOf(menu, Offset(200f, 230f)))

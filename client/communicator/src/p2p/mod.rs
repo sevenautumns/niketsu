@@ -45,6 +45,7 @@ mod member;
 mod stream;
 
 pub(crate) use auth::AuthDenied;
+pub(crate) use connecting::RelayUnreachable;
 use direct_only::DirectOnly;
 use member::{Membership, Tagged};
 

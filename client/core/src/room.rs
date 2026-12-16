@@ -230,11 +230,11 @@ impl CoreModel {
 
     /// This core is in no room, and so the authority over the state it has.
     pub(crate) fn disconnected(&mut self) {
+        self.show_room_status(RoomStatus::NotInRoom);
         if self.is_authority() && !self.is_host() {
             return;
         }
         self.role = Role::Authority(Authority::default());
-        self.show_room_status(RoomStatus::NotInRoom);
         self.alone();
         self.follow(Instant::now());
     }
@@ -454,7 +454,7 @@ impl CoreModel {
         });
     }
 
-    fn show_room_status(&self, status: RoomStatus) {
+    pub(crate) fn show_room_status(&self, status: RoomStatus) {
         self.ui
             .send_if_modified(|ui| set(&mut ui.room_status, status));
     }

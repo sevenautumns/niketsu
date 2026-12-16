@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -58,15 +60,23 @@ fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Dis
         var timespan by rememberSaveable { mutableStateOf(words.usualTimespan) }
         val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
         LaunchedEffect(light) { display.ground(light) }
+        // the settings are also one touch from the form, and lead back to it
+        var settingsFrom by rememberSaveable { mutableStateOf(Page.Menu) }
+        // what is typed into the form stays while another page is open
+        val forms = rememberSaveableStateHolder()
         val back = {
             page = when (page) {
+                Page.Settings -> settingsFrom
                 Page.Room, Page.Menu, Page.Add -> Page.Room
                 else -> Page.Menu
             }
         }
         BackHandler(page != Page.Room) { back() }
         when (if (display.small) Page.Room else page) {
-            Page.Menu -> Menu(shown, words, look, { page = it }, back)
+            Page.Menu -> Menu(shown, words, look, {
+                settingsFrom = Page.Menu
+                page = it
+            }, back)
             Page.Library -> Library(shown, words, asks, back)
             Page.Themes -> Themes(words, look, back)
             Page.Settings -> Settings(shown, words, asks, look, back)
@@ -94,7 +104,14 @@ fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Dis
                     menu = { page = Page.Menu },
                 )
             } else {
-                NoRoom(shown, words, asks) { page = Page.Menu }
+                // a form that core fills anew is another one
+                forms.SaveableStateProvider(shown.joinForm.toString()) {
+                    val settings = {
+                        settingsFrom = Page.Room
+                        page = Page.Settings
+                    }
+                    NoRoom(shown, words, asks, settings) { page = Page.Menu }
+                }
             }
         }
     }
@@ -121,16 +138,19 @@ internal fun PageBar(title: String, words: Words, back: () -> Unit) =
 
 /** Why the user is in no room, and the way into one. */
 @Composable
-private fun NoRoom(shown: Shown, words: Words, asks: Asks, menu: () -> Unit) =
+private fun NoRoom(shown: Shown, words: Words, asks: Asks, settings: () -> Unit, menu: () -> Unit) =
     Column(Modifier.safeDrawingPadding()) {
         NameBar(words, menu)
         JoinRoom(
             shown.joinForm,
             words,
+            shown.joining,
             heading = {
                 Toned(shown.room, style = MaterialTheme.typography.titleLarge)
-                shown.roomFailure?.let { Toned(it, lines = 3) }
+                shown.roomFailure?.let { Toned(it, lines = 5) }
             },
+            // the relay, which a room is reached through, is set there
+            below = { TextButton(settings, Modifier.fillMaxWidth()) { Text(words.settings) } },
             join = asks::joinRoom,
         )
     }
@@ -274,7 +294,7 @@ private fun RoomRow(shown: Shown, words: Words, asks: Asks, open: () -> Unit) = 
                 shown.sharingNote?.let { Toned(it, style = style) }
             }
             val note = if (shown.inRoom) shown.roomNote else shown.roomFailure
-            note?.let { Toned(it, style = MaterialTheme.typography.labelMedium, lines = 2) }
+            note?.let { Toned(it, style = MaterialTheme.typography.labelMedium, lines = 3) }
         }
         ReadySwitch(shown.ready, words, asks)
     }

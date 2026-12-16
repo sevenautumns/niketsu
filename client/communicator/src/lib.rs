@@ -7,7 +7,7 @@ use backoff::Backoff;
 use libp2p::identity::Keypair;
 use niketsu_core::chunk::{FetchRoute, ProvideRoute};
 use niketsu_core::communicator::*;
-use p2p::{AuthDenied, ChunkRoutes, SessionHandle};
+use p2p::{AuthDenied, ChunkRoutes, RelayUnreachable, SessionHandle};
 use timing::CONNECT_TIMEOUT;
 use tokio::task::JoinHandle;
 use tracing::error;
@@ -100,13 +100,14 @@ pub struct Connecting {
 
 impl Connecting {
     fn new(endpoint: EndpointInfo, node: Node, backoff: Backoff) -> Self {
+        let unreachable = RelayUnreachable::at(&endpoint.addr);
         let connect_task = tokio::task::spawn(async move {
             tokio::time::timeout(
                 CONNECT_TIMEOUT,
                 SessionHandle::new(node, endpoint.addr, endpoint.room, endpoint.password),
             )
             .await
-            .context("Connection timeout")?
+            .context(unreachable)?
         });
         Self {
             connect_task,
@@ -118,7 +119,7 @@ impl Connecting {
         match (&mut self.connect_task).await.map_err(Error::from) {
             Ok(Ok(session)) => Connection::Connected(Connected { session }),
             Err(error) | Ok(Err(error)) => {
-                error!(%error, "Connection error");
+                error!(error = format!("{error:#}"), "Connection error");
                 if error.is::<AuthDenied>() {
                     Connection::Denied(Denied {
                         reason: Some(error),
@@ -283,6 +284,18 @@ mod test {
             assert!(waited.is_err(), "a denied connection said more");
             assert!(matches!(communicator.connection, Connection::Denied(_)));
         }
+    }
+
+    /// The user is told where the relay was looked for, which is theirs to
+    /// set, whether its name leads nowhere or nobody answers there.
+    #[test]
+    fn a_relay_that_cannot_be_reached_is_named() {
+        let said = |addr: &str| RelayUnreachable::at(&addr.parse().unwrap()).to_string();
+        let start = |relay| format!("The relay {relay} cannot be reached. ");
+        let by_name = said("/dns/autumnal.de/udp/7799/quic-v1");
+        assert!(by_name.starts_with(&start("autumnal.de:7799")), "{by_name}");
+        let by_ip = said("/ip4/127.0.0.1/udp/1/quic-v1");
+        assert!(by_ip.starts_with(&start("127.0.0.1:1")), "{by_ip}");
     }
 
     /// Connecting again leaves the denial behind.

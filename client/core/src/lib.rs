@@ -131,8 +131,11 @@ impl CoreModel {
         self.storage.save_playlist(&self.config.room, &saved);
     }
 
-    /// Connects to the configured room, leaving the one connected to.
+    /// Connects to the configured room, leaving the one connected to. That
+    /// takes seconds, so the user sees at once that it goes on.
     pub fn connect(&mut self) {
+        let name = self.config.room.clone();
+        self.show_room_status(RoomStatus::Joining { name });
         self.show_room_failure(None);
         self.communicator.connect(self.config.endpoint());
     }

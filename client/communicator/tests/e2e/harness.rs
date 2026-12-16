@@ -307,7 +307,7 @@ impl Shown {
     /// are shown none.
     pub fn hosts(&self) -> Option<bool> {
         match self.room {
-            RoomStatus::NotInRoom => None,
+            RoomStatus::NotInRoom | RoomStatus::Joining { .. } => None,
             RoomStatus::InRoom { hosting, .. } => Some(hosting),
         }
     }

@@ -42,6 +42,10 @@ The first user in a room is its host: the room follows their clock, and the
 user list marks them `host`. When the host leaves, another user takes over and
 the video plays on.
 
+While it is on its way, it says "Joining room" and the name. If the relay cannot
+be reached, niketsu names the address it tried and goes on trying by itself:
+check **Relay** and **Port** in the settings, and your internet connection.
+
 niketsu remembers what you typed. Turn on **Join on start** in the settings to
 enter the same room whenever it starts, without being asked.
 

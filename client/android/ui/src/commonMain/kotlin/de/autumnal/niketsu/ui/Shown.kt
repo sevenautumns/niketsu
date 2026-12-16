@@ -97,6 +97,9 @@ data class JoinForm(val username: String, val room: String, val password: String
 @Immutable
 data class Shown(
     val inRoom: Boolean,
+    /** Whether a room was asked for that the user is not in yet. */
+    val joining: Boolean,
+    /** The room they are in or join, in words. */
     val room: Said,
     /** Who the room waits for, or how many users it has. */
     val roomNote: Said,

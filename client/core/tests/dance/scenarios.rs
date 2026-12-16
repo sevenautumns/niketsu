@@ -2283,8 +2283,13 @@ async fn why_there_is_no_room_is_shown_until_there_may_be_one() {
         password: String::new(),
     });
     assert_eq!(alice.ui.state().room_failure, None);
+    // it may take a while, and is shown to go on
+    let name = RoomName::from("room");
+    let joining = ui::RoomStatus::Joining { name };
+    assert_eq!(alice.ui.state().room, joining);
 
     alice.act(failed);
+    assert_eq!(alice.ui.state().room, ui::RoomStatus::NotInRoom);
     alice.act(ConnectedMsg { host: alice.id });
     assert_eq!(alice.ui.state().room_failure, None);
 }

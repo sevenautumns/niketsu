@@ -27,11 +27,13 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
@@ -90,6 +92,32 @@ class ScreensTest {
     fun `why there is no room stands above the form`() {
         shown.value = keptOut
         screens { onNodeWithText(keptOut.roomFailure!!.text).assertIsDisplayed() }
+    }
+
+    @Test
+    fun `that a room is joined is said until there is an answer`() {
+        shown.value = keptOut
+        screens {
+            onNodeWithText(words.joinRoom).performClick()
+            shown.value = joins
+            onNodeWithText(joins.room.text).assertIsDisplayed()
+            onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed()
+            shown.value = keptOut
+            gone(joins.room.text)
+            onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `the settings are one touch from the form, which keeps what is typed`() {
+        shown.value = keptOut
+        screens {
+            onNodeWithText(words.room.label).performTextInput("lounge")
+            onNodeWithText(words.settings).performClick()
+            onNodeWithText(words.relay.label).assertIsDisplayed()
+            press(words.back)
+            onNodeWithText("lounge").assertIsDisplayed()
+        }
     }
 
     @Test

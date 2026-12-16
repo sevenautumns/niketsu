@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use futures::StreamExt;
 use libp2p::core::transport::ListenerId;
 use libp2p::multiaddr::Protocol;
@@ -18,6 +18,40 @@ use super::{
     Behaviour, BehaviourEvent, ChunkRoutes, Role, SwarmExt, TransportBehaviourEvent, host_relay,
 };
 use crate::timing::LISTENER_PATIENCE;
+
+/// The relay does not answer, or its name leads nowhere. It is the user's
+/// to set, so they are told where it was looked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RelayUnreachable(String);
+
+impl RelayUnreachable {
+    pub(crate) fn at(addr: &Multiaddr) -> Self {
+        let part = |part| match part {
+            Protocol::Dns(name) | Protocol::Dns4(name) | Protocol::Dns6(name) => {
+                Some(name.into_owned())
+            }
+            Protocol::Ip4(ip) => Some(ip.to_string()),
+            Protocol::Ip6(ip) => Some(format!("[{ip}]")),
+            Protocol::Udp(port) | Protocol::Tcp(port) => Some(port.to_string()),
+            _ => None,
+        };
+        let parts: Vec<String> = addr.iter().filter_map(part).collect();
+        Self(parts.join(":"))
+    }
+}
+
+impl std::fmt::Display for RelayUnreachable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self(relay) = self;
+        write!(
+            f,
+            "The relay {relay} cannot be reached. Check the relay and its port in the settings, \
+             and your internet connection."
+        )
+    }
+}
+
+impl std::error::Error for RelayUnreachable {}
 
 struct PeerInfo {
     relay: PeerId,
@@ -72,7 +106,7 @@ impl Setup {
         info!("Dialing relay");
         self.swarm
             .dial(self.relay_addr.clone())
-            .context("Failed to dial relay")?;
+            .with_context(|| RelayUnreachable::at(&self.relay_addr))?;
 
         let peer_info = self.connect().await?;
         let local_peer_id = *self.swarm.local_peer_id();
@@ -188,7 +222,7 @@ impl Setup {
                     TransportBehaviourEvent::Auth(AuthEvent::Failed(err)),
                 )) => return Err(err),
                 SwarmEvent::OutgoingConnectionError { error, .. } => {
-                    bail!("Connection error during setup: {error}")
+                    return Err(error).context(RelayUnreachable::at(&self.relay_addr));
                 }
                 event => debug!(?event, "Event during connection setup"),
             }

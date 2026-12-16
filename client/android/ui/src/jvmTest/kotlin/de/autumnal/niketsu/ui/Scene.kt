@@ -113,6 +113,7 @@ internal val words = Words(
 
 internal val alone = Shown(
     inRoom = false,
+    joining = false,
     room = Said("Not in a room", Tone.Warning),
     roomNote = Said("0 users", Tone.Muted),
     roomFailure = null,
@@ -195,9 +196,15 @@ internal val inRoom = alone.copy(
 internal fun Shown.now() = copy(chat = chat.map { it.copy(written = Clock.System.now()) })
 
 internal val keptOut = alone.copy(
-    roomFailure = Said("Could not establish a direct connection to the host", Tone.Warning),
+    roomFailure = Said(
+        "The relay autumnal.de:7799 cannot be reached. Check the relay and its port in the settings, " +
+            "and your internet connection.",
+        Tone.Warning,
+    ),
     settings = alone.settings.copy(joinOnStart = true),
 )
+
+internal val joins = alone.copy(joining = true, room = Said("Joining room lounge", Tone.Accent))
 
 /** What the library holds, which is found by a part of its name. */
 private val library = (1..12).map { "Night Ferry - %02d.mkv".format(it) } + PLAYS + "A Short Film About Rain.webm"
