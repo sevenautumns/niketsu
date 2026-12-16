@@ -129,6 +129,10 @@ pub struct LineMsg {
     pub actor: ArcStr,
     pub message: String,
     pub kind: LineKind,
+    /// Whether it says what the actor did to the playback. Not said by a
+    /// host of a version before this, which sends no such field.
+    #[serde(default)]
+    pub playback: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

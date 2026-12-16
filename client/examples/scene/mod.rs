@@ -151,7 +151,7 @@ pub fn show(core: &mut impl UserInterfaceTrait, scene: &str) {
             "I have only seen the first one, and that was years ago, so do not expect me to \
              remember who anybody is or why they are on that boat",
         ),
-        (31, UserAction("bob".into()), Normal, "bob started playback"),
+        (31, Playback("bob".into()), Normal, "bob started playback"),
         (40, Internal, Success, "Library scan finished"),
         (44, Internal, Warn, "The relay took long to answer."),
         (52, Internal, Error, "Nobody in the room shares this video."),

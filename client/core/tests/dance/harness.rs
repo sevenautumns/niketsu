@@ -316,7 +316,7 @@ impl UserInterfaceTrait for FakeUi {
     }
     fn user_update(&mut self, _user: UserChange) {}
     fn player_message(&mut self, msg: PlayerMessage) {
-        if let MessageSource::UserAction(_) = msg.source {
+        if let MessageSource::UserAction(_) | MessageSource::Playback(_) = msg.source {
             self.0.lock().unwrap().actions.push(msg.message.clone());
         }
     }

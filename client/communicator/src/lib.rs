@@ -330,6 +330,7 @@ mod test {
             actor: "bob".into(),
             message: "bye".into(),
             kind: LineKind::Action,
+            playback: false,
         };
         let mut communicator = communicator();
         communicator.connection = Connection::Connected(Connected {

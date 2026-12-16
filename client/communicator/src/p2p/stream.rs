@@ -334,6 +334,7 @@ mod tests {
             actor: "someone".into(),
             message: message.into(),
             kind: LineKind::Action,
+            playback: false,
         })
     }
 
