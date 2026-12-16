@@ -3,9 +3,11 @@
 //! context alone (hickory, under libp2p's DNS). FFmpeg, under mpv, opens the
 //! files of other apps with it. And the surfaces that mpv draws into.
 
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use jni::EnvUnowned;
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JClass, JObject};
@@ -21,6 +23,29 @@ pub(crate) fn ensure_attached() -> Result<()> {
         "AndroidContext.attach was not called"
     );
     Ok(())
+}
+
+/// Where an Android keeps the certificates it trusts, each in a file: since
+/// Android 14 they are updated apart from the system.
+const CERTIFICATES: [&str; 2] = [
+    "/apex/com.android.conscrypt/cacerts",
+    "/system/etc/security/cacerts",
+];
+
+/// The certificates this Android trusts in the one file that mpv reads, which
+/// is written into `folder` at every start.
+pub(crate) fn certificates(folder: &Path) -> Result<PathBuf> {
+    let kept = CERTIFICATES.iter().find_map(|kept| fs::read_dir(kept).ok());
+    let kept = kept.context("no folder of certificates")?;
+    let mut all = Vec::new();
+    for file in kept {
+        all.extend(fs::read(file?.path())?);
+        all.push(b'\n');
+    }
+    fs::create_dir_all(folder)?;
+    let file = folder.join("certificates.pem");
+    fs::write(&file, all)?;
+    Ok(file)
 }
 
 /// `AndroidContext.attach` of `kotlin/android/AndroidContext.kt`. The first

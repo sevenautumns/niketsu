@@ -23,6 +23,10 @@ pub(crate) const OPTIONS: &[(&CStr, &CStr)] = &[
     (c"opengl-es", c"yes"),
     (c"hwdec", c"mediacodec,mediacodec-copy"),
     (c"ao", c"audiotrack,opensles"),
+    // no Android has the yt-dlp this starts, and starting it goes wrong: mpv
+    // does it in the memory of the app, and takes the signals from the Java
+    // VM there (mpv 0.42, `clone` in osdep/subprocess-posix.c)
+    (c"ytdl", c"no"),
 ];
 
 /// Shows and controls the mpv of a player. Every call does nothing once the

@@ -118,6 +118,8 @@ impl Niketsu {
             Some(videos) => Box::new(AppVideos::new(videos, config.media_dirs.clone())),
             None => Box::new(FileDatabase::new(&config.media_dirs)),
         };
+        #[cfg(target_os = "android")]
+        let data = std::path::PathBuf::from(&platform.data_folder);
         let screen = Arc::new(OnceLock::new());
         let made = screen.clone();
         let (ui, run) = niketsu::Niketsu::builder()
@@ -126,6 +128,10 @@ impl Niketsu {
                     return Ok(Box::new(AppPlayer::new(player, fetch)));
                 }
                 let mpv = Mpv::embedded(fetch)?;
+                #[cfg(target_os = "android")]
+                if let Err(error) = android::certificates(&data).and_then(|it| mpv.trust(&it)) {
+                    tracing::warn!(%error, "mpv plays no video of the web");
+                }
                 made.get_or_init(|| Arc::new(Screen::new(mpv.screen())));
                 Ok(Box::new(mpv))
             }))

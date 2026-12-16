@@ -225,6 +225,16 @@ impl Mpv {
         Self::with_options(fetch, screen::OPTIONS)
     }
 
+    /// Trusts the certificates in `file`, for videos of the web: on an
+    /// Android mpv finds none itself, and refuses every `https://`.
+    #[cfg(target_os = "android")]
+    pub fn trust(&self, file: &std::path::Path) -> Result<()> {
+        let file = CString::new(file.as_os_str().as_encoded_bytes())?;
+        let name = c"tls-ca-file".as_ptr();
+        let ret = unsafe { mpv_set_property_string(self.handle.0, name, file.as_ptr()) };
+        mpv_error::try_from(ret)?.ok()
+    }
+
     /// An mpv without a picture or sound.
     #[cfg(test)]
     pub(crate) fn headless(fetch: FetchRoute) -> Result<Self> {
