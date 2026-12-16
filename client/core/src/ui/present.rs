@@ -475,11 +475,11 @@ pub fn waiting_note(users: &[UserRow]) -> (String, Tone) {
     }
 }
 
-/// A video of the playlist, as a row of it.
 /// What a name too long for its row ends in, in every list of both front
 /// ends, so that a name that is cut shows as cut.
 pub const CUT_NAME_END: &str = "…";
 
+/// A video of the playlist, as a row of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistRow {
     pub name: String,

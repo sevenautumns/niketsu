@@ -1,12 +1,13 @@
 # UI design rules
 
-niketsu has two front ends, `iced` and `ratatui`. They are one product. This
-file is the standard both are held to, and both meet it. Where the code and
-this file disagree, the code is wrong.
+niketsu has three front ends, `iced`, `ratatui` and the app for Android
+(`client/android`). They are one product. This file is the standard they are
+held to, and all of them meet it. Where the code and this file disagree, the
+code is wrong.
 
-A third one, the app for Android (`client/android`), is being built. What is
-said here of both front ends holds for it as well, for as much as it offers:
-the table of §3 says what it lacks.
+What is said here of both front ends is of the two on a desktop. It holds for
+the app as well, but for what a phone has not: keys, a pointer, a cursor. What
+is the app's own is in §7.
 
 The philosophy is the "motivated move": every colour, border, label and badge
 exists to tell the user where they are, what state the room is in, or what they
@@ -73,7 +74,7 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
 
 ## 3. The core set
 
-A capability is *what* the user can do. Both UIs offer every capability in the
+A capability is *what* the user can do. Every UI offers every capability in the
 core set, with the same words and the same result. *How* it is triggered
 (mouse, keys, drag, command line) is the UI's own business.
 
@@ -725,7 +726,7 @@ says it once it has answered, not while it looks.
 3. Put the behaviour in core: a `UiModel` command, its handler, a test next to
    it.
 4. If it is a capability, add a row to §3.
-5. Answer the `Action` in both UIs. A UI that cannot offer it yet returns
+5. Answer the `Action` in every UI. A UI that cannot offer it yet returns
    `Unsupported` and the row in §3 says "no".
 6. TUI: add the binding to the keymap and answer the action in `perform`.
    Do not touch footer, help or menu. iced: give it a control, answer the
@@ -740,7 +741,7 @@ says it once it has answered, not while it looks.
 |---|---|
 | Motivation | every border, colour and marker shows state or structure |
 | Words | no user-visible literal in `client/ui`; every word is in §4 |
-| Parity | the `Action` is answered in both UIs; §3 is up to date |
+| Parity | the `Action` is answered in every UI; §3 is up to date |
 | Exception | the normal state shows no badge |
 | Signal | no meaning carried by colour alone |
 | Tokens | no literal colour in a view; no numeric literal in a view of iced; no size of a TUI overlay outside `widget/size.rs` |

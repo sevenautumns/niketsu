@@ -151,8 +151,8 @@ const fn optional(name: &'static str, kind: Kind) -> Parameter {
 /// Who has to offer an [`Action`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
-    /// Part of the core set of `client/ui/DESIGN.md` §3: both front ends
-    /// offer it.
+    /// Part of the core set of `client/ui/DESIGN.md` §3: every front end
+    /// offers it.
     CoreSet,
     /// An extra of the TUI. It uses core's words like any other.
     Ratatui,

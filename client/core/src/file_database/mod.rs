@@ -529,13 +529,13 @@ mod tests {
         }
     }
 
-    /// A library that has scanned `folders`.
     /// `folders` as the config names them.
     fn named(folders: &[&Path]) -> Vec<String> {
         let name = |folder: &&Path| folder.display().to_string();
         folders.iter().map(name).collect()
     }
 
+    /// A library that has scanned `folders`.
     async fn scanned(folders: &[&Path]) -> FileDatabase {
         let mut library = FileDatabase::new(&named(folders));
         told(&mut library).await;

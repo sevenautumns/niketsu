@@ -102,12 +102,12 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 
 ## UI design — read before touching `client/ui` or `client/core/src/ui`
 
-**`client/ui/DESIGN.md` is the standard for both front ends. Consistency between iced and ratatui outranks any local improvement.** Read it before adding or changing anything a user can see. Both front ends meet it. The app for Android is a third that is being built: the table of its §3 says what it lacks.
+**`client/ui/DESIGN.md` is the standard for all three front ends. Consistency between them outranks any local improvement.** Read it before adding or changing anything a user can see. All of them meet it.
 
 The rules that most often get broken:
 
 - **Decide it once, in core.** Words, what an action does, where an added video lands, what gets saved, how a chat line reads. A UI crate only draws and binds input. No user-visible string literal, no playlist or config edit, in `client/ui/*`.
-- **Both UIs or neither.** A new capability goes into the core-set table (DESIGN.md §3) and is answered in both UIs in the same change, or the table records the gap.
+- **Every UI or none.** A new capability goes into the core-set table (DESIGN.md §3) and is answered in every UI in the same change, or the table records the gap.
 - **A feature is a module** (DESIGN.md §9). One module of core holds its state, rules, words and tests; each front end has one file that draws it and binds its input; gluing it in is rows of the existing tables and one call. The folder browser is the example (core `ui/folders.rs`, iced `widget/browse.rs`, the TUI's `widget/media`).
 - **Use the vocabulary** (DESIGN.md §4): Library, not database; Join room, not login/connect; and so on.
 - **Colour by `Tone`, sizes by token.** No literal colour and no numeric literal in a view. The themes of the window and of the app for Android are one list, `niketsu_core::ui::Theme`; the TUI has its own.
