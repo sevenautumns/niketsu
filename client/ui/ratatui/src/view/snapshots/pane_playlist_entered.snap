@@ -37,7 +37,6 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         │
 │                                                                         │
 │                                                                         │
-│                                                                         │
 └1 not in your library─────────────────────────────────────────────────(7)┘
  Enter: Play, x: Extend selection down, d: Remove, p: Paste, ?: Help, /: Search playlist, Esc: Back
 
@@ -47,5 +46,5 @@ styles, by row and columns
     2  0..1 fg:Magenta | 3..28 fg:Magenta | 74..75 fg:Magenta
   3-6  0..1 fg:Magenta | 74..75 fg:Magenta
     7  0..1 fg:Magenta | 3..74 fg:Yellow | 74..75 fg:Magenta
- 8-36  0..1 fg:Magenta | 74..75 fg:Magenta
-   37  0..1 fg:Magenta | 1..22 fg:Yellow | 22..71 fg:Magenta | 71..74 fg:DarkGray | 74..75 fg:Magenta
+ 8-35  0..1 fg:Magenta | 74..75 fg:Magenta
+   36  0..1 fg:Magenta | 1..22 fg:Yellow | 22..71 fg:Magenta | 71..74 fg:DarkGray | 74..75 fg:Magenta

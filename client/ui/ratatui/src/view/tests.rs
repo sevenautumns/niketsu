@@ -2611,7 +2611,9 @@ async fn a_click_on_an_entry_of_the_menu_or_on_a_field_goes_there() {
 
     tui.press(KeyCode::Char(' '));
     tui.click_on(SCREEN, Action::JoinRoom.label());
-    tui.click_on(SCREEN, TextField::Room.label());
+    tui.draw();
+    let form = tui.view.app.overlay_area;
+    tui.click_on(form, TextField::Room.label());
     tui.type_text("2").press(KeyCode::Enter);
     let join = Join {
         username: ME.into(),

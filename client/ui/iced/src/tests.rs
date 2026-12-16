@@ -45,10 +45,10 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::{HistorySteps, UserList};
 use niketsu_core::ui::{
     Action, CUT_NAME_END, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST,
-    Listed, PlaylistChange, PlaylistRow, PlaylistStep, ReadyChange, RestoreDefaults, RoomStatus,
-    Scope, SettingsChange, TextField, Timespan, UserChange, UserInterface, UserInterfaceEvent,
-    UserInterfaceTrait, UserMessage, UserRow, VideoChange, cut_off_note, not_in_library_note,
-    nothing_listed, port_note, sharing_note, video_count,
+    Listed, NAME, PlaylistChange, PlaylistRow, PlaylistStep, ReadyChange, RestoreDefaults,
+    RoomStatus, Scope, SettingsChange, TextField, Timespan, UserChange, UserInterface,
+    UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow, VideoChange, cut_off_note,
+    not_in_library_note, nothing_listed, port_note, sharing_note, video_count,
 };
 use niketsu_core::user::UserStatus;
 
@@ -666,6 +666,12 @@ fn settings_of(config: &Config) -> SettingsChange {
 }
 
 // the settings
+
+#[tokio::test]
+async fn the_window_says_the_name_of_the_program() {
+    let window = Window::in_room().await;
+    assert_eq!(window.texts().first().map(String::as_str), Some(NAME));
+}
 
 #[tokio::test]
 async fn a_room_is_asked_for_on_start_unless_it_is_joined_without_asking() {
