@@ -34,6 +34,9 @@ for built in libniketsu_ffi.so niketsu-relay; do
     "$(ls "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strip)" \
         -o "$out/push/$built" "$target/$built"
 done
+# mpv and what it needs, without the bindings that come with it
+cp "$MPV_SOURCE/jni/$abi"/*.so "$out/push"
+rm -f "$out/push/libplayer.so"
 [ "${1:-}" != --build ] || { ls -l "$out/push" && exit 0; }
 
 there=/data/local/tmp/niketsu-smoke

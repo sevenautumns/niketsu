@@ -4821,6 +4821,7 @@ dependencies = [
  "jni",
  "ndk-context",
  "niketsu",
+ "niketsu-mpv",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

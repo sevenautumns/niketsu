@@ -1,6 +1,7 @@
 // Two users meet in a room at a relay, through the bindings: the first one
 // hosts, with videos from a library of the app, plays one and shares it, and
-// the second one streams it. Run by smoke.sh.
+// the second one streams it. Then a third one streams it with niketsu's own
+// player, and moves the room with it. Run by smoke.sh.
 
 import com.sun.jna.Library
 import com.sun.jna.Native
@@ -9,6 +10,7 @@ import de.autumnal.niketsu.Passwords
 import de.autumnal.niketsu.Platform
 import de.autumnal.niketsu.Player
 import de.autumnal.niketsu.PlayerReports
+import de.autumnal.niketsu.Screen
 import de.autumnal.niketsu.Source
 import de.autumnal.niketsu.State
 import de.autumnal.niketsu.VideoFile
@@ -26,7 +28,27 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
 private const val PATIENCE = 60_000L
-private const val CLIP = "Harbour Lights - 01.mkv"
+private const val CLIP = "Harbour Lights - 01.y4m"
+private const val WIDTH = 64
+private const val HEIGHT = 48
+private const val FRAMES_A_SECOND = 10
+private val LENGTH = Duration.ofSeconds(60)
+
+/** A video without an encoder: white on the left and black on the right. */
+private fun clip(): ByteArray {
+    val out = ByteArrayOutputStream()
+    out.write("YUV4MPEG2 W$WIDTH H$HEIGHT F$FRAMES_A_SECOND:1 Ip A1:1 C420jpeg\n".toByteArray())
+    val light = ByteArray(WIDTH * HEIGHT) { if (it % WIDTH < WIDTH / 2) -1 else 0 }
+    val colour = ByteArray(WIDTH * HEIGHT / 2) { -128 }
+    repeat(LENGTH.seconds.toInt() * FRAMES_A_SECOND) { frame ->
+        // no two frames are the same
+        light[light.lastIndex] = (frame % 50).toByte()
+        out.write("FRAME\n".toByteArray())
+        out.write(light)
+        out.write(colour)
+    }
+    return out.toByteArray()
+}
 
 /** A player that has loaded at once, and shows nothing. */
 class SilentPlayer : Player {
@@ -109,26 +131,39 @@ private suspend fun Niketsu.until(what: String, holds: (State) -> Boolean) {
     println("ok: $what")
 }
 
-private suspend fun until(what: String, holds: () -> Boolean) {
+internal suspend fun until(what: String, holds: () -> Boolean) {
     withTimeout(PATIENCE) { while (!holds()) delay(20) }
     println("ok: $what")
 }
 
 private fun State.names() = users().map { it.name }
 
-private fun start(home: File, name: String, player: Player, videos: Videos?, passwords: Passwords): Niketsu {
+private fun start(home: File, name: String, player: Player?, videos: Videos?, passwords: Passwords): Niketsu {
     val folder = File(home, name)
     val platform = Platform("$folder/config", "$folder/data", localNetwork = false)
     return Niketsu.start(platform, player, videos, passwords)
 }
 
+private suspend fun Niketsu.join(name: String, relay: String, port: String) {
+    changeSettings(relay, port.toUShort(), joinOnStart = false, keepSharing = false)
+    joinRoom(name, "lounge", "secret")
+    until("$name is in the room") { it.inRoom() && name in it.names() }
+}
+
+private fun Duration?.isNear(other: Duration) =
+    this != null && (this - other).abs() < Duration.ofSeconds(1)
+
 fun main(args: Array<String>) = meet(args)
 
-/** What is tried, with the relay's address, its port and a folder to use. */
-fun meet(args: Array<String>) = runBlocking {
+/**
+ * What is tried, with the relay's address, its port and a folder to use.
+ * [onScreen] is handed the screen of niketsu's own player, which is paused in
+ * the clip.
+ */
+fun meet(args: Array<String>, onScreen: suspend (Screen) -> Unit = {}) = runBlocking {
     val (relay, port, home) = args
     val videos = File(home, "videos").apply { mkdirs() }
-    val content = ByteArray(1_300_000) { (it % 251).toByte() }
+    val content = clip()
     File(videos, CLIP).writeBytes(content)
     File(videos, "notes.txt").writeText("no video")
 
@@ -142,11 +177,8 @@ fun meet(args: Array<String>) = runBlocking {
     alice.until("the app's library is scanned, without what is no video") { it.library() == "1 video" }
     check(alice.searchLibrary("harbour").map { it.name } == listOf(CLIP))
 
-    for ((user, name) in listOf(alice to "alice", bob to "bob")) {
-        user.changeSettings(relay, port.toUShort(), joinOnStart = false, keepSharing = false)
-        user.joinRoom(name, "lounge", "secret")
-        user.until("$name is in the room") { it.inRoom() && name in it.names() }
-    }
+    alice.join("alice", relay, port)
+    bob.join("bob", relay, port)
     alice.until("alice sees both") { it.names() == listOf("alice", "bob") }
     check(passwords.kept.values.toList() == listOf("secret"))
     check("secret" !in File(home, "alice/config/config.toml").readText())
@@ -185,6 +217,30 @@ fun meet(args: Array<String>) = runBlocking {
     withTimeout(PATIENCE) { watching.await() }
     println("ok: what watched bob has ended")
     alice.until("alice sees bob leave") { it.names() == listOf("alice") }
+
+    check(alice.screen() == null)
+    val carol = start(File(home), "carol", null, null, KeptPasswords())
+    val screen = checkNotNull(carol.screen())
+    check(screen.playing() == null)
+    carol.join("carol", relay, port)
+    carol.until("carol can stream it") { it.canStream() }
+    carol.streamFromUser()
+    until("carol's mpv has the stream") { screen.playing()?.length.isNear(LENGTH) }
+    check(screen.playing()!!.paused)
+
+    val there = Duration.ofSeconds(30)
+    screen.seek(there)
+    until("alice follows carol to another position") { alicePlayer.position().isNear(there) }
+    screen.play()
+    until("alice plays when carol does") { alicePlayer.isPaused() == false }
+    until("carol's mpv plays the stream") { screen.playing()!!.position > there.plusSeconds(1) }
+    screen.pause()
+    until("alice pauses when carol does") { alicePlayer.isPaused() == true }
+    onScreen(screen)
+
+    carol.close()
+    alice.until("alice sees carol leave") { it.names() == listOf("alice") }
+    check(screen.playing() == null)
     alice.close()
     println("SMOKE OK")
 }

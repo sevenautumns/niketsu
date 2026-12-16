@@ -18,5 +18,6 @@ kotlinc -nowarn -classpath "$classpath" -d "$out/smoke.jar" \
 port=$((20000 + RANDOM % 20000))
 XDG_CONFIG_HOME="$out/relay" "$target/niketsu-relay" --port "$port" &
 relay=$!
-java -cp "$out/smoke.jar:$classpath:$KOTLIN_STDLIB" -Djna.library.path="$target" \
+# mpv starts only where a number is written with a point
+LC_ALL=C.UTF-8 java -cp "$out/smoke.jar:$classpath:$KOTLIN_STDLIB" -Djna.library.path="$target" \
     SmokeKt 127.0.0.1 "$port" "$out/home"

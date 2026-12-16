@@ -20,6 +20,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 niketsu.path = "../niketsu"
+niketsu-mpv.path = "../player/mpv"
 anyhow.workspace = true
 async-trait.workspace = true
 thiserror = "2.0"

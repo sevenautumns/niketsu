@@ -1,22 +1,25 @@
 //! niketsu for Kotlin and Swift, through UniFFI. This crate is a platform of
 //! the library `niketsu`, as the desktop client is one: it brings the
-//! runtime, and passes on what an app brings, its player, its library of
-//! videos and where the password is kept.
+//! runtime, and passes on what an app brings, its library of videos, where
+//! the password is kept and its player. Without one it plays with mpv, which
+//! the app puts on its [`Screen`].
 //!
 //! An app starts [`Niketsu`], watches what it shows ([`Niketsu::watch`]) and
 //! asks for what its user does. Words and tones come from core, as
 //! `client/ui/DESIGN.md` wants it; an app draws.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use niketsu::file_database::{FileDatabase, FileDatabaseTrait};
 use niketsu::playlist::Video;
 use niketsu::room::RoomName;
 use niketsu::storage::Files;
 use niketsu::ui::{SettingsChange, UiModel};
+use niketsu_mpv::Mpv;
 use passwords::{AppPasswords, Passwords};
 use player::{AppPlayer, Player};
+use screen::Screen;
 use state::{Found, State, Watch};
 use tokio::runtime::Runtime;
 use videos::{AppVideos, Videos};
@@ -25,6 +28,7 @@ use videos::{AppVideos, Videos};
 mod android;
 mod passwords;
 mod player;
+mod screen;
 mod state;
 mod videos;
 
@@ -61,6 +65,8 @@ impl From<anyhow::Error> for StartError {
 #[derive(uniffi::Object)]
 pub struct Niketsu {
     ui: UiModel,
+    /// Nothing where the app brought a player.
+    screen: Option<Arc<Screen>>,
     /// There until this is dropped.
     runtime: Option<Runtime>,
 }
@@ -77,13 +83,15 @@ impl Drop for Niketsu {
 
 #[uniffi::export]
 impl Niketsu {
-    /// Starts niketsu with the config it kept. Without `videos` it scans
+    /// Starts niketsu with the config it kept. Without `player` it plays
+    /// with mpv, on its [`Niketsu::screen`]; a process has one such niketsu
+    /// at a time. Without `videos` it scans
     /// the library folders itself, by their paths. Without `passwords` the
     /// password of the room is kept in the config.
     #[uniffi::constructor]
     pub fn start(
         platform: Platform,
-        player: Arc<dyn Player>,
+        player: Option<Arc<dyn Player>>,
         videos: Option<Arc<dyn Videos>>,
         passwords: Option<Arc<dyn Passwords>>,
     ) -> Result<Self, StartError> {
@@ -105,9 +113,16 @@ impl Niketsu {
             Some(videos) => Box::new(AppVideos::new(videos, config.media_dirs.clone())),
             None => Box::new(FileDatabase::new(&config.media_dirs)),
         };
+        let screen = Arc::new(OnceLock::new());
+        let made = screen.clone();
         let (ui, run) = niketsu::Niketsu::builder()
-            .player(Box::new(|fetch| {
-                Ok(Box::new(AppPlayer::new(player, fetch)))
+            .player(Box::new(move |fetch| {
+                if let Some(player) = player {
+                    return Ok(Box::new(AppPlayer::new(player, fetch)));
+                }
+                let mpv = Mpv::embedded(fetch)?;
+                made.get_or_init(|| Arc::new(Screen::new(mpv.screen())));
+                Ok(Box::new(mpv))
             }))
             .file_database(library)
             .config(config)
@@ -118,8 +133,15 @@ impl Niketsu {
         drop(_in_runtime);
         Ok(Self {
             ui,
+            screen: screen.get().cloned(),
             runtime: Some(runtime),
         })
+    }
+
+    /// What the app shows and controls niketsu's own player with. Nothing
+    /// where the app brought a player.
+    pub fn screen(&self) -> Option<Arc<Screen>> {
+        self.screen.clone()
     }
 
     /// What niketsu shows, from now on. Each watch sees every change by

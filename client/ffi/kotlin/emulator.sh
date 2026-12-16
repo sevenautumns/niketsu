@@ -5,7 +5,8 @@
 #   emulator.sh [--window] [options of the emulator] [-- command]
 #
 # With a command it runs that once Android has booted, shuts Android down and
-# ends as the command did. Without one it stays in the foreground until Ctrl+C.
+# ends as the command did; what the emulator says is in target/avd/log.
+# Without one it stays in the foreground until Ctrl+C.
 # --window shows a phone to use by hand, with sound; otherwise nothing is
 # shown. Wants KVM. Its disk is in the target folder and keeps what was
 # installed: -wipe-data starts it afresh, and `cargo clean` removes it.
@@ -54,14 +55,17 @@ port=5580
 export ANDROID_SERIAL=emulator-$port
 adb=$ANDROID_HOME/platform-tools/adb
 
+log=/dev/stderr
+[ $# -eq 0 ] || log=$ANDROID_AVD_HOME/log
+
 # Drawn in software: the drivers of a host that is not NixOS do not load here.
 "$ANDROID_HOME/emulator/emulator" -avd niketsu -port $port -no-snapshot \
-    -no-boot-anim -no-metrics -gpu swiftshader_indirect "${options[@]}" &
+    -no-boot-anim -no-metrics -gpu swiftshader_indirect "${options[@]}" >"$log" 2>&1 &
 emulator=$!
 trap 'kill "$emulator" 2>/dev/null || true; wait "$emulator" || true' EXIT
 
 until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
-    kill -0 "$emulator" 2>/dev/null || { echo "the emulator ended before it booted" >&2 && exit 1; }
+    kill -0 "$emulator" 2>/dev/null || { echo "the emulator ended before it booted: $log" >&2 && exit 1; }
     sleep 2
 done
 
