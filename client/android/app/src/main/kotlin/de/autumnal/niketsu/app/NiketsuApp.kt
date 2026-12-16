@@ -2,6 +2,7 @@ package de.autumnal.niketsu.app
 
 import android.app.ActivityManager
 import android.app.Application
+import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Process
 import de.autumnal.niketsu.AndroidContext
@@ -56,6 +57,14 @@ class NiketsuApp : Application() {
     /** Leaves niketsu, as closing its window does on a desktop: the process is what runs it. */
     fun quit() {
         getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
-        Process.killProcess(Process.myPid())
+        // it ends the process once it is destroyed, where it runs
+        if (!stopService(Intent(this, RoomService::class.java))) end()
     }
+
+    /**
+     * Not to be called while the service answers Android: what it is killed
+     * over it is asked again as soon as there is a process, and one that was
+     * asked to quit would quit at every start.
+     */
+    fun end() = Process.killProcess(Process.myPid())
 }

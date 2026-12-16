@@ -93,13 +93,15 @@ class RoomService : Service() {
     }
 
     /** Swiped away among the recent apps, which closes niketsu. */
-    override fun onTaskRemoved(rootIntent: Intent?) = app.quit()
+    override fun onTaskRemoved(rootIntent: Intent?) = stopSelf()
 
     override fun onDestroy() {
         scope.cancel()
         session.release()
         awake.release()
         super.onDestroy()
+        // it stops only when niketsu is left
+        app.end()
     }
 
     private fun ask(action: String) {
