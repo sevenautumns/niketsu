@@ -32,3 +32,4 @@ uniffi = "0.33"
 # the versions that hickory, under libp2p's DNS, reads the context with
 jni = "0.22"
 ndk-context = "0.1"
+tracing-subscriber.workspace = true

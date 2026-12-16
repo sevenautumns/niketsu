@@ -133,6 +133,7 @@ impl CoreModel {
 
     /// Connects to the configured room, leaving the one connected to.
     pub fn connect(&mut self) {
+        self.show_room_failure(None);
         self.communicator.connect(self.config.endpoint());
     }
 

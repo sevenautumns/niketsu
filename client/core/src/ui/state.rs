@@ -42,6 +42,9 @@ pub struct UiState {
     pub video_share: bool,
     /// Whether this user is in a room, and in which.
     pub room_status: RoomStatus,
+    /// Why this user is in no room, if one was lost or could not be joined,
+    /// until they ask for a room again or are in one. The chat says it too.
+    pub room_failure: Option<String>,
     /// The config as core has it and has saved it. A form fills from it;
     /// nothing but core changes or writes it.
     pub config: Arc<Config>,
@@ -66,6 +69,7 @@ impl UiState {
             messages: Arc::new(RingBuffer::new(CHAT_LINES_KEPT)),
             video_share: false,
             room_status: RoomStatus::default(),
+            room_failure: None,
             config: Arc::new(config.clone()),
         }
     }

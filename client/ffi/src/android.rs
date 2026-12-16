@@ -35,6 +35,7 @@ pub extern "system" fn Java_de_autumnal_niketsu_AndroidContext_attach<'local>(
         let vm = env.get_java_vm()?;
         let context = env.new_global_ref(context)?;
         ATTACHED.get_or_init(|| {
+            crate::logcat::start();
             let (vm, context) = (vm.get_raw().cast(), context.into_raw().cast());
             // SAFETY: the one VM of the process, and a reference to the
             // context that is never let go of

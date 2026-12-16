@@ -210,6 +210,7 @@ impl CoreModel {
             name: room.clone(),
             hosting,
         });
+        self.show_room_failure(None);
         self.state.room = Some(room);
         // the first position of a session is taken exactly
         self.followed.jumps = None;
@@ -456,6 +457,13 @@ impl CoreModel {
     fn show_room_status(&self, status: RoomStatus) {
         self.ui
             .send_if_modified(|ui| set(&mut ui.room_status, status));
+    }
+
+    /// Shows why this core is in no room, or that nothing is known to keep
+    /// it out of one.
+    pub(crate) fn show_room_failure(&self, why: Option<String>) {
+        self.ui
+            .send_if_modified(|ui| set(&mut ui.room_failure, why));
     }
 
     /// This core's user goes by the name the room knows it by, which is

@@ -26,11 +26,14 @@ use videos::{AppVideos, Videos};
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "android")]
+mod logcat;
 mod passwords;
 mod player;
 mod screen;
 mod state;
 mod videos;
+mod words;
 
 uniffi::setup_scaffolding!();
 

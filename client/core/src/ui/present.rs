@@ -130,6 +130,30 @@ impl TextField {
     }
 }
 
+/// A control of the player, where a front end draws the player's controls
+/// itself and mpv does not. It shows a glyph; this is its name for a user who
+/// does not see that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+pub enum PlayerControl {
+    Resume,
+    Pause,
+    Position,
+}
+
+impl PlayerControl {
+    /// Every control.
+    pub const ALL: &'static [PlayerControl] = <PlayerControl as VariantArray>::VARIANTS;
+
+    /// The name of the control.
+    pub const fn label(self) -> &'static str {
+        match self {
+            PlayerControl::Resume => "Play",
+            PlayerControl::Pause => "Pause",
+            PlayerControl::Position => "Position",
+        }
+    }
+}
+
 /// How far back the recently added videos go.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
 pub enum Timespan {
@@ -686,6 +710,14 @@ mod tests {
             assert!(titles.insert(title), "{pane:?} shares its title");
             assert!(title.starts_with(char::is_uppercase), "{title:?}");
             assert!(title.ends_with(char::is_alphanumeric), "{title:?}");
+        }
+    }
+
+    #[test]
+    fn every_control_of_the_player_has_a_name_of_its_own() {
+        let mut names = std::collections::HashSet::new();
+        for control in PlayerControl::ALL {
+            assert!(names.insert(control.label()), "{control:?} shares its name");
         }
     }
 

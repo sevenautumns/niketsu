@@ -18,6 +18,7 @@ impl EventHandler for ConnectedMsg {
 impl EventHandler for DisconnectedMsg {
     fn handle(self, model: &mut CoreModel) {
         trace!(reason = %self.reason, "in no room");
+        model.show_room_failure(Some(self.reason.clone()));
         model.tell(PlayerMessage::from(self));
         model.disconnected();
     }

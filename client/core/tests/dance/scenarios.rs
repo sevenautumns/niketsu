@@ -2265,6 +2265,30 @@ async fn a_user_in_no_room_is_shown_no_host() {
     assert_eq!(room.peer(alice).ui.state().host_names(), ["alice"]);
 }
 
+/// Why a room could not be joined is shown until the user asks for one
+/// again, or the attempts that go on by themselves lead into it.
+#[tokio::test(start_paused = true)]
+async fn why_there_is_no_room_is_shown_until_there_may_be_one() {
+    let mut alice = Peer::in_no_room("alice", &[]);
+    assert_eq!(alice.ui.state().room_failure, None);
+
+    let reason = "the host cannot be reached".to_string();
+    let failed = DisconnectedMsg { reason };
+    alice.act(failed.clone());
+    let shown = alice.ui.state().room_failure;
+    assert_eq!(shown.as_ref(), Some(&failed.reason));
+
+    alice.act(ui::RoomChange {
+        room: "room".into(),
+        password: String::new(),
+    });
+    assert_eq!(alice.ui.state().room_failure, None);
+
+    alice.act(failed);
+    alice.act(ConnectedMsg { host: alice.id });
+    assert_eq!(alice.ui.state().room_failure, None);
+}
+
 /// What any user undoes of the playlist is undone for the room, and every
 /// user can redo it.
 #[tokio::test(start_paused = true)]

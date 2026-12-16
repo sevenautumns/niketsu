@@ -24,10 +24,10 @@ pub use folders::{
 pub use message::*;
 pub use model::*;
 pub use present::{
-    CUT_NAME_END, ChatLine, LISTED_AT_MOST, LibraryStatus, LineError, Listed, Pane, PlaylistRow,
-    RoomStatus, TextField, Timespan, Tone, UserRow, can_share_video, can_stream_from_user,
-    cut_off_note, help_fits, not_in_library_note, nothing_listed, port_note, recently_added,
-    sharing_note, switch, typed_port, video_count,
+    CUT_NAME_END, ChatLine, LISTED_AT_MOST, LibraryStatus, LineError, Listed, Pane, PlayerControl,
+    PlaylistRow, RoomStatus, TextField, Timespan, Tone, UserRow, can_share_video,
+    can_stream_from_user, clock, cut_off_note, help_fits, not_in_library_note, nothing_listed,
+    port_note, recently_added, sharing_note, switch, typed_port, video_count,
 };
 pub use selection::Selection;
 pub(crate) use state::set;

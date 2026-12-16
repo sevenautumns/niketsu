@@ -249,6 +249,7 @@ pub struct Shown {
     pub playlist_steps: niketsu_core::room::HistorySteps,
     pub video_share: bool,
     pub room: RoomStatus,
+    pub room_failure: Option<String>,
     pub users: UserList,
     /// The chat lines about what users did in the room, in order.
     pub actions: Vec<String>,
@@ -266,6 +267,7 @@ impl From<&UiState> for Shown {
             playlist_steps: ui.playlist_steps,
             video_share: ui.video_share,
             room: ui.room_status.clone(),
+            room_failure: ui.room_failure.clone(),
             users: UserList::clone(&ui.user_list),
             actions: ui.messages.iter().filter_map(|line| action(line)).collect(),
         }

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use niketsu::file_database::FileEntry;
 use niketsu::ui::{
     ChatLine as CoreLine, LibraryStatus, PlaylistRow, UiState, UserRow, can_share_video,
-    can_stream_from_user,
+    can_stream_from_user, not_in_library_note,
 };
 use niketsu::util::FuzzyResult;
 use tokio::sync::{Mutex, watch};
@@ -162,6 +162,12 @@ impl State {
         Said::new(room.phrase(), room.tone())
     }
 
+    /// Why the user is in no room, if one was lost or could not be joined.
+    pub fn room_failure(&self) -> Option<Said> {
+        let why = self.0.room_failure.as_ref()?;
+        Some(Said::new(why, self.0.room_status.tone()))
+    }
+
     pub fn in_room(&self) -> bool {
         self.0.room_status != niketsu::ui::RoomStatus::NotInRoom
     }
@@ -176,6 +182,12 @@ impl State {
 
     pub fn playlist(&self) -> Vec<PlaylistVideo> {
         self.rows().into_iter().map(PlaylistVideo::from).collect()
+    }
+
+    /// What stands beside the heading of the playlist: how many of its videos
+    /// are not in the library.
+    pub fn playlist_note(&self) -> Option<Said> {
+        not_in_library_note(&self.rows()).map(|(note, tone)| Said::new(note, tone))
     }
 
     /// The name of the playing video.
