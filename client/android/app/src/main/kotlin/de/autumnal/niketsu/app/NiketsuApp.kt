@@ -45,6 +45,6 @@ class NiketsuApp : Application() {
     private fun start(): Niketsu {
         fun folder(name: String) = File(filesDir, name).path
         val platform = Platform(folder("config"), folder("data"), localNetwork = true)
-        return Niketsu.start(platform, player = null, videos = documents, passwords = null)
+        return Niketsu.start(platform, player = null, documents, KeptPasswords(this))
     }
 }

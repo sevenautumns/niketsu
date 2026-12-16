@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
-    <!-- no backup: the config holds the password of the room -->
+    <!-- no backup: the password of the room opens with a key that stays on this phone -->
     <application
         android:name=".NiketsuApp"
         android:allowBackup="false"
