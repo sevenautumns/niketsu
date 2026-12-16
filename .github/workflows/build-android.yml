@@ -1,0 +1,66 @@
+name: Build Android Action
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/build-android.yml'
+      - 'client/**'
+      - 'protocol/**'
+      - 'Cargo.*'
+      - 'flake.*'
+  workflow_call:
+
+jobs:
+  build:
+    name: Build Android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GRADLE: nix develop .#android --fallback --command gradle -p client/android --console=plain -Pabis=arm64-v8a
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: cachix/cachix-action@v17
+        with:
+          name: niketsu
+          # Google's SDK is in this shell, and nobody but Google may pass it on
+          skipPush: true
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cmd-format: nix develop .#android -c {0}
+          # build outputs refer to nix store paths, which change with the flake
+          key: ${{ hashFiles('flake.nix', 'flake.lock') }}
+      - name: Test the screens
+        run: $GRADLE :ui:jvmTest
+      - name: Build without the key
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: $GRADLE lintRelease assembleRelease
+      # The key is the same for every release: a phone takes an update only then.
+      # While there is none the APK is of no use to anyone, and is not kept.
+      - name: Build and sign
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          NIKETSU_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::no secret ANDROID_KEYSTORE: the app is built, and not released"
+            $GRADLE assembleRelease
+            exit
+          fi
+          export NIKETSU_KEYSTORE="$RUNNER_TEMP/niketsu.jks"
+          trap 'rm -f "$NIKETSU_KEYSTORE"' EXIT
+          base64 -d <<<"$KEYSTORE" > "$NIKETSU_KEYSTORE"
+          $GRADLE assembleRelease
+          mkdir out
+          cp client/android/app/build/outputs/apk/release/app-release.apk out/arm64-niketsu-android.apk
+      - uses: actions/upload-artifact@v7
+        if: ${{ github.ref == 'refs/heads/main' }}
+        with:
+          name: nightly-client-android
+          path: out/*
+          if-no-files-found: ignore

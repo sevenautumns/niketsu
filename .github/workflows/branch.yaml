@@ -24,6 +24,11 @@ jobs:
     uses: ./.github/workflows/build-client.yml
     secrets: inherit
 
+  android:
+    name: Android
+    uses: ./.github/workflows/build-android.yml
+    secrets: inherit
+
   relay:
     name: Relay
     uses: ./.github/workflows/build-relay.yml
@@ -31,7 +36,7 @@ jobs:
 
   publish:
     name: Publish nightly
-    needs: [check, client, relay]
+    needs: [check, client, android, relay]
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:

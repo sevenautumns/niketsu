@@ -84,6 +84,17 @@ Want even more control? Utilize our `flake.nix` to tailor your build.
 - **Relay-Server**: `nix build .#niketsu-relay`
 - **Client**: `nix build .#niketsu-desktop`
 
+### The App for Android
+
+Gradle builds it in a shell of its own, which brings Google's SDK under [Google's terms](https://developer.android.com/studio/terms):
+
+```bash
+# Onto the phone that adb reaches
+nix develop .#android -c gradle -p client/android installDebug
+# The one that is released, signed with the key that NIKETSU_KEYSTORE names
+nix develop .#android -c gradle -p client/android assembleRelease -Pabis=arm64-v8a
+```
+
 <br>
 <hr>
 

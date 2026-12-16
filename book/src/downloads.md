@@ -8,6 +8,8 @@ Available for Linux and even on your Raspberry Pi! **We're inclusive, just like 
 
 ### Client Builds
 - Windows
+- Android 9 or later (ARM64), as an APK. It comes with [mpv](https://mpv.io/) and FFmpeg
+  from [libmpv-android](https://github.com/jarnedemeulemeester/libmpv-android) 1.1.0, whose sources are there
 - Builds for iOS or static builds for Linux are not yet available
 
 ### Relay-Server Builds
@@ -15,7 +17,8 @@ Available for Linux and even on your Raspberry Pi! **We're inclusive, just like 
 
 ### Source
 - Available in Zip and Tar formats [here](https://github.com/sevenautumns/niketsu/releases)
-- Running niketsu requires an installation of [mpv](https://mpv.io/) (preferably the latest version).
+- Running niketsu requires an installation of [mpv](https://mpv.io/) (preferably the latest version), except on Android.
+- niketsu is free software under the [GPL, version 3 or later](https://github.com/sevenautumns/niketsu/blob/main/LICENSE)
 
 ## A Note from the Makers 📝
 

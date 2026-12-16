@@ -42,12 +42,13 @@ The app for Android is built with Gradle, which builds its part of Rust as well:
 ```bash
 nix develop .#android -c gradle -p client/android assembleDebug   # app/build/outputs/apk/debug
 nix develop .#android -c gradle -p client/android installDebug    # on the Android that adb reaches; -Pabis=x86_64 for the emulator alone
+nix develop .#android -c gradle -p client/android assembleRelease -Pabis=arm64-v8a   # what CI releases; unsigned without NIKETSU_KEYSTORE
 nix develop .#android -c gradle -p client/android :ui:jvmTest     # its screens, on this machine; with PICTURES=folder also as pictures
 ```
 
 niketsu's log on an Android is `adb logcat -s niketsu`.
 
-Both shells hold Google's SDK, under its own licence; the default shell does not. CI builds nothing for Android yet; a workflow that does must not push the SDK to cachix (`skipPush`). The emulator is several GB: keep it out of every other shell and of what CI runs.
+Both shells hold Google's SDK, under its own licence; the default shell does not. CI builds the app in the shell `.#android` (`.github/workflows/build-android.yml`), runs the tests of its screens, and on `main` signs it with the secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEYSTORE_PASSWORD`; without them the nightly has no app. A workflow that enters that shell must not push the SDK to cachix (`skipPush`). The emulator is several GB: keep it out of every other shell and of what CI runs.
 
 Runtime: the client requires `mpv` to be reachable, which the nix shell provides on macOS.
 

@@ -220,10 +220,46 @@ While niketsu runs, your terminal selects text with `Shift` held: `Shift` and
 drag. In iTerm2 and the Terminal of macOS it is `Option`. In tmux the mouse
 reaches niketsu only with tmux's own option on: `set -g mouse on`.
 
+## On Android
+
+The app is for phones and tablets with Android 9 or later.
+[Download](./downloads.md) it on the phone and open the file; Android asks
+once whether your browser may install apps. It brings its own mpv. Rooms and
+everything in them are the same, and what this page calls the window is spread
+over the screen:
+
+- A touch on the video shows its controls, with full screen and the playback's
+  options, where you also share the video.
+- The name of the playing video opens the playlist, and the name of the room
+  opens the users. The same touch closes them again.
+- A touch on a video of the playlist plays it. Hold one to pick it, then touch
+  others to pick more: you can remove them, or drag them by the grip at the
+  end of their rows.
+- The `+` above the playlist adds videos, from your library, the clipboard or a
+  saved playlist.
+- The three dots at the top lead to the library folders, the themes, the
+  settings and the help. A folder is picked in Android's own dialog.
+
+When you leave niketsu while a video plays, it goes on in a small window. Close
+that, or lock the phone, and you pause the room. If nothing plays when you
+leave, you are not ready from then on. Set yourself **Ready** again when you are
+back. A call or another app that takes the sound pauses as well, and so does
+pulling out your headphones.
+
+You stay in the room until you leave niketsu for good: swipe it away among the
+recent apps, or pull down the list at the top of the screen and press **Quit**
+under niketsu. Until then the phone stays awake for the room, which takes some
+of its battery.
+
+A web page with a video, like one of YouTube, does not play on Android; the
+address of a video file does. Over mobile data some networks let no other user
+reach your phone, and you cannot join a room there. Use a Wi-Fi then.
+
 ## When something does not work
 
 What niketsu could not do, it says in the chat. For more detail start it with
-`--log-level-chat debug`; `niketsu --help` lists the other options.
+`--log-level-chat debug`; `niketsu --help` lists the other options. On Android
+`adb logcat -s niketsu` shows the details.
 
 ## Run your own relay
 

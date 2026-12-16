@@ -2,7 +2,8 @@
 <lint>
     <!-- the Kotlin of the bindings looks at run time whether there is a Cleaner -->
     <issue id="NewApi">
-        <ignore path="build/native/kotlin" />
+        <ignore path="build/native/debug/kotlin" />
+        <ignore path="build/native/release/kotlin" />
         <ignore regexp="java\.lang\.ref\.Cleaner" />
     </issue>
 </lint>
