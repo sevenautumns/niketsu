@@ -1,12 +1,30 @@
 #!/usr/bin/env bash
-# Boots an Android without a window for android.sh, and stays in the
-# foreground; Ctrl+C ends it. In the shell `nix develop .#emulator`, from
-# anywhere; once it has booted, run android.sh in the shell that one needs.
-# Wants KVM. Its disk is in the target folder, so `cargo clean` removes it.
-# What is passed goes to the emulator.
+# Boots an Android on this machine, so that no test needs a phone. In the
+# shell `nix develop .#emulator`, from anywhere:
+#
+#   emulator.sh [--window] [options of the emulator] [-- command]
+#
+# With a command it runs that once Android has booted, shuts Android down and
+# ends as the command did. Without one it stays in the foreground until Ctrl+C.
+# --window shows a phone to use by hand, with sound; otherwise nothing is
+# shown. Wants KVM. Its disk is in the target folder and keeps what was
+# installed: -wipe-data starts it afresh, and `cargo clean` removes it.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 [ -w /dev/kvm ] || { echo "no access to /dev/kvm: is $USER in its group?" >&2 && exit 1; }
+
+width=320 height=480 density=160
+options=(-no-window -no-audio)
+if [ "${1:-}" = --window ]; then
+    shift
+    width=720 height=1600 density=320
+    options=()
+fi
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    options+=("$1")
+    shift
+done
+[ $# -eq 0 ] || shift
 
 image=$(cd "$ANDROID_HOME" && ls -d system-images/*/*/x86_64)
 mkdir -p "${CARGO_TARGET_DIR:-target}/avd/niketsu.avd"
@@ -21,23 +39,35 @@ abi.type=x86_64
 hw.cpu.arch=x86_64
 hw.cpu.ncore=4
 hw.ramSize=4096
-hw.lcd.width=320
-hw.lcd.height=480
-hw.lcd.density=160
+hw.lcd.width=$width
+hw.lcd.height=$height
+hw.lcd.density=$density
+hw.keyboard=yes
+hw.mainKeys=no
 disk.dataPartition.size=2G
 image.sysdir.1=$image/
 I
 
-(
-    adb=$ANDROID_HOME/platform-tools/adb
-    until [ "$("$adb" -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
-        sleep 2
-    done
-    echo "=== booted: run client/ffi/kotlin/android.sh"
-) &
-waiting=$!
-trap 'kill "$waiting" 2>/dev/null || true' EXIT
+# A port of its own, and adb is told of it: a phone that is plugged in, or
+# another emulator, is left alone.
+port=5580
+export ANDROID_SERIAL=emulator-$port
+adb=$ANDROID_HOME/platform-tools/adb
 
 # Drawn in software: the drivers of a host that is not NixOS do not load here.
-"$ANDROID_HOME/emulator/emulator" -avd niketsu -no-window -no-audio -no-snapshot \
-    -no-boot-anim -no-metrics -gpu swiftshader_indirect "$@"
+"$ANDROID_HOME/emulator/emulator" -avd niketsu -port $port -no-snapshot \
+    -no-boot-anim -no-metrics -gpu swiftshader_indirect "${options[@]}" &
+emulator=$!
+trap 'kill "$emulator" 2>/dev/null || true; wait "$emulator" || true' EXIT
+
+until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+    kill -0 "$emulator" 2>/dev/null || { echo "the emulator ended before it booted" >&2 && exit 1; }
+    sleep 2
+done
+
+if [ $# -eq 0 ]; then
+    echo "=== booted: ANDROID_SERIAL=$ANDROID_SERIAL client/ffi/kotlin/android.sh"
+    wait "$emulator"
+else
+    "$@"
+fi
