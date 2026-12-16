@@ -36,6 +36,23 @@ data class ChatLine(
     val written: Instant,
 )
 
+/** A folder of the library. It is asked for by its [id], which no user reads. */
+@Immutable
+data class Folder(
+    val id: String,
+    val name: String,
+    /** Where it lies, where the system says so. */
+    val place: String?,
+)
+
+/** A video that a search found. */
+@Immutable
+data class Found(
+    val name: String,
+    /** The parts of the name that the search matched. */
+    val hits: List<IntRange>,
+)
+
 /** What is typed to join a room. */
 @Immutable
 data class JoinForm(val username: String, val room: String, val password: String)
@@ -60,6 +77,14 @@ data class Shown(
     /** The name of the playing video. */
     val playing: String?,
     val canStream: Boolean,
+    val canShare: Boolean,
+    val sharing: Boolean,
+    /** That the user shares the playing video, while they do. */
+    val sharingNote: Said?,
+    /** How many videos the library holds, or how far its scan is. */
+    val library: String,
+    val scanning: Boolean,
+    val folders: List<Folder>,
     /** The oldest first. */
     val chat: List<ChatLine>,
     /** What the join form starts from. */
@@ -87,6 +112,25 @@ interface Asks {
     fun redo()
 
     fun streamFromUser()
+
+    fun toggleSharing()
+
+    /** The videos of the library that fit [query] best, the best first. */
+    suspend fun search(query: String): List<Found>
+
+    fun add(videos: List<String>)
+
+    /** Adds the video the clipboard names, or says why not. */
+    fun addFromClipboard(): Said?
+
+    /** Has the user pick a folder for the library, in a dialog of the system. */
+    fun addFolder()
+
+    fun removeFolder(id: String)
+
+    fun rescanLibrary()
+
+    fun stopScan()
 }
 
 @Immutable
@@ -152,6 +196,14 @@ data class Words(
     val undo: String,
     val redo: String,
     val streamFromUser: String,
+    val shareVideo: String,
+    val addToPlaylist: String,
+    val addFromClipboard: String,
+    val libraryFolders: String,
+    val addFolder: String,
+    val removeFolder: String,
+    val rescanLibrary: String,
+    val stopScan: String,
     val sendMessage: String,
     val resume: String,
     val pause: String,
@@ -178,10 +230,13 @@ data class Words(
     val room: Field,
     val password: Field,
     val message: Field,
+    val librarySearch: Field,
     /** What marks the playing video. */
     val playingMark: String,
     /** How many videos, in words. */
     val videoCount: (Int) -> String,
+    /** What is said at a list of so many found videos: that there is none, or that it is cut off. */
+    val foundNote: (Int) -> Said?,
 )
 
 @Immutable

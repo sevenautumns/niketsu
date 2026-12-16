@@ -45,6 +45,10 @@ class Pictures {
             draw("stream", inRoom, loaded = false)
             draw("no-room", keptOut)
             draw("menu", inRoom, listOf(Offset(676f, 44f)))
+            draw("library", inRoom, listOf(Offset(676f, 44f), Offset(200f, 230f)))
+            draw("add", inRoom, listOf(playlist, Offset(676f, 628f), Offset(300f, 500f), Offset(300f, 660f)))
+            val shares = inRoom.copy(sharing = true, sharingNote = Said("Sharing", Tone.Good))
+            draw("sharing", shares)
             draw("small", inRoom, window = Window(720, 1100))
             draw("tablet", inRoom, window = Window(2360, 1640))
         }

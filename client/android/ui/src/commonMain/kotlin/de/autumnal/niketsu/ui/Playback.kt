@@ -31,7 +31,7 @@ private val LOOK = 100.milliseconds
 
 /** How the video plays: for everyone in the room, and for this user alone. */
 @Composable
-internal fun Playback(words: Words, player: Player, modifier: Modifier) =
+internal fun Playback(shown: Shown, words: Words, asks: Asks, player: Player, modifier: Modifier) =
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant) {
         val now by produceState(player.playing()?.speed to player.tracks(), player) {
             while (true) {
@@ -53,6 +53,14 @@ internal fun Playback(words: Words, player: Player, modifier: Modifier) =
                     }
                 }
             }
+            Switched(
+                words.shareVideo,
+                shown.sharing,
+                Modifier.fillMaxWidth().padding(start = Size.L, end = Size.M),
+                // sharing can always be stopped
+                enabled = shown.sharing || shown.canShare,
+                toggle = asks::toggleSharing,
+            )
             HorizontalDivider(Modifier.padding(horizontal = Size.L, vertical = Size.M))
             Heading(words.onlyForYou)
             val (audio, subtitles) = tracks.partition { it.kind == TrackKind.Audio }

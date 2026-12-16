@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.min
 
 /** A page, the one behind it being the one that is gone back to. */
-private enum class Page { Room, Menu, JoinRoom }
+private enum class Page { Room, Menu, JoinRoom, Library, Add }
 
 /** All of niketsu: the room, or the form to join one, and what is behind the menu. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -50,10 +50,25 @@ private enum class Page { Room, Menu, JoinRoom }
 fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Display) =
     Surface(Modifier.fillMaxSize()) {
         var page by rememberSaveable { mutableStateOf(Page.Room) }
-        val back = { page = if (page == Page.JoinRoom) Page.Menu else Page.Room }
+        // what is opened below the video still is after another page
+        var pane by rememberSaveable { mutableStateOf(Pane.Chat) }
+        val back = {
+            page = when (page) {
+                Page.JoinRoom, Page.Library -> Page.Menu
+                Page.Room, Page.Menu, Page.Add -> Page.Room
+            }
+        }
         BackHandler(page != Page.Room) { back() }
         when (page) {
-            Page.Menu -> Menu(shown, words, joinRoom = { page = Page.JoinRoom }, back)
+            Page.Menu -> Menu(
+                shown,
+                words,
+                joinRoom = { page = Page.JoinRoom },
+                library = { page = Page.Library },
+                back,
+            )
+            Page.Library -> Library(shown, words, asks, back)
+            Page.Add -> Add(shown, words, asks, back)
             Page.JoinRoom -> Column(Modifier.safeDrawingPadding()) {
                 PageBar(words.joinRoom, words, back)
                 JoinRoom(shown.joinForm, words) {
@@ -63,9 +78,18 @@ fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Dis
             }
             // a video goes on to play when its room is lost
             Page.Room -> if (shown.inRoom || shown.playing != null) {
-                Room(shown, words, asks, player, display, joinRoom = { page = Page.JoinRoom }) {
-                    page = Page.Menu
-                }
+                Room(
+                    shown,
+                    words,
+                    asks,
+                    player,
+                    display,
+                    pane,
+                    show = { pane = it },
+                    joinRoom = { page = Page.JoinRoom },
+                    add = { page = Page.Add },
+                    menu = { page = Page.Menu },
+                )
             } else {
                 NoRoom(shown, words, asks) { page = Page.Menu }
             }
@@ -119,11 +143,13 @@ private fun Room(
     asks: Asks,
     player: Player,
     display: Display,
+    pane: Pane,
+    show: (Pane) -> Unit,
     joinRoom: () -> Unit,
+    add: () -> Unit,
     menu: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     var filled by remember { mutableStateOf(false) }
-    var pane by rememberSaveable { mutableStateOf(Pane.Chat) }
     // a phone held sideways has no room for anything but the video
     val low = maxWidth > maxHeight && maxHeight < Size.Low
     val alone = shown.playing != null && (filled || low)
@@ -134,20 +160,20 @@ private fun Room(
     }
     LaunchedEffect(alone) { display.bars(shown = !alone) }
     BackHandler(alone) { fill(false) }
-    BackHandler(pane != Pane.Chat) { pane = Pane.Chat }
+    BackHandler(pane != Pane.Chat) { show(Pane.Chat) }
 
     // the same picture wherever it is: mpv need not draw on another one
     val picture = remember(player) { movableContentOf { modifier: Modifier -> player.Picture(modifier) } }
-    val open = { to: Pane -> pane = if (pane == to) Pane.Chat else to }
+    val open = { to: Pane -> show(if (pane == to) Pane.Chat else to) }
     val video = @Composable { modifier: Modifier ->
         Video(shown, words, asks, player, picture, alone, fill, { open(Pane.Playback) }, modifier)
     }
     val below = @Composable { modifier: Modifier, opened: Pane ->
         when (opened) {
             Pane.Chat -> Chat(shown.chat, words, asks, modifier)
-            Pane.Playlist -> Playlist(shown, words, asks, modifier)
+            Pane.Playlist -> Playlist(shown, words, asks, add, modifier)
             Pane.Users -> Users(shown.users, modifier)
-            Pane.Playback -> Playback(words, player, modifier)
+            Pane.Playback -> Playback(shown, words, asks, player, modifier)
         }
     }
     val room = @Composable {
@@ -246,7 +272,11 @@ private fun RoomRow(shown: Shown, words: Words, asks: Asks, open: () -> Unit) = 
                 .padding(start = Size.L, top = Size.S, bottom = Size.S),
             Arrangement.Center,
         ) {
-            Toned(shown.room, style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(Size.M)) {
+                val style = MaterialTheme.typography.labelLarge
+                Toned(shown.room, Modifier.weight(1f, fill = false), style)
+                shown.sharingNote?.let { Toned(it, style = style) }
+            }
             val note = if (shown.inRoom) shown.roomNote else shown.roomFailure
             note?.let { Toned(it, style = MaterialTheme.typography.labelMedium, lines = 2) }
         }

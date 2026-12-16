@@ -16,14 +16,20 @@ import androidx.compose.ui.Modifier
 
 /** What is behind the dots: a page for each thing, with how it is now. */
 @Composable
-internal fun Menu(shown: Shown, words: Words, joinRoom: () -> Unit, back: () -> Unit) =
-    Column(Modifier.safeDrawingPadding()) {
-        PageBar(words.menu, words, back)
-        Entry(words.joinRoom, shown.room, joinRoom)
-    }
+internal fun Menu(
+    shown: Shown,
+    words: Words,
+    joinRoom: () -> Unit,
+    library: () -> Unit,
+    back: () -> Unit,
+) = Column(Modifier.safeDrawingPadding()) {
+    PageBar(words.menu, words, back)
+    Entry(words.joinRoom, shown.room.text, joinRoom)
+    Entry(words.libraryFolders, shown.library, library)
+}
 
 @Composable
-private fun Entry(name: String, now: Said, open: () -> Unit) = Row(
+private fun Entry(name: String, now: String, open: () -> Unit) = Row(
     Modifier.fillMaxWidth()
         .clickable(onClick = open)
         .padding(start = Size.L, top = Size.M, end = Size.M, bottom = Size.M),
@@ -32,7 +38,7 @@ private fun Entry(name: String, now: Said, open: () -> Unit) = Row(
 ) {
     Column(Modifier.weight(1f)) {
         Text(name, style = MaterialTheme.typography.titleSmall)
-        Toned(now.copy(tone = Tone.Muted), style = MaterialTheme.typography.bodySmall)
+        Toned(Said(now, Tone.Muted), style = MaterialTheme.typography.bodySmall)
     }
     Icon(Glyphs.Next, null, tint = Tone.Muted.colour())
 }

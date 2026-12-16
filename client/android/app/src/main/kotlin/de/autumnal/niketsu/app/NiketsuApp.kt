@@ -25,6 +25,8 @@ class NiketsuApp : Application() {
      */
     private var multicast: WifiManager.MulticastLock? = null
 
+    internal val documents by lazy { Documents(this) }
+
     /** Fails with a `StartException` where niketsu does not start. */
     lateinit var niketsu: Deferred<Niketsu>
         private set
@@ -41,6 +43,6 @@ class NiketsuApp : Application() {
     private fun start(): Niketsu {
         fun folder(name: String) = File(filesDir, name).path
         val platform = Platform(folder("config"), folder("data"), localNetwork = true)
-        return Niketsu.start(platform, player = null, videos = null, passwords = null)
+        return Niketsu.start(platform, player = null, videos = documents, passwords = null)
     }
 }

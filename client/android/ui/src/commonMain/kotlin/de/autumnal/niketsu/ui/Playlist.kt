@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -18,11 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,7 +48,13 @@ import androidx.compose.ui.semantics.semantics
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun Playlist(shown: Shown, words: Words, asks: Asks, modifier: Modifier) = Column(modifier) {
+internal fun Playlist(
+    shown: Shown,
+    words: Words,
+    asks: Asks,
+    add: () -> Unit,
+    modifier: Modifier,
+) = Column(modifier) {
     var touched by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var named by rememberSaveable { mutableStateOf<String?>(null) }
     // in the order of the playlist; a video that is gone is picked no more
@@ -60,7 +63,7 @@ internal fun Playlist(shown: Shown, words: Words, asks: Asks, modifier: Modifier
     BackHandler(picked.isNotEmpty()) { leave() }
 
     if (picked.isEmpty()) {
-        Steps(shown, words, asks)
+        Steps(shown, words, asks, add)
     } else {
         Row(Modifier.heightIn(min = Size.Touch), verticalAlignment = Alignment.CenterVertically) {
             GlyphButton(Glyphs.Close, words.back, leave)
@@ -91,18 +94,12 @@ internal fun Playlist(shown: Shown, words: Words, asks: Asks, modifier: Modifier
             }
         }
     }
-    named?.let { name ->
-        AlertDialog(
-            { named = null },
-            confirmButton = { TextButton({ named = null }) { Text(words.back) } },
-            text = { Text(name) },
-        )
-    }
+    named?.let { FullName(it, words) { named = null } }
 }
 
-/** What the playlist says of itself, and the steps along its changes. */
+/** What the playlist says of itself, the steps along its changes, and the way to add to it. */
 @Composable
-private fun Steps(shown: Shown, words: Words, asks: Asks) = Row(
+private fun Steps(shown: Shown, words: Words, asks: Asks, add: () -> Unit) = Row(
     Modifier.padding(start = Size.L, end = Size.S),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -111,6 +108,7 @@ private fun Steps(shown: Shown, words: Words, asks: Asks) = Row(
     }
     GlyphButton(Glyphs.Undo, words.undo, asks::undo, enabled = shown.canUndo)
     GlyphButton(Glyphs.Redo, words.redo, asks::redo, enabled = shown.canRedo)
+    GlyphButton(Glyphs.Add, words.addToPlaylist, add, colour = Tone.Accent.colour())
 }
 
 /** Something that can be done to what is picked. */

@@ -7,16 +7,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 
 /** Who is in the room. */
@@ -42,14 +36,5 @@ private fun UserRow(user: User) = Row(
 
 /** Whether the user is ready, and the way to say so. */
 @Composable
-internal fun ReadySwitch(ready: Boolean, words: Words, asks: Asks, modifier: Modifier = Modifier) = Row(
-    modifier.toggleable(ready, role = Role.Switch) { asks.toggleReady() }.heightIn(min = Size.Touch),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Text(words.ready, style = MaterialTheme.typography.labelLarge)
-    val on = SwitchDefaults.colors(
-        checkedTrackColor = Tone.Good.colour(),
-        checkedThumbColor = MaterialTheme.colorScheme.surface,
-    )
-    Switch(ready, onCheckedChange = null, Modifier.scale(Size.SWITCH), colors = on)
-}
+internal fun ReadySwitch(ready: Boolean, words: Words, asks: Asks, modifier: Modifier = Modifier) =
+    Switched(words.ready, ready, modifier, toggle = asks::toggleReady)

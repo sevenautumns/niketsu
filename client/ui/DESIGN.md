@@ -82,20 +82,20 @@ core set, with the same words and the same result. *How* it is triggered
 | Join a room (username, room, password); asked for on start unless joining automatically | yes | yes | yes |
 | See whether you are in a room, and which | yes | yes | yes |
 | Settings: relay, port, join on start, keep sharing | yes | yes | no |
-| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes | no |
-| Library: file count, scan progress, rescan, stop | yes | yes | no |
-| Search the library, matches marked | yes | yes | no |
-| Add from search: several at once | yes | yes | no |
+| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes | yes |
+| Library: file count, scan progress, rescan, stop | yes | yes | yes |
+| Search the library, matches marked | yes | yes | yes |
+| Add from search: several at once | yes | yes | yes |
 | Chat: read, scroll, send | yes | yes | yes |
 | Users: name, ready or not, which one is you, who hosts, how many | yes | yes | yes |
 | Set yourself ready / not ready | yes | yes | yes |
 | Playlist: play, remove, reorder | yes | yes | yes |
 | Playlist: which video plays, which are not in your library | yes | yes | yes |
-| Playlist: add by pasting a name or URL | yes | yes | no |
+| Playlist: add by pasting a name or URL | yes | yes | yes |
 | Playlist: select several, act on all | yes | yes | yes |
 | Playlist: search and go to a found video, jump to the playing video | yes | yes | no |
 | Playlist: undo and redo its changes, for the whole room | yes | yes | yes |
-| Share the playing video, stop sharing | yes | yes | no |
+| Share the playing video, stop sharing | yes | yes | yes |
 | See who shares the playing video; stream it from them | yes | yes | yes |
 | Recently added videos | yes | yes | no |
 | Saved playlists: browse, load | yes | yes | no |
@@ -109,9 +109,9 @@ line, yank/paste registers, reversing a selection, copying a name (ratatui).
 These still use core's words and commands.
 
 A row of Android that says what is missing is a "no" for that. Two rows mean
-something else on a phone, once they are there: a folder is picked in the
-system's picker, not typed, and every action is a control, so that its help
-has no keys to list.
+something else on a phone: a folder is picked in the system's picker, not
+typed, and every action is a control, so that its help, once it is there, has
+no keys to list.
 
 A capability enters the core set by adding a row here. A row that is "no"
 for one UI is a known gap to be closed, not a licence.
@@ -474,6 +474,18 @@ says it once it has answered, not while it looks.
   while one is picked a touch picks another or leaves it, wherever it lies:
   a finger has no Shift, so this is no `Selection`. The picked ones are
   removed, or dragged by the grip at the end of their rows.
+- The `+` above the playlist opens the page to add videos: what the search of
+  the library finds, all of it while nothing is typed, and what the clipboard
+  holds. A touch picks a video, which stays picked while another is searched
+  for, and holding one shows its name in full. The picked ones are added in
+  the order they were picked, at the end, as the playlist has none selected,
+  and the page goes back to it. A clipboard that names no video says so there
+  (`LineError::NotAVideo`).
+- The library folders are a page of the menu, which says how many videos there
+  are or how far the scan is. A folder shows its name and, where the system
+  knows it, the folder it lies in; its URI is never shown.
+- "Share this video" is a switch among what is "For the whole room" of the
+  playback, and "Sharing" stands beside the name of the room.
 - "Stream from another user" stands on the empty picture, and only while core
   says there is something to stream and the player has nothing loaded.
 - A wide screen has the chat beside the video, and the playlist below it.

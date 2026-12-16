@@ -32,6 +32,14 @@ internal val words = Words(
     undo = "Undo",
     redo = "Redo",
     streamFromUser = "Stream from another user",
+    shareVideo = "Share this video",
+    addToPlaylist = "Add to playlist",
+    addFromClipboard = "Add from clipboard",
+    libraryFolders = "Library folders",
+    addFolder = "Add folder",
+    removeFolder = "Remove folder",
+    rescanLibrary = "Rescan library",
+    stopScan = "Stop scan",
     sendMessage = "Send message",
     resume = "Resume",
     pause = "Pause",
@@ -56,8 +64,10 @@ internal val words = Words(
     room = Field("Room", "Room name"),
     password = Field("Password", "Room password, if it has one"),
     message = Field("Message", "Message to the room"),
+    librarySearch = Field("Search library", "Part of a name"),
     playingMark = "▶",
     videoCount = { if (it == 1) "1 video" else "$it videos" },
+    foundNote = { if (it == 0) Said("Nothing found", Tone.Muted) else null },
 )
 
 internal val alone = Shown(
@@ -74,6 +84,12 @@ internal val alone = Shown(
     canRedo = false,
     playing = null,
     canStream = false,
+    canShare = false,
+    sharing = false,
+    sharingNote = null,
+    library = "0 videos",
+    scanning = false,
+    folders = emptyList(),
     chat = emptyList(),
     joinForm = JoinForm("", "", ""),
     joinsOnStart = false,
@@ -119,6 +135,11 @@ internal val inRoom = alone.copy(
     canUndo = true,
     playing = PLAYS,
     canStream = true,
+    library = "128 videos",
+    folders = listOf(
+        Folder("content://series", "Series", "Internal shared storage/Movies"),
+        Folder("content://films", "Films", "SD card"),
+    ),
     chat = listOf(
         line("bob joined the room"),
         line("ready when you are", "alice", Tone.Normal),
@@ -137,8 +158,14 @@ internal val keptOut = alone.copy(
     joinsOnStart = true,
 )
 
+/** What the library holds, which is found by a part of its name. */
+private val library = (1..12).map { "Night Ferry - %02d.mkv".format(it) } + PLAYS + "A Short Film About Rain.webm"
+
 internal class Asked : Asks {
     val asked = mutableListOf<String>()
+
+    /** What is wrong with what the clipboard holds. */
+    var refused: Said? = null
 
     override fun joinRoom(form: JoinForm) = ask("join $form")
 
@@ -157,6 +184,28 @@ internal class Asked : Asks {
     override fun redo() = ask("redo")
 
     override fun streamFromUser() = ask("stream")
+
+    override fun toggleSharing() = ask("share")
+
+    override suspend fun search(query: String) = library.mapNotNull { name ->
+        val at = name.indexOf(query, ignoreCase = true)
+        if (at < 0) null else Found(name, listOf(at until at + query.length).filter { query.isNotEmpty() })
+    }
+
+    override fun add(videos: List<String>) = ask("add $videos")
+
+    override fun addFromClipboard(): Said? {
+        ask("add from clipboard")
+        return refused
+    }
+
+    override fun addFolder() = ask("add a folder")
+
+    override fun removeFolder(id: String) = ask("remove folder $id")
+
+    override fun rescanLibrary() = ask("rescan")
+
+    override fun stopScan() = ask("stop scan")
 
     private fun ask(what: String) {
         asked += what

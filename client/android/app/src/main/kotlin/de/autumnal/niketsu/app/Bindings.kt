@@ -1,5 +1,7 @@
 package de.autumnal.niketsu.app
 
+import android.content.ClipboardManager
+import android.net.Uri
 import de.autumnal.niketsu.Action
 import de.autumnal.niketsu.Niketsu
 import de.autumnal.niketsu.Pane
@@ -7,9 +9,11 @@ import de.autumnal.niketsu.PlayerControl
 import de.autumnal.niketsu.State
 import de.autumnal.niketsu.TextField
 import de.autumnal.niketsu.actionLabel
+import de.autumnal.niketsu.actionTitle
 import de.autumnal.niketsu.fieldLabel
 import de.autumnal.niketsu.fieldPlaceholder
 import de.autumnal.niketsu.forTheRoom
+import de.autumnal.niketsu.foundNote
 import de.autumnal.niketsu.noSubtitles
 import de.autumnal.niketsu.onlyForYou
 import de.autumnal.niketsu.paneTitle
@@ -22,6 +26,7 @@ import de.autumnal.niketsu.speeds
 import de.autumnal.niketsu.ui.Asks
 import de.autumnal.niketsu.ui.ChatLine
 import de.autumnal.niketsu.ui.Field
+import de.autumnal.niketsu.ui.Found
 import de.autumnal.niketsu.ui.JoinForm
 import de.autumnal.niketsu.ui.PlaylistVideo
 import de.autumnal.niketsu.ui.Said
@@ -34,6 +39,8 @@ import de.autumnal.niketsu.videoCount
 import kotlin.time.ExperimentalTime
 import kotlin.time.toKotlinDuration
 import kotlin.time.toKotlinInstant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // What the bindings say, as the screens take it. Nothing is decided here.
 
@@ -49,6 +56,14 @@ internal fun words() = Words(
     undo = actionLabel(Action.UNDO_PLAYLIST_CHANGE),
     redo = actionLabel(Action.REDO_PLAYLIST_CHANGE),
     streamFromUser = actionLabel(Action.STREAM_FROM_USER),
+    shareVideo = actionLabel(Action.SHARE_VIDEO),
+    addToPlaylist = actionLabel(Action.ADD_TO_PLAYLIST),
+    addFromClipboard = actionLabel(Action.ADD_FROM_CLIPBOARD),
+    libraryFolders = actionTitle(Action.OPEN_LIBRARY_FOLDERS),
+    addFolder = actionLabel(Action.ADD_LIBRARY_FOLDER),
+    removeFolder = actionLabel(Action.REMOVE_LIBRARY_FOLDER),
+    rescanLibrary = actionLabel(Action.RESCAN_LIBRARY),
+    stopScan = actionLabel(Action.STOP_SCAN),
     sendMessage = actionLabel(Action.SEND_MESSAGE),
     resume = playerControlLabel(PlayerControl.RESUME),
     pause = playerControlLabel(PlayerControl.PAUSE),
@@ -73,14 +88,16 @@ internal fun words() = Words(
     room = field(TextField.ROOM),
     password = field(TextField.PASSWORD),
     message = field(TextField.MESSAGE),
+    librarySearch = field(TextField.LIBRARY_SEARCH),
     playingMark = playingMark(),
     videoCount = { videoCount(it.toUInt()) },
+    foundNote = { foundNote(it.toUInt())?.shown() },
 )
 
 private fun field(field: TextField) = Field(fieldLabel(field), fieldPlaceholder(field))
 
 @OptIn(ExperimentalTime::class)
-internal fun State.shown(): Shown {
+internal fun State.shown(documents: Documents): Shown {
     val settings = settings()
     return Shown(
         inRoom = inRoom(),
@@ -98,6 +115,12 @@ internal fun State.shown(): Shown {
         canRedo = canRedo(),
         playing = playing(),
         canStream = canStream(),
+        canShare = canShare(),
+        sharing = sharing(),
+        sharingNote = sharingNote()?.shown(),
+        library = library(),
+        scanning = scanning(),
+        folders = settings.folders.map(documents::folder),
         chat = chat().map {
             val written = it.written.toKotlinInstant()
             ChatLine(it.time, it.author, it.text, it.tone.shown(), it.own, it.overVideo, written)
@@ -118,7 +141,15 @@ private fun de.autumnal.niketsu.Tone.shown() = when (this) {
     de.autumnal.niketsu.Tone.ERROR -> Tone.Error
 }
 
-internal class Asked(private val niketsu: Niketsu) : Asks {
+/** The library folders as they are now. */
+internal fun Niketsu.folders(): List<String> = state().use { it.settings().folders }
+
+internal class Asked(
+    private val niketsu: Niketsu,
+    private val documents: Documents,
+    private val clipboard: ClipboardManager,
+    private val pickFolder: () -> Unit,
+) : Asks {
     override fun joinRoom(form: JoinForm) =
         niketsu.joinRoom(form.username, form.room, form.password)
 
@@ -137,4 +168,32 @@ internal class Asked(private val niketsu: Niketsu) : Asks {
     override fun redo() = niketsu.redoPlaylistChange()
 
     override fun streamFromUser() = niketsu.streamFromUser()
+
+    override fun toggleSharing() = niketsu.toggleSharing()
+
+    override suspend fun search(query: String) = withContext(Dispatchers.Default) {
+        niketsu.searchLibrary(query).map { found ->
+            // a character of core's may be two of Kotlin's
+            fun at(hit: Int) = found.name.offsetByCodePoints(0, hit)
+            Found(found.name, found.hits.map { at(it.toInt()) until at(it.toInt() + 1) })
+        }
+    }
+
+    override fun add(videos: List<String>) = niketsu.addVideos(videos, after = null)
+
+    override fun addFromClipboard(): Said? {
+        val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
+        return niketsu.addFromClipboard(text?.toString().orEmpty(), after = null)?.shown()
+    }
+
+    override fun addFolder() = pickFolder()
+
+    override fun removeFolder(id: String) {
+        niketsu.changeFolders(niketsu.folders() - id)
+        documents.letGo(Uri.parse(id))
+    }
+
+    override fun rescanLibrary() = niketsu.rescanLibrary()
+
+    override fun stopScan() = niketsu.stopScan()
 }

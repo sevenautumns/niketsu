@@ -13,7 +13,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import kotlin.test.Test
@@ -235,6 +238,70 @@ class ScreensTest {
             val chosen = player.tracks().filter { it.chosen }.map { it.name }
             assertEquals(listOf("English"), chosen)
         }
+    }
+
+    @Test
+    fun `found videos are added together, whatever was searched for between`() = screens {
+        openPlaylist()
+        press(words.addToPlaylist)
+        // the page is called as its button is
+        val add = onNode(hasText(words.addToPlaylist) and hasClickAction())
+        add.assertIsNotEnabled()
+        val field = onNode(hasSetTextAction())
+        field.performTextInput("rain")
+        onNodeWithText("A Short Film About Rain.webm").performClick()
+        field.performTextReplacement("ferry - 07")
+        gone("A Short Film About Rain.webm")
+        onNodeWithText("Night Ferry - 07.mkv").performClick()
+        field.performTextReplacement("nothing like it")
+        onNodeWithText("Nothing found").assertIsDisplayed()
+        onNodeWithText("${words.addToPlaylist} (2)").performClick()
+        val both = "[A Short Film About Rain.webm, Night Ferry - 07.mkv]"
+        assertEquals(listOf("add $both"), asks.asked)
+        // back at the playlist
+        onNodeWithText(FIRST).assertIsDisplayed()
+    }
+
+    @Test
+    fun `what the clipboard holds is added, or it is said why not`() = screens {
+        openPlaylist()
+        press(words.addToPlaylist)
+        asks.refused = Said("This is neither a URL nor the name of a video", Tone.Error)
+        onNodeWithText(words.addFromClipboard).performClick()
+        onNodeWithText(asks.refused!!.text).assertIsDisplayed()
+        asks.refused = null
+        onNodeWithText(words.addFromClipboard).performClick()
+        onNodeWithText(FIRST).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the menu leads to the folders, which are added and removed, and scanned`() = screens {
+        press(words.menu)
+        onNodeWithText(words.libraryFolders).performClick()
+        onNodeWithText("SD card").assertIsDisplayed()
+        onAllNodesWithContentDescription(words.removeFolder)[0].performClick()
+        onNodeWithText(words.addFolder).performClick()
+        onNodeWithText(words.rescanLibrary).performClick()
+        shown.value = inRoom.copy(library = "Scanning 0%", scanning = true)
+        onNodeWithText("Scanning 0%").assertIsDisplayed()
+        onNodeWithText(words.stopScan).performClick()
+        val asked = listOf("remove folder content://series", "add a folder", "rescan", "stop scan")
+        assertEquals(asked, asks.asked)
+    }
+
+    @Test
+    fun `the playing video is shared where the user has it, and that can always be stopped`() = screens {
+        touchPicture()
+        press(words.playback)
+        val share = onNodeWithText(words.shareVideo)
+        share.assertIsNotEnabled()
+        shown.value = inRoom.copy(canShare = true)
+        share.performClick()
+        shown.value = inRoom.copy(sharing = true, sharingNote = Said("Sharing", Tone.Good))
+        share.performClick()
+        assertEquals(listOf("share", "share"), asks.asked)
+        press(words.playback)
+        onNodeWithText("Sharing").assertIsDisplayed()
     }
 
     @Test
