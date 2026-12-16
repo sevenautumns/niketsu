@@ -56,6 +56,9 @@ class SilentPlayer : Player {
 
     @Volatile var source: Source? = null
 
+    @Volatile var speed = 1.0
+        private set
+
     @Volatile private var paused = true
 
     @Volatile private var at = Duration.ZERO
@@ -74,7 +77,9 @@ class SilentPlayer : Player {
 
     override fun isPaused() = source?.let { paused }
 
-    override fun setSpeed(speed: Double) {}
+    override fun setSpeed(speed: Double) {
+        this.speed = speed
+    }
 
     override fun setPosition(position: Duration) {
         at = position
@@ -234,6 +239,9 @@ fun meet(args: Array<String>, onScreen: suspend (Screen) -> Unit = {}) = runBloc
     screen.play()
     until("alice plays when carol does") { alicePlayer.isPaused() == false }
     until("carol's mpv plays the stream") { screen.playing()!!.position > there.plusSeconds(1) }
+    screen.setSpeed(1.5)
+    until("alice plays at carol's speed") { alicePlayer.speed == 1.5 }
+    check(screen.playing()!!.speed == 1.5)
     screen.pause()
     until("alice pauses when carol does") { alicePlayer.isPaused() == true }
     onScreen(screen)

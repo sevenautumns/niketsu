@@ -144,6 +144,7 @@ mod tests {
             text: text.to_string(),
             tone: Tone::Normal,
             own: false,
+            over_video: false,
         }
     }
 

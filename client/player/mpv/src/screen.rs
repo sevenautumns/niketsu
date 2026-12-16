@@ -37,6 +37,7 @@ pub struct Playing {
     /// Nothing where mpv does not know it.
     pub length: Option<Duration>,
     pub paused: bool,
+    pub speed: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +101,11 @@ impl Screen {
         self.with(|mpv| mpv.seek(position));
     }
 
+    /// The user plays at `speed` from now on.
+    pub fn set_speed(&self, speed: f64) {
+        self.with(|mpv| mpv.play_at(speed));
+    }
+
     /// Nothing while nothing is loaded.
     pub fn playing(&self) -> Option<Playing> {
         self.0.upgrade()?.playing()
@@ -151,20 +157,22 @@ impl Instance {
         self.set(c"vo", &output.to_string_lossy());
     }
 
-    /// Does not wait for mpv, as little as the seek: the calls come from the
-    /// thread that draws the app.
     fn pause(&self, pause: bool) {
         let mut flag = c_int::from(pause);
-        let ret = unsafe {
-            mpv_set_property_async(
-                self.handle.0,
-                0,
-                c"pause".as_ptr(),
-                mpv_format::MPV_FORMAT_FLAG,
-                &mut flag as *mut c_int as *mut c_void,
-            )
-        };
-        refused(c"pause", ret);
+        self.ask(c"pause", mpv_format::MPV_FORMAT_FLAG, &mut flag);
+    }
+
+    fn play_at(&self, mut speed: f64) {
+        self.ask(c"speed", mpv_format::MPV_FORMAT_DOUBLE, &mut speed);
+    }
+
+    /// Sets a property to `value`, which is what `format` says. Does not
+    /// wait for mpv, as little as the seek: the calls come from the thread
+    /// that draws the app.
+    fn ask<T>(&self, name: &CStr, format: mpv_format, value: &mut T) {
+        let value = std::ptr::from_mut(value).cast::<c_void>();
+        let ret = unsafe { mpv_set_property_async(self.handle.0, 0, name.as_ptr(), format, value) };
+        refused(name, ret);
     }
 
     fn seek(&self, to: Duration) {
@@ -184,6 +192,7 @@ impl Instance {
             position: self.seconds(c"playback-time")?,
             length: self.seconds(c"duration"),
             paused: self.text(c"pause")? == "yes",
+            speed: self.text(c"speed")?.parse().ok()?,
         })
     }
 

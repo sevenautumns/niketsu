@@ -138,6 +138,15 @@ pub enum PlayerControl {
     Resume,
     Pause,
     Position,
+    SkipBack,
+    SkipForward,
+    FullScreen,
+    LeaveFullScreen,
+    /// Opens the three below.
+    Playback,
+    Speed,
+    Audio,
+    Subtitles,
 }
 
 impl PlayerControl {
@@ -150,7 +159,48 @@ impl PlayerControl {
             PlayerControl::Resume => "Play",
             PlayerControl::Pause => "Pause",
             PlayerControl::Position => "Position",
+            PlayerControl::SkipBack => "Back 10 seconds",
+            PlayerControl::SkipForward => "Forward 10 seconds",
+            PlayerControl::FullScreen => "Full screen",
+            PlayerControl::LeaveFullScreen => "Leave full screen",
+            PlayerControl::Playback => "Playback",
+            PlayerControl::Speed => "Speed",
+            PlayerControl::Audio => "Audio",
+            PlayerControl::Subtitles => "Subtitles",
         }
+    }
+
+    /// How far [`SkipBack`](Self::SkipBack) and
+    /// [`SkipForward`](Self::SkipForward) go.
+    pub const SKIP: Duration = Duration::from_secs(10);
+
+    /// The speeds to choose from, the slowest first.
+    pub const SPEEDS: &'static [f64] = &[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+    /// Heads what reaches everyone in the room.
+    pub const FOR_THE_ROOM: &'static str = "For the whole room";
+    /// Heads what the room does not hear of.
+    pub const ONLY_FOR_YOU: &'static str = "Only for you";
+    /// The choice of no subtitles.
+    pub const NO_SUBTITLES: &'static str = "None";
+}
+
+/// A playback speed the way a person reads it: `1.25×`.
+pub fn speed_name(speed: f64) -> String {
+    format!("{speed}×")
+}
+
+/// What a track of a video is called, by its title and the name of its
+/// language as far as the file has them, or by its `number`.
+pub fn track_name(number: i64, title: Option<&str>, language: Option<&str>) -> String {
+    match (title, language) {
+        (Some(title), Some(language))
+            if !title.to_lowercase().contains(&language.to_lowercase()) =>
+        {
+            format!("{language}: {title}")
+        }
+        (Some(name), _) | (None, Some(name)) => name.to_string(),
+        (None, None) => format!("Track {number}"),
     }
 }
 
@@ -284,6 +334,10 @@ pub struct ChatLine {
     pub tone: Tone,
     /// Whether this front end's user wrote it.
     pub own: bool,
+    /// Whether it is said over a video that is alone on the screen: what
+    /// another user did to the playback, and what went wrong. The rest
+    /// waits in the chat.
+    pub over_video: bool,
 }
 
 impl ChatLine {
@@ -303,6 +357,11 @@ impl ChatLine {
             author,
             text: message.message.clone(),
             tone: Self::tone(&message.source, message.level),
+            over_video: match (&message.source, message.level) {
+                (_, MessageLevel::Warn | MessageLevel::Error) => true,
+                (MessageSource::Playback(actor), _) => actor.as_str() != me,
+                _ => false,
+            },
         }
     }
 
@@ -396,6 +455,26 @@ impl UserRow {
     }
 }
 
+/// Who the room waits for, or how many users it has while it waits for
+/// nobody, in words.
+pub fn waiting_note(users: &[UserRow]) -> (String, Tone) {
+    let all = users.len();
+    let waits: Vec<&str> = users
+        .iter()
+        .filter(|user| !user.ready)
+        .map(|user| user.name.as_str())
+        .collect();
+    match (waits.len(), all) {
+        (0, 1) => ("1 user".to_string(), Tone::Muted),
+        (0, _) => (format!("{all} users"), Tone::Muted),
+        (count, _) => {
+            let names = waits.join(", ");
+            let note = format!("{count} of {all} not ready: {names}");
+            (note, Tone::Warning)
+        }
+    }
+}
+
 /// A video of the playlist, as a row of it.
 /// What a name too long for its row ends in, in every list of both front
 /// ends, so that a name that is cut shows as cut.
@@ -460,6 +539,15 @@ pub fn not_in_library_note(rows: &[PlaylistRow]) -> Option<(String, Tone)> {
     let missing = rows.iter().filter(|row| !row.in_library).count();
     let note = format!("{missing} {}", PlaylistRow::NOT_IN_LIBRARY);
     (missing > 0).then_some((note, Tone::Warning))
+}
+
+/// Where in its playlist the playing video is, in words, or how many videos
+/// there are while none of them plays.
+pub fn playlist_place(rows: &[PlaylistRow]) -> String {
+    match rows.iter().position(|row| row.playing) {
+        Some(at) => format!("{} of {}", at + 1, rows.len()),
+        None => video_count(rows.len()),
+    }
 }
 
 /// What the library is doing.
@@ -728,6 +816,75 @@ mod tests {
     }
 
     #[test]
+    fn a_skip_goes_as_far_as_its_name_says() {
+        let far = format!("{} seconds", PlayerControl::SKIP.as_secs());
+        for skip in [PlayerControl::SkipBack, PlayerControl::SkipForward] {
+            assert!(skip.label().ends_with(&far), "{skip:?}");
+        }
+    }
+
+    #[test]
+    fn a_track_is_called_by_what_the_file_says_of_it() {
+        assert_eq!(track_name(2, None, None), "Track 2");
+        assert_eq!(track_name(2, None, Some("English")), "English");
+        assert_eq!(track_name(2, Some("Signs"), None), "Signs");
+        let both = track_name(2, Some("Signs"), Some("English"));
+        assert_eq!(both, "English: Signs");
+        let twice = track_name(2, Some("Full english"), Some("English"));
+        assert_eq!(twice, "Full english");
+    }
+
+    #[test]
+    fn the_room_says_who_it_waits_for() {
+        let user = |name: &str, ready| UserRow {
+            name: name.into(),
+            is_me: false,
+            is_host: false,
+            ready,
+            shares_playing: false,
+        };
+        let note = |users: &[UserRow]| waiting_note(users);
+        let (alice, bob) = (user("alice", true), user("bob", true));
+        assert_eq!(
+            note(std::slice::from_ref(&alice)),
+            ("1 user".into(), Tone::Muted)
+        );
+        let both = [alice.clone(), bob];
+        assert_eq!(note(&both), ("2 users".into(), Tone::Muted));
+        let waits = [alice, user("carol", false), user("dave", false)];
+        let said = "2 of 3 not ready: carol, dave".to_string();
+        assert_eq!(note(&waits), (said, Tone::Warning));
+    }
+
+    #[test]
+    fn the_playlist_says_where_the_playing_video_is() {
+        let row = |playing| PlaylistRow {
+            name: "ep".into(),
+            playing,
+            in_library: true,
+        };
+        assert_eq!(playlist_place(&[row(false), row(true)]), "2 of 2");
+        assert_eq!(playlist_place(&[row(false)]), "1 video");
+        assert_eq!(playlist_place(&[]), "0 videos");
+    }
+
+    #[test]
+    fn over_a_video_stands_what_others_did_to_it_and_what_went_wrong() {
+        let over = |source, level| {
+            let message = PlayerMessage::new("said", source, level);
+            ChatLine::new(&message, "alice").over_video
+        };
+        let normal = MessageLevel::Normal;
+        assert!(over(MessageSource::Playback("bob".into()), normal));
+        assert!(!over(MessageSource::Playback("alice".into()), normal));
+        assert!(!over(MessageSource::UserAction("bob".into()), normal));
+        assert!(!over(MessageSource::UserMessage("bob".into()), normal));
+        assert!(!over(MessageSource::Room, normal));
+        assert!(over(MessageSource::Room, MessageLevel::Warn));
+        assert!(over(MessageSource::Internal, MessageLevel::Error));
+    }
+
+    #[test]
     fn a_placeholder_says_what_to_type() {
         for field in TextField::ALL {
             let (label, placeholder) = (field.label(), field.placeholder());
@@ -953,6 +1110,7 @@ mod tests {
                 text: "ready when you are".to_string(),
                 tone: Tone::Normal,
                 own: false,
+                over_video: false,
             }
         );
     }

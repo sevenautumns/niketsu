@@ -21,6 +21,7 @@ pub struct Playing {
     /// Nothing while it is not known.
     pub length: Option<Duration>,
     pub paused: bool,
+    pub speed: f64,
 }
 
 #[derive(uniffi::Enum)]
@@ -75,6 +76,11 @@ impl Screen {
         self.0.seek(position);
     }
 
+    /// The user plays at `speed`, which the room does then as well.
+    pub fn set_speed(&self, speed: f64) {
+        self.0.set_speed(speed);
+    }
+
     /// Nothing while nothing is loaded. It changes all the time: an app asks
     /// for it as often as it draws it.
     pub fn playing(&self) -> Option<Playing> {
@@ -99,6 +105,7 @@ impl From<niketsu_mpv::Playing> for Playing {
             position: playing.position,
             length: playing.length,
             paused: playing.paused,
+            speed: playing.speed,
         }
     }
 }

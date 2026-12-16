@@ -90,6 +90,14 @@ pub enum PlayerControl {
     Resume,
     Pause,
     Position,
+    SkipBack,
+    SkipForward,
+    FullScreen,
+    LeaveFullScreen,
+    Playback,
+    Speed,
+    Audio,
+    Subtitles,
 }
 
 /// A field the user types into.
@@ -109,6 +117,12 @@ pub enum TextField {
     HelpFilter,
 }
 
+/// What the program is called.
+#[uniffi::export]
+pub fn program_name() -> String {
+    niketsu::ui::NAME.to_string()
+}
+
 /// The name of an action, as its control shows it.
 #[uniffi::export]
 pub fn action_label(action: Action) -> String {
@@ -124,6 +138,55 @@ pub fn pane_title(pane: Pane) -> String {
 #[uniffi::export]
 pub fn player_control_label(control: PlayerControl) -> String {
     control.label().to_string()
+}
+
+/// How far the two controls that skip go.
+#[uniffi::export]
+pub fn skip() -> Duration {
+    PlayerControl::SKIP
+}
+
+/// The speeds to choose from, the slowest first.
+#[uniffi::export]
+pub fn speeds() -> Vec<f64> {
+    PlayerControl::SPEEDS.to_vec()
+}
+
+/// A speed the way a person reads it: `1.25×`.
+#[uniffi::export]
+pub fn speed_name(speed: f64) -> String {
+    niketsu::ui::speed_name(speed)
+}
+
+/// Heads the controls of the player that reach everyone in the room.
+#[uniffi::export]
+pub fn for_the_room() -> String {
+    PlayerControl::FOR_THE_ROOM.to_string()
+}
+
+/// Heads the controls of the player that the room does not hear of.
+#[uniffi::export]
+pub fn only_for_you() -> String {
+    PlayerControl::ONLY_FOR_YOU.to_string()
+}
+
+/// The choice of no subtitles.
+#[uniffi::export]
+pub fn no_subtitles() -> String {
+    PlayerControl::NO_SUBTITLES.to_string()
+}
+
+/// What to call a track. `language` is the name of its language and not the
+/// code the track has, which a platform knows the name for.
+#[uniffi::export]
+pub fn track_name(number: i64, title: Option<String>, language: Option<String>) -> String {
+    niketsu::ui::track_name(number, title.as_deref(), language.as_deref())
+}
+
+/// How many videos something is about, in words.
+#[uniffi::export]
+pub fn video_count(videos: u32) -> String {
+    niketsu::ui::video_count(videos as usize)
 }
 
 #[uniffi::export]

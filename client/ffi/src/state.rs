@@ -1,11 +1,12 @@
 //! What niketsu shows, as an app reads it.
 
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use niketsu::file_database::FileEntry;
 use niketsu::ui::{
-    ChatLine as CoreLine, LibraryStatus, PlaylistRow, UiState, UserRow, can_share_video,
-    can_stream_from_user, not_in_library_note,
+    ChatLine as CoreLine, LibraryStatus, PlayerMessage, PlaylistRow, UiState, UserRow,
+    can_share_video, can_stream_from_user, not_in_library_note, playlist_place, waiting_note,
 };
 use niketsu::util::FuzzyResult;
 use tokio::sync::{Mutex, watch};
@@ -90,16 +91,23 @@ pub struct ChatLine {
     pub tone: Tone,
     /// Whether the user of this app wrote it.
     pub own: bool,
+    /// Whether to say it for a while over a video that is alone on the
+    /// screen.
+    pub over_video: bool,
+    pub written: SystemTime,
 }
 
-impl From<CoreLine> for ChatLine {
-    fn from(line: CoreLine) -> Self {
+impl ChatLine {
+    fn new(message: &PlayerMessage, me: &str) -> Self {
+        let line = CoreLine::new(message, me);
         Self {
             time: line.time,
             author: line.author.map(|author| author.to_string()),
             text: line.text,
             tone: line.tone,
             own: line.own,
+            over_video: line.over_video,
+            written: message.timestamp.into(),
         }
     }
 }
@@ -172,6 +180,12 @@ impl State {
         self.0.room_status != niketsu::ui::RoomStatus::NotInRoom
     }
 
+    /// Who the room waits for, or how many users it has, in words.
+    pub fn room_note(&self) -> Said {
+        let (note, tone) = waiting_note(&self.user_rows());
+        Said::new(note, tone)
+    }
+
     pub fn users(&self) -> Vec<User> {
         self.user_rows().into_iter().map(User::from).collect()
     }
@@ -190,6 +204,12 @@ impl State {
         not_in_library_note(&self.rows()).map(|(note, tone)| Said::new(note, tone))
     }
 
+    /// Where in the playlist the playing video is, or how many there are, in
+    /// words.
+    pub fn playlist_place(&self) -> String {
+        playlist_place(&self.rows())
+    }
+
     /// The name of the playing video.
     pub fn playing(&self) -> Option<String> {
         let playing = self.0.playing_video.as_ref();
@@ -200,7 +220,7 @@ impl State {
     pub fn chat(&self) -> Vec<ChatLine> {
         let me = &self.0.user.name;
         let lines = self.0.messages.iter();
-        lines.map(|line| CoreLine::new(line, me).into()).collect()
+        lines.map(|line| ChatLine::new(line, me)).collect()
     }
 
     /// How many videos the library holds, or how far its scan is, in words.
