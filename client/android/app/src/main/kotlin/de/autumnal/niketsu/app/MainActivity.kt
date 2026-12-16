@@ -17,8 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -77,21 +79,27 @@ private fun Running(niketsu: Niketsu, app: NiketsuApp, display: PhoneDisplay, sm
         niketsu.states().map { state -> state.use { it.shown(documents) } }.conflate().flowOn(Dispatchers.Default)
     }
     val shown by states.collectAsStateWithLifecycle(initialValue = null)
+    // the system's picker lies over niketsu then, which its user has not left
+    var picks by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        picks = false
         folder?.let {
             documents.keep(it)
             niketsu.changeFolders((niketsu.folders() + it.toString()).distinct())
         }
     }
     val asks = remember(niketsu) {
-        Asked(niketsu, documents, activity.getSystemService(ClipboardManager::class.java)) { picker.launch(null) }
+        Asked(niketsu, documents, activity.getSystemService(ClipboardManager::class.java)) {
+            picks = true
+            picker.launch(null)
+        }
     }
     // it is there: the app brings no player of its own
     val screen = remember(niketsu) { checkNotNull(niketsu.screen()) }
     val player = remember(screen) { MpvPlayer(screen) }
     LaunchedEffect(screen) { small.follow(screen) }
     LifecycleStartEffect(niketsu) {
-        onStopOrDispose { if (!activity.isChangingConfigurations) niketsu.unseen() }
+        onStopOrDispose { if (!picks && !activity.isChangingConfigurations) niketsu.unseen() }
     }
     shown?.let { InBackground(it.inRoom) }
     shown?.let {

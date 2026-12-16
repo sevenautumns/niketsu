@@ -517,7 +517,7 @@ says it once it has answered, not while it looks.
   in a small window when niketsu is left. Once that is closed, or the phone is
   locked, the user has paused. Where nothing plays they are not ready from then
   on, so that the room does not start without them. They say so again
-  themselves when they are back.
+  themselves when they are back. Picking a library folder is not leaving.
 - **They stay in the room**, as with a window that lies behind others. A
   notification says in which, with the playing video and "Pause" or "Play", and
   "Quit". That, or swiping niketsu away among the recent apps, is what closing
