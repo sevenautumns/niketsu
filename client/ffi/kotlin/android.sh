@@ -37,12 +37,16 @@ done
 [ "${1:-}" != --build ] || { ls -l "$out/push" && exit 0; }
 
 there=/data/local/tmp/niketsu-smoke
-trap '"$adb" shell "pkill -f $there/niketsu-relay; rm -rf $there"; rm -rf "$out"' EXIT
-"$adb" shell "rm -rf $there"
+clean="pkill niketsu-relay; rm -rf $there"
+trap '"$adb" shell "$clean"; rm -rf "$out"' EXIT
+"$adb" shell "$clean"
 "$adb" push -q "$out/push" "$there"
 port=$((20000 + RANDOM % 20000))
-"$adb" shell "cd $there && chmod 755 niketsu-relay && HOME=$there \
-    XDG_CONFIG_HOME=$there/relay nohup ./niketsu-relay --port $port >relay.log 2>&1 &"
+# Only the relay goes to the background, and holds nothing of adb's: adb waits
+# for whoever still has its output.
+"$adb" shell "cd $there && chmod 755 niketsu-relay && { HOME=$there \
+    XDG_CONFIG_HOME=$there/relay nohup ./niketsu-relay --port $port \
+    </dev/null >relay.log 2>&1 & }"
 "$adb" shell "cd $there && CLASSPATH=$there/smoke.jar LD_LIBRARY_PATH=$there TMPDIR=$there \
     app_process -Djava.library.path=$there -Djna.library.path=$there -Djava.io.tmpdir=$there \
     $there OnAndroid 127.0.0.1 $port $there/home"

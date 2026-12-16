@@ -43,7 +43,7 @@
             targets.x86_64-linux-android.stable.rust-std
           ];
         # Google's SDK is under its own licence, which is accepted here, for
-        # the Android shell alone: https://developer.android.com/studio/terms
+        # the Android shells alone: https://developer.android.com/studio/terms
         android =
           let
             androidenv =
@@ -55,18 +55,22 @@
                 };
               }).androidenv;
             platform = "35";
-            sdk = androidenv.composeAndroidPackages {
-              includeNDK = true;
-              platformVersions = [ platform ];
+            home =
+              parts:
+              let
+                sdk = androidenv.composeAndroidPackages ({ platformVersions = [ platform ]; } // parts);
+              in
+              "${sdk.androidsdk}/libexec/android-sdk";
+          in
+          {
+            inherit platform;
+            home = home { includeNDK = true; };
+            emulatorHome = home {
               includeEmulator = true;
               includeSystemImages = true;
               systemImageTypes = [ "default" ];
               abiVersions = [ "x86_64" ];
             };
-          in
-          {
-            inherit platform;
-            home = "${sdk.androidsdk}/libexec/android-sdk";
           };
         naersk-lib = (
           naersk.lib.${system}.override {
@@ -222,6 +226,11 @@
           JNA_JAR = "${pkgs.jna}/share/java/jna.jar";
           COROUTINES_JAR = "${pkgs.kotlin}/lib/kotlinx-coroutines-core-jvm.jar";
           KOTLIN_STDLIB = "${pkgs.kotlin}/lib/kotlin-stdlib.jar";
+        };
+        # an Android to run the bindings on. Several GB that no build needs, so
+        # it is in no other shell
+        devShells.emulator = pkgs.mkShellNoCC {
+          ANDROID_HOME = android.emulatorHome;
         };
         checks = {
           cargo-clippy = naersk-lib.buildPackage {

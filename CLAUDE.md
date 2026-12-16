@@ -26,7 +26,7 @@ nix build .#niketsu-relay
 nix flake check                            # what CI runs (clippy lives here)
 ```
 
-`nix develop .#android -c client/ffi/kotlin/smoke.sh` tries the Kotlin bindings on the JVM: two users meet at a real relay, and one streams a video from the other. Run it after a change of `client/ffi`; neither nextest nor CI does. `client/ffi/kotlin/android.sh` in the same shell runs the same on the Android that adb reaches, and with `--build` only links the library for it. That shell holds Google's SDK, under its own licence; the default shell does not.
+`nix develop .#android -c client/ffi/kotlin/smoke.sh` tries the Kotlin bindings on the JVM: two users meet at a real relay, and one streams a video from the other. Run it after a change of `client/ffi`; neither nextest nor CI does. `client/ffi/kotlin/android.sh` in the same shell runs the same on the Android that adb reaches, and with `--build` only links the library for it. Without a phone, `nix develop .#emulator -c client/ffi/kotlin/emulator.sh` boots one for it; it wants KVM. Both shells hold Google's SDK, under its own licence; the default shell does not. The emulator is several GB: keep it out of every other shell and of what CI runs.
 
 Runtime: the client requires `mpv` to be reachable, which the nix shell provides on macOS.
 
