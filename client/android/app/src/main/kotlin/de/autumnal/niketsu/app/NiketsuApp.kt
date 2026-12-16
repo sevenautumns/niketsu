@@ -11,6 +11,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 
 /**
  * The process, which has the one niketsu there is: Android makes the screen
@@ -45,6 +46,8 @@ class NiketsuApp : Application() {
     private fun start(): Niketsu {
         fun folder(name: String) = File(filesDir, name).path
         val platform = Platform(folder("config"), folder("data"), localNetwork = true)
-        return Niketsu.start(platform, player = null, documents, KeptPasswords(this))
+        val niketsu = Niketsu.start(platform, player = null, documents, KeptPasswords(this))
+        niketsu.screen()?.let { scope.launch(Dispatchers.Main) { Sound(this@NiketsuApp, it).share() } }
+        return niketsu
     }
 }
