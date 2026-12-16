@@ -27,8 +27,11 @@ private const val STORAGE = "com.android.externalstorage.documents"
 internal class Documents(private val context: Context) : Videos {
     private val resolver = context.contentResolver
 
-    /** What a folder is called changes as good as never, and asking takes a while. */
-    private val folders = ConcurrentHashMap<String, Folder>()
+    /**
+     * The folders that were asked for their name, also those that did not
+     * answer: asking takes a while. A scan has them asked again.
+     */
+    private val known = ConcurrentHashMap<String, Folder>()
 
     /** Keeps what the user let the app into over a restart. */
     fun keep(tree: Uri) = quietly(Unit) {
@@ -40,6 +43,7 @@ internal class Documents(private val context: Context) : Videos {
     }
 
     override fun scan(folders: List<String>, scan: Scan): List<VideoFile> {
+        known.clear()
         val found = mutableListOf<VideoFile>()
         // the tree a folder is in, and its name there
         val left = ArrayDeque<Pair<Uri, String>>()
@@ -87,7 +91,7 @@ internal class Documents(private val context: Context) : Videos {
 
     /** The library folder [uri] as its user knows it. */
     fun folder(uri: String): Folder =
-        folders[uri] ?: quietly(null) { named(uri) }?.also { folders[uri] = it } ?: Folder(uri, tail(uri), null)
+        known.getOrPut(uri) { quietly(null) { named(uri) } ?: Folder(uri, tail(uri), null) }
 
     private fun named(uri: String): Folder? {
         val tree = Uri.parse(uri)
