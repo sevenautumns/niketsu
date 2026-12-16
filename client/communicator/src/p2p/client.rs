@@ -1,8 +1,10 @@
 use async_trait::async_trait;
 use libp2p::core::ConnectedPoint;
 use libp2p::core::transport::ListenerId;
+use libp2p::multiaddr::Protocol;
+use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
 use libp2p::swarm::{ConnectionError, ConnectionId, DialError, Swarm, SwarmEvent};
-use libp2p::{Multiaddr, PeerId, dcutr, ping};
+use libp2p::{Multiaddr, PeerId, dcutr, identify, ping};
 use niketsu_core::communicator::{
     ConnectedMsg, HostRoundTripMsg, IncomingMessage, OutgoingMessage,
 };
@@ -18,6 +20,8 @@ use crate::messages::NiketsuMessage;
 
 pub(crate) struct ClientRole {
     session: Session,
+    /// Whether the host is looked for on the local network too.
+    local_network: bool,
     /// The listener on the host's circuit, which lives as long as the
     /// reservation on the host's relay does.
     host_reservation: Option<ListenerId>,
@@ -28,6 +32,7 @@ impl ClientRole {
         swarm: Swarm<Behaviour>,
         membership: Membership,
         host: PeerId,
+        local_network: bool,
         core_receiver: tokio::sync::mpsc::UnboundedReceiver<OutgoingMessage>,
         message_sender: tokio::sync::mpsc::UnboundedSender<IncomingMessage>,
         chunk_routes: ChunkRoutes,
@@ -46,6 +51,7 @@ impl ClientRole {
         );
         Self {
             session,
+            local_network,
             host_reservation: None,
         }
     }
@@ -66,6 +72,36 @@ impl ClientRole {
                 warn!(%error, "Ping to host failed, closing connection");
                 self.session.net.swarm.close_connection(event.connection);
             }
+        }
+    }
+
+    /// Dials the host where it says it listens, beside the hole punch. The
+    /// punch only leads to the address the relay sees, which a router or a
+    /// VPN that both peers are behind need not lead back in, and mDNS does
+    /// not get through every local network.
+    fn on_identify(&mut self, event: identify::Event) {
+        let host = self.session.net.host;
+        let identify::Event::Received { peer_id, info, .. } = event else {
+            return;
+        };
+        if !self.local_network || peer_id != host || !self.session.links.awaits_direct(&host) {
+            return;
+        }
+        let addrs: Vec<_> = info.listen_addrs.into_iter().filter(is_reachable).collect();
+        if addrs.is_empty() {
+            return;
+        }
+        debug!(%host, ?addrs, "Dialing the host where it listens");
+        let dial = DialOpts::peer_id(host)
+            // the circuit to the host is a connection already
+            .condition(PeerCondition::Always)
+            .addresses(addrs)
+            // from the listeners' ports it could meet the host's own dial
+            // on the local network, and neither would be the listener
+            .allocate_new_port()
+            .build();
+        if let Err(error) = self.session.net.swarm.dial(dial) {
+            warn!(%error, %host, "Failed to dial the host where it listens");
         }
     }
 
@@ -147,6 +183,17 @@ impl ClientRole {
     }
 }
 
+/// Whether an address a peer listens on may lead to it from another
+/// machine, without a relay.
+fn is_reachable(addr: &Multiaddr) -> bool {
+    !addr.iter().any(|part| match part {
+        Protocol::Ip4(ip) => ip.is_loopback() || ip.is_link_local(),
+        Protocol::Ip6(ip) => ip.is_loopback() || ip.is_unicast_link_local(),
+        Protocol::P2pCircuit => true,
+        _ => false,
+    })
+}
+
 #[async_trait]
 impl Role for ClientRole {
     fn session(&mut self) -> &mut Session {
@@ -203,6 +250,7 @@ impl Role for ClientRole {
         use TransportBehaviourEvent as T;
         match event {
             SwarmEvent::Behaviour(Transport(T::Ping(e))) => self.on_ping(e),
+            SwarmEvent::Behaviour(Transport(T::Identify(e))) => self.on_identify(e),
             SwarmEvent::Behaviour(Transport(T::Dcutr(e))) => self.on_dcutr(e),
             SwarmEvent::OutgoingConnectionError {
                 connection_id,
@@ -260,9 +308,8 @@ mod tests {
     use futures::StreamExt;
     use libp2p::core::transport::MemoryTransport;
     use libp2p::core::upgrade::Version;
-    use libp2p::multiaddr::Protocol;
     use libp2p::swarm::NetworkBehaviour;
-    use libp2p::{Stream, Transport, noise, yamux};
+    use libp2p::{Stream, Transport, noise, relay, yamux};
     use libp2p_stream::IncomingStreams;
     use niketsu_core::chunk::ChunkRoute;
     use niketsu_core::communicator::{Intent, RoomStateMsg};
@@ -270,6 +317,7 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
+    use crate::p2p::direct_only_swarm_tests::{listen, relay_swarm};
     use crate::p2p::member::MemberTag;
     use crate::p2p::stream::{PROTOCOL, read_frame, write_frame};
 
@@ -285,11 +333,14 @@ mod tests {
         use super::*;
 
         /// What the host's side needs for the client to keep its
-        /// connection: the room's streams, and pings.
+        /// connection: the room's streams, and pings. It is reached over a
+        /// relay as well and tells where it listens, but punches no holes.
         #[derive(NetworkBehaviour)]
         pub(super) struct HostSide {
             pub(super) streams: libp2p_stream::Behaviour,
             pub(super) ping: ping::Behaviour,
+            pub(super) relay_client: relay::client::Behaviour,
+            pub(super) identify: identify::Behaviour,
         }
     }
     use host_side::HostSide;
@@ -365,20 +416,32 @@ mod tests {
         }
     }
 
+    /// A host side and the address it listens on.
+    async fn host_side() -> (Swarm<HostSide>, Multiaddr) {
+        let mut host_side = swarm(|key, relay_client| HostSide {
+            streams: libp2p_stream::Behaviour::new(),
+            ping: ping::Behaviour::default(),
+            relay_client,
+            identify: identify::Behaviour::new(identify::Config::new(
+                "/test/1".into(),
+                key.public(),
+            )),
+        });
+        let addr = listen(&mut host_side, "/memory/0".parse().unwrap()).await;
+        (host_side, addr)
+    }
+
     /// A client dialing a host side that takes the room's streams if
     /// `accepts`.
     async fn start(accepts: bool) -> Setup {
-        let mut host_side = swarm(|_, _| HostSide {
-            streams: libp2p_stream::Behaviour::new(),
-            ping: ping::Behaviour::default(),
-        });
+        let (host_side, addr) = host_side().await;
+        join(host_side, addr, accepts)
+    }
+
+    /// A client dialing `host_side` at `addr`.
+    fn join(mut host_side: Swarm<HostSide>, addr: Multiaddr, accepts: bool) -> Setup {
         let host = *host_side.local_peer_id();
-        host_side.listen_on("/memory/0".parse().unwrap()).unwrap();
-        let addr = loop {
-            if let SwarmEvent::NewListenAddr { address, .. } = host_side.select_next_some().await {
-                break address.with(Protocol::P2p(host));
-            }
-        };
+        let addr = addr.with_p2p(host).unwrap();
         let host_membership = Membership::new(ROOM.into(), PASSWORD.into(), &host);
         let mut control = host_side.behaviour_mut().streams.new_control();
         let arriving = accepts.then(|| control.accept(PROTOCOL).unwrap());
@@ -403,6 +466,7 @@ mod tests {
             client,
             membership,
             host,
+            true,
             core_receiver,
             message_sender,
             routes,
@@ -482,6 +546,49 @@ mod tests {
             matches!(&followed, IncomingMessage::RoomState(m) if *m == state),
             "then the host's first message: {followed:?}"
         );
+    }
+
+    /// A host that only the relay leads to is joined at the address it
+    /// says it listens on, without a hole punch and without mDNS.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_client_joins_at_an_address_the_host_listens_on() {
+        let mut relay = relay_swarm();
+        let relay_id = *relay.local_peer_id();
+        let relay_addr = listen(&mut relay, "/memory/0".parse().unwrap()).await;
+        relay.add_external_address(relay_addr.clone());
+        tokio::spawn(async move {
+            loop {
+                relay.select_next_some().await;
+            }
+        });
+        let circuit = relay_addr
+            .with(Protocol::P2p(relay_id))
+            .with(Protocol::P2pCircuit);
+
+        let (mut host_side, _) = host_side().await;
+        listen(&mut host_side, circuit.clone()).await;
+        let mut setup = join(host_side, circuit, true);
+        setup.accept().await;
+        assert!(matches!(setup.heard().await, IncomingMessage::Connected(_)));
+    }
+
+    #[test]
+    fn an_address_of_this_machine_or_of_a_relay_does_not_lead_to_the_host() {
+        let relay = PeerId::random();
+        for (addr, reachable) in [
+            ("/ip4/192.168.1.2/tcp/1", true),
+            ("/ip4/10.0.0.2/udp/1/quic-v1", true),
+            ("/ip6/fd00::2/tcp/1", true),
+            ("/ip4/127.0.0.1/tcp/1", false),
+            ("/ip6/::1/udp/1/quic-v1", false),
+            ("/ip6/fe80::2/tcp/1", false),
+            (
+                &format!("/ip4/10.0.0.2/tcp/1/p2p/{relay}/p2p-circuit"),
+                false,
+            ),
+        ] {
+            assert_eq!(is_reachable(&addr.parse().unwrap()), reachable, "{addr}");
+        }
     }
 
     /// When the host ends the stream, the client's session ends as with a

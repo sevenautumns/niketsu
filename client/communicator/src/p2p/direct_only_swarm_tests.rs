@@ -97,7 +97,7 @@ fn client_swarm() -> Swarm<TestBehaviour> {
     })
 }
 
-fn relay_swarm() -> Swarm<relay::Behaviour> {
+pub(super) fn relay_swarm() -> Swarm<relay::Behaviour> {
     libp2p::SwarmBuilder::with_new_identity()
         .with_tokio()
         .with_other_transport(|key| {
@@ -117,7 +117,7 @@ fn relay_swarm() -> Swarm<relay::Behaviour> {
 
 /// Starts a listener and waits for its first reported address. For a circuit
 /// address this blocks until the relay accepts the reservation.
-async fn listen(swarm: &mut Swarm<impl NetworkBehaviour>, addr: Multiaddr) -> Multiaddr {
+pub(super) async fn listen(swarm: &mut Swarm<impl NetworkBehaviour>, addr: Multiaddr) -> Multiaddr {
     let listener = swarm.listen_on(addr).expect("listen_on failed");
     timeout(TIMEOUT, async {
         loop {
