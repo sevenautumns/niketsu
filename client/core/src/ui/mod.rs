@@ -15,6 +15,7 @@ pub mod action;
 pub mod folders;
 pub mod present;
 pub mod selection;
+pub mod themes;
 
 pub use action::{Action, Kind, Parameter, Scope};
 pub use event::*;
@@ -33,6 +34,7 @@ pub use present::{
 pub use selection::Selection;
 pub(crate) use state::set;
 pub use state::{UiState, channel};
+pub use themes::Theme;
 
 /// What the program is called wherever a user reads its name: in the title
 /// of a window as in a sentence, and it is what they type to start it.

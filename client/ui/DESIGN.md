@@ -34,8 +34,8 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    own name in `NAME`). No word in a UI crate is shown to the user, except
    the names of keys and of what the mouse does in the TUI keymap and of
    commands of its command line (`command::name`), the names of keys and of
-   what the mouse does in iced's table of shortcuts, and the names of a UI's
-   own themes. What joins two of core's words or stands around a number, a
+   what the mouse does in iced's table of shortcuts, and the names of the
+   TUI's own themes. What joins two of core's words or stands around a number, a
    space, a comma, a colon, brackets, is drawing.
 2. **Every action is an `Action`.** A UI binds an `Action` to a key or a
    control; it never invents an action of its own. Both UIs match on `Action`
@@ -181,6 +181,9 @@ playlist** the **Saved playlists**. Every other action's title is its label.
   that is not a failure, and the chat says nothing of it.
 - Each UI keeps only what is its own (theme, pane split) in its own file, and
   writes it when it changes.
+- The themes of the window and of the phone are one list, core's
+  (`niketsu_core::ui::Theme`): a name and a colour for each tone. What they
+  draw with it is theirs. The TUI has its own, made for a terminal.
 - There is no "Apply", no "Save", no "& Save". "Restore defaults" is an action
   like any other: core sets relay, port and the two switches back, each UI
   its theme. Library folders and what was typed to join a room stay.

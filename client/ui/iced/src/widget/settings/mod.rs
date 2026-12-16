@@ -158,7 +158,7 @@ pub fn view<'a>(state: &'a SettingsWidgetState, theme: &Theme) -> Element<'a, Me
         ),
         field(
             Action::ChooseTheme.label(),
-            pick_list(Theme::ALL, Some(theme.clone()), |theme| {
+            pick_list(styling::themes(), Some(theme.clone()), |theme| {
                 ThemeChange(theme).into()
             }),
         ),

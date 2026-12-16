@@ -59,7 +59,7 @@ use crate::config::IcedConfig;
 use crate::message::{KeyPress, Message, MessageHandler, PaneResized, ShiftHeld, StateChanged};
 use crate::perform::{Place, Unsupported};
 use crate::shortcuts::{Key, Section};
-use crate::styling::text_size;
+use crate::styling::{text_size, theme_named};
 use crate::view::{Flags, ViewModel};
 use crate::widget::browse::FolderPicked;
 use crate::widget::chat::message::MessageInput;
@@ -1190,17 +1190,17 @@ async fn a_path_nothing_fits_lists_nothing() {
 #[tokio::test]
 async fn a_theme_is_written_down_when_it_is_picked() {
     let mut window = Window::started(config());
-    window.send(ThemeChange(Theme::Light)).await;
+    window.send(ThemeChange(theme_named("Light"))).await;
     let themes: Vec<Theme> = saved().into_iter().map(|own| own.theme).collect();
-    assert_eq!(themes, [Theme::Light]);
-    assert_eq!(window.view_model.iced_config.theme, Theme::Light);
+    assert_eq!(themes, [theme_named("Light")]);
+    assert_eq!(window.view_model.iced_config.theme, theme_named("Light"));
     assert_eq!(window.asked(), [], "a theme is the window's own");
 }
 
 #[tokio::test]
 async fn restore_defaults_asks_core_and_takes_the_first_theme() {
     let mut window = Window::started(config());
-    window.send(ThemeChange(Theme::Light)).await;
+    window.send(ThemeChange(theme_named("Light"))).await;
     window.click(Action::RestoreDefaults.label()).await;
     assert_eq!(window.asked(), [RestoreDefaults.into()]);
 

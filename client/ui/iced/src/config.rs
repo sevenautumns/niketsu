@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_with::{DeserializeFromStr, FromInto, SerializeDisplay, serde_as};
 use tracing::{debug, warn};
 
+use crate::styling::theme_named;
+
 pub static PROJECT_DIRS: LazyLock<Option<ProjectDirs>> =
     LazyLock::new(|| ProjectDirs::from("de", "autumnal", "niketsu"));
 
@@ -35,7 +37,7 @@ fn default_pane_ratio() -> f32 {
 impl Default for IcedConfig {
     fn default() -> Self {
         Self {
-            theme: Theme::Dark,
+            theme: ThemeWrapper::default().into(),
             pane_ratio: default_pane_ratio(),
         }
     }
@@ -82,7 +84,7 @@ pub struct ThemeWrapper(pub Theme);
 
 impl Default for ThemeWrapper {
     fn default() -> Self {
-        Self(Theme::Dark)
+        Self(theme_named(niketsu_core::ui::Theme::DARK.name))
     }
 }
 
@@ -108,11 +110,6 @@ impl FromStr for ThemeWrapper {
     type Err = Infallible;
 
     fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
-        Ok(Theme::ALL
-            .iter()
-            .find(|t| t.to_string().eq(s))
-            .cloned()
-            .map(ThemeWrapper::from)
-            .unwrap_or_else(|| Theme::Dark.into()))
+        Ok(theme_named(s).into())
     }
 }
