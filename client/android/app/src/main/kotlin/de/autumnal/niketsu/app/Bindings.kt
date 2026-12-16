@@ -10,12 +10,12 @@ import de.autumnal.niketsu.PlayerControl
 import de.autumnal.niketsu.State
 import de.autumnal.niketsu.TextField
 import de.autumnal.niketsu.actionDescription
-import de.autumnal.niketsu.actionFits
 import de.autumnal.niketsu.actionLabel
 import de.autumnal.niketsu.actionTitle
 import de.autumnal.niketsu.fieldLabel
 import de.autumnal.niketsu.fieldPlaceholder
 import de.autumnal.niketsu.forTheRoom
+import de.autumnal.niketsu.help
 import de.autumnal.niketsu.listNote
 import de.autumnal.niketsu.noSubtitles
 import de.autumnal.niketsu.onlyForYou
@@ -58,46 +58,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // What the bindings say, as the screens take it. Nothing is decided here.
-
-/** What the screens offer, in the order the help lists it. */
-private val offered = listOf(
-    Action.JOIN_ROOM,
-    Action.SET_READY,
-    Action.SEND_MESSAGE,
-    Action.SHARE_VIDEO,
-    Action.STOP_SHARING,
-    Action.STREAM_FROM_USER,
-    Action.PLAY,
-    Action.REMOVE,
-    Action.MOVE,
-    Action.ADD_TO_PLAYLIST,
-    Action.ADD_FROM_CLIPBOARD,
-    Action.SEARCH_PLAYLIST,
-    Action.GO_TO_PLAYING,
-    Action.GO_TO_VIDEO,
-    Action.UNDO_PLAYLIST_CHANGE,
-    Action.REDO_PLAYLIST_CHANGE,
-    Action.SHOW_FULL_NAME,
-    Action.SEARCH_LIBRARY,
-    Action.SHOW_RECENTLY_ADDED,
-    Action.CHOOSE_TIMESPAN,
-    Action.OPEN_SAVED_PLAYLISTS,
-    Action.OPEN_LIBRARY_FOLDERS,
-    Action.ADD_LIBRARY_FOLDER,
-    Action.REMOVE_LIBRARY_FOLDER,
-    Action.RESCAN_LIBRARY,
-    Action.STOP_SCAN,
-    Action.OPEN_SETTINGS,
-    Action.SET_RELAY,
-    Action.SET_PORT,
-    Action.SET_JOIN_ON_START,
-    Action.SET_KEEP_SHARING,
-    Action.CHOOSE_THEME,
-    Action.RESTORE_DEFAULTS,
-    Action.OPEN_HELP,
-    Action.FILTER_HELP,
-    Action.QUIT,
-)
 
 internal fun words() = Words(
     niketsu = programName(),
@@ -174,9 +134,7 @@ internal fun words() = Words(
     recentNote = { listNote(Listed.RECENTLY_ADDED, it.toUInt())?.shown() },
     typedPort = { typedPort(it)?.toInt() },
     portNote = { portNote(it)?.shown() },
-    actions = { typed ->
-        offered.filter { actionFits(it, typed) }.map { Described(actionLabel(it), actionDescription(it)) }
-    },
+    actions = { typed -> help(typed).map { Described(actionLabel(it), actionDescription(it)) } },
 )
 
 private fun Timespan.asked() = when (this) {

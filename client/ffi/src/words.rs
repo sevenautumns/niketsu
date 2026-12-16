@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use niketsu::ui::{Theme as CoreTheme, cut_off_note, help_fits, nothing_listed};
+use niketsu::ui::{Scope, Theme as CoreTheme, cut_off_note, help_fits, nothing_listed};
 
 use crate::state::Said;
 
@@ -209,11 +209,22 @@ pub fn action_description(action: Action) -> String {
     action.description().to_string()
 }
 
-/// Whether the help shows `action` for what was typed into its filter. No
-/// key triggers one here.
+/// Of the core set, what a phone has no use for: a finger picks each video by
+/// itself, and the folder to add is picked in the system's picker.
+const NOT_ON_A_PHONE: [Action; 3] = [Action::ExtendDown, Action::ExtendUp, Action::BrowseFolders];
+
+/// What the help of an app shows for what was typed into its filter: the
+/// core set, and that niketsu can be left. No key triggers any of it here.
 #[uniffi::export]
-pub fn action_fits(action: Action, typed: String) -> bool {
-    help_fits(&typed, action, "")
+pub fn help(typed: String) -> Vec<Action> {
+    let offered = |action: &Action| match action.scope() {
+        Scope::CoreSet => !NOT_ON_A_PHONE.contains(action),
+        _ => *action == Action::Quit,
+    };
+    let actions = Action::ALL.iter().copied().filter(offered);
+    actions
+        .filter(|action| help_fits(&typed, *action, ""))
+        .collect()
 }
 
 /// What is said at a list of `rows` rows: that it is empty, or that it was

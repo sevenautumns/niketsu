@@ -731,7 +731,9 @@ says it once it has answered, not while it looks.
 6. TUI: add the binding to the keymap and answer the action in `perform`.
    Do not touch footer, help or menu. iced: give it a control, answer the
    action in `perform`, and add a row to the table of shortcuts, with what
-   else triggers it. Do not touch the help.
+   else triggers it. Do not touch the help. Android: give it a control of its
+   name. The help lists it by itself, unless it is among what a phone has no
+   use for (`client/ffi/src/words.rs`).
 7. Use tokens and tones. If a new one seems needed, add it here first.
 8. Update the screen snapshots and look at the diff.
 
