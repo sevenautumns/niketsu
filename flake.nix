@@ -101,6 +101,25 @@
         ];
         libraries = commonLibraries ++ linuxLibraries;
         VERSION = (with builtins; (fromTOML (readFile ./client/Cargo.toml))).package.version;
+        # libmpv for Android with the FFmpeg it uses, under the GPL 3 or later:
+        # https://github.com/jarnedemeulemeester/libmpv-android. Its archive is
+        # without mpv's headers, which are the ones of the same version here.
+        ANDROID_MPV_SOURCE = pkgs.stdenvNoCC.mkDerivation {
+          pname = "mpv-android";
+          version = "1.1.0";
+          src = pkgs.fetchurl {
+            url = "https://repo1.maven.org/maven2/dev/jdtech/mpv/libmpv/1.1.0/libmpv-1.1.0.aar";
+            hash = "sha256-IP2XLnDY5zv4kA2RHzrg7q41Rga66w/ljKoaY4Dhlqo=";
+          };
+          nativeBuildInputs = [ pkgs.unzip ];
+          unpackCmd = "unzip -q $curSrc 'jni/*' -d mpv";
+          dontFixup = true;
+          installPhase = ''
+            mkdir $out
+            cp -r jni $out/
+            cp -r ${pkgs.lib.getDev pkgs.mpv-unwrapped}/include $out/
+          '';
+        };
         WINDOWS_MPV_SOURCE = pkgs.stdenv.mkDerivation {
           name = "mpv-windows";
           src = pkgs.fetchurl {
@@ -221,6 +240,7 @@
           ANDROID_HOME = android.home;
           ANDROID_NDK_HOME = "${android.home}/ndk-bundle";
           ANDROID_PLATFORM = android.platform;
+          MPV_SOURCE = ANDROID_MPV_SOURCE;
           # JNA's own libraries for Android, which its jar is without
           JNA_ANDROID = "${pkgs.jna.src}/lib/native";
           JNA_JAR = "${pkgs.jna}/share/java/jna.jar";

@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 /// How far from the position the app asked for its seek may land. mpv lands
 /// an exact seek on the frame after the target; a seek of the user lands
 /// wherever the user pointed, or on a keyframe.
-const LANDING: Duration = Duration::from_millis(500);
+pub const LANDING: Duration = Duration::from_millis(500);
 
 /// Tells the seeks of the player's user from the ones the app asked for, by
 /// where the player lands. The room's position plays no part in it, so a

@@ -819,3 +819,46 @@ fn the_adapter_plays_a_stream_and_tells_its_failure_from_its_end() {
     let took = destroying.elapsed();
     assert!(took < Duration::from_secs(1), "destroying took {took:?}");
 }
+
+/// The screen on real mpv: what its user does there is reported like what
+/// they do in mpv's window, and a picture that comes, goes or changes its
+/// tracks moves nobody.
+#[test]
+#[ignore = "needs mpv on the path to encode its clip; run by hand"]
+fn what_the_user_does_on_the_screen_is_reported_and_the_picture_is_not() {
+    use MediaPlayerEvent::*;
+    let secs = Duration::from_secs_f64;
+    let mut mpv = Mpv::headless(FetchRoute::default()).expect("mpv starts");
+    let screen = mpv.screen();
+    assert_eq!(screen.playing(), None);
+
+    mpv.load(Source::File(PathBuf::from(clip()).into()), secs(33.3));
+    assert!(matches!(next(&mut mpv, SHORT), Some(Loaded(_))));
+    let playing = screen.playing().expect("the clip is loaded");
+    assert!(playing.paused);
+    assert!(playing.length.unwrap().abs_diff(secs(120.0)) < secs(0.1));
+    assert_eq!(screen.tracks(), [], "the clip has a picture alone");
+
+    for _ in 0..10 {
+        for output in [c"null,null", c"null"] {
+            mpv.instance.draw_with(output);
+            let told = next(&mut mpv, Duration::from_millis(100));
+            assert!(told.is_none(), "a change of the picture gave {told:?}");
+            assert_at(&mut mpv, 33.3);
+        }
+    }
+
+    screen.play();
+    assert!(matches!(next(&mut mpv, SHORT), Some(Start(_))));
+    mpv.instance.draw_with(c"null,null");
+    let told = next(&mut mpv, SHORT);
+    assert!(told.is_none(), "a change while it plays gave {told:?}");
+    screen.seek(secs(70.0));
+    assert!(matches!(next(&mut mpv, SHORT), Some(PositionChange(_))));
+    screen.pause();
+    assert!(matches!(next(&mut mpv, SHORT), Some(Pause(_))));
+
+    drop(mpv);
+    assert_eq!(screen.playing(), None);
+    screen.play();
+}
