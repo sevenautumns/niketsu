@@ -320,7 +320,6 @@ data class Words(
     val subtitles: String,
     val noSubtitles: String,
     val playlist: String,
-    val chat: String,
     val users: String,
     val library: String,
     val username: Field,

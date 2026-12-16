@@ -63,9 +63,9 @@ class MainActivity : ComponentActivity() {
         small.leave()
     }
 
-    override fun onPictureInPictureModeChanged(isIn: Boolean, newConfig: Configuration) {
-        super.onPictureInPictureModeChanged(isIn, newConfig)
-        display.small = isIn
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        display.small = isInPictureInPictureMode
     }
 }
 

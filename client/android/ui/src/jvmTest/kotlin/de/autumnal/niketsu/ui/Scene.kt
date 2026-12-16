@@ -89,7 +89,6 @@ internal val words = Words(
     subtitles = "Subtitles",
     noSubtitles = "None",
     playlist = "Playlist",
-    chat = "Chat",
     users = "Users",
     library = "Library",
     username = Field("Username", "Your name in the room"),

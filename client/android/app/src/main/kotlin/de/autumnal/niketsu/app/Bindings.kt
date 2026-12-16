@@ -115,7 +115,6 @@ internal fun words() = Words(
     subtitles = playerControlLabel(PlayerControl.SUBTITLES),
     noSubtitles = noSubtitles(),
     playlist = paneTitle(Pane.PLAYLIST),
-    chat = paneTitle(Pane.CHAT),
     users = paneTitle(Pane.USERS),
     library = paneTitle(Pane.LIBRARY),
     username = field(TextField.USERNAME),
