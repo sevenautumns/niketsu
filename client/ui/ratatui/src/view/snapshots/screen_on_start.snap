@@ -1,6 +1,7 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
+ niketsu
 ┌Users───────────────────────────────────────────────────────Not in a room┐┌Library──────────────────────────────────────────────────────────────────┐
 │alice (you)  Not ready                                                   ││ 0 videos                                                                │
 │                                                                         │└─────────────────────────────────────────────────────────────────────────┘
@@ -12,7 +13,6 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         ││                                                                         │
 └──────────────────────────────────────────────────────────────────────(1)┘│                                                                         │
 ┌Chat─────────────────────────────────────────────────────────────────────┐│                                                                         │
-│                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
@@ -45,12 +45,13 @@ source: client/ui/ratatui/src/view/tests.rs
  Enter: Join room, Esc: Back
 
 styles, by row and columns
-    0  61..74 fg:Yellow
-    1  6..12 fg:DarkGray | 14..23 fg:Yellow
-    3  75..150 fg:Magenta
-  4-8  75..76 fg:Magenta | 149..150 fg:Magenta
-    9  71..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
-10-15  75..76 fg:Magenta | 149..150 fg:Magenta
+    0  0..150 BOLD
+    1  61..74 fg:Yellow
+    2  6..12 fg:DarkGray | 14..23 fg:Yellow
+    4  75..150 fg:Magenta
+  5-9  75..76 fg:Magenta | 149..150 fg:Magenta
+   10  71..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
+11-15  75..76 fg:Magenta | 149..150 fg:Magenta
    16  37..38 fg:Magenta | 38..47 fg:Magenta BOLD | 47..112 fg:Magenta | 149..150 fg:Magenta
    17  37..38 fg:Magenta | 111..112 fg:Magenta | 149..150 fg:Magenta
    18  37..38 fg:Magenta | 39..51 fg:Magenta BOLD | 56..57 fg:Magenta REVERSED | 111..112 fg:Magenta | 149..150 fg:Magenta

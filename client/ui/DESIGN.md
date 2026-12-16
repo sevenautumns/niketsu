@@ -189,6 +189,10 @@ playlist** the **Saved playlists**. Every other action's title is its label.
 
 ## 7. Layout
 
+**The program's name (`NAME`) is at the top left of the main screen of every
+front end**: in the window before its buttons, in the TUI on a row of its
+own.
+
 **Added videos land after the selected playlist entry, in the order given;
 with nothing selected, at the end.** This holds for search, paste, file drop
 and saved playlists. Only a drag puts a video where it is dropped.
@@ -340,7 +344,7 @@ says it once it has answered, not while it looks.
   click on a video that is none of them picks it first. It says what it is
   about, one video by its name and several by their number, and offers to
   play only one.
-- At the top left are "Settings", the list "Search" and "Help". The list
+- After the name are "Settings", the list "Search" and "Help". The list
   holds what opens a search or finds a video: "Search library", "Search
   playlist", "Go to playing video" while a video of the playlist plays,
   "Show recently added" and "Open saved playlist", each with its key.
