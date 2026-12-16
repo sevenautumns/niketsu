@@ -16,17 +16,19 @@ use tracing::{debug, warn};
 
 use crate::CoreModel;
 use crate::chunk::SharedFile;
-use crate::communicator::{Intent, RoomStateMsg};
+use crate::communicator::{Intent, PlaylistHistoryMsg, RoomStateMsg};
 use crate::player::Source;
 use crate::player::offset::{ALIGNMENT, Offset};
 use crate::playlist::{Playlist, Video, VideoInner};
 use crate::sync::ClientSync;
-use crate::ui::PlayerMessage;
+use crate::ui::{PlayerMessage, RoomStatus};
 use crate::user::{User, UserStatus};
 
+mod history;
 mod state;
 mod users;
 
+pub use history::{History, HistorySteps, PLAYLIST_CHANGES_KEPT};
 pub use state::{RoomState, Timeline};
 pub use users::NameSuffixes;
 
@@ -40,6 +42,14 @@ pub struct UserList {
 }
 
 impl UserList {
+    /// The users of `room`.
+    pub fn new(room: RoomName, users: impl IntoIterator<Item = UserStatus>) -> Self {
+        Self {
+            room,
+            list: users.into_iter().collect(),
+        }
+    }
+
     pub fn iter(&'_ self) -> std::collections::btree_set::Iter<'_, UserStatus> {
         self.list.iter()
     }
@@ -59,6 +69,24 @@ impl UserList {
     pub fn insert(&mut self, user: UserStatus) -> bool {
         self.list.insert(user)
     }
+
+    /// The `users` of `room` as the UI shows them. The user at `host` is
+    /// the one who hosts, and an offer shows while it is one of the
+    /// selected `video`.
+    pub(crate) fn shown(
+        room: RoomName,
+        users: &BTreeMap<PeerId, User>,
+        host: Option<PeerId>,
+        video: Option<&Video>,
+    ) -> Self {
+        let shown = |(peer, user): (&PeerId, &User)| UserStatus {
+            name: user.name.clone(),
+            ready: user.ready,
+            hosts: host == Some(*peer),
+            offers: video.and_then(|video| user.offer_of(video)).cloned(),
+        };
+        Self::new(room, users.iter().map(shown))
+    }
 }
 
 /// Whose word the room's state is.
@@ -67,8 +95,24 @@ pub enum Role {
     /// This core decides its room's state: it hosts the room, or it is in
     /// none and is a room of one.
     Authority(Authority),
-    /// This core takes the state its room's host publishes.
-    Follower(ClientSync),
+    /// This core takes the state the room's `host` publishes.
+    Follower { host: PeerId, sync: ClientSync },
+}
+
+impl Role {
+    /// The role of a core whose session with `host` began.
+    pub(crate) fn following(host: PeerId) -> Self {
+        let sync = ClientSync::default();
+        Self::Follower { host, sync }
+    }
+
+    /// A follower of some host, for a test that asks only what a follower
+    /// does.
+    #[cfg(test)]
+    pub(crate) fn follower() -> Self {
+        let host = PeerId::from_bytes(&[0x00, 4, 9, 9, 9, 9]);
+        Self::following(host.expect("an identity multihash"))
+    }
 }
 
 /// What only the authority over a room keeps: whether its room has other
@@ -86,9 +130,12 @@ pub struct Followed {
     /// holds.
     playlist: Playlist,
     video: Option<Video>,
-    /// The room and the users the UI's user list shows.
+    /// The room, its host and the users the UI's user list shows.
     room: Option<RoomName>,
+    host: Option<PeerId>,
     users: BTreeMap<PeerId, User>,
+    /// Whether the UI offers to undo or redo a change of the playlist.
+    steps: HistorySteps,
     /// The UI's user edited the playlist or selected a video. The UI shows
     /// that already, whether or not the room takes it.
     pub(crate) unconfirmed: bool,
@@ -114,7 +161,9 @@ impl Default for Followed {
             playlist: Playlist::default(),
             video: None,
             room: None,
+            host: None,
             users: BTreeMap::new(),
+            steps: HistorySteps::default(),
             unconfirmed: false,
             player: None,
             source: None,
@@ -131,8 +180,24 @@ impl CoreModel {
         matches!(&self.role, Role::Authority(authority) if authority.hosting)
     }
 
+    /// The peer that hosts this core's room: its own when it hosts, and
+    /// nobody's when it is in no room.
+    pub(crate) fn host(&self) -> Option<PeerId> {
+        match &self.role {
+            Role::Authority(authority) => authority.hosting.then(|| self.me()),
+            Role::Follower { host, .. } => Some(*host),
+        }
+    }
+
     fn is_authority(&self) -> bool {
         matches!(self.role, Role::Authority(_))
+    }
+
+    /// The name this core's user goes by: the one they chose, or the one
+    /// the room gave them.
+    pub fn name(&self) -> ArcStr {
+        let chosen = || self.config.username.clone();
+        self.given_name.clone().unwrap_or_else(chosen)
     }
 
     /// This core's own peer id, under which the room knows its user.
@@ -140,23 +205,28 @@ impl CoreModel {
         self.communicator.peer()
     }
 
-    /// A session with the configured room began, in which this core hosts
-    /// the room or follows its host.
+    /// A session with the configured room began, which `host` hosts: this
+    /// core, if that is its own peer, and else the peer it follows.
     ///
     /// A host that already followed this room keeps the state it has —
     /// playlist, selection and position — so a lost host does not interrupt
     /// playback. Otherwise the room starts from its saved playlist, which
     /// the host's chat tells as the room's own changes. Nobody else is in
     /// the room yet: a peer is in it from its first status on.
-    pub(crate) fn connected(&mut self, is_host: bool) {
+    pub(crate) fn connected(&mut self, host: PeerId) {
         let now = Instant::now();
+        let hosting = host == self.me();
         let room = self.config.room.clone();
         let followed = self.state.room.as_ref() == Some(&room);
+        self.ui.room_status(RoomStatus::InRoom {
+            name: room.clone(),
+            hosting,
+        });
         self.state.room = Some(room);
         // the first position of a session is taken exactly
         self.followed.jumps = None;
-        if !is_host {
-            self.role = Role::Follower(ClientSync::default());
+        if !hosting {
+            self.role = Role::following(host);
             // the host knows this user and its offer from the status
             return self.publish_status();
         }
@@ -175,6 +245,7 @@ impl CoreModel {
             return;
         }
         self.role = Role::Authority(Authority::default());
+        self.ui.room_status(RoomStatus::NotInRoom);
         self.alone();
         self.follow(Instant::now());
     }
@@ -188,6 +259,7 @@ impl CoreModel {
         let saved = saved.unwrap_or_default();
         let video = saved.get_current_video();
         self.state.playlist = saved.get_playlist();
+        self.state.history.restart(self.state.playlist.clone());
         self.state.select(video.clone(), Duration::ZERO, now);
         if restored {
             self.show_action(Intent::Playlist(self.state.playlist.clone()));
@@ -226,11 +298,20 @@ impl CoreModel {
     /// UI shows there already, and the rest comes with the first state the
     /// host publishes after it handled the intent.
     pub fn request(&mut self, intent: Intent) {
-        if let Role::Follower(sync) = &mut self.role {
+        if let Role::Follower { sync, .. } = &mut self.role {
             sync.sent += 1;
             return self.communicator.send(intent.into());
         }
         self.handle_intent(self.me(), intent);
+    }
+
+    /// What the room's playlist can step to along its history: for a
+    /// follower, what its host said, whose history may be the longer.
+    pub(crate) fn history_steps(&self) -> HistorySteps {
+        match &self.role {
+            Role::Follower { sync, .. } => sync.steps,
+            Role::Authority(_) => self.state.history.steps(),
+        }
     }
 
     /// Announces our own status.
@@ -245,11 +326,11 @@ impl CoreModel {
     fn own_user(&self) -> User {
         let player = self.followed.player.clone();
         let handled = match &self.role {
-            Role::Follower(sync) => sync.sent,
+            Role::Follower { sync, .. } => sync.sent,
             Role::Authority(_) => self.state.users.get(&self.me()).map_or(0, |me| me.handled),
         };
         User {
-            name: self.config.username.clone(),
+            name: self.name(),
             ready: self.ready,
             loaded: player.filter(|_| self.followed.loaded),
             offers: self.video_provider.offered(),
@@ -293,11 +374,27 @@ impl CoreModel {
     /// published it before it handled what this core's user asked.
     pub(crate) fn take_room_state(&mut self, mut msg: RoomStateMsg) {
         let me = self.me();
-        let Role::Follower(sync) = &mut self.role else {
+        let Role::Follower { sync, .. } = &mut self.role else {
             return warn!("received a room state as the room's authority");
         };
         if let Some(playlist) = msg.playlist.take() {
             sync.playlist = playlist;
+        }
+        // the history is kept also from a state that is not taken, as the
+        // playlist is; a host that keeps none leaves nothing to step to
+        match msg.history {
+            Some(PlaylistHistoryMsg { number, steps }) => {
+                sync.steps = steps;
+                match std::mem::replace(&mut sync.seeded, true) {
+                    true => self.state.history.follow(number, &sync.playlist),
+                    false => self.state.history = History::seeded(number, sync.playlist.clone()),
+                }
+            }
+            None => {
+                sync.steps = HistorySteps::default();
+                sync.seeded = false;
+                self.state.history = History::new(sync.playlist.clone());
+            }
         }
         if !sync.admits(msg.users.get(&me)) {
             return debug!(
@@ -341,27 +438,38 @@ impl CoreModel {
         if playlist_changed || video_changed {
             self.save_playlist();
         }
+        let steps = self.history_steps();
+        if self.followed.steps != steps {
+            self.followed.steps = steps;
+            self.ui.playlist_steps(steps);
+        }
         self.follow_playback(now);
         self.take_given_name();
+        // the user list shows the room, who hosts it, and who offers the
+        // selected video
+        let host = self.host();
         let users_changed = self.followed.users != self.state.users;
-        if users_changed || self.followed.room != self.state.room || video_changed {
+        let room_changed = self.followed.room != self.state.room || self.followed.host != host;
+        if users_changed || room_changed || video_changed {
             self.followed.users = self.state.users.clone();
             self.followed.room = self.state.room.clone();
+            self.followed.host = host;
             self.ui.user_list(self.user_list());
         }
     }
 
     /// This core's user goes by the name the room knows it by, which is
     /// another than the one it asked for when another user goes by that.
+    /// The config keeps the name the user chose.
     fn take_given_name(&mut self) {
         let Some(user) = self.state.users.get(&self.me()) else {
             return;
         };
-        if user.name == self.config.username {
+        if user.name == self.name() {
             return;
         }
         let name = user.name.clone();
-        self.config.username = name.clone();
+        self.given_name = Some(name.clone()).filter(|name| *name != self.config.username);
         self.ui.username_change(name.clone());
         self.ui.player_message(PlayerMessage::renamed(&name));
     }
@@ -474,6 +582,10 @@ impl CoreModel {
         let state = RoomStateMsg {
             jumps: timeline.jumps(),
             playlist: Some(self.state.playlist.clone()),
+            history: Some(PlaylistHistoryMsg {
+                number: self.state.history.number(),
+                steps: self.state.history.steps(),
+            }),
             video: self.state.video.clone(),
             position: timeline.position_at(now),
             paused: timeline.paused(),
@@ -483,19 +595,11 @@ impl CoreModel {
         self.communicator.send(state.into());
     }
 
-    /// The users as the UI shows them. An offer shows while it is one of
-    /// the selected video.
+    /// The users as the UI shows them.
     fn user_list(&self) -> UserList {
+        let room = self.state.room.clone().unwrap_or_default();
         let video = self.state.video.as_ref();
-        let shown = |user: &User| UserStatus {
-            name: user.name.clone(),
-            ready: user.ready,
-            offers: video.and_then(|video| user.offer_of(video)).cloned(),
-        };
-        UserList {
-            room: self.state.room.clone().unwrap_or_default(),
-            list: self.state.users.values().map(shown).collect(),
-        }
+        UserList::shown(room, &self.state.users, self.host(), video)
     }
 }
 
@@ -503,6 +607,83 @@ impl CoreModel {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    fn peer(n: u8) -> PeerId {
+        PeerId::from_bytes(&[0x00, 4, n, n, n, n]).unwrap()
+    }
+
+    fn user(name: &str, ready: bool, offers: Option<&str>) -> User {
+        let offers = offers.map(|name| SharedFile {
+            name: name.into(),
+            size: 1,
+        });
+        User {
+            name: name.into(),
+            ready,
+            offers,
+            ..Default::default()
+        }
+    }
+
+    /// A room of alice, bob who offers ep1, and carol who offers ep2.
+    fn users() -> BTreeMap<PeerId, User> {
+        BTreeMap::from([
+            (peer(1), user("alice", false, None)),
+            (peer(2), user("bob", true, Some("ep1"))),
+            (peer(3), user("carol", false, Some("ep2"))),
+        ])
+    }
+
+    /// The names of the users `list` shows as the room's host.
+    fn hosts(list: &UserList) -> Vec<&str> {
+        let host = list.iter().filter(|user| user.hosts);
+        host.map(|user| user.name.as_str()).collect()
+    }
+
+    #[test]
+    fn the_user_list_marks_the_user_at_the_hosts_peer_and_nobody_else() {
+        for (host, name) in [(peer(1), "alice"), (peer(2), "bob"), (peer(3), "carol")] {
+            let list = UserList::shown("lounge".into(), &users(), Some(host), None);
+            assert_eq!(hosts(&list), [name]);
+        }
+    }
+
+    #[test]
+    fn the_user_list_marks_nobody_without_a_host() {
+        let list = UserList::shown("lounge".into(), &users(), None, None);
+        assert!(hosts(&list).is_empty());
+    }
+
+    #[test]
+    fn the_user_list_marks_nobody_while_the_host_is_not_among_the_users() {
+        let list = UserList::shown("lounge".into(), &users(), Some(peer(4)), None);
+        assert!(hosts(&list).is_empty());
+    }
+
+    #[test]
+    fn the_user_list_shows_every_user_by_name_and_ready_state_in_its_room() {
+        let list = UserList::shown("lounge".into(), &users(), Some(peer(1)), None);
+        assert_eq!(list.get_room_name(), "lounge");
+        let shown: Vec<(&str, bool)> = list
+            .iter()
+            .map(|user| (user.name.as_str(), user.ready))
+            .collect();
+        assert_eq!(shown, [("alice", false), ("bob", true), ("carol", false)]);
+    }
+
+    #[test]
+    fn the_user_list_shows_an_offer_while_it_is_one_of_the_selected_video() {
+        let offering = |video: Option<&str>| -> Vec<String> {
+            let video = video.map(Video::from);
+            let list = UserList::shown("lounge".into(), &users(), None, video.as_ref());
+            let offering = list.iter().filter(|user| user.offers.is_some());
+            offering.map(|user| user.name.to_string()).collect()
+        };
+        assert_eq!(offering(Some("ep1")), ["bob"]);
+        assert_eq!(offering(Some("ep2")), ["carol"]);
+        assert!(offering(Some("ep3")).is_empty());
+        assert!(offering(None).is_empty());
+    }
 
     #[test]
     fn test_len() {

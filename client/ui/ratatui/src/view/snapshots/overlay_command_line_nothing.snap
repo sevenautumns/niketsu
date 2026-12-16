@@ -1,0 +1,13 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Command line────┐
+│Nothing found   │
+└─────────────(0)┘
+:xyzzy
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..13 fg:Magenta BOLD | 13..18 fg:Magenta
+    1  0..1 fg:Magenta | 1..17 fg:DarkGray | 17..18 fg:Magenta
+    2  0..14 fg:Magenta | 14..17 fg:DarkGray | 17..18 fg:Magenta
+    3  6..7 fg:Magenta REVERSED

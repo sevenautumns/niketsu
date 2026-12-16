@@ -1,0 +1,33 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Move up by one.                                                          │
+│                                                                         │
+│ / Part of a name or a key                                               │
+│Users────────────────────────────────────────────────────────────────2/16│
+│ > Up, Wheel up        Move up                                           │
+│   Down, Wheel down    Move down                                         │
+│   Tab                 Next                                              │
+│   Shift+Tab           Previous                                          │
+│   Space, Right click  Menu                                              │
+│   :                   Command line                                      │
+│   ?                   Help                                              │
+│   Esc                 Back                                              │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└Shift+Drag: Mark text────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta
+  1-2  0..1 fg:Magenta | 74..75 fg:Magenta
+    3  0..1 fg:Magenta | 1..74 fg:DarkGray | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 70..74 fg:DarkGray | 74..75 fg:Magenta
+    5  0..1 fg:Magenta | 2..74 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
+ 6-18  0..1 fg:Magenta | 74..75 fg:Magenta
+   19  0..1 fg:Magenta | 1..22 fg:DarkGray | 22..75 fg:Magenta

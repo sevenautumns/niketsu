@@ -9,11 +9,14 @@ use multiaddr::PeerId;
 use serde::{Deserialize, Serialize};
 
 use crate::playlist::{Playlist, Video};
+use crate::room::HistorySteps;
 use crate::user::User;
 
+/// A session with the room began, which `host` hosts: this core's own
+/// peer, or the peer whose room stream this core opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConnectedMsg {
-    pub is_host: bool,
+    pub host: PeerId,
 }
 
 /// A member's room stream to the host ended.
@@ -52,6 +55,11 @@ pub struct RoomStateMsg {
     /// judged by the offset it keeps.
     pub jumps: u64,
     pub playlist: Option<Playlist>,
+    /// Where the playlist is in the room's history of it. None from a host
+    /// that keeps no history, as those of a version before it do: such a
+    /// host cannot read an undo or a redo, so it is not asked for one.
+    #[serde(default)]
+    pub history: Option<PlaylistHistoryMsg>,
     pub video: Option<Video>,
     #[serde(with = "serde_millis")]
     pub position: Duration,
@@ -59,6 +67,19 @@ pub struct RoomStateMsg {
     pub speed: f64,
     /// Every user of the room, the host's own included, by peer id.
     pub users: BTreeMap<PeerId, User>,
+}
+
+/// Where the room's playlist is in its host's history of it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistHistoryMsg {
+    /// The number of the playlist. A follower keeps the playlists it was
+    /// sent under their number, so that it can tell an undo or a redo from
+    /// a change, and go on with the history if it becomes the host.
+    pub number: u64,
+    /// What the host can step to. A follower that joined late keeps a
+    /// shorter history than its host, so it goes by these.
+    pub steps: HistorySteps,
 }
 
 /// What a user wants of the room. The host decides and publishes the
@@ -88,6 +109,11 @@ pub enum Intent {
     /// to the video after it, unless it has moved on already.
     Ended(Video),
     Playlist(Playlist),
+    /// The user sets the playlist back to how it was before its last
+    /// change.
+    UndoPlaylist,
+    /// The user makes the change of the playlist that was undone again.
+    RedoPlaylist,
     /// The user's own name and readiness, and what its player has loaded
     /// and offers. The user is in the room from its first status on.
     Status(User),
@@ -103,6 +129,10 @@ pub struct LineMsg {
     pub actor: ArcStr,
     pub message: String,
     pub kind: LineKind,
+    /// Whether it says what the actor did to the playback. Not said by a
+    /// host of a version before this, which sends no such field.
+    #[serde(default)]
+    pub playback: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

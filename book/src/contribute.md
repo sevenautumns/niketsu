@@ -1,4 +1,4 @@
-# Contribute to Niketsu 🚀
+# Contribute to niketsu 🚀
 
 > Level up your game—be part of something epic. 🌟
 
@@ -16,13 +16,13 @@ cd niketsu
 
 Spotted a glitch in the matrix? Report it, soldier. 🎯
 
-Open up a [bug report](https://github.com/sevenautumns/niketsu/issues/new?template=bug_report.md).
+Open up a [bug report](https://github.com/sevenautumns/niketsu/issues/new).
 
 ## Feature Aficionados 💡
 
 Got an idea for a killer feature? We're all ears. 📣
 
-Submit a [feature request](https://github.com/sevenautumns/niketsu/issues/new?template=feature_request.md).
+Submit a [feature request](https://github.com/sevenautumns/niketsu/issues/new).
 
 ## Pull Request Prodigies 🤝
 
@@ -35,6 +35,26 @@ Got code? Make a PR. Guidelines:
 
 Please follow [conventional commits](https://www.conventionalcommits.org/en/v1.0.0/) for commit messages.
 
+Before you smash that button, run what our tireless CI runs (inside `nix develop`, where all the magic lives):
+
+```bash
+cargo nextest run
+treefmt
+nix flake check
+```
+
+Green across the board? Chef's kiss. 👨‍🍳
+
+## UI Virtuosos 🎨
+
+Touching anything a user can see? Hold up. Our window and our terminal UI are one product: same actions, same words, same result. Synergy, but for real this time. 🤝
+
+The law of the land is [`client/ui/DESIGN.md`](https://github.com/sevenautumns/niketsu/blob/main/client/ui/DESIGN.md). It is the one document around here that is not joking. Read it first. The highlights:
+
+- Words, behaviour and what gets saved are decided once, in `niketsu-core`. The UIs just draw. 🖌️
+- A new action lands in both UIs in the same change. No UI left behind.
+- Changed a screen of the terminal UI? Its snapshot will tell on you. Review it with `cargo insta review` and commit it. 📸
+
 ## Peer Review Paladins 👀
 
 Your keen eye can catch what others miss. Review some [pull requests](https://github.com/sevenautumns/niketsu/pulls). 👓
@@ -42,6 +62,8 @@ Your keen eye can catch what others miss. Review some [pull requests](https://gi
 ## Docs Demigods 📜
 
 Help write the gospel. Update wikis, READMEs, and inline docs. 🖋
+
+This very book lives in `book/src`; `mdbook serve book` shows it as you write. 📖
 
 ## Community Catalysts 💬
 

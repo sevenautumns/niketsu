@@ -1,99 +1,152 @@
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::KeyEvent;
 use niketsu_core::config::Config;
+use niketsu_core::ui::{Action, TextField, port_note, switch, typed_port};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::text::Text;
-use ratatui::widgets::{Block, Borders, Paragraph, StatefulWidget, Widget};
+use ratatui::layout::{Constraint, Layout, Position, Rect, Size};
+use ratatui::text::Line;
+use ratatui::widgets::{StatefulWidget, Widget};
 
-use super::{OverlayWidgetState, TextAreaWrapper};
-use crate::theme::{Theme, ThemeSelection, ThemeWrapper, ThemedWidget};
+use super::{
+    OverlayWidgetState, TextAreaWrapper, form_label, form_label_width, note_line, overlay, size,
+};
+use crate::keymap::Step;
+use crate::theme::{Theme, ThemeSelection};
 
-pub struct SettingsWidget;
+pub struct SettingsWidget {
+    pub theme: Theme,
+}
 
-#[derive(Debug, Default, Clone)]
-enum State {
+/// A field of the settings.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Field {
     #[default]
     Relay,
     Port,
-    AutoConnect,
-    AutoShare,
-    ColorScheme,
+    JoinOnStart,
+    KeepSharing,
+    Theme,
+}
+
+/// The fields of the form, from the top.
+const FIELDS: [Field; 5] = [
+    Field::Relay,
+    Field::Port,
+    Field::JoinOnStart,
+    Field::KeepSharing,
+    Field::Theme,
+];
+
+impl Field {
+    /// What the form calls the field: the label of the action that sets it.
+    const fn label(self) -> &'static str {
+        match self {
+            Field::Relay => TextField::Relay.label(),
+            Field::Port => TextField::Port.label(),
+            Field::JoinOnStart => Action::SetJoinOnStart.label(),
+            Field::KeepSharing => Action::SetKeepSharing.label(),
+            Field::Theme => Action::ChooseTheme.label(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
 pub struct SettingsWidgetState {
-    current_state: State,
+    field: Field,
     relay: TextAreaWrapper,
     port: TextAreaWrapper,
+    /// The relay and the port of the config the form was last given. A
+    /// field that reads otherwise holds an edit.
+    saved: (String, String),
     auto_connect: bool,
     auto_share: bool,
-    theme: ThemeWrapper,
     theme_selection: ThemeSelection,
-}
-
-impl ThemedWidget for SettingsWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
 }
 
 impl SettingsWidgetState {
     pub fn new(config: &Config, theme_selection: &ThemeSelection) -> Self {
-        let theme = theme_selection.theme();
-        Self {
-            current_state: State::default(),
-            relay: TextAreaWrapper::new(
-                Some("Relay".into()),
-                Some(config.relay.clone()),
-                theme,
-                true,
-            ),
-            port: TextAreaWrapper::new(
-                Some("Port".into()),
-                Some(config.port.clone().to_string()),
-                theme,
-                true,
-            ),
+        let mut state = Self {
+            field: Field::default(),
+            relay: TextAreaWrapper::default(),
+            port: TextAreaWrapper::default(),
+            saved: Default::default(),
             auto_connect: config.auto_connect,
             auto_share: config.auto_share,
-            theme: ThemeWrapper::new(theme),
             theme_selection: theme_selection.clone(),
-        }
+        };
+        state.fill(config);
+        state
     }
 
-    pub fn previous_state(&mut self) {
-        match self.current_state {
-            State::Relay => self.current_state = State::ColorScheme,
-            State::Port => self.current_state = State::Relay,
-            State::AutoConnect => self.current_state = State::Port,
-            State::AutoShare => self.current_state = State::AutoConnect,
-            State::ColorScheme => self.current_state = State::AutoShare,
-        }
+    /// Shows the settings of `config`, in place of whatever was typed.
+    pub fn fill(&mut self, config: &Config) {
+        self.saved = (config.relay.clone(), config.port.to_string());
+        self.relay = TextAreaWrapper::filled(&self.saved.0);
+        self.port = TextAreaWrapper::filled(&self.saved.1);
+        self.auto_connect = config.auto_connect;
+        self.auto_share = config.auto_share;
     }
 
-    pub fn next_state(&mut self) {
-        match self.current_state {
-            State::Relay => self.current_state = State::Port,
-            State::Port => self.current_state = State::AutoConnect,
-            State::AutoConnect => self.current_state = State::AutoShare,
-            State::AutoShare => self.current_state = State::ColorScheme,
-            State::ColorScheme => self.current_state = State::Relay,
+    /// Takes over a config that changed while the form may be open: the
+    /// switches, and a text field unless it holds an edit.
+    pub fn follow(&mut self, config: &Config) {
+        let saved = (config.relay.clone(), config.port.to_string());
+        if self.relay.get_input() == self.saved.0 {
+            self.relay = TextAreaWrapper::filled(&saved.0);
         }
+        if self.port.get_input() == self.saved.1 {
+            self.port = TextAreaWrapper::filled(&saved.1);
+        }
+        self.saved = saved;
+        self.auto_connect = config.auto_connect;
+        self.auto_share = config.auto_share;
     }
 
     pub fn set_theme_selection(&mut self, theme_selection: ThemeSelection) {
         self.theme_selection = theme_selection
     }
 
-    pub fn next_theme(&mut self) {
-        if matches!(self.current_state, State::ColorScheme) {
-            self.theme_selection = self.theme_selection.next()
+    /// The field the cursor is on.
+    pub fn field(&self) -> Field {
+        self.field
+    }
+
+    pub fn focus(&mut self, field: Field) {
+        self.field = field;
+    }
+
+    /// Puts the cursor on the field at `at` of the form drawn in `area`, and
+    /// says whether there is one.
+    pub fn focus_at(&mut self, area: Rect, at: Position) -> bool {
+        let field = size::form_field_at(area, FIELDS.len() as u16, at);
+        self.field = field.map_or(self.field, |field| FIELDS[field]);
+        field.is_some()
+    }
+
+    pub fn previous_field(&mut self) {
+        self.field = match self.field {
+            Field::Relay => Field::Theme,
+            Field::Port => Field::Relay,
+            Field::JoinOnStart => Field::Port,
+            Field::KeepSharing => Field::JoinOnStart,
+            Field::Theme => Field::KeepSharing,
         }
     }
 
-    pub fn previous_theme(&mut self) {
-        if matches!(self.current_state, State::ColorScheme) {
-            self.theme_selection = self.theme_selection.previous()
+    pub fn next_field(&mut self) {
+        self.field = match self.field {
+            Field::Relay => Field::Port,
+            Field::Port => Field::JoinOnStart,
+            Field::JoinOnStart => Field::KeepSharing,
+            Field::KeepSharing => Field::Theme,
+            Field::Theme => Field::Relay,
+        }
+    }
+
+    /// Steps on to the next theme, or back to the one before.
+    pub fn step_theme(&mut self, step: Step) {
+        self.theme_selection = match step {
+            Step::Forward => self.theme_selection.next(),
+            Step::Back => self.theme_selection.previous(),
         }
     }
 
@@ -101,37 +154,43 @@ impl SettingsWidgetState {
         self.theme_selection.clone()
     }
 
-    pub fn handle_input(&mut self, key: KeyEvent) {
-        match &self.current_state {
-            State::Relay => {
+    pub fn toggle_join_on_start(&mut self) {
+        self.auto_connect = !self.auto_connect;
+    }
+
+    pub fn toggle_keep_sharing(&mut self) {
+        self.auto_share = !self.auto_share;
+    }
+
+    /// Types into the relay or the port, whichever the cursor is on.
+    pub fn input(&mut self, key: KeyEvent) {
+        match self.field {
+            Field::Relay => {
                 self.relay.input(key);
             }
-            State::Port => {
+            Field::Port => {
                 self.port.input(key);
             }
-            s => {
-                if let KeyCode::Char(' ') = key.code {
-                    match s {
-                        State::AutoConnect => self.auto_connect = !self.auto_connect,
-                        State::AutoShare => self.auto_share = !self.auto_share,
-                        _ => {}
-                    }
-                }
-            }
+            Field::JoinOnStart | Field::KeepSharing | Field::Theme => {}
         }
+    }
+
+    /// The two switches as the form has them: join on start, keep sharing.
+    pub fn switches(&self) -> (bool, bool) {
+        (self.auto_connect, self.auto_share)
     }
 
     /// The settings as entered, or `None` while the port is not a port.
     pub fn collect_input(&self) -> Option<(String, u16, bool, bool)> {
         let relay = self.relay.get_input();
-        let port = self.port.get_input().parse::<u16>().ok()?;
+        let port = typed_port(&self.port.get_input())?;
         Some((relay, port, self.auto_connect, self.auto_share))
     }
 }
 
 impl OverlayWidgetState for SettingsWidgetState {
-    fn area(&self, r: Rect) -> Rect {
-        self.default_area(r)
+    fn size(&self, room: Size) -> Size {
+        size::form(room, FIELDS.len() as u16)
     }
 }
 
@@ -139,112 +198,47 @@ impl StatefulWidget for SettingsWidget {
     type State = SettingsWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let options_block = Block::default()
-            .title("Settings")
-            .borders(Borders::ALL)
-            .style(state.theme.style());
-        let info_text = Paragraph::new(Text::raw("Save settings by pressing Enter."));
-
-        let layout = Layout::default()
-            .constraints(
-                [
-                    Constraint::Min(2),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                    Constraint::Length(3),
-                ]
-                .as_ref(),
-            )
-            .margin(1)
-            .split(area);
-
-        let auto_connect = create_bool_button(
-            state.auto_connect,
-            matches!(state.current_state, State::AutoConnect),
-            "Auto connect",
-            state.theme.inner(),
-        );
-        let auto_share = create_bool_button(
-            state.auto_share,
-            matches!(state.current_state, State::AutoShare),
-            "Auto share",
-            state.theme.inner(),
-        );
-        let theme = create_selection_button(
-            state.theme_selection.to_string(),
-            "Color scheme",
-            matches!(state.current_state, State::ColorScheme),
-            state.theme.inner(),
-        );
-        let relay_field = state
-            .relay
-            .with_style(state.theme.inner())
-            .with_placeholder("Relay");
-        let port_field = state
-            .port
-            .with_style(state.theme.inner())
-            .with_placeholder("Port");
-
-        let block_style = state.theme.highlight_fg();
-        let cursor_style = state.theme.highlight();
-        match state.current_state {
-            State::Relay => relay_field.highlight(block_style, cursor_style),
-            State::Port => port_field.highlight(block_style, cursor_style),
-            _ => {}
+        let theme = self.theme;
+        let mut outer_block = overlay(Action::OpenSettings.label(), theme);
+        // while the port is not a port, Enter takes nothing over: core says why
+        if let Some((note, tone)) = port_note(&state.port.get_input()) {
+            outer_block = outer_block.title_bottom(note_line(note, tone, theme).left_aligned());
         }
+        let rows = size::form_rows(outer_block.inner(area), FIELDS.len() as u16);
+        outer_block.render(area, buf);
 
-        options_block.render(area, buf);
-        info_text.render(layout[0], buf);
-        relay_field.render(layout[1], buf);
-        port_field.render(layout[2], buf);
-        auto_connect.render(layout[3], buf);
-        auto_share.render(layout[4], buf);
-        theme.render(layout[5], buf);
-    }
-}
+        let labels = FIELDS.map(Field::label);
+        let width = form_label_width(&labels);
+        for (field, row) in FIELDS.into_iter().zip(rows.iter()) {
+            let on_it = field == state.field;
+            let [label, value] =
+                Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(*row);
+            form_label(field.label(), on_it, width.into(), theme).render(label, buf);
 
-fn create_bool_button<'a>(
-    condition: bool,
-    highlight: bool,
-    title: &'a str,
-    theme: Theme,
-) -> Paragraph<'a> {
-    let mut block = Block::default().title(title).borders(Borders::ALL);
-    if highlight {
-        block = block.border_style(theme.highlight_fg());
-    }
-
-    match condition {
-        true => {
-            block = block.style(theme.base().green());
-            Paragraph::new(Text::raw("On")).block(block)
-        }
-        false => {
-            block = block.style(theme.base().red());
-            Paragraph::new(Text::raw("Off")).block(block)
+            // a switch and the theme say what they are set to; the relay
+            // and the port are typed
+            let set_to = |set_to: String| Line::styled(set_to, theme.base());
+            match field {
+                Field::Relay => state
+                    .relay
+                    .render(value, buf, theme, TextField::Relay, on_it),
+                Field::Port => state.port.render(value, buf, theme, TextField::Port, on_it),
+                Field::JoinOnStart => {
+                    set_to(switch(state.auto_connect).to_string()).render(value, buf)
+                }
+                Field::KeepSharing => {
+                    set_to(switch(state.auto_share).to_string()).render(value, buf)
+                }
+                Field::Theme => set_to(state.theme_selection.to_string()).render(value, buf),
+            }
         }
     }
-}
-
-fn create_selection_button<'a>(
-    name: String,
-    title: &'a str,
-    highlight: bool,
-    theme: Theme,
-) -> Paragraph<'a> {
-    let mut block = Block::default().title(title).borders(Borders::ALL);
-    if highlight {
-        block = block.style(theme.highlight_fg());
-    } else {
-        block = block.style(theme.base());
-    }
-    Paragraph::new(Text::raw(name)).block(block)
 }
 
 #[cfg(test)]
 mod tests {
+    use crossterm::event::KeyCode;
+
     use super::*;
 
     #[test]
@@ -256,17 +250,62 @@ mod tests {
             Some(config.port)
         );
 
-        state.next_state();
-        state.handle_input(KeyCode::Char('x').into());
+        state.next_field();
+        state.input(KeyCode::Char('x').into());
         assert_eq!(state.collect_input(), None);
+    }
+
+    #[test]
+    fn a_switch_takes_no_text() {
+        let mut state = SettingsWidgetState::new(&Config::default(), &ThemeSelection::default());
+        let before = state.collect_input();
+        state.focus(Field::JoinOnStart);
+        state.input(KeyCode::Char('x').into());
+        assert_eq!(state.collect_input(), before);
+
+        state.toggle_join_on_start();
+        assert_ne!(state.collect_input(), before);
+    }
+
+    #[test]
+    fn a_changed_config_is_followed_where_nothing_was_typed() {
+        let config = Config::default();
+        let mut state = SettingsWidgetState::new(&config, &ThemeSelection::default());
+        // an edit of the relay; the port is as the config has it
+        state.input(KeyCode::Char('x').into());
+        let edited = format!("{}x", config.relay);
+
+        let changed = Config {
+            relay: "relay.example.org".to_string(),
+            port: config.port + 1,
+            auto_connect: !config.auto_connect,
+            ..config.clone()
+        };
+        state.follow(&changed);
+        assert_eq!(
+            state.collect_input(),
+            Some((
+                edited,
+                changed.port,
+                changed.auto_connect,
+                changed.auto_share
+            ))
+        );
+
+        // filling drops the edit
+        state.fill(&changed);
+        assert_eq!(
+            state.collect_input().map(|input| input.0),
+            Some(changed.relay)
+        );
     }
 
     #[test]
     fn a_port_above_the_range_is_not_collected() {
         let mut state = SettingsWidgetState::new(&Config::default(), &ThemeSelection::default());
-        state.next_state();
+        state.next_field();
         for _ in 0..8 {
-            state.handle_input(KeyCode::Char('9').into());
+            state.input(KeyCode::Char('9').into());
         }
         assert_eq!(state.collect_input(), None);
     }

@@ -74,7 +74,7 @@ impl EventHandler for PlayerPause {
         trace!("player pause");
         model.ready = false;
         model.ui.user_update(crate::ui::UserChange {
-            name: model.config.username.clone(),
+            name: model.name(),
             ready: false,
         });
         model.request(Intent::Pause);
@@ -90,7 +90,7 @@ impl EventHandler for PlayerStart {
         trace!("player start");
         model.ready = true;
         model.ui.user_update(crate::ui::UserChange {
-            name: model.config.username.clone(),
+            name: model.name(),
             ready: true,
         });
         model.request(Intent::Start);

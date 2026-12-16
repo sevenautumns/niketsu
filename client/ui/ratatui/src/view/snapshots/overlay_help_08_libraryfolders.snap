@@ -1,0 +1,33 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Help─────────────────────────────────────────────────────────────────────┐
+│Add a folder to scan for videos.                                         │
+│                                                                         │
+│ / Part of a name or a key                                               │
+│Library folders──────────────────────────────────────────────────────9/16│
+│ > Enter                Add folder                                       │
+│   Ctrl+D               Remove folder                                    │
+│   Ctrl+B               Browse                                           │
+│   Shift+Tab, Tab       Complete                                         │
+│   Up, Wheel up         Move up                                          │
+│   Down, Wheel down     Move down                                        │
+│   Ctrl+F               Show full name                                   │
+│   Esc                  Back                                             │
+│   Left                 Move left                                        │
+│   Right, Double click  Move right                                       │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└Shift+Drag: Mark text────────────────────────────────────────────────────┘
+ Left/Shift+Tab: Previous, Right/Tab: Next, /: Filter, Esc/?: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta
+  1-2  0..1 fg:Magenta | 74..75 fg:Magenta
+    3  0..1 fg:Magenta | 1..74 fg:DarkGray | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 70..74 fg:DarkGray | 74..75 fg:Magenta
+    5  0..1 fg:Magenta | 2..74 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
+ 6-18  0..1 fg:Magenta | 74..75 fg:Magenta
+   19  0..1 fg:Magenta | 1..22 fg:DarkGray | 22..75 fg:Magenta

@@ -92,10 +92,13 @@ impl Setup {
                     .with(Protocol::P2pCircuit)
                     .with(Protocol::P2p(host_peer_id));
                 self.swarm.dial(peer_addr)?;
+                let file_share = self.swarm.behaviour_mut().file_share.inner_mut();
+                let local_network = file_share.mdns.is_enabled();
                 Box::new(ClientRole::new(
                     self.swarm,
                     membership,
                     host_peer_id,
+                    local_network,
                     self.core_receiver,
                     self.message_sender,
                     self.chunk_routes,
@@ -171,6 +174,9 @@ impl Setup {
                     }),
                 )) => {
                     debug!(%observed_addr, %peer_id, "Relay identified");
+                    // before a circuit opens, which takes the addresses known
+                    // by then
+                    self.swarm.seen_at(&observed_addr);
                     self.swarm
                         .auth()
                         .initiate(peer_id, self.room.clone(), self.password.clone());

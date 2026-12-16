@@ -1,177 +1,190 @@
-use std::sync::Arc;
-
-use niketsu_core::ui::PlayerMessage;
-use niketsu_core::user::UserStatus;
-use niketsu_core::util::RingBuffer;
+use niketsu_core::ui::{ChatLine, Pane, Tone};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Margin, Rect};
-use ratatui::style::Stylize;
-use ratatui::symbols::scrollbar;
+use ratatui::layout::Rect;
+use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{
-    Block, Borders, List, ListItem, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget,
-};
+use ratatui::widgets::{List, ListItem, ListState, ScrollbarState, StatefulWidget};
 
-use super::ListStateWrapper;
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use super::nav::{Drawn, Navigate};
+use super::{pane, render_scrollbar};
+use crate::theme::{Theme, ThemeWrapper};
 
-pub struct ChatWidget;
+/// How close to the newest line the cursor has to be to follow a new one.
+const FOLLOWS: usize = 5;
+
+pub struct ChatWidget {
+    pub theme: ThemeWrapper,
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct ChatWidgetState {
     vertical_scroll_state: ScrollbarState,
-    list_state: ListStateWrapper,
-    user: UserStatus,
-    messages: Arc<RingBuffer<PlayerMessage>>,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for ChatWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
+    list_state: ListState,
+    lines: Vec<ChatLine>,
+    drawn: Drawn,
 }
 
 impl ChatWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            theme: ThemeWrapper::new(theme),
-            ..Default::default()
+    /// Shows the chat as core describes it. A cursor on its newest lines
+    /// goes on to the new one.
+    pub fn set_lines(&mut self, lines: Vec<ChatLine>) {
+        self.lines = lines;
+        self.update_cursor_latest();
+    }
+
+    fn update_cursor_latest(&mut self) {
+        let follows = match self.list_state.selected() {
+            Some(index) => index >= self.lines.len().saturating_sub(FOLLOWS),
+            None => !self.lines.is_empty(),
+        };
+        if follows {
+            self.last();
         }
     }
+}
 
-    pub fn set_messages(&mut self, messages: Arc<RingBuffer<PlayerMessage>>) {
-        self.messages = messages;
+impl Navigate for ChatWidgetState {
+    fn cursor(&self) -> Option<usize> {
+        self.list_state.selected()
     }
 
-    pub fn set_user(&mut self, user: UserStatus) {
-        self.user = user;
+    fn rows(&self) -> usize {
+        self.lines.len()
     }
 
-    fn set_vertical_scroll_state(&mut self) {
-        if let Some(i) = self.list_state.selected() {
-            self.vertical_scroll_state = self.vertical_scroll_state.position(i);
-        }
+    fn go_to(&mut self, row: usize) {
+        self.list_state.select(Some(row));
+        self.vertical_scroll_state = self.vertical_scroll_state.position(row);
     }
 
-    pub fn next(&mut self) {
-        self.list_state.next();
-        self.set_vertical_scroll_state();
+    fn drawn(&self) -> &Drawn {
+        &self.drawn
     }
+}
 
-    pub fn previous(&mut self) {
-        self.list_state.limited_previous(self.messages.len());
-        self.set_vertical_scroll_state();
-    }
+/// A chat line as rows of `width` cells: its time, who wrote it if a user
+/// did, and its text in its tone. What does not fit goes on below the text,
+/// not below the time.
+fn rows(line: &ChatLine, width: usize, theme: Theme) -> Vec<Line<'static>> {
+    let time = format!("{} ", line.time);
+    let author = line.author.as_ref().map(|author| format!("{author}: "));
+    let said = format!("{}{}", author.as_deref().unwrap_or_default(), line.text);
+    let text = theme.tone(line.tone);
+    let wrapped = textwrap::wrap(&said, width.saturating_sub(time.len()).max(1));
 
-    pub fn jump_next(&mut self, offset: usize) {
-        self.list_state.jump_next(offset);
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_previous(&mut self, offset: usize) {
-        self.list_state
-            .limited_jump_previous(offset, self.messages.len());
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_start(&mut self) {
-        self.list_state.select(Some(0));
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn jump_end(&mut self) {
-        self.list_state
-            .select(Some(self.messages.len().saturating_sub(1)));
-        self.set_vertical_scroll_state();
-    }
-
-    pub fn update_cursor_latest(&mut self) {
-        if let Some(index) = self.list_state.selected() {
-            if index >= self.messages.len().saturating_sub(5) {
-                self.list_state
-                    .select(Some(self.messages.len().saturating_sub(1)));
-                self.vertical_scroll_state = self
-                    .vertical_scroll_state
-                    .position(self.messages.len().saturating_sub(1));
+    let mut rows = Vec::with_capacity(wrapped.len());
+    for (row, part) in wrapped.iter().enumerate() {
+        let head = match row {
+            0 => Span::styled(time.clone(), theme.tone(Tone::Muted)),
+            _ => Span::styled(" ".repeat(time.len()), theme.base()),
+        };
+        // the author is on the first row, unless a name is wider than it
+        let written = author.as_deref().filter(|_| row == 0);
+        let spans = match written.and_then(|author| part.strip_prefix(author.trim_end())) {
+            Some(rest) => {
+                let name = match line.own {
+                    true => theme.base().add_modifier(Modifier::BOLD),
+                    false => theme.base(),
+                };
+                let author = part[..part.len() - rest.len()].to_string();
+                vec![
+                    head,
+                    Span::styled(author, name),
+                    Span::styled(rest.to_string(), text),
+                ]
             }
-        } else if !self.messages.is_empty() {
-            self.jump_end();
-        }
+            None => vec![head, Span::styled(part.to_string(), text)],
+        };
+        rows.push(Line::from(spans));
     }
+    rows
 }
 
 impl StatefulWidget for ChatWidget {
     type State = ChatWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        use niketsu_core::ui::MessageSource::*;
-        let style = state.theme.style();
+        let theme = self.theme.inner();
+        let block = pane(Pane::Chat.title(), &self.theme);
+        // the scrollbar is drawn on the border, so the lines have all of
+        // what is between the borders
+        let inside = block.inner(area);
+        let width = inside.width as usize;
 
-        let messages: Vec<ListItem> = state
-            .messages
+        let lines: Vec<ListItem> = state
+            .lines
             .iter()
-            .map(|t| {
-                let head_message = format!(" at {}:", t.timestamp.format("%H:%M:%S"));
-                let head_line = match &t.source {
-                    UserMessage(user_name) => {
-                        let name = match state.user.name.eq(user_name) {
-                            true => Span::styled(user_name, state.theme.base().green()),
-                            false => Span::raw(user_name),
-                        };
-                        Line::from(vec![name, Span::raw(head_message)])
-                    }
-                    UserAction(user_name) => {
-                        let message = format!("User action of {user_name}{head_message}");
-                        Line::styled(message, state.theme.accent())
-                    }
-                    Room => {
-                        let message = format!("Room notification{head_message}");
-                        Line::styled(message, state.theme.base().light_red())
-                    }
-                    Internal => {
-                        let message = format!("Internal notification{head_message}");
-                        Line::styled(message, state.theme.base().red())
-                    }
-                };
-                let tail_message = textwrap::fill(t.message.as_str(), area.width as usize);
-                let mut message_lines: Vec<Line> = tail_message
-                    .split('\n')
-                    .map(|l| Line::from(l.to_string()).style(style))
-                    .collect();
-                message_lines.insert(0, head_line);
-                ListItem::new(message_lines)
-            })
+            .map(|line| ListItem::new(rows(line, width, theme)))
             .collect();
 
-        let messages_block = Block::default()
-            .style(style)
-            .title("Chat")
-            .borders(Borders::ALL);
+        let heights: Vec<usize> = lines.iter().map(ListItem::height).collect();
+        let (lines_len, rows) = (heights.len(), heights.iter().sum());
+        let mut list = List::new(lines).block(block);
+        // outside the chat its newest line keeps its tone
+        if self.theme.entered() {
+            list = list.highlight_style(theme.cursor());
+        }
 
-        let messages_len = messages.len();
-        let messages_list = List::new(messages)
-            .gray()
-            .block(messages_block)
-            .highlight_style(state.theme.highlight());
+        StatefulWidget::render(list, area, buf, &mut state.list_state);
+        state.drawn = Drawn::new(inside, state.list_state.offset(), heights);
 
-        StatefulWidget::render(messages_list, area, buf, state.list_state.inner());
+        let scroll_state = state.vertical_scroll_state.content_length(lines_len);
+        render_scrollbar(area, buf, scroll_state, rows);
+    }
+}
 
-        let scrollbar = Scrollbar::default()
-            .orientation(ScrollbarOrientation::VerticalRight)
-            .symbols(scrollbar::VERTICAL)
-            .begin_symbol(None)
-            .end_symbol(None);
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        let mut state = state.vertical_scroll_state;
-        state = state.content_length(messages_len);
-        scrollbar.render(
-            area.inner(Margin {
-                vertical: 1,
-                horizontal: 0,
-            }),
-            buf,
-            &mut state,
+    fn line(author: Option<&str>, text: &str) -> ChatLine {
+        ChatLine {
+            time: "20:15".to_string(),
+            author: author.map(Into::into),
+            text: text.to_string(),
+            tone: Tone::Normal,
+            own: false,
+        }
+    }
+
+    fn text(rows: &[Line]) -> Vec<String> {
+        rows.iter().map(Line::to_string).collect()
+    }
+
+    #[test]
+    fn a_line_reads_time_author_text() {
+        let said = rows(&line(Some("bob"), "ready"), 40, Theme::default());
+        assert_eq!(text(&said), ["20:15 bob: ready"]);
+
+        let reported = rows(&line(None, "bob paused playback"), 40, Theme::default());
+        assert_eq!(text(&reported), ["20:15 bob paused playback"]);
+    }
+
+    #[test]
+    fn a_long_line_goes_on_below_its_text() {
+        let said = rows(
+            &line(Some("bob"), "one two three four"),
+            20,
+            Theme::default(),
+        );
+        assert_eq!(text(&said), ["20:15 bob: one two", "      three four"]);
+        assert!(said.iter().all(|row| row.width() <= 20));
+    }
+
+    #[test]
+    fn a_line_without_text_still_has_a_row() {
+        let said = rows(&line(None, ""), 20, Theme::default());
+        assert_eq!(text(&said), ["20:15 "]);
+    }
+
+    #[test]
+    fn a_name_wider_than_the_pane_is_wrapped_like_text() {
+        let said = rows(&line(Some("a-very-long-name"), "hi"), 12, Theme::default());
+        assert!(said.len() > 1);
+        assert!(
+            said.iter().all(|row| row.width() <= 12),
+            "{:?}",
+            text(&said)
         );
     }
 }

@@ -41,28 +41,17 @@ impl User {
     }
 }
 
-/// A user as the UI shows it: by name, ready or not, and what it offers of
-/// the selected video. Users are told apart and ordered by name, which is
-/// what the user list is sorted by.
+/// A user as the UI shows it: by name, ready or not, whether it hosts the
+/// room, and what it offers of the selected video. Users are told apart
+/// and ordered by name, which is what the user list is sorted by.
 #[derive(Debug, Clone, Eq, Default)]
 pub struct UserStatus {
     pub name: ArcStr,
     pub ready: bool,
+    /// Whether the room follows this user. Nobody hosts the room of one
+    /// that a user in no room is in.
+    pub hosts: bool,
     pub offers: Option<SharedFile>,
-}
-
-impl UserStatus {
-    pub fn ready(&mut self) {
-        self.ready = true;
-    }
-
-    pub fn not_ready(&mut self) {
-        self.ready = false;
-    }
-
-    pub fn toggle_ready(&mut self) {
-        self.ready = !self.ready;
-    }
 }
 
 impl From<UserChange> for UserStatus {

@@ -1,12 +1,12 @@
-# About Niketsu 🌐
+# About niketsu 🌐
 
 Find us on [GitHub](https://github.com/sevenautumns/niketsu/) or dive into our socials that actually matter (none). 📣
 
 ## The Vision 🎯
 
-Unleash the full potential of social video streaming with Niketsu, your go-to platform for revolutionary video sync experiences. 🌠 We're not just another startup; we're an open-source alliance committed to demolishing boundaries and setting benchmarks (and we are most definitely not a startup). 
+Unleash the full potential of social video streaming with niketsu, your go-to platform for revolutionary video sync experiences. 🌠 We're not just another startup; we're an open-source alliance committed to demolishing boundaries and setting benchmarks (and we are most definitely not a startup). 
 
-## Why Niketsu? 🚀
+## Why niketsu? 🚀
 
 1. **Open Source Synergy**: Built by devs who get it. Let's flip the script on video sharing. 🤖
 2. **Universal Access**: Forget geo-fences; we're tearing them down. Global reach, local feel. 🌍

@@ -1,34 +1,23 @@
+use niketsu_core::ui::{Pane, TextField};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::widgets::StatefulWidget;
+use ratatui::widgets::{StatefulWidget, Widget};
 use tui_textarea::Input;
 
-use super::TextAreaWrapper;
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
-
-#[derive(Debug, Default, Clone)]
-pub struct ChatInputWidget;
+use super::{TextAreaWrapper, pane};
+use crate::theme::ThemeWrapper;
 
 #[derive(Debug, Clone)]
-pub struct ChatInputWidgetState {
-    input_field: TextAreaWrapper,
-    theme: ThemeWrapper,
+pub struct ChatInputWidget {
+    pub theme: ThemeWrapper,
 }
 
-impl ThemedWidget for ChatInputWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
+#[derive(Debug, Clone, Default)]
+pub struct ChatInputWidgetState {
+    input_field: TextAreaWrapper,
 }
 
 impl ChatInputWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            theme: ThemeWrapper::new(theme),
-            input_field: TextAreaWrapper::new(Some("Message here".to_string()), None, theme, true),
-        }
-    }
-
     pub fn input(&mut self, event: impl Into<Input>) {
         self.input_field.input(event);
     }
@@ -38,7 +27,7 @@ impl ChatInputWidgetState {
     }
 
     pub fn reset(&mut self) {
-        self.input_field = TextAreaWrapper::bordered(self.theme.inner());
+        self.input_field = TextAreaWrapper::default();
     }
 }
 
@@ -46,12 +35,14 @@ impl StatefulWidget for ChatInputWidget {
     type State = ChatInputWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let input_field = state
-            .input_field
-            .with_style(state.theme.inner())
-            .with_placeholder("Write a message");
-        input_field.highlight(state.theme.style(), state.theme.style());
+        let block = pane(Pane::Message.title(), &self.theme);
+        let field = block.inner(area);
+        block.render(area, buf);
 
-        input_field.render(area, buf);
+        let typing = self.theme.entered();
+        let theme = self.theme.inner();
+        state
+            .input_field
+            .render(field, buf, theme, TextField::Message, typing);
     }
 }

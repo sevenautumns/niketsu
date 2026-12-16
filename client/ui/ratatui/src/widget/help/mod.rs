@@ -1,376 +1,389 @@
-use once_cell::sync::Lazy;
+use std::iter;
+
+use crossterm::event::KeyEvent;
+use niketsu_core::ui::{Action, Listed, MARK_TEXT, TextField, Tone, help_fits, nothing_listed};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::widgets::{
-    Block, Borders, Cell, Padding, Paragraph, Row, StatefulWidget, Table, Widget,
-};
-use strum::{Display, EnumIter, EnumString, IntoEnumIterator};
+use ratatui::layout::{Constraint, Layout, Rect, Size};
+use ratatui::text::{Line, Text};
+use ratatui::widgets::{Padding, Row, StatefulWidget, Table, TableState, Widget};
 
-use super::OverlayWidgetState;
-use crate::handler::State;
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use super::nav::{Drawn, Navigate};
+use super::size::{BORDERS, Span};
+use super::{OverlayWidgetState, TextAreaWrapper, note_line, overlay, rule, size};
+use crate::command;
+use crate::keymap::{self, Binding, Context};
+use crate::theme::{CURSOR, Theme};
 
-struct HelpTab {
-    description: String,
-    items: Vec<Vec<String>>,
+pub struct HelpWidget {
+    pub theme: Theme,
 }
 
-static GENERAL: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "General instructions for moving between the widgets".to_string(),
-    items: vec![
-        vec!["Move left".to_string(), "← <Arrow Left>".to_string()],
-        vec!["Move right".to_string(), "→ <Arrow Right>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move next".to_string(), "<Tab>".to_string()],
-        vec!["Move previous".to_string(), "<BackTab>".to_string()],
-        vec!["Enter options".to_string(), "␣ <Space>".to_string()],
-        vec![
-            "Enter widget selection".to_string(),
-            "⏎ <Enter>".to_string(),
-        ],
-        vec!["Exit widget selection".to_string(), "⎋ <Esc>".to_string()],
-        vec!["Exit application".to_string(), "↵ <q>".to_string()],
-    ],
-});
+/// What stands between two keys of a binding.
+const KEYS: &str = ", ";
 
-static ROOM: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Room is a scrollable list of users".to_string(),
-    items: vec![
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-    ],
-});
+/// The row of the rule between what the help says of an action and the
+/// bindings.
+const RULE: u16 = 1;
 
-static DATABASE: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Database shows numbers of files available from all media paths".to_string(),
-    items: vec![
-        vec!["Reload files".to_string(), "␣ + s <Space + s>".to_string()],
-        vec!["Stop loading".to_string(), "␣ + p <Space + p>".to_string()],
-    ],
-});
+/// The free cells in front of a binding.
+const INDENT: u16 = 1;
 
-static CHAT: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Chat consists of scrollable list of messages and chat input".to_string(),
-    items: vec![
-        vec!["Goto first message".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last message".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 messages".to_string(), "⇞ <Page Up>".to_string()],
-        vec![
-            "Move down 5 messages".to_string(),
-            "⇟ <Page Down>".to_string(),
-        ],
-        vec!["Send message (input)".to_string(), "⏎ <Enter>".to_string()],
-    ],
-});
+/// The free cells between the keys of a binding and its action.
+const COLUMN_GAP: u16 = 2;
 
-static RECENTLY: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Shows recently added videos (monthly, weekly or daily)".to_string(),
-    items: vec![
-        vec!["Next timespan".to_string(), "→ <Arrow Right>".to_string()],
-        vec![
-            "Previous timespan".to_string(),
-            "← <Arrow Left>".to_string(),
-        ],
-        vec!["Goto first file".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last file".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 files".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 files".to_string(), "⇟ <Page Down>".to_string()],
-        vec!["Move to next timespan".to_string(), "<Tab>".to_string()],
-        vec!["Move selection down".to_string(), "<x>".to_string()],
-        vec![
-            "Push selection into playlist".to_string(),
-            "⏎ <Enter>".to_string(),
-        ],
-    ],
-});
+/// The row of the filter.
+const FILTER: u16 = 1;
 
-static PLAYLIST: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Playlist shows list of files and current file selection".to_string(),
-    items: vec![
-        vec!["Goto first file".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last file".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 files".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 files".to_string(), "⇟ <Page Down>".to_string()],
-        vec!["Select video".to_string(), "⏎ <Enter>".to_string()],
-        vec!["Goto current file".to_string(), "⌫ <Backspace>".to_string()],
-        vec!["Playlist search".to_string(), "/".to_string()],
-        vec!["Move selection down".to_string(), "<x>".to_string()],
-        vec![
-            "Delete selection (clipboard)".to_string(),
-            "<d>".to_string(),
-        ],
-        vec!["Yank selection (clipboard)".to_string(), "<y>".to_string()],
-        vec!["Paste selection (clipboard)".to_string(), "<p>".to_string()],
-        vec!["Reverse selection".to_string(), "<r>".to_string()],
-        vec!["Highlight current file".to_string(), "<f>".to_string()],
-        vec![
-            "Paste clipboard".to_string(),
-            "ˆ + v <Control + v>".to_string(),
-        ],
-        vec![
-            "Copy to clipboard".to_string(),
-            "ˆ + c <Control + c>".to_string(),
-        ],
-    ],
-});
-
-static MEDIA: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Media paths to directory for scanning (database)".to_string(),
-    items: vec![
-        vec!["Goto first path".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last path".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 paths".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 paths".to_string(), "⇟ <Page Down>".to_string()],
-        vec!["Add path".to_string(), "⏎ <Enter>".to_string()],
-        vec!["Remove path".to_string(), "ˆ + d <Control + d>".to_string()],
-    ],
-});
-
-static BROWSER_SEARCH: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Fuzzy search for all files in the database".to_string(),
-    items: vec![
-        vec!["Goto first file".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last file".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 files".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 files".to_string(), "⇟ <Page Down>".to_string()],
-        vec![
-            "Move selection down".to_string(),
-            "ˆ + x <Control + x>".to_string(),
-        ],
-        vec![
-            "Push selection into playlist".to_string(),
-            "⏎ <Enter>".to_string(),
-        ],
-    ],
-});
-
-static PLAYLIST_SEARCH: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Fuzzy search for all files in the playlist".to_string(),
-    items: vec![
-        vec!["Goto first file".to_string(), "⇱ <Home>".to_string()],
-        vec!["Goto last file".to_string(), "⇲ <End>".to_string()],
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Move up 5 files".to_string(), "⇞ <Page Up>".to_string()],
-        vec!["Move down 5 files".to_string(), "⇟ <Page Down>".to_string()],
-        vec![
-            "Move selection down".to_string(),
-            "ˆ + x <Control + x>".to_string(),
-        ],
-        vec![
-            "Remove selection".to_string(),
-            "ˆ + d <Control + d>".to_string(),
-        ],
-        vec![
-            "Jump to selection".to_string(),
-            "ˆ + j <Control + j>".to_string(),
-        ],
-        vec![
-            "Move selection to current position".to_string(),
-            "⏎ <Enter>".to_string(),
-        ],
-    ],
-});
-
-static LOGIN: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Login to a room".to_string(),
-    items: vec![
-        vec![
-            "Move up field".to_string(),
-            "↑ <Arrow Up> | <BackTab>".to_string(),
-        ],
-        vec![
-            "Move down field".to_string(),
-            "↓ <Arrow Down> | <Tab>".to_string(),
-        ],
-        vec!["Try connecting".to_string(), "⏎ <Enter>".to_string()],
-    ],
-});
-
-static SETTINGS: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Settings to configure".to_string(),
-    items: vec![
-        vec![
-            "Move up field".to_string(),
-            "↑ <Arrow Up> | <BackTab>".to_string(),
-        ],
-        vec![
-            "Move down field".to_string(),
-            "↓ <Arrow Down> | <Tab>".to_string(),
-        ],
-        vec!["Toggle on/off".to_string(), "␣ <Space>".to_string()],
-        vec!["Save settings".to_string(), "⏎ <Enter>".to_string()],
-    ],
-});
-
-static PLAYLISTBROWSER: Lazy<HelpTab> = Lazy::new(|| HelpTab {
-    description: "Browser for recent playlists".to_string(),
-    items: vec![
-        vec!["Move up".to_string(), "↑ <Arrow Up>".to_string()],
-        vec!["Move down".to_string(), "↓ <Arrow Down>".to_string()],
-        vec!["Select playlist".to_string(), "⏎ <Enter>".to_string()],
-    ],
-});
-
-pub struct HelpWidget;
-
+/// The help: a tab for every context of the keymap, and in it a row for
+/// every binding. Nothing here is written by hand: the keys come from the
+/// keymap, the words from the actions.
+///
+/// With something typed into its filter it lists the bindings of every
+/// tab that fit it, as core decides it (`help_fits`), each with the title
+/// of its tab.
 #[derive(Debug, Clone)]
 pub struct HelpWidgetState {
-    current_tab: HelpWidgetTab,
-    theme: ThemeWrapper,
-}
-
-impl ThemedWidget for HelpWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
-}
-
-#[derive(Debug, Default, PartialEq, Copy, Clone, EnumString, EnumIter, Display)]
-pub enum HelpWidgetTab {
-    #[default]
-    General,
-    Room,
-    Database,
-    Chat,
-    Recently,
-    Playlist,
-    Media,
-    PlaylistSearch,
-    BrowserSearch,
-    Login,
-    Settings,
-    PlaylistBrowser,
-}
-
-impl HelpWidgetTab {
-    fn next(self) -> Self {
-        let variants: Vec<_> = HelpWidgetTab::iter().collect();
-        let pos = variants.iter().position(|&v| v == self).unwrap();
-        variants[(pos + 1) % variants.len()]
-    }
-
-    fn previous(self) -> Self {
-        let variants: Vec<_> = HelpWidgetTab::iter().collect();
-        let pos = variants.iter().position(|&v| v == self).unwrap();
-        variants[(pos + variants.len() - 1) % variants.len()]
-    }
+    tab: Context,
+    table: TableState,
+    filter: TextAreaWrapper,
+    /// Whether what is typed goes into the filter.
+    filtering: bool,
+    /// Where the filter, the line that names the tab and the bindings were
+    /// drawn last.
+    filter_area: Rect,
+    tab_area: Rect,
+    drawn: Drawn,
 }
 
 impl HelpWidgetState {
-    pub fn new(theme: Theme) -> Self {
+    pub fn new() -> Self {
         Self {
-            current_tab: Default::default(),
-            theme: ThemeWrapper::new(theme),
+            tab: Context::Panes,
+            table: TableState::new().with_selected(0),
+            filter: TextAreaWrapper::default(),
+            filtering: false,
+            filter_area: Rect::default(),
+            tab_area: Rect::default(),
+            drawn: Drawn::default(),
         }
     }
 
-    pub fn next(&mut self) {
-        self.current_tab = self.current_tab.next()
+    /// Turns to the tab that lists `context`, with the cursor on its first
+    /// binding and nothing in the filter.
+    pub fn show(&mut self, context: Context) {
+        self.tab = context.listed_on();
+        self.table = TableState::new().with_selected(0);
+        self.filter = TextAreaWrapper::default();
+        self.filtering = false;
     }
 
-    pub fn previous(&mut self) {
-        self.current_tab = self.current_tab.previous()
+    /// Whether what is typed goes into the filter.
+    pub fn filtering(&self) -> bool {
+        self.filtering
     }
 
-    pub fn select(&mut self, state: &State) {
-        match state {
-            State::Chat(_) => self.current_tab = HelpWidgetTab::Chat,
-            State::ChatInput(_) => self.current_tab = HelpWidgetTab::Chat,
-            State::Users(_) => self.current_tab = HelpWidgetTab::Room,
-            State::Playlist(_) => self.current_tab = HelpWidgetTab::Playlist,
-            State::Recently(_) => self.current_tab = HelpWidgetTab::Recently,
+    /// Where the filter is.
+    pub fn filter_area(&self) -> Rect {
+        self.filter_area
+    }
+
+    /// Where the line is that names the tab.
+    pub fn tab_area(&self) -> Rect {
+        self.tab_area
+    }
+
+    /// What is typed goes into the filter, behind what it holds.
+    pub fn start_filter(&mut self) {
+        self.filtering = true;
+    }
+
+    /// What is typed goes to the tabs again. The filter is kept, or with
+    /// `drop` emptied.
+    pub fn stop_filter(&mut self, drop: bool) {
+        self.filtering = false;
+        if drop {
+            self.filter = TextAreaWrapper::default();
+            self.table.select(Some(0));
         }
     }
 
-    pub fn reset(&mut self) {
-        self.current_tab = HelpWidgetTab::default();
+    /// A key typed into the filter. The cursor goes to the first binding
+    /// that fits.
+    pub fn input(&mut self, event: KeyEvent) {
+        if self.filter.input(event) {
+            self.table = TableState::new().with_selected(0);
+        }
+    }
+
+    fn filtered(&self) -> Option<String> {
+        let typed = self.filter.get_input();
+        (!typed.trim().is_empty()).then_some(typed)
+    }
+
+    pub fn next_tab(&mut self) {
+        self.turn(1);
+    }
+
+    pub fn previous_tab(&mut self) {
+        self.turn(-1);
+    }
+
+    /// Turns `by` tabs on, from the last one to the first and the other
+    /// way round.
+    fn turn(&mut self, by: isize) {
+        let tabs: Vec<Context> = Context::tabs().collect();
+        let at = tabs.iter().position(|tab| *tab == self.tab).unwrap_or(0);
+        let to = (at as isize + by).rem_euclid(tabs.len() as isize);
+        self.show(tabs[to as usize]);
+    }
+
+    /// The bindings listed: those of the tab, or of every tab that fit
+    /// the filter.
+    fn bindings(&self) -> Vec<&'static Binding> {
+        let Some(typed) = self.filtered() else {
+            return keymap::listed(self.tab).collect();
+        };
+        let fits = |binding: &&Binding| help_fits(&typed, binding.action, &binding.key_names(KEYS));
+        Context::tabs()
+            .flat_map(keymap::listed)
+            .filter(fits)
+            .collect()
+    }
+
+    /// The row the cursor is on.
+    fn selected(&self) -> usize {
+        self.table.selected().unwrap_or(0)
+    }
+}
+
+impl Navigate for HelpWidgetState {
+    fn cursor(&self) -> Option<usize> {
+        self.table.selected()
+    }
+
+    fn rows(&self) -> usize {
+        self.bindings().len()
+    }
+
+    fn go_to(&mut self, row: usize) {
+        self.table.select(Some(row));
+    }
+
+    fn drawn(&self) -> &Drawn {
+        &self.drawn
     }
 }
 
 impl OverlayWidgetState for HelpWidgetState {
-    fn area(&self, r: Rect) -> Rect {
-        self.default_area(r)
+    /// The same on every tab, so that turning the tabs moves nothing: wide
+    /// enough for the widest row of any, and no taller than the longest.
+    fn size(&self, room: Size) -> Size {
+        let width = Span::NARROW.at_least(widest_row() + BORDERS).of(room.width);
+        let said = said_rows(width.saturating_sub(BORDERS));
+        let longest = tabs().map(|tab| tab.len()).max().unwrap_or(0);
+        let all = usize::from(said + FILTER + RULE + BORDERS) + longest;
+        let height = Span::SHORT.of(room.height);
+        Size::new(width, height.min(u16::try_from(all).unwrap_or(height)))
     }
+}
+
+/// What triggers `binding`, as the help writes it: its keys, or for an
+/// action typed on the command line, how it is typed, its name and what
+/// it takes.
+fn keys(binding: &Binding) -> String {
+    let typed = binding.context == Context::CommandLine && binding.keys.is_empty();
+    match command::signature(binding.action) {
+        (name, parameters) if typed => iter::once(name.to_string())
+            .chain(parameters)
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => binding.key_names(KEYS),
+    }
+}
+
+/// The bindings of every tab.
+fn tabs() -> impl Iterator<Item = Vec<&'static Binding>> {
+    Context::tabs().map(|tab| keymap::listed(tab).collect())
+}
+
+/// The cells a tab takes for the keys of its bindings: those of the widest.
+fn keys_width(bindings: &[&Binding]) -> u16 {
+    let keys = bindings.iter().map(|binding| keys(binding));
+    keys.map(|keys| size::width(&keys)).max().unwrap_or(0)
+}
+
+/// The cells the widest row of any tab takes: the cursor, the keys and the
+/// action of a binding.
+fn widest_row() -> u16 {
+    let row = |tab: Vec<&Binding>| {
+        let actions = tab
+            .iter()
+            .map(|binding| size::width(binding.action.label()));
+        INDENT + size::width(CURSOR) + keys_width(&tab) + COLUMN_GAP + actions.max().unwrap_or(0)
+    };
+    tabs().map(row).max().unwrap_or(0)
+}
+
+/// What the help says of `action`, in rows of `cells` cells.
+fn said(action: Action, cells: u16) -> Vec<String> {
+    size::wrap(action.description(), cells)
+}
+
+/// The rows the help keeps for what it says of an action, `cells` cells
+/// wide: as many as the longest of them takes.
+fn said_rows(cells: u16) -> u16 {
+    let rows = tabs()
+        .flatten()
+        .map(|binding| said(binding.action, cells).len());
+    u16::try_from(rows.max().unwrap_or(0)).unwrap_or(u16::MAX)
 }
 
 impl StatefulWidget for HelpWidget {
     type State = HelpWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let help_block = Block::default()
-            .title("Help")
-            .borders(Borders::ALL)
-            .title_bottom("← →: navigate tabs")
-            .style(state.theme.style());
+        let theme = self.theme;
+        let terminals = format!("{}: {MARK_TEXT}", keymap::MARK_TEXT);
+        let help_block = overlay(Action::OpenHelp.label(), theme).title_bottom(note_line(
+            terminals,
+            Tone::Muted,
+            theme,
+        ));
+        let inner = help_block.inner(area);
+        let [said_area, filter_area, listed] = Layout::vertical([
+            Constraint::Length(said_rows(inner.width)),
+            Constraint::Length(FILTER),
+            Constraint::Min(0),
+        ])
+        .areas(inner);
 
-        let help_page = match state.current_tab {
-            HelpWidgetTab::General => &GENERAL,
-            HelpWidgetTab::Room => &ROOM,
-            HelpWidgetTab::Database => &DATABASE,
-            HelpWidgetTab::Chat => &CHAT,
-            HelpWidgetTab::Recently => &RECENTLY,
-            HelpWidgetTab::Playlist => &PLAYLIST,
-            HelpWidgetTab::Media => &MEDIA,
-            HelpWidgetTab::BrowserSearch => &BROWSER_SEARCH,
-            HelpWidgetTab::PlaylistSearch => &PLAYLIST_SEARCH,
-            HelpWidgetTab::Login => &LOGIN,
-            HelpWidgetTab::Settings => &SETTINGS,
-            HelpWidgetTab::PlaylistBrowser => &PLAYLISTBROWSER,
-        };
+        let bindings = state.bindings();
+        // what the action under the cursor does
+        let description = bindings
+            .get(state.selected())
+            .map(|binding| said(binding.action, inner.width))
+            .unwrap_or_default();
+        let description = Text::from_iter(description).style(theme.base());
 
-        let description = Paragraph::new(help_page.description.as_str()).style(state.theme.style());
-        let layout = Layout::default()
-            .constraints([Constraint::Length(1), Constraint::Min(3)].as_ref())
-            .horizontal_margin(1)
-            .vertical_margin(1)
-            .split(area);
-
-        let width_col1 = 35;
-        let width_col2 = 25;
-        let max_width = width_col1 + width_col2;
-
-        let table_layout = Layout::horizontal([Constraint::Length(max_width), Constraint::Min(0)])
-            .split(layout[1]);
-
-        let rows = help_page.items.iter().map(|line| {
-            let items = line.iter().map(|r| Cell::from(r.clone()));
-            Row::new(items)
+        let keys_width = keys_width(&bindings);
+        let filtered = state.filtered().is_some();
+        // found by the filter, a binding says the tab it is listed on
+        let rows = bindings.iter().map(|binding| {
+            let mut cells = vec![Line::raw(keys(binding)), Line::raw(binding.action.label())];
+            if filtered {
+                let tab = binding.context.listed_on().title();
+                cells.push(Line::styled(tab, theme.tone(Tone::Muted)));
+            }
+            Row::new(cells)
         });
 
-        let widths = [
-            Constraint::Length(width_col1),
-            Constraint::Length(width_col2),
-        ];
-        let header = Row::new(vec!["Description", "Control"]).style(state.theme.style());
+        let (title, note) = match filtered {
+            true => (Action::FilterHelp.label(), bindings.len().to_string()),
+            false => {
+                let tabs = Context::tabs().count();
+                let tab = Context::tabs()
+                    .position(|tab| tab == state.tab)
+                    .unwrap_or(0)
+                    + 1;
+                (state.tab.title(), format!("{tab}/{tabs}"))
+            }
+        };
+        // the tab of a found binding is a column only while it is filtered
+        let widths = match filtered {
+            true => vec![
+                Constraint::Length(keys_width),
+                Constraint::Min(0),
+                Constraint::Min(0),
+            ],
+            false => vec![Constraint::Length(keys_width), Constraint::Min(0)],
+        };
+        let block = rule(note, theme)
+            .title(Line::styled(title, theme.base()))
+            .padding(Padding::left(INDENT));
         let table = Table::new(rows, widths)
-            .header(header)
-            .block(
-                Block::default()
-                    .title(state.current_tab.to_string())
-                    .borders(Borders::TOP)
-                    .padding(Padding::new(1, 0, 0, 1)),
-            )
-            .style(state.theme.style());
-
-        let empty_space = Block::default()
-            .borders(Borders::TOP)
-            .style(state.theme.style());
+            .column_spacing(COLUMN_GAP)
+            .block(block.clone())
+            .style(theme.base())
+            .row_highlight_style(theme.cursor())
+            .highlight_symbol(CURSOR);
 
         help_block.render(area, buf);
-        description.render(layout[0], buf);
-        Widget::render(table, table_layout[0], buf);
-        empty_space.render(table_layout[1], buf);
+        description.render(said_area, buf);
+        let filtering = state.filtering;
+        match filtering || state.filtered().is_some() {
+            true => state
+                .filter
+                .render(filter_area, buf, theme, TextField::HelpFilter, filtering),
+            // the key that types into it, before what to type
+            false => {
+                let key = keymap::bindings(Context::Help)
+                    .find(|binding| binding.action == Action::FilterHelp)
+                    .map(|binding| binding.key_names(KEYS))
+                    .unwrap_or_default();
+                let placeholder = TextField::HelpFilter.placeholder();
+                Line::styled(format!(" {key} {placeholder}"), theme.tone(Tone::Muted))
+                    .render(filter_area, buf);
+            }
+        }
+        state.filter_area = filter_area;
+        state.tab_area = listed.rows().next().unwrap_or_default();
+        let inside = block.inner(listed);
+        if bindings.is_empty() {
+            let (note, tone) = nothing_listed(Listed::Found);
+            block.render(listed, buf);
+            Line::styled(note, theme.tone(tone)).render(inside, buf);
+        } else {
+            StatefulWidget::render(table, listed, buf, &mut state.table);
+        }
+        let heights = iter::repeat_n(1, bindings.len());
+        state.drawn = Drawn::new(inside, state.table.offset(), heights);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tabs_turn_in_a_circle() {
+        let mut help = HelpWidgetState::new();
+        let first = help.tab;
+        help.previous_tab();
+        assert_eq!(Some(help.tab), Context::tabs().last());
+        help.next_tab();
+        assert_eq!(help.tab, first);
+
+        let tabs = Context::tabs().count();
+        for _ in 0..tabs {
+            help.next_tab();
+        }
+        assert_eq!(help.tab, first);
+    }
+
+    #[test]
+    fn a_part_of_a_context_is_shown_on_its_tab() {
+        let mut help = HelpWidgetState::new();
+        help.show(Context::SettingsTheme);
+        assert_eq!(help.tab, Context::Settings);
+        let listed = |action| help.bindings().iter().any(|b| b.action == action);
+        // what the settings bind, what their fields bind, and the fields
+        // that are typed
+        assert!(listed(Action::RestoreDefaults));
+        assert!(listed(Action::ChooseTheme));
+        assert!(listed(Action::SetRelay));
+    }
+
+    #[test]
+    fn the_cursor_stays_on_the_bindings() {
+        let mut help = HelpWidgetState::new();
+        help.up();
+        assert_eq!(help.selected(), 0);
+        help.last();
+        assert_eq!(help.selected(), help.bindings().len() - 1);
+        help.page_down();
+        assert_eq!(help.selected(), help.bindings().len() - 1);
+        help.first();
+        help.down();
+        assert_eq!(help.selected(), 1);
     }
 }

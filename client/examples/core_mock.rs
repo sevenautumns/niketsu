@@ -6,44 +6,53 @@ use std::time::Duration;
 use chrono::Local;
 use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::room::UserList;
+use niketsu_core::room::{History, UserList};
 use niketsu_core::ui::{
-    MessageLevel, MessageSource, PlayerMessageInner, UserChange, UserInterfaceEvent,
-    UserInterfaceTrait,
+    MessageLevel, MessageSource, PlayerMessageInner, PlaylistStep, RoomStatus, UserChange,
+    UserInterfaceEvent, UserInterfaceTrait,
 };
 use niketsu_core::user::UserStatus;
 use tracing::info;
+
+/// The room the mock's user hosts, and the others join one by one.
+const ROOM: &str = "mock";
 
 pub struct CoreMock<T: UserInterfaceTrait> {
     ui: T,
     file_database_status: f32,
     file_database: FileStore,
     playlist: Playlist,
+    history: History,
     user_list: UserList,
     user_change: UserChange,
 }
 
 impl<T: UserInterfaceTrait> CoreMock<T> {
     pub fn new(ui: T) -> Self {
-        let mut mock = Self {
+        let me = UserStatus {
+            name: "ThisUser".into(),
+            hosts: true,
+            ..Default::default()
+        };
+        Self {
             ui,
             file_database_status: 0.0,
             file_database: FileStore::default(),
             playlist: Default::default(),
-            user_list: Default::default(),
+            history: History::default(),
+            user_list: UserList::new(ROOM.into(), [me]),
             user_change: UserChange {
                 name: arcstr::literal!("ThisUser"),
                 ready: false,
             },
-        };
-        mock.user_list.insert(UserStatus {
-            name: "ThisUser".into(),
-            ..Default::default()
-        });
-        mock
+        }
     }
 
     pub async fn run(mut self) {
+        self.ui.room_status(RoomStatus::InRoom {
+            name: ROOM.into(),
+            hosting: true,
+        });
         let mut i = 0;
         loop {
             tokio::select! {
@@ -61,12 +70,27 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
         info!(?event, "Received Event from UI");
         match event {
             UserInterfaceEvent::PlaylistChange(p) => {
+                self.history.record(&p.playlist);
                 self.playlist = p.playlist;
             }
-            UserInterfaceEvent::UserChange(u) => {
-                self.user_change.name = u.name;
-                self.user_change.ready = u.ready;
+            UserInterfaceEvent::PlaylistStep(step) => {
+                let stepped = match step {
+                    PlaylistStep::Undo => self.history.undo(),
+                    PlaylistStep::Redo => self.history.redo(),
+                };
+                if let Some(playlist) = stepped {
+                    self.playlist = playlist.clone();
+                }
+                self.ui.playlist(self.playlist.clone());
             }
+            UserInterfaceEvent::Join(join) => self.change_me(UserChange {
+                name: join.username,
+                ready: self.user_change.ready,
+            }),
+            UserInterfaceEvent::ReadyChange(change) => self.change_me(UserChange {
+                name: self.user_change.name.clone(),
+                ready: change.ready,
+            }),
             UserInterfaceEvent::UserMessage(m) => self.ui.player_message(
                 PlayerMessageInner {
                     message: m.message,
@@ -80,10 +104,31 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
         }
     }
 
+    /// This user is renamed or set ready: their row of the room as well,
+    /// which is the one under their former name.
+    fn change_me(&mut self, change: UserChange) {
+        let former = std::mem::replace(&mut self.user_change, change);
+        let me = &self.user_change;
+        let users = self
+            .user_list
+            .iter()
+            .map(|user| match user.name == former.name {
+                true => UserStatus {
+                    name: me.name.clone(),
+                    ready: me.ready,
+                    ..user.clone()
+                },
+                false => user.clone(),
+            });
+        let room = self.user_list.get_room_name().clone();
+        self.user_list = UserList::new(room, users.collect::<Vec<_>>());
+    }
+
     fn send_changes(&mut self) {
         self.ui.file_database_status(self.file_database_status);
         self.ui.file_database(self.file_database.clone());
         self.ui.playlist(self.playlist.clone());
+        self.ui.playlist_steps(self.history.steps());
         self.ui.user_list(self.user_list.clone());
         self.ui.user_update(self.user_change.clone());
         self.send_player_message();
@@ -120,15 +165,16 @@ impl<T: UserInterfaceTrait> CoreMock<T> {
             .iter()
             .cloned()
             .chain(std::iter::once(FileEntry::new(
-                format!("file{i}"),
-                PathBuf::from(format!("/folder/file{i}")),
+                format!("file{i}.mkv"),
+                PathBuf::from(format!("/folder/file{i}.mkv")),
                 None,
             )));
         self.file_database = FileStore::from_iter(iter);
     }
 
     fn change_playlist(&mut self, i: usize) {
-        self.playlist.push(Video::from(format!("file{i}").as_str()));
+        self.playlist
+            .push(Video::from(format!("file{i}.mkv").as_str()));
     }
 
     fn change_user_list(&mut self, i: usize) {

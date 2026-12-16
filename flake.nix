@@ -58,6 +58,7 @@
             wayland
             wayland-protocols
             libxkbcommon
+            dbus
           ];
         commonLibraries = with pkgs; [
           mpv-unwrapped
@@ -93,10 +94,26 @@
             nativeBuildInputs = with pkgs; [
               cmake
               pkg-config
+              makeWrapper
               rustPlatform.bindgenHook
             ];
-            buildInputs = with pkgs; [ yt-dlp ] ++ libraries;
+            buildInputs = libraries;
             C_INCLUDE_PATH = "$C_INCLUDE_PATH:${pkgs.mpv}/include";
+            # the window asks the desktop portal for a folder through
+            # libdbus, which rfd loads at run time: the binary finds it
+            # itself, not only by way of mpv's pulseaudio. Last, the wrapper
+            # gives mpv a yt-dlp for web streams, behind the user's own, which
+            # may be newer
+            overrideMain = old: {
+              postFixup =
+                (old.postFixup or "")
+                + lib.optionalString isLinux ''
+                  patchelf --add-rpath ${lib.makeLibraryPath [ pkgs.dbus ]} $out/bin/niketsu
+                ''
+                + ''
+                  wrapProgram $out/bin/niketsu --suffix PATH : ${lib.makeBinPath [ pkgs.yt-dlp ]}
+                '';
+            };
           };
           niketsu-client-windows = naersk-lib.buildPackage rec {
             name = "niketsu";
@@ -142,18 +159,23 @@
         devShells.default = pkgs.mkShell {
           inputsFrom = [ packages.niketsu-client ];
           LD_LIBRARY_PATH = lib.optionalString isLinux (lib.makeLibraryPath libraries);
+          # the tests of the iced window lay it out in software, whatever
+          # graphics the machine has
+          ICED_TEST_BACKEND = "tiny-skia";
           nativeBuildInputs = with pkgs; [
             rust-toolchain
             cargo-audit
             cargo-outdated
             cargo-udeps
             cargo-nextest
+            cargo-insta
             cargo-tarpaulin
             cargo-watch
             treefmt
             nixfmt
             mdbook
             yt-dlp
+            jujutsu
           ];
         };
         checks = {

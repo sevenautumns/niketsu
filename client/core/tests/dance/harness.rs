@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -22,7 +22,7 @@ use niketsu_core::player::{
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
-    MessageSource, PlayerMessage, UserChange, UserInterfaceEvent, UserInterfaceTrait,
+    MessageSource, PlayerMessage, RoomStatus, UserChange, UserInterfaceEvent, UserInterfaceTrait,
 };
 use niketsu_core::video_provider::{VideoProviderEvent, VideoProviderTrait};
 use niketsu_core::{CoreModel, EventHandler, SavedPlaylistLoader};
@@ -239,14 +239,26 @@ impl MediaPlayerTrait for FakePlayer {
 pub struct UiState {
     pub playlist: Playlist,
     pub playing_video: Option<Video>,
+    pub playlist_steps: niketsu_core::room::HistorySteps,
     pub video_share: bool,
-    pub is_host: bool,
+    pub room: RoomStatus,
     pub users: UserList,
     /// The chat lines about what users did in the room, in order.
     pub actions: Vec<String>,
 }
 
 impl UiState {
+    /// Whether the user is shown a room they host.
+    pub fn hosting(&self) -> bool {
+        matches!(self.room, RoomStatus::InRoom { hosting: true, .. })
+    }
+
+    /// The names of the users shown as the room's host.
+    pub fn host_names(&self) -> Vec<String> {
+        let hosts = self.users.iter().filter(|u| u.hosts);
+        hosts.map(|u| u.name.to_string()).collect()
+    }
+
     /// The user list as shown, name and ready flag per user.
     pub fn user_names(&self) -> Vec<(String, bool)> {
         self.users
@@ -265,7 +277,7 @@ impl UiHandle {
     }
 
     /// Mirrors the optimistic local set the real `UiModel` performs for
-    /// its own edits (e.g. `change_playlist`) before the event reaches
+    /// its own edits (e.g. `add_videos`) before the event reaches
     /// the core.
     pub fn set(&self, f: impl FnOnce(&mut UiState)) {
         f(&mut self.0.lock().unwrap())
@@ -295,12 +307,16 @@ impl UserInterfaceTrait for FakeUi {
         self.0.lock().unwrap().playing_video = video;
     }
 
+    fn playlist_steps(&mut self, steps: niketsu_core::room::HistorySteps) {
+        self.0.lock().unwrap().playlist_steps = steps;
+    }
+
     fn user_list(&mut self, user_list: UserList) {
         self.0.lock().unwrap().users = user_list;
     }
     fn user_update(&mut self, _user: UserChange) {}
     fn player_message(&mut self, msg: PlayerMessage) {
-        if let MessageSource::UserAction(_) = msg.source {
+        if let MessageSource::UserAction(_) | MessageSource::Playback(_) = msg.source {
             self.0.lock().unwrap().actions.push(msg.message.clone());
         }
     }
@@ -311,9 +327,11 @@ impl UserInterfaceTrait for FakeUi {
         self.0.lock().unwrap().video_share = video_share;
     }
 
-    fn is_host(&mut self, is_host: bool) {
-        self.0.lock().unwrap().is_host = is_host;
+    fn room_status(&mut self, status: RoomStatus) {
+        self.0.lock().unwrap().room = status;
     }
+
+    fn config(&mut self, _config: Config) {}
 
     async fn event(&mut self) -> UserInterfaceEvent {
         std::future::pending().await
@@ -366,9 +384,10 @@ struct FakeDatabase {
 }
 
 impl FakeDatabase {
-    fn new(files: &[&str]) -> Self {
+    fn new(files: &[impl AsRef<str>]) -> Self {
         let entries: Vec<_> = files
             .iter()
+            .map(AsRef::as_ref)
             .map(|name| FileEntry::new(name.to_string(), format!("/{name}").into(), None))
             .collect();
         let store = FileStore::from_iter(entries.clone());
@@ -378,20 +397,11 @@ impl FakeDatabase {
 
 #[async_trait]
 impl FileDatabaseTrait for FakeDatabase {
-    /// The file at `path` is one the database knows from now on.
-    fn add_path(&mut self, path: PathBuf) {
-        let name = path.file_name().unwrap().to_str().unwrap().to_string();
-        self.entries.push(FileEntry::new(name, path, None));
-        self.store = FileStore::from_iter(self.entries.clone());
-    }
-
-    fn del_path(&mut self, _path: &Path) {}
-    fn clear_paths(&mut self) {}
-
     fn get_paths(&self) -> Vec<PathBuf> {
         vec![]
     }
 
+    fn change_paths(&mut self, _paths: Vec<PathBuf>) {}
     fn start_update(&mut self) {}
     fn stop_update(&mut self) {}
 
@@ -511,6 +521,7 @@ impl Peer {
             // what earlier runs saved
             .saved_playlist(saved)
             .save_playlist(|_, _| {})
+            .save_config(|_| Ok(()))
             .build();
         Self {
             model: core.model,
@@ -531,7 +542,7 @@ impl Peer {
     /// The name this peer currently goes by, which the host may have
     /// forced.
     pub fn name(&self) -> ArcStr {
-        self.model.config.username.clone()
+        self.model.name()
     }
 
     /// A core that is in no room, with nothing saved for any.
@@ -578,10 +589,14 @@ impl Peer {
         self.model.state.playlist.clone()
     }
 
-    /// The peer's file database finds the file `name`.
+    /// The peer's file database finds the file `name`: a fake that knows
+    /// the files it knew and that one takes its place.
     pub fn find_file(&mut self, name: &str) {
-        self.model.database.add_path(format!("/{name}").into());
-        self.act(UpdateComplete);
+        let known = self.model.database.all_files().iter();
+        let mut names: Vec<String> = known.map(|file| file.file_name().into()).collect();
+        names.push(name.into());
+        self.model.database = Box::new(FakeDatabase::new(&names));
+        self.act(UpdateComplete { scanned: true });
     }
 
     /// Whether this peer has `video` itself, to play it from.
@@ -697,7 +712,7 @@ impl Room {
         self.peers.push(peer);
         if index == 0 {
             self.host = index;
-            self.deliver(index, ConnectedMsg { is_host: true });
+            self.connect_host();
         } else {
             self.connect_client(index);
         }
@@ -709,7 +724,15 @@ impl Room {
     /// core learns of the member from its status.
     fn connect_client(&mut self, index: usize) {
         self.links.insert(index, Link::default());
-        self.deliver(index, ConnectedMsg { is_host: false });
+        let host = self.peers[self.host].id;
+        self.deliver(index, ConnectedMsg { host });
+    }
+
+    /// The host's communicator reports the session of the room it hosts,
+    /// under its own peer.
+    fn connect_host(&mut self) {
+        let host = self.peers[self.host].id;
+        self.deliver(self.host, ConnectedMsg { host });
     }
 
     fn index_of(&self, id: &PeerId) -> Option<usize> {
@@ -732,7 +755,7 @@ impl Room {
                 self.end_session(index);
             }
         }
-        self.deliver(target, ConnectedMsg { is_host: true });
+        self.connect_host();
         for index in 0..self.peers.len() {
             if index != target && self.peers[index].online {
                 self.connect_client(index);

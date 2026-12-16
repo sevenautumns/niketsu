@@ -1,37 +1,18 @@
-use enum_dispatch::enum_dispatch;
+//! What the chat is told that an [`Action`](niketsu_core::ui::Action)
+//! cannot say: what is typed, and how far the lines are scrolled.
+
 use iced::Task;
 use iced::widget::scrollable::RelativeOffset;
-use niketsu_core::ui::UiModel;
 
-use super::ChatWidgetState;
 use crate::message::{Message, MessageHandler};
 use crate::view::ViewModel;
-
-#[enum_dispatch]
-pub trait ChatWidgetMessageTrait {
-    fn handle(self, state: &mut ChatWidgetState, model: &UiModel) -> Task<Message>;
-}
-
-#[enum_dispatch(ChatWidgetMessageTrait)]
-#[derive(Debug, Clone)]
-pub enum ChatWidgetMessage {
-    ScrollMessages,
-    MessageInput,
-    SendMessage,
-}
-
-impl MessageHandler for ChatWidgetMessage {
-    fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        ChatWidgetMessageTrait::handle(self, &mut model.chat_widget_state, &model.model)
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct ScrollMessages(pub RelativeOffset);
 
-impl ChatWidgetMessageTrait for ScrollMessages {
-    fn handle(self, state: &mut ChatWidgetState, _: &UiModel) -> Task<Message> {
-        state.offset = self.0;
+impl MessageHandler for ScrollMessages {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.chat_widget_state.offset = self.0;
         Task::none()
     }
 }
@@ -39,24 +20,9 @@ impl ChatWidgetMessageTrait for ScrollMessages {
 #[derive(Debug, Clone)]
 pub struct MessageInput(pub String);
 
-impl ChatWidgetMessageTrait for MessageInput {
-    fn handle(self, state: &mut ChatWidgetState, _: &UiModel) -> Task<Message> {
-        state.message = self.0;
-        Task::none()
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct SendMessage;
-
-impl ChatWidgetMessageTrait for SendMessage {
-    fn handle(self, state: &mut ChatWidgetState, model: &UiModel) -> Task<Message> {
-        let message = state.message.clone();
-        if message.is_empty() {
-            return Task::none();
-        }
-        state.message = String::new();
-        model.send_message(message);
+impl MessageHandler for MessageInput {
+    fn handle(self, model: &mut ViewModel) -> Task<Message> {
+        model.chat_widget_state.message = self.0;
         Task::none()
     }
 }

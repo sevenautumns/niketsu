@@ -1,0 +1,43 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Chat─────────────────────────────────────────────────────────────────────┐
+│20:15 alice joined the room                                              │
+│20:15 bob: ready when you are                                            │
+│20:15 alice: one minute, getting tea                                     │
+│20:15 carol: I have only seen the first one, and that was years ago,     │
+│      so do not expect me to remember who anybody is or why they are on  │
+│      that boat                                                          │
+│20:15 bob started playback                                               │
+│20:15 Username changed to alice_synergy                                  │
+│20:15 Nobody in the room shares this video.                              │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+ Space: Menu, ?: Help, Esc: Back
+
+styles, by row and columns
+    0  0..1 fg:Magenta | 1..5 fg:Magenta BOLD | 5..75 fg:Magenta
+    1  0..1 fg:Magenta | 1..28 fg:DarkGray | 74..75 fg:Magenta
+    2  0..1 fg:Magenta | 1..7 fg:DarkGray | 74..75 fg:Magenta
+    3  0..1 fg:Magenta | 1..7 fg:DarkGray | 7..13 BOLD | 74..75 fg:Magenta
+    4  0..1 fg:Magenta | 1..7 fg:DarkGray | 74..75 fg:Magenta
+  5-6  0..1 fg:Magenta | 74..75 fg:Magenta
+    7  0..1 fg:Magenta | 1..74 fg:Magenta bg:237 BOLD | 74..75 fg:Magenta
+    8  0..1 fg:Magenta | 1..7 fg:DarkGray | 7..40 fg:Yellow | 74..75 fg:Magenta
+    9  0..1 fg:Magenta | 1..7 fg:DarkGray | 7..44 fg:Red | 74..75 fg:Magenta
+10-24  0..1 fg:Magenta | 74..75 fg:Magenta
+   25  0..75 fg:Magenta

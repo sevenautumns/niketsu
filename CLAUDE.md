@@ -8,7 +8,7 @@ niketsu — mpv-based video sync between peers over libp2p. Cargo workspace: cli
 
 ## Build / dev environment — Nix
 
-**Everything goes through Nix.** Direnv (`.envrc` → `use flake`) drops you into the dev shell automatically; if direnv isn't active, run `nix develop`. The shell provides the rust toolchain (fenix stable + latest rustfmt), mpv, treefmt, nixfmt, cargo-nextest, cargo-watch, mdbook, yt-dlp, and the Windows cross-toolchain.
+**Everything goes through Nix.** Direnv (`.envrc` → `use flake`) drops you into the dev shell automatically; if direnv isn't active, run `nix develop`. The shell provides the rust toolchain (fenix stable + latest rustfmt), mpv, treefmt, nixfmt, cargo-nextest, cargo-watch, mdbook, yt-dlp, jj, and the Windows cross-toolchain.
 
 **Do not suggest `rustup`, `brew install mpv`, `apt install ...`, or any host-level installs.** If a tool is missing, the answer is to add it to the flake's `devShells.default` or to enter the shell.
 
@@ -19,6 +19,7 @@ cargo build --release                      # everything
 cargo build --release --bin niketsu        # client only
 cargo build --release --bin niketsu-relay
 cargo nextest run                          # tests (CI uses nextest)
+cargo insta review                         # look at and accept changed TUI screen snapshots
 treefmt                                    # rustfmt + nixfmt across the tree — use this instead of `cargo fmt`
 nix build .#niketsu-client
 nix build .#niketsu-relay
@@ -60,12 +61,36 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 - **The room travels on one stream per member** (`client/communicator/src/p2p/stream.rs`, `libp2p-stream`). A client joins by opening it with its member tag; the stream's order is the order of the room's messages, and its end is the one failure signal: the host's core hears the member leave, the client's session ends with `Stop::HostLost`. Nothing is acknowledged or retried. File chunks stay request-response.
 - **Event-loop dispatch via `EventHandler`.** `Core::run_loop` in `client/core/src/lib.rs` is a `tokio::select!` across every subsystem (communicator, player, UI, video_provider, file_database, heartbeat). Each event type implements `EventHandler::handle(&mut CoreModel)` and mutates state + fans out side effects. To add an event: define the struct, impl `EventHandler`, wire it into the matching enum (usually via `enum_dispatch`). Don't create side channels — go through the loop.
 - **Subsystems behind traits in `niketsu-core`.** `CommunicatorTrait`, `MediaPlayerTrait`, `UserInterfaceTrait`, `FileDatabaseTrait`, `VideoProviderTrait`. All are `#[cfg_attr(test, mockall::automock)]`; core tests use the generated `Mock*Trait` types.
+- **Core writes `config.toml`.** A handler changes the config through `CoreModel::commit`, which shows it to the UI (`UiModel.config`) and saves it through the `ConfigSaver` handed to `CoreBuilder`. That field has no default on purpose: a test says where its config goes (`|_| Ok(())`, or a recorder as in `client/core/src/ui/event.rs`), so none writes the real file. The same holds for where a room's playlist is read from and saved to (`saved_playlist`, `save_playlist`). The TUI writes only its theme (`ratatui.toml`), through the `ThemeSaver` its `App` is handed, which a test replaces the same way. The iced window writes only what is its own, theme and pane split (`iced.toml`), when either changes, through the `IcedConfigSaver` in its `Flags`. Both front ends read the saved playlists through the `SavedReader` they are handed (`App::with`, `Flags`), as they start and as the list opens; a test hands its own.
 - **`Observed<T>` is the reactive primitive** (`client/core/src/util/observed.rs`): `ArcSwap<T>` + `Notify`. Core writes via `set()`; UIs `await changed()` then read via `get_inner()`. Reach for this before adding ad-hoc channels or `RwLock` for UI-visible state.
 - **UI → core is mpsc-only.** UIs emit `UserInterfaceEvent`s through an unbounded channel that `run_loop` drains. The UI never touches `CoreModel` directly.
 - **macOS threading.**
   - Ratatui: mpv needs `NSApplication` on the main thread, so app logic runs on a background thread and main runs the Cocoa loop. See `client/src/main.rs`.
   - Iced: iced/winit already owns the main thread; mpv plays inside that.
 - **Iced is on 0.14.** Overlay layout calls `as_widget_mut()` (not `as_widget()`). Older snippets / model suggestions targeting 0.13 won't compile cleanly — adapt.
+
+## UI design — read before touching `client/ui` or `client/core/src/ui`
+
+**`client/ui/DESIGN.md` is the standard for both front ends. Consistency between iced and ratatui outranks any local improvement.** Read it before adding or changing anything a user can see. Both front ends meet it: a gap would be a "no" in the table of its §3, and there is none.
+
+The rules that most often get broken:
+
+- **Decide it once, in core.** Words, what an action does, where an added video lands, what gets saved, how a chat line reads. A UI crate only draws and binds input. No user-visible string literal, no playlist or config edit, in `client/ui/*`.
+- **Both UIs or neither.** A new capability goes into the core-set table (DESIGN.md §3) and is answered in both UIs in the same change, or the table records the gap.
+- **A feature is a module** (DESIGN.md §9). One module of core holds its state, rules, words and tests; each front end has one file that draws it and binds its input; gluing it in is rows of the existing tables and one call. The folder browser is the example (core `ui/folders.rs`, iced `widget/browse.rs`, the TUI's `widget/media`).
+- **Use the vocabulary** (DESIGN.md §4): Library, not database; Join room, not login/connect; and so on.
+- **Colour by `Tone`, sizes by token.** No literal colour and no numeric literal in a view.
+- **Saving is implicit and core's job.** No save button; no UI writes `config.toml`.
+- **Added videos go after the selected playlist entry**, at the end when nothing is selected.
+- **Several rows are selected through `niketsu_core::ui::Selection`**: a cursor and the rows taken in with it, positions only. A list of either UI keeps one in place of a cursor of its own, so that what moving the cursor does to a selection is decided once.
+- **The normal state shows no badge**; a button is named by its verb, not by the current state.
+- **A key of the TUI is a row in its keymap** (`client/ui/ratatui/src/keymap.rs`), answered in `RatatuiView::perform`. Footer, help, menu and command line are written from that table; no other file names a key.
+- **A control of iced sends its `Action` as its message**, answered in `ViewModel::perform` (`client/ui/iced/src/perform.rs`), one match without a wildcard like the TUI's. Another message exists only for what an action cannot carry: typed text, a clicked row, where a video was dropped. All are handled through the one `MessageHandler`.
+- **A key of iced is a row in its table of shortcuts** (`client/ui/iced/src/shortcuts.rs`), which also lists every action the window offers and what the mouse does to a row. A key press is looked up in it and the help is written from it; no other file names a key.
+
+Four checks hold this up. The TUI's screens are snapshots (`client/ui/ratatui/src/view/tests.rs`, `insta`): a change to a screen fails until its snapshot is reviewed and committed. `client/core/tests/vocabulary.rs` fails on a string, or a doc comment `niketsu --help` is written from, that says a word of DESIGN.md §4's "Never say" column or of the further words of §8; it excuses no file. Each UI crate has a `clippy.toml` that bans literal colours, and in iced the button styles that show a state: only `theme.rs` (TUI) and `styling.rs` (iced) name one. The iced window is tested without a window (`client/ui/iced/src/tests.rs`, `iced_test`): a click or a key goes into its laid-out view, and the test reads what core is asked for. That checks what the window does and says, not how it looks.
+
+To look at the TUI without mpv or a relay: `cargo run -p niketsu --no-default-features --features ratatui --example ratatui` (mock core). Set `XDG_CONFIG_HOME` to a scratch directory first — the UI writes its theme there. The iced window runs on the same mock core with `--features iced --example iced`, and on a scene that holds still with `--example iced_scene` (`SCENE=room|sharing|stream|alone|start`); it writes `iced.toml` there when its theme or its split changes. `--features ratatui --example ratatui_scene` shows the TUI on the same scene, from the one module both take it from (`client/examples/scene/mod.rs`); the book's screenshots are taken from the two. Inside tmux, set it in the session's own command (`tmux new-session -d … "env XDG_CONFIG_HOME=… cargo run …"`): a tmux server that is already running does not pass on the environment of the shell that asks for the session.
 
 ## Code style
 
@@ -75,4 +100,4 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 
 ## Runtime config
 
-`Config::load_or_default()` (`client/core/src/config.rs`) reads `~/.config/niketsu/config.toml` (or platform equivalent). Fields: `username`, `media_dirs`, `relay`, `port`, `room`, `password`, `auto_connect`, `auto_share`. Default relay is `autumnal.de:7766`.
+`Config::load_or_default()` (`client/core/src/config.rs`) reads `~/.config/niketsu/config.toml` (or platform equivalent). Fields: `username`, `media_dirs`, `relay`, `port`, `room`, `password`, `auto_connect`, `auto_share`. Default relay is `autumnal.de:7766`. `--auto-connect` on the command line holds for the run (`Config::join_this_run`, never written); ask `Config::joins_on_start()` whether niketsu joins as it starts.

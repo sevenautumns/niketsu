@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -8,7 +8,7 @@ use tokio::task::JoinSet;
 use tracing::warn;
 
 use super::UpdateProgressTracker;
-use crate::file_database::FileEntry;
+use crate::file_database::{FileEntry, is_playable};
 
 pub const MAX_CONCURRENT_CRAWLER: usize = 100;
 
@@ -119,7 +119,11 @@ impl FileDatabaseUpdater {
     }
 
     async fn insert_file(&mut self, file: DirEntry) {
-        let name = file.file_name().to_string_lossy().into();
+        let name = file.file_name();
+        if !is_playable(Path::new(&name)) {
+            return;
+        }
+        let name = name.to_string_lossy().into();
         let path = file.path();
         let modified = file
             .metadata()
@@ -143,7 +147,6 @@ impl FileDatabaseUpdater {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
-    use std::path::Path;
     use std::time::Duration;
 
     use tempfile::TempDir;
@@ -178,6 +181,19 @@ mod tests {
         std::fs::create_dir_all(root.path().join("empty/dir")).unwrap();
 
         assert_eq!(crawl(root.path(), MAX_CONCURRENT_CRAWLER).await, files);
+    }
+
+    #[tokio::test]
+    async fn finds_only_what_mpv_plays_whatever_the_case_of_its_name() {
+        let root = TempDir::new().unwrap();
+        let [video, shouted, audio] =
+            ["a.mkv", "b.MP4", "c.flac"].map(|name| touch(root.path(), Path::new(name)));
+        for name in ["d.srt", "e.nfo", "f", ".mkv"] {
+            touch(root.path(), Path::new(name));
+        }
+
+        let found = crawl(root.path(), MAX_CONCURRENT_CRAWLER).await;
+        assert_eq!(found, BTreeSet::from([video, shouted, audio]));
     }
 
     /// A tree deeper and wider than there are crawlers completes: a crawler

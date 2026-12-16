@@ -1,21 +1,18 @@
-use iced::widget::text::Wrapping;
-use iced::widget::{Button, Column, Container, Id, PaneGrid, Row, Scrollable, Text, pane_grid};
-use iced::{Element, Length};
+use iced::widget::{Column, Container, Id, PaneGrid, Row, Scrollable, Text, pane_grid, toggler};
+use iced::{Alignment, Element, Length};
+use niketsu_core::ui::{Action, NAME, Pane, not_in_library_note, sharing_note};
 
-use self::message::{MainMessage, ReadyButton};
 use super::message::Message;
 use super::view::ViewModel;
-use super::widget::playlist::PlaylistWidget;
-use super::widget::{chat, database, file_search, rooms, settings};
-use crate::main_window::message::{RequestButton, ShareButton};
+use super::widget::control::{control, keyed};
+use super::widget::playlist::{self, PlaylistWidget};
+use super::widget::{Heading, chat, database, help, pane, rooms, search, settings};
 use crate::message::PaneResized;
-use crate::styling::ContainerBorder;
+use crate::perform::Place;
+use crate::styling::{self, space as gap, text_size};
 
-pub(super) mod message;
-
-const SPACING: f32 = 5.0;
 /// Extra grabbable space around the pane split, in pixels.
-const RESIZE_LEEWAY: f32 = 10.0;
+const RESIZE_LEEWAY: f32 = gap::M;
 
 /// The two resizable halves of the main window.
 #[derive(Debug, Clone, Copy)]
@@ -33,9 +30,9 @@ pub fn view(view_model: &ViewModel) -> Element<'_, Message> {
             })
         })
         .on_resize(RESIZE_LEEWAY, |event| PaneResized(event).into())
-        .spacing(SPACING),
+        .spacing(gap::S),
     )
-    .padding(SPACING)
+    .padding(gap::S)
     .into()
 }
 
@@ -43,85 +40,81 @@ fn chat_pane(view_model: &ViewModel) -> Element<'_, Message> {
     Column::new()
         .push(
             Row::new()
+                .push(Text::new(NAME).size(text_size::HEADING))
                 .push(settings::open_button())
-                .push(file_search::open_button())
-                .spacing(SPACING),
+                .push(search::searches(view_model.playlist_widget_state.plays()))
+                .push(help::open_button())
+                .spacing(gap::M)
+                .align_y(Alignment::Center)
+                .wrap(),
         )
         .push(chat::view(&view_model.chat_widget_state))
-        .spacing(SPACING)
+        .spacing(gap::S)
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
 }
 
-/// A bottom-row button label: centered, never wrapping to a second
-/// line, so the row keeps a single-line height at any pane width.
-fn button_label(label: &str) -> Text<'_> {
-    Text::new(label)
-        .width(Length::Fill)
-        .align_x(iced::alignment::Horizontal::Center)
-        .wrapping(Wrapping::None)
+/// What the user does about themselves and the playing video: a switch
+/// for being ready, and a button named by what it does for sharing and
+/// for streaming, each disabled while core says there is nothing to share
+/// or to stream. The row breaks where the pane is too narrow for it.
+fn controls(view_model: &ViewModel) -> Element<'_, Message> {
+    let ready = toggler(view_model.user().ready)
+        .label(Action::SetReady.label())
+        .on_toggle(|_| Action::SetReady.into())
+        .style(styling::ready);
+
+    // sharing can always be stopped
+    let (share_action, offered) = match view_model.is_sharing() {
+        true => (Action::StopSharing, true),
+        false => (Action::ShareVideo, view_model.can_share()),
+    };
+    let share = control(share_action, Place::Window).enabled(offered);
+    let stream = control(Action::StreamFromUser, Place::Window).enabled(view_model.can_stream());
+
+    Row::new()
+        .push(keyed(ready, Action::SetReady, Place::Window))
+        .push(share)
+        .push(stream)
+        .spacing(gap::M)
+        .align_y(Alignment::Center)
+        .wrap()
+        .into()
 }
 
 fn controls_pane(view_model: &ViewModel) -> Element<'_, Message> {
-    let ready_btn = match view_model.user().ready {
-        true => Button::new(button_label("Ready")).style(iced::widget::button::success),
-        false => Button::new(button_label("Not Ready")).style(iced::widget::button::danger),
-    }
-    .clip(true)
-    .on_press(MainMessage::from(ReadyButton).into());
-
-    let share_btn = match view_model.is_sharing() {
-        true => Button::new(button_label("sharing")).style(iced::widget::button::success),
-        false => Button::new(button_label("Not sharing")).style(iced::widget::button::danger),
-    }
-    .clip(true)
-    .on_press(MainMessage::from(ShareButton).into());
-
-    let request_btn = Button::new(button_label("Request"))
-        .clip(true)
-        .on_press(MainMessage::from(RequestButton).into());
+    let playlist = &view_model.playlist_widget_state;
+    let heading = Heading::new(Pane::Playlist.title())
+        .count(playlist.rows().len())
+        .note(not_in_library_note(playlist.rows()))
+        .note(sharing_note(view_model.is_sharing()));
+    // the steps along the playlist's history stand above it; what finds a
+    // video in it is among the searches
+    let steps = view_model.playlist_steps();
+    let step = |action: Action, offered: bool| control(action, Place::Window).enabled(offered);
+    let find = Row::new()
+        .push(step(Action::UndoPlaylistChange, steps.undo))
+        .push(step(Action::RedoPlaylistChange, steps.redo))
+        .spacing(gap::S)
+        .wrap();
+    // the scrollbar stands beside the rows, not over their notes
+    let videos = Scrollable::new(PlaylistWidget::new(playlist))
+        .spacing(gap::XS)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .id(Id::new(playlist::SCROLL));
+    let playlist = pane(
+        heading,
+        Column::new().push(find).push(videos).spacing(gap::S),
+    );
 
     Column::new()
         .push(database::view(&view_model.database_widget_state))
-        .push(
-            Container::new(
-                Column::new()
-                    .push(Text::new(view_model.users_widget_state.room_name()))
-                    .push(rooms::view(
-                        &view_model.users_widget_state,
-                        &view_model.user(),
-                        view_model.is_host(),
-                    ))
-                    .width(Length::Fill)
-                    .height(Length::Fill),
-            )
-            .style(ContainerBorder::theme)
-            .padding(SPACING)
-            .width(Length::Fill)
-            .height(Length::Fill),
-        )
-        .push(
-            Container::new(
-                Scrollable::new(PlaylistWidget::new(
-                    &view_model.playlist_widget_state,
-                    view_model.playing_video(),
-                ))
-                .width(Length::Fill)
-                .id(Id::new("playlist")),
-            )
-            .style(ContainerBorder::theme)
-            .padding(SPACING)
-            .height(Length::Fill),
-        )
-        .push(
-            Row::new()
-                .push(ready_btn.width(Length::FillPortion(4)))
-                .push(share_btn.width(Length::FillPortion(1)))
-                .push(request_btn.width(Length::FillPortion(1)))
-                .spacing(SPACING),
-        )
+        .push(rooms::view(&view_model.users_widget_state))
+        .push(playlist)
+        .push(controls(view_model))
         .width(Length::Fill)
-        .spacing(SPACING)
+        .spacing(gap::S)
         .into()
 }

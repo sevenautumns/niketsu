@@ -1,84 +1,69 @@
-use iced::widget::{Button, Container, ProgressBar, Row, Text, Tooltip};
-use iced::{Element, Length};
-use niketsu_core::file_database::FileStore;
+use std::ops::RangeInclusive;
 
-use self::message::{DatabaseWidgetMessage, StartDbUpdate, StopDbUpdate};
-use crate::TEXT_SIZE;
+use iced::widget::{Container, ProgressBar, Row, Text, space};
+use iced::{Alignment, Element, Length, Padding};
+use niketsu_core::ui::{Action, LibraryStatus, Pane};
+
 use crate::message::Message;
-use crate::styling::{ContainerBorder, FileProgressBar};
+use crate::perform::Place;
+use crate::styling::{self, space as gap, text_size};
+use crate::widget::control::control;
 
-pub mod message;
+/// A scan is counted in percent.
+const PERCENT: RangeInclusive<f32> = 0.0..=100.0;
 
+/// The library in one row, without a frame: what it holds, or how far its
+/// scan is, and the one thing to do about it. Its words stand where those
+/// of the panes below it do.
 pub fn view(state: &DatabaseWidgetState) -> Element<'_, Message> {
-    let finished = 1.0 == state.ratio;
-    let main: Element<_, _> = match finished {
-        true => {
-            let len = state.database.len();
-            Container::new(Text::new(format!("{len} files in database")))
-                .align_x(iced::alignment::Horizontal::Center)
-                .align_y(iced::alignment::Vertical::Center)
-                .style(ContainerBorder::theme)
-                .width(Length::Fill)
-                // Match the progress bar's girth, so the row height is
-                // stable across both states.
-                .height(Length::Fixed(TEXT_SIZE + 16.0))
-                .into()
+    let row = Row::new()
+        .push(Text::new(Pane::Library.title()).size(text_size::HEADING))
+        .push(Text::new(state.status.phrase()))
+        .spacing(gap::M)
+        .align_y(Alignment::Center);
+
+    let (row, action) = match state.status {
+        LibraryStatus::Scanning(percent) => {
+            let bar = ProgressBar::new(PERCENT, f32::from(percent))
+                .girth(text_size::BODY)
+                .style(styling::progress);
+            (row.push(bar), Action::StopScan)
         }
-        false => ProgressBar::new(0.0..=1.0, state.ratio)
-            .style(FileProgressBar::theme(finished))
-            // Text size + 2 times default button padding
-            .girth(Length::Fixed(TEXT_SIZE + 16.0))
-            .into(),
-    };
-
-    let update_msg = match finished {
-        true => StartDbUpdate.into(),
-        false => StopDbUpdate.into(),
-    };
-    let update_btn = match finished {
-        true => Button::new("Update"),
-        false => Button::new("Stop"),
-    }
-    .on_press(update_msg)
-    .style(move |theme, status| {
-        if finished {
-            iced::widget::button::success(theme, status)
-        } else {
-            iced::widget::button::danger(theme, status)
+        LibraryStatus::Ready { .. } => {
+            (row.push(space().width(Length::Fill)), Action::RescanLibrary)
         }
-    });
-
-    let update_text = match finished {
-        true => "Update file database",
-        false => "Stop update of file database",
     };
-    let update_tooltip: Element<_, _> = Tooltip::new(
-        update_btn,
-        update_text,
-        iced::widget::tooltip::Position::Bottom,
-    )
-    .into();
+    // at the top of the window: its hover shows below it
+    let button = control(action, Place::Window).below();
 
-    let base: Element<'_, DatabaseWidgetMessage> = Row::new()
-        .push(main)
-        .push(update_tooltip)
-        .spacing(5.0)
-        .into();
-    base.map(Message::from)
+    Container::new(row.push(button))
+        .padding(Padding::ZERO.left(gap::S + styling::BORDER))
+        .width(Length::Fill)
+        .into()
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct DatabaseWidgetState {
-    database: FileStore,
-    ratio: f32,
+    status: LibraryStatus,
+}
+
+impl Default for DatabaseWidgetState {
+    fn default() -> Self {
+        Self {
+            status: LibraryStatus::Ready { videos: 0 },
+        }
+    }
 }
 
 impl DatabaseWidgetState {
-    pub fn update_file_store(&mut self, store: FileStore) {
-        self.database = store;
+    /// Shows the library as core describes it.
+    pub fn set_status(&mut self, status: LibraryStatus) {
+        self.status = status;
     }
 
-    pub fn update_progress(&mut self, ratio: f32) {
-        self.ratio = ratio;
+    /// Whether the library is being scanned: the button stops the scan,
+    /// and its key with it.
+    pub fn scanning(&self) -> bool {
+        matches!(self.status, LibraryStatus::Scanning(_))
     }
 }

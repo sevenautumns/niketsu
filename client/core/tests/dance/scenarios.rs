@@ -3,13 +3,15 @@
 use std::time::Duration;
 
 use niketsu_core::chunk::SharedFile;
-use niketsu_core::communicator::{DisconnectedMsg, Intent, PeerIntentMsg, RoomStateMsg};
+use niketsu_core::communicator::{
+    ConnectedMsg, DisconnectedMsg, Intent, OutgoingMessage, PeerIntentMsg, RoomStateMsg,
+};
 use niketsu_core::player::{
     PlayerPause, PlayerPositionChange, PlayerSpeedChange, PlayerStart, Source,
 };
 use niketsu_core::playlist::handler::PlaylistHandler;
 use niketsu_core::playlist::{Playlist, Video};
-use niketsu_core::room::RoomName;
+use niketsu_core::room::{HistorySteps, RoomName};
 use niketsu_core::{ui, video_provider};
 
 use crate::harness::{FILE_SIZE, Peer, Room};
@@ -53,8 +55,8 @@ async fn selection_by_one_peer_loads_it_everywhere() {
     let bob = room.join("bob", &["ep1", "ep2"]);
     room.pump();
 
-    assert!(room.peer(alice).ui.state().is_host);
-    assert!(!room.peer(bob).ui.state().is_host);
+    assert!(room.peer(alice).ui.state().hosting());
+    assert!(!room.peer(bob).ui.state().hosting());
 
     room.peer(alice).act(ui::PlaylistChange {
         playlist: Playlist::from_iter(["ep1", "ep2"]),
@@ -85,8 +87,7 @@ async fn the_room_does_not_start_until_everyone_has_loaded() {
     let bob = room.join("bob", &["ep1"]);
     room.pump();
     for who in [alice, bob] {
-        let name = room.peer(who).name();
-        room.peer(who).act(ui::UserChange { name, ready: true });
+        room.peer(who).act(ui::ReadyChange { ready: true });
     }
     room.pump();
 
@@ -324,11 +325,11 @@ async fn two_peers_reaching_the_end_advance_the_playlist_once() {
         assert_eq!(player.video, Some(Video::from("ep2")), "peer {who}");
         assert_eq!(player.position, 40 * SECOND, "peer {who}");
     }
-    let selections = |line: &&String| line.contains("selected");
+    let selections = |line: &&String| line.contains("switched to");
     let actions = room.peer(alice).ui.state().actions;
     assert_eq!(
         actions.iter().filter(selections).collect::<Vec<_>>(),
-        ["alice selected ep1", "alice selected ep2"]
+        ["alice switched to ep1", "alice switched to ep2"]
     );
 }
 
@@ -353,8 +354,8 @@ async fn a_new_host_is_the_position_authority() {
     room.pump();
 
     assert_eq!(room.host_index(), bob);
-    assert!(!room.peer(alice).ui.state().is_host);
-    assert!(room.peer(bob).ui.state().is_host);
+    assert!(!room.peer(alice).ui.state().hosting());
+    assert!(room.peer(bob).ui.state().hosting());
 
     // the room plays by bob's clock now: a drifting alice is corrected
     start(&mut room, bob);
@@ -525,8 +526,7 @@ async fn pause_propagates_and_all_ready_auto_starts() {
 
     // alice readies up again: every user is ready now, so the host
     // publishes an auto-start and both players resume
-    let name = room.peer(alice).name();
-    room.peer(alice).act(ui::UserChange { name, ready: true });
+    room.peer(alice).act(ui::ReadyChange { ready: true });
     room.pump();
     for who in [alice, bob] {
         assert!(
@@ -969,7 +969,7 @@ async fn a_new_host_knows_who_offers_the_video() {
 
     room.rehost(carol);
     room.pump();
-    assert!(room.peer(carol).ui.state().is_host);
+    assert!(room.peer(carol).ui.state().hosting());
     for who in [alice, bob, carol] {
         assert_eq!(offering(&mut room, who), ["bob"], "peer {who}");
     }
@@ -1051,8 +1051,7 @@ async fn the_user_list_follows_joins_ready_changes_and_departures() {
         assert_eq!(room.peer(who).ui.state().user_names(), everyone);
     }
 
-    let name = room.peer(bob).name();
-    room.peer(bob).act(ui::UserChange { name, ready: true });
+    room.peer(bob).act(ui::ReadyChange { ready: true });
     room.pump();
     let bob_ready = users(&[("alice", false), ("bob", true), ("charlie", false)]);
     for who in [alice, bob, charlie] {
@@ -1087,6 +1086,11 @@ async fn the_host_resolves_username_collisions() {
     assert_ne!(renamed, "bob", "the joiner must not keep a taken name");
     assert!(renamed.starts_with("bob_"));
     assert_eq!(room.peer(bob).name(), "bob", "the first bob keeps his name");
+    assert_eq!(
+        room.peer(impostor).model.config.username,
+        "bob",
+        "the name the host gave is not the one the user chose, which is saved"
+    );
 
     let expected = users(&[("alice", false), ("bob", false), (renamed.as_str(), false)]);
     for who in [alice, bob, impostor] {
@@ -1094,13 +1098,16 @@ async fn the_host_resolves_username_collisions() {
     }
 
     // renaming into a taken name is resolved the same way
-    room.peer(bob).act(ui::UserChange {
-        name: "alice".into(),
-        ready: false,
+    let config = room.peer(bob).model.config.clone();
+    room.peer(bob).act(ui::Join {
+        username: "alice".into(),
+        room: config.room,
+        password: config.password,
     });
     room.pump();
     let bob_now = room.peer(bob).name();
     assert!(bob_now.starts_with("alice_"), "got {bob_now}");
+    assert_eq!(room.peer(bob).model.config.username, "alice");
     assert_eq!(room.peer(alice).name(), "alice");
     assert_eq!(room.peer(alice).ui.state().users.len(), 3);
 }
@@ -1122,8 +1129,7 @@ async fn a_client_readying_up_last_auto_starts_the_room() {
     });
     room.pump();
 
-    let name = room.peer(alice).name();
-    room.peer(alice).act(ui::UserChange { name, ready: true });
+    room.peer(alice).act(ui::ReadyChange { ready: true });
     room.pump();
     for who in [alice, bob] {
         assert!(
@@ -1132,8 +1138,7 @@ async fn a_client_readying_up_last_auto_starts_the_room() {
         );
     }
 
-    let name = room.peer(bob).name();
-    room.peer(bob).act(ui::UserChange { name, ready: true });
+    room.peer(bob).act(ui::ReadyChange { ready: true });
     room.pump();
     for who in [alice, bob] {
         assert!(
@@ -1617,7 +1622,7 @@ async fn a_fresh_host_tells_its_chat_what_it_restored() {
     room.pump();
     assert_eq!(
         room.peer(alice).ui.state().actions,
-        ["alice changed playlist", "alice selected ep2"]
+        ["alice changed playlist", "alice switched to ep2"]
     );
 
     let mut room = Room::new();
@@ -1642,7 +1647,7 @@ async fn every_peer_sees_an_action_line_once_the_actor_included() {
         video: Video::from("ep1"),
     });
     room.pump();
-    let expected = ["alice changed playlist", "bob selected ep1"];
+    let expected = ["alice changed playlist", "bob switched to ep1"];
     for who in [alice, bob, charlie] {
         assert_eq!(room.peer(who).ui.state().actions, expected);
     }
@@ -1659,7 +1664,7 @@ async fn every_peer_sees_an_action_line_once_the_actor_included() {
 
     let expected = [
         "alice changed playlist",
-        "bob selected ep1",
+        "bob switched to ep1",
         "bob started playback",
         "alice changed playback speed to 1.5",
     ];
@@ -1992,8 +1997,8 @@ async fn one_clients_intents_reach_the_host_in_the_order_sent() {
         assert_eq!(
             peer.ui.state().actions[before..],
             [
-                "bob seeked to 100s",
-                "bob seeked to 200s",
+                "bob jumped to 1:40",
+                "bob jumped to 3:20",
                 "bob paused playback"
             ],
             "peer {who}"
@@ -2159,11 +2164,239 @@ async fn a_core_in_no_room_selects_plays_and_seeks_locally() {
         alice.ui.state().actions,
         [
             "alice changed playlist",
-            "alice selected ep1",
+            "alice switched to ep1",
             "alice started playback",
-            "alice seeked to 300s",
-            "alice selected ep2",
+            "alice jumped to 5:00",
+            "alice switched to ep2",
             "alice started playback",
         ]
     );
+}
+
+/// A user is shown the room they are in and whether they host it, and that
+/// they are in none before they join and after their session ended.
+#[tokio::test(start_paused = true)]
+async fn a_user_is_shown_the_room_they_are_in() {
+    let in_room = |hosting| ui::RoomStatus::InRoom {
+        name: RoomName::from("dance"),
+        hosting,
+    };
+    let alone = Peer::in_no_room("alice", &[]);
+    assert_eq!(alone.ui.state().room, ui::RoomStatus::NotInRoom);
+
+    let mut room = Room::new();
+    let alice = room.join("alice", &[]);
+    let bob = room.join("bob", &[]);
+    room.pump();
+    assert_eq!(room.peer(alice).ui.state().room, in_room(true));
+    assert_eq!(room.peer(bob).ui.state().room, in_room(false));
+
+    room.lose_connection(bob);
+    room.pump();
+    assert_eq!(room.peer(bob).ui.state().room, ui::RoomStatus::NotInRoom);
+    assert_eq!(room.peer(alice).ui.state().room, in_room(true));
+
+    room.reconnect(bob);
+    room.pump();
+    assert_eq!(room.peer(bob).ui.state().room, in_room(false));
+
+    room.rehost(bob);
+    room.pump();
+    assert_eq!(room.peer(bob).ui.state().room, in_room(true));
+    assert_eq!(room.peer(alice).ui.state().room, in_room(false));
+}
+
+/// Everyone is shown who hosts the room, on the host's row and on no
+/// other: the host on their own screen, a client on theirs.
+#[tokio::test(start_paused = true)]
+async fn everyone_is_shown_who_hosts_the_room() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &[]);
+    let bob = room.join("bob", &[]);
+    let carol = room.join("carol", &[]);
+    room.pump();
+
+    for who in [alice, bob, carol] {
+        let shown = room.peer(who).ui.state();
+        assert_eq!(shown.user_names().len(), 3, "peer {who}");
+        assert_eq!(shown.host_names(), ["alice"], "peer {who}");
+    }
+}
+
+/// When the room moves to another host, everyone is shown the new host and
+/// no longer the old one, the old host included.
+#[tokio::test(start_paused = true)]
+async fn everyone_is_shown_the_new_host_of_the_room() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &[]);
+    let bob = room.join("bob", &[]);
+    let carol = room.join("carol", &[]);
+    room.pump();
+
+    room.rehost(bob);
+    room.pump();
+
+    for who in [alice, bob, carol] {
+        let shown = room.peer(who).ui.state();
+        assert_eq!(shown.user_names().len(), 3, "peer {who}");
+        assert_eq!(shown.host_names(), ["bob"], "peer {who}");
+    }
+}
+
+/// A user in no room is shown no host: a room of one is hosted by nobody.
+/// The host shows when a session begins and goes when it ends, also while
+/// the user list holds the same one user throughout.
+#[tokio::test(start_paused = true)]
+async fn a_user_in_no_room_is_shown_no_host() {
+    let only_alice = [("alice".to_string(), false)];
+    let mut alice = Peer::in_no_room("alice", &[]);
+    alice.heartbeat();
+    assert_eq!(alice.ui.state().user_names(), only_alice);
+    assert!(alice.ui.state().host_names().is_empty());
+
+    // alice is the first in her room, and hosts it
+    alice.act(ConnectedMsg { host: alice.id });
+    assert_eq!(alice.ui.state().user_names(), only_alice);
+    assert_eq!(alice.ui.state().host_names(), ["alice"]);
+
+    let reason = "the session ended".to_string();
+    alice.act(DisconnectedMsg { reason });
+    assert_eq!(alice.ui.state().user_names(), only_alice);
+    assert!(alice.ui.state().host_names().is_empty());
+
+    // a client that lost its room is shown nobody but itself
+    let mut room = Room::new();
+    let alice = room.join("alice", &[]);
+    let bob = room.join("bob", &[]);
+    room.pump();
+    room.lose_connection(bob);
+    room.pump();
+    assert_eq!(room.peer(bob).ui.state().user_names().len(), 1);
+    assert!(room.peer(bob).ui.state().host_names().is_empty());
+    assert_eq!(room.peer(alice).ui.state().host_names(), ["alice"]);
+}
+
+/// What any user undoes of the playlist is undone for the room, and every
+/// user can redo it.
+#[tokio::test(start_paused = true)]
+async fn an_undo_by_a_client_is_the_rooms_and_everyone_can_redo_it() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &["ep1", "ep2"]);
+    let bob = room.join("bob", &["ep1", "ep2"]);
+    room.pump();
+    room.peer(alice).act(ui::PlaylistChange {
+        playlist: Playlist::from_iter(["ep1"]),
+    });
+    room.pump();
+    room.peer(bob).act(ui::PlaylistChange {
+        playlist: Playlist::from_iter(["ep1", "ep2"]),
+    });
+    room.pump();
+
+    room.peer(bob).act(ui::PlaylistStep::Undo);
+    room.pump();
+
+    let redo = HistorySteps {
+        undo: true,
+        redo: true,
+    };
+    for who in [alice, bob] {
+        let peer = room.peer(who);
+        assert_eq!(peer.playlist(), Playlist::from_iter(["ep1"]));
+        assert_eq!(peer.ui.state().playlist, Playlist::from_iter(["ep1"]));
+        assert_eq!(peer.ui.state().playlist_steps, redo);
+    }
+
+    room.peer(alice).act(ui::PlaylistStep::Redo);
+    room.pump();
+    for who in [alice, bob] {
+        assert_eq!(
+            room.peer(who).playlist(),
+            Playlist::from_iter(["ep1", "ep2"])
+        );
+    }
+}
+
+/// A host of a version before the playlist's history publishes no history,
+/// and cannot read an undo or a redo: its stream to whoever sent one would
+/// end. Its followers have nothing to step to, and ask for no step.
+#[tokio::test(start_paused = true)]
+async fn a_host_that_keeps_no_history_is_asked_for_no_step() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &["ep1", "ep2"]);
+    let bob = room.join("bob", &["ep1", "ep2"]);
+    room.pump();
+    room.peer(alice).act(ui::PlaylistChange {
+        playlist: Playlist::from_iter(["ep1"]),
+    });
+    room.pump();
+    assert!(room.peer(bob).ui.state().playlist_steps.undo);
+
+    // alice's states reach bob as a host of the version before writes them
+    room.peer(alice).act(ui::PlaylistChange {
+        playlist: Playlist::from_iter(["ep1", "ep2"]),
+    });
+    let as_before = |msg| match msg {
+        OutgoingMessage::RoomState(state) => OutgoingMessage::RoomState(RoomStateMsg {
+            history: None,
+            ..state
+        }),
+        msg => msg,
+    };
+    let held = room.hold(alice).into_iter().map(as_before).collect();
+    room.release(alice, held);
+
+    let peer = room.peer(bob);
+    assert_eq!(peer.playlist(), Playlist::from_iter(["ep1", "ep2"]));
+    assert_eq!(peer.ui.state().playlist_steps, HistorySteps::default());
+    peer.act(ui::PlaylistStep::Undo);
+    peer.act(ui::PlaylistStep::Redo);
+    let sent = room.hold(bob);
+    let step = |msg: &OutgoingMessage| {
+        matches!(
+            msg,
+            OutgoingMessage::Intent(Intent::UndoPlaylist | Intent::RedoPlaylist)
+        )
+    };
+    assert!(!sent.iter().any(step), "{sent:?}");
+}
+
+/// The history of the playlist goes on when another user hosts the room:
+/// the new host undoes what was changed under the old one.
+#[tokio::test(start_paused = true)]
+async fn the_history_of_the_playlist_outlives_its_host() {
+    let mut room = Room::new();
+    let alice = room.join("alice", &["ep1", "ep2"]);
+    let bob = room.join("bob", &["ep1", "ep2"]);
+    room.pump();
+    for playlist in [&["ep1"][..], &["ep1", "ep2"]] {
+        room.peer(alice).act(ui::PlaylistChange {
+            playlist: Playlist::from_iter(playlist.iter().copied()),
+        });
+        room.pump();
+    }
+
+    room.rehost(bob);
+    room.pump();
+    room.peer(bob).act(ui::PlaylistStep::Undo);
+    room.pump();
+
+    // alice's own copy began with bob's first state, so she goes by what
+    // bob can step to
+    let both = HistorySteps {
+        undo: true,
+        redo: true,
+    };
+    for who in [alice, bob] {
+        assert_eq!(room.peer(who).playlist(), Playlist::from_iter(["ep1"]));
+        assert_eq!(room.peer(who).ui.state().playlist_steps, both);
+    }
+    room.peer(alice).act(ui::PlaylistStep::Redo);
+    room.pump();
+    for who in [alice, bob] {
+        assert_eq!(
+            room.peer(who).playlist(),
+            Playlist::from_iter(["ep1", "ep2"])
+        );
+    }
 }

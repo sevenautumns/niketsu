@@ -1,14 +1,10 @@
 use std::io::{self, Stdout};
-use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context as _, Result, bail};
 use arboard::Clipboard;
-use arcstr::ArcStr;
-use crossterm::event::{
-    DisableMouseCapture, EnableMouseCapture, Event, EventStream, KeyCode, KeyEventKind,
-};
+use crossterm::event::{DisableMouseCapture, Event, EventStream, KeyEventKind};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -20,62 +16,127 @@ use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
-use niketsu_core::playlist::file::PlaylistBrowser;
-use niketsu_core::room::RoomName;
-use niketsu_core::ui::{RoomChange, SettingsChange, UiModel, UserInterface};
-use ratatui::layout::{Constraint, Layout};
+use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
+use niketsu_core::ui::{
+    ChatLine, FolderSearch, LibraryStatus, NAME, PlaylistRow, TextField, UiModel, UserInterface,
+    UserRow,
+};
+use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::prelude::CrosstermBackend;
+use ratatui::text::Line;
 use ratatui::{Frame, Terminal};
 use tokio::task::JoinHandle;
 use tracing::warn;
 
 use super::widget::playlist::PlaylistWidget;
-use crate::config::RatatuiConfig;
-use crate::handler::command::Command;
-use crate::handler::help::Help;
-use crate::handler::options::Options;
-use crate::handler::playlist::Playlist;
-use crate::handler::{EventHandler, MainEventHandler, OverlayState, RenderHandler, State};
-use crate::theme::{ThemeSelection, ThemeState, ThemedWidget};
+use crate::command::widget::CommandInputWidgetState;
+use crate::config::{RatatuiConfig, ThemeSaver};
+use crate::handler::{OverlayState, State};
+use crate::keymap::Context;
+use crate::mouse::{Clicked, ReportClicks};
+use crate::theme::{Theme, ThemeSelection, ThemeState, ThemeWrapper};
 use crate::widget::chat::{ChatWidget, ChatWidgetState};
 use crate::widget::chat_input::{ChatInputWidget, ChatInputWidgetState};
-use crate::widget::command::CommandInputWidgetState;
 use crate::widget::database::{DatabaseWidget, DatabaseWidgetState};
 use crate::widget::footer::{FooterWidget, FooterWidgetState};
+use crate::widget::full_name::FullNameWidgetState;
 use crate::widget::help::HelpWidgetState;
 use crate::widget::login::LoginWidgetState;
 use crate::widget::media::MediaDirWidgetState;
 use crate::widget::options::OptionsWidgetState;
 use crate::widget::playlist::PlaylistWidgetState;
-use crate::widget::playlist::video_overlay::VideoNameWidgetState;
 use crate::widget::playlist_browser::PlaylistBrowserWidgetState;
-use crate::widget::recently::{RecentlyWidget, RecentlyWidgetState};
+use crate::widget::recently::RecentlyWidgetState;
 use crate::widget::search::SearchWidgetState;
-use crate::widget::settings::SettingsWidgetState;
+use crate::widget::settings::{Field, SettingsWidgetState};
+use crate::widget::size::{FOOTER, NAME_ROWS};
 use crate::widget::users::{UsersWidget, UsersWidgetState};
+
+#[cfg(test)]
+mod tests;
 
 pub struct RatatuiView {
     pub app: App,
     pub model: UiModel,
-    pub config: Config,
     pub running: bool,
+    /// The row clicked last, until it is too long ago for a second click.
+    pub(crate) clicked: Option<Clicked>,
 }
 
-enum LoopControl {
-    Continue,
-    Break,
-}
-
-#[derive(Debug, Default, Clone, Copy)]
+/// How far into the screen the user is.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    /// Between the panes.
     #[default]
     Normal,
-    Inspecting,
+    /// Inside the focused pane.
+    Entered,
+    /// In an overlay above the panes.
     Overlay,
+}
+
+/// Where the panes of the main screen are drawn.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Panes {
+    name: Rect,
+    users: Rect,
+    chat: Rect,
+    chat_input: Rect,
+    database: Rect,
+    playlist: Rect,
+    pub(crate) footer: Rect,
+}
+
+impl Panes {
+    fn of(area: Rect) -> Self {
+        let [name, main, footer] = Layout::vertical([
+            Constraint::Length(NAME_ROWS),
+            Constraint::Min(0),
+            Constraint::Length(FOOTER),
+        ])
+        .areas(area);
+
+        let [left, right] =
+            Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
+                .areas(main);
+
+        let [users, chat, chat_input] = Layout::vertical([
+            Constraint::Percentage(25),
+            Constraint::Min(5),
+            Constraint::Length(4),
+        ])
+        .areas(left);
+
+        let [database, playlist] =
+            Layout::vertical([Constraint::Length(3), Constraint::Min(3)]).areas(right);
+
+        Self {
+            name,
+            users,
+            chat,
+            chat_input,
+            database,
+            playlist,
+            footer,
+        }
+    }
+
+    /// The pane at `at` that takes the focus.
+    pub(crate) fn at(&self, at: Position) -> Option<State> {
+        let panes = [
+            (self.users, State::Users),
+            (self.chat, State::Chat),
+            (self.chat_input, State::ChatInput),
+            (self.playlist, State::Playlist),
+        ];
+        let under = panes.into_iter().find(|(area, _)| area.contains(at));
+        under.map(|(_, pane)| pane)
+    }
 }
 
 pub struct App {
     pub theme_config: RatatuiConfig,
+    save_theme: ThemeSaver,
     pub chat_widget_state: ChatWidgetState,
     pub database_widget_state: DatabaseWidgetState,
     pub users_widget_state: UsersWidgetState,
@@ -90,71 +151,101 @@ pub struct App {
     pub browser_search_widget_state: SearchWidgetState<FileEntry, FileStore>,
     pub playlist_search_widget_state: SearchWidgetState<Video, niketsu_core::playlist::Playlist>,
     pub playlist_browser_widget_state: PlaylistBrowserWidgetState,
-    pub video_name_widget_state: VideoNameWidgetState,
+    pub full_name_widget_state: FullNameWidgetState,
     pub recently_widget_state: RecentlyWidgetState,
     pub footer_widget_state: FooterWidgetState,
     pub settings_widget_state: SettingsWidgetState,
     pub current_browser_search: Option<FuzzySearch<FileEntry>>,
     pub current_playlist_search: Option<FuzzySearch<Video>>,
+    /// The look for the folders the path typed as a library folder may go
+    /// on to.
+    pub current_folder_search: Option<FolderSearch>,
+    /// Where the saved playlists are read from.
+    read_saved: SavedReader,
+    /// The read of the saved playlists, while it runs.
+    pub saved_read: Option<JoinHandle<PlaylistBrowser>>,
     pub clipboard: Option<Clipboard>,
     state: State,
-    prev_state: Option<State>,
+    /// Whether the pane of `state` is focused or entered.
+    pane_state: ThemeState,
     mode: Mode,
     prev_mode: Option<Mode>,
+    /// Where the panes were drawn last, and the overlay.
+    pub(crate) panes: Panes,
+    pub(crate) overlay_area: Rect,
 }
 
 impl App {
     fn new(config: Config) -> App {
-        let theme_config = RatatuiConfig::load_or_default();
-        let theme = theme_config.theme_selection.theme();
+        Self::with(
+            config,
+            RatatuiConfig::load_or_default(),
+            RatatuiConfig::save,
+            Clipboard::new().ok(),
+            PlaylistBrowser::read,
+        )
+    }
 
-        App {
-            theme_config: RatatuiConfig::load_or_default(),
-            chat_widget_state: ChatWidgetState::new(theme),
-            database_widget_state: DatabaseWidgetState::new(theme),
-            users_widget_state: UsersWidgetState::new(theme),
-            playlist_widget_state: {
-                let mut playlist_state = PlaylistWidgetState::new(theme);
-                playlist_state.set_state(ThemeState::Hovered);
-                playlist_state
-            },
-            command_input_widget_state: CommandInputWidgetState::new(theme),
-            chat_input_widget_state: ChatInputWidgetState::new(theme),
+    /// An app that takes what it would read from its surroundings as
+    /// arguments, so the same arguments always give the same screen.
+    fn with(
+        config: Config,
+        theme_config: RatatuiConfig,
+        save_theme: ThemeSaver,
+        clipboard: Option<Clipboard>,
+        read_saved: SavedReader,
+    ) -> App {
+        let joins_on_start = config.joins_on_start();
+
+        let mut app = App {
+            chat_widget_state: ChatWidgetState::default(),
+            database_widget_state: DatabaseWidgetState::new(),
+            users_widget_state: UsersWidgetState::default(),
+            playlist_widget_state: PlaylistWidgetState::default(),
+            command_input_widget_state: CommandInputWidgetState::default(),
+            chat_input_widget_state: ChatInputWidgetState::default(),
             current_overlay_state: None,
-            options_widget_state: OptionsWidgetState::new(theme),
+            options_widget_state: OptionsWidgetState::new(),
             settings_widget_state: SettingsWidgetState::new(&config, &theme_config.theme_selection),
-            help_widget_state: HelpWidgetState::new(theme),
-            login_widget_state: LoginWidgetState::new(&config, theme),
-            browser_search_widget_state: SearchWidgetState::new(
-                "Database Search".to_string(),
-                theme,
-            ),
-            media_widget_state: MediaDirWidgetState::new(config.media_dirs, theme),
-            playlist_search_widget_state: SearchWidgetState::new(
-                "Playlist Search".to_string(),
-                theme,
-            ),
-            playlist_browser_widget_state: PlaylistBrowserWidgetState::new(theme),
-            video_name_widget_state: VideoNameWidgetState::new("".to_string(), theme),
-            recently_widget_state: RecentlyWidgetState::new(theme),
+            help_widget_state: HelpWidgetState::new(),
+            login_widget_state: LoginWidgetState::new(&config),
+            browser_search_widget_state: SearchWidgetState::new(TextField::LibrarySearch),
+            media_widget_state: MediaDirWidgetState::new(config.media_dirs),
+            playlist_search_widget_state: SearchWidgetState::new(TextField::PlaylistSearch),
+            playlist_browser_widget_state: PlaylistBrowserWidgetState::new(),
+            full_name_widget_state: FullNameWidgetState::new("".to_string()),
+            recently_widget_state: RecentlyWidgetState::default(),
             footer_widget_state: {
-                let mut footer_widget_state = FooterWidgetState::new(theme);
-                footer_widget_state.set_content(&State::from(Playlist), &None, &Mode::Normal);
+                let mut footer_widget_state = FooterWidgetState::default();
+                footer_widget_state.set_content(Context::Panes);
                 footer_widget_state
             },
             current_browser_search: None,
             current_playlist_search: None,
-            clipboard: Clipboard::new().ok(),
-            state: State::from(Playlist {}),
-            prev_state: None,
+            current_folder_search: None,
+            read_saved,
+            saved_read: None,
+            clipboard,
+            theme_config,
+            save_theme,
+            state: State::Playlist,
+            pane_state: ThemeState::Focused,
             mode: Mode::Normal,
             prev_mode: None,
+            panes: Panes::default(),
+            overlay_area: Rect::default(),
+        };
+        // a room is asked for on start, unless niketsu joins one itself
+        if !joins_on_start {
+            app.open(OverlayState::Login);
         }
+        app
     }
 
-    pub fn set_current_state(&mut self, state: State) {
-        self.state = state;
-        self.set_footer();
+    /// Reads the saved playlists again, away from the front end: a
+    /// playlist saved in this run is among them once the read answers.
+    pub fn read_saved(&mut self) {
+        self.saved_read = Some(tokio::task::spawn((self.read_saved)()));
     }
 
     pub fn set_current_overlay_state(&mut self, state: Option<OverlayState>) {
@@ -166,7 +257,14 @@ impl App {
         self.prev_mode = Some(self.mode);
         self.mode = mode;
         self.set_footer();
-        self.reset_help_state();
+    }
+
+    /// Opens `overlay` above the panes, or in place of the open one.
+    pub fn open(&mut self, overlay: OverlayState) {
+        if self.mode != Mode::Overlay {
+            self.set_mode(Mode::Overlay);
+        }
+        self.set_current_overlay_state(Some(overlay));
     }
 
     pub fn reset_overlay(&mut self) {
@@ -179,12 +277,42 @@ impl App {
         self.set_footer();
     }
 
-    pub fn reset_help_state(&mut self) {
-        match self.mode {
-            Mode::Normal => self.help_widget_state.reset(),
-            Mode::Inspecting => self.help_widget_state.select(&self.state),
-            Mode::Overlay => {}
+    /// Where the user is: what the keymap is asked with.
+    pub fn context(&self) -> Context {
+        match (self.mode, &self.current_overlay_state) {
+            (Mode::Overlay, Some(OverlayState::Settings)) => {
+                match self.settings_widget_state.field() {
+                    Field::Relay | Field::Port => Context::Settings,
+                    Field::JoinOnStart => Context::SettingsJoinOnStart,
+                    Field::KeepSharing => Context::SettingsKeepSharing,
+                    Field::Theme => Context::SettingsTheme,
+                }
+            }
+            (Mode::Overlay, Some(OverlayState::Help)) if self.help_widget_state.filtering() => {
+                Context::HelpFilter
+            }
+            (Mode::Overlay, Some(OverlayState::MediaDir)) if self.media_widget_state.browsing() => {
+                Context::FolderBrowser
+            }
+            (Mode::Overlay, Some(overlay)) => overlay.context(),
+            (Mode::Entered, _) => self.state.context(),
+            (Mode::Normal, _) | (Mode::Overlay, None) => Context::Panes,
         }
+    }
+
+    /// The theme the screen is drawn in.
+    pub fn theme(&self) -> Theme {
+        self.theme_config.theme_selection.theme()
+    }
+
+    /// The theme of `pane`, and whether it is focused, entered or neither:
+    /// only the pane the focus is on is either.
+    fn pane(&self, pane: State) -> ThemeWrapper {
+        let state = match self.state == pane {
+            true => self.pane_state,
+            false => ThemeState::Unfocused,
+        };
+        ThemeWrapper::new(self.theme(), state)
     }
 
     pub fn current_state(&self) -> State {
@@ -221,9 +349,9 @@ impl App {
         }
     }
 
+    /// Brings the footer in line with where the user is.
     pub fn set_footer(&mut self) {
-        self.footer_widget_state
-            .set_content(&self.state, &self.current_overlay_state, &self.mode);
+        self.footer_widget_state.set_content(self.context());
     }
 }
 
@@ -241,15 +369,23 @@ impl RatatuiView {
         Pin<Box<dyn Future<Output = anyhow::Result<()>>>>,
     ) {
         let ui = UserInterface::new(&config);
-        let app = App::new(config.clone());
-        let mut view = Self {
-            app,
-            model: ui.model().clone(),
-            config,
-            running: true,
-        };
+        let mut view = Self::new(App::new(config), ui.model().clone());
         let handle = Box::pin(async move { view.run().await });
         (ui, handle)
+    }
+
+    /// A view of `model`. It shows from the start what the model holds
+    /// from the start: who the user is.
+    fn new(app: App, model: UiModel) -> Self {
+        let mut view = Self {
+            app,
+            model,
+            running: true,
+            clicked: None,
+        };
+        view.show_users();
+        view.show_chat();
+        view
     }
 
     pub async fn run(&mut self) -> Result<()> {
@@ -267,18 +403,12 @@ impl RatatuiView {
 
         let mut needs_update = false;
         terminal.draw(|f| Self::render(f, &mut self.app))?;
-        let mut playlist_browser_handle: Option<JoinHandle<PlaylistBrowser>> =
-            Some(tokio::task::spawn(async move {
-                PlaylistBrowser::get_all().await
-            }));
+        self.app.read_saved();
 
         while self.running {
             tokio::select! {
                 ct_event = event.next() => {
-                    if let LoopControl::Break = self.handle_event(ct_event) {
-                        break;
-                    }
-                    needs_update = true;
+                    needs_update |= self.handle_event(ct_event);
                 },
                 Some(search_result) = OptionFuture::from(self.app.current_browser_search.as_mut()) => {
                     self.app.browser_search_widget_state.set_result(search_result);
@@ -290,7 +420,15 @@ impl RatatuiView {
                     self.app.current_playlist_search = None;
                     needs_update = true;
                 }
-               Some(result) = OptionFuture::from(playlist_browser_handle.as_mut()) => {
+                _ = self.app.command_input_widget_state.answered() => {
+                    needs_update = true;
+                }
+                Some(found) = OptionFuture::from(self.app.current_folder_search.as_mut()) => {
+                    self.app.media_widget_state.set_fitting(found);
+                    self.app.current_folder_search = None;
+                    needs_update = true;
+                }
+                Some(result) = OptionFuture::from(self.app.saved_read.as_mut()) => {
                     match result {
                         Ok(playlist_browser) => {
                             self.app.playlist_browser_widget_state.set_playlist_browser(playlist_browser);
@@ -299,13 +437,18 @@ impl RatatuiView {
                             warn!(?e, "Failed to retrieve playlists");
                         }
                     }
-                    playlist_browser_handle = None;
+                    self.app.saved_read = None;
+                    needs_update = true;
                 },
                 _ = notify.notified() => {
                     self.handle_notify();
                         needs_update = true;
                 },
                 _ = tick_rate.tick() => {
+                    // what the footer said of a line is over
+                    if self.app.footer_widget_state.expire(std::time::Instant::now()) {
+                        needs_update = true;
+                    }
                     if needs_update {
                         terminal.draw(|f| Self::render(f, &mut self.app))?;
                         needs_update = false;
@@ -319,8 +462,7 @@ impl RatatuiView {
 
     fn setup_terminal() -> Result<Terminal<CrosstermBackend<Stdout>>> {
         enable_raw_mode().context("failed to enable raw mode")?;
-        execute!(io::stdout(), EnterAlternateScreen, EnableMouseCapture)
-            .context("unable to enter alternate screen")?;
+        Self::enter_screen(&mut io::stdout()).context("unable to enter alternate screen")?;
         let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))
             .context("failed to create terminal")?;
         terminal.hide_cursor().context("failed to hide cursor")?;
@@ -329,48 +471,29 @@ impl RatatuiView {
 
     fn restore_terminal() -> Result<()> {
         disable_raw_mode().context("failed to disable raw mode")?;
-        execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
+        Self::leave_screen(&mut io::stdout())?;
         Ok(())
     }
 
-    fn handle_event(&mut self, ct_event: Option<Result<Event, std::io::Error>>) -> LoopControl {
-        if let Some(Ok(event)) = ct_event {
-            match self.app.mode {
-                Mode::Normal => return self.handle_normal_event(&event),
-                Mode::Inspecting => self.app.state.clone().handle_with_overlay(self, &event),
-                Mode::Overlay => {
-                    if let Some(overlay) = self.app.current_overlay_state.clone() {
-                        overlay.handle(self, &event)
-                    }
-                }
-            }
-        }
-
-        LoopControl::Continue
+    fn enter_screen(out: &mut impl io::Write) -> io::Result<()> {
+        execute!(out, EnterAlternateScreen, ReportClicks)
     }
 
-    fn handle_normal_event(&mut self, event: &Event) -> LoopControl {
-        if let Event::Key(key) = event
-            && key.kind == KeyEventKind::Press
-        {
-            match key.code {
-                KeyCode::Char('q') => return LoopControl::Break,
-                KeyCode::Char(':') => self.enter_command_overlay(),
-                KeyCode::Enter => self.enter_widget(),
-                KeyCode::Char(' ') => self.enter_options(),
-                KeyCode::Char('?') => self.enter_help(),
-                _ => self.app.state.clone().handle_next(self, key),
-            }
-        }
-
-        LoopControl::Continue
+    /// Gives the mouse back as well: a terminal left reporting it selects
+    /// no text.
+    fn leave_screen(out: &mut impl io::Write) -> io::Result<()> {
+        execute!(out, DisableMouseCapture, LeaveAlternateScreen)
     }
 
-    fn enter_command_overlay(&mut self) {
-        self.app.set_mode(Mode::Overlay);
-        self.app
-            .set_current_overlay_state(Some(OverlayState::from(Command {})));
-        self.app.command_input_widget_state.set_active(true);
+    /// Takes what the terminal reports, and says whether the screen may
+    /// have changed by it.
+    fn handle_event(&mut self, ct_event: Option<Result<Event, std::io::Error>>) -> bool {
+        match ct_event {
+            Some(Ok(Event::Key(key))) if key.kind == KeyEventKind::Press => self.press(key),
+            Some(Ok(Event::Mouse(mouse))) => return self.point(mouse),
+            _ => {}
+        }
+        true
     }
 
     pub fn transition_enter(&mut self, state: State) {
@@ -378,157 +501,172 @@ impl RatatuiView {
         self.enter_widget();
     }
 
-    fn enter_widget(&mut self) {
-        self.app.set_mode(Mode::Inspecting);
+    pub(crate) fn enter_widget(&mut self) {
+        self.app.set_mode(Mode::Entered);
         self.highlight();
     }
 
-    fn enter_options(&mut self) {
-        self.app.set_mode(Mode::Overlay);
-        self.app
-            .set_current_overlay_state(Some(OverlayState::from(Options {})));
-    }
-
-    fn enter_help(&mut self) {
-        self.app.set_mode(Mode::Overlay);
-        self.app
-            .set_current_overlay_state(Some(OverlayState::from(Help {})));
-    }
-
+    /// Takes in what core has published since the last time. What a pane
+    /// shows is worked out by core from several of its values, so it is
+    /// shown anew when any of them changed.
     fn handle_notify(&mut self) {
-        self.model.running.on_change(|running| {
-            self.running = running;
-        });
+        let model = &self.model;
+        let running = model.running.changed();
+        let library = model.file_database.changed();
+        let scan = model.file_database_status.changed();
+        let playlist = model.playlist.changed();
+        let playing = model.playing_video.changed();
+        let messages = model.messages.changed();
+        let users = model.user_list.changed();
+        let user = model.user.changed();
+        let room = model.room_status.changed();
+        let sharing = model.video_share.changed();
+        let config = model.config.changed();
 
-        self.model.file_database_status.on_change(|status| {
+        if running {
+            self.running = self.model.running.get_inner();
+        }
+        if library {
+            let library = self.model.file_database.get_inner();
             self.app
-                .database_widget_state
-                .set_file_database_status((status * 100.0) as u16);
-        });
-
-        self.model.file_database.on_change(|db| {
-            self.app.database_widget_state.set_file_database(db.clone());
-            self.app.browser_search_widget_state.set_store(db.clone());
-            self.app.recently_widget_state.set_file_database(db);
+                .browser_search_widget_state
+                .set_store(library.clone());
+            self.app.recently_widget_state.set_file_database(library);
             let query = self.app.browser_search_widget_state.get_input();
             self.app.search_browser(query);
-        });
-
-        self.model.playlist.on_change(|playlist| {
-            self.app
-                .playlist_widget_state
-                .set_playlist(playlist.clone());
+        }
+        if library || scan {
+            self.show_library();
+        }
+        if playlist {
+            let playlist = self.model.playlist.get_inner();
             self.app.playlist_search_widget_state.set_store(playlist);
-        });
-
-        self.model.messages.on_change_arc(|messages| {
-            self.app.chat_widget_state.set_messages(messages);
-            self.app.chat_widget_state.update_cursor_latest();
-        });
-
-        self.model.user_list.on_change(|users| {
-            self.app.users_widget_state.set_user_list(users);
-        });
-
-        self.model.is_host.on_change(|is_host| {
-            self.app.users_widget_state.set_is_host(is_host);
-        });
-
-        self.model.user.on_change(|user| {
-            self.app.users_widget_state.set_user(user.clone());
-            self.app.chat_widget_state.set_user(user);
-        });
-
-        self.model.playing_video.on_change(|video| {
-            self.app.playlist_widget_state.set_playing_video(video);
-        });
-
-        self.model.video_share.on_change(|sharing| {
+        }
+        if playlist || playing || library {
+            self.show_playlist();
+        }
+        if messages || user {
+            self.show_chat();
+        }
+        if users || user || room {
+            self.show_users();
+        }
+        if sharing {
+            let sharing = self.model.video_share.get_inner();
             self.app.playlist_widget_state.set_video_share(sharing);
-        });
+        }
+        // the forms that stay open after a change show what core has made
+        // of it; the join form is filled when it opens
+        if config {
+            let config = self.model.config.get_inner();
+            self.app.settings_widget_state.follow(&config);
+            self.app.media_widget_state.set_paths(config.media_dirs);
+        }
+    }
+
+    /// Looks for the folders the path typed as a library folder may go on
+    /// to. What was offered for what was typed before is gone.
+    pub(crate) fn look_for_folders(&mut self) {
+        let state = &mut self.app.media_widget_state;
+        state.set_fitting(Vec::new());
+        let typed = state.get_input();
+        self.app.current_folder_search = Some(FolderSearch::new(typed));
+    }
+
+    fn show_library(&mut self) {
+        let progress = self.model.file_database_status.get_inner();
+        let videos = self.model.file_database.get_inner_arc().len();
+        let status = LibraryStatus::new(progress, videos);
+        self.app.database_widget_state.set_status(status);
+    }
+
+    /// Shows the playlist as the model has it now: also right after an
+    /// edit, which the model shows before the room has taken it.
+    pub(crate) fn show_playlist(&mut self) {
+        let playlist = self.model.playlist.get_inner();
+        let playing = self.model.playing_video.get_inner_arc();
+        let library = self.model.file_database.get_inner_arc();
+        let rows = PlaylistRow::all(&playlist, playing.as_ref().as_ref(), &library);
+        self.app.playlist_widget_state.set_playlist(playlist, rows);
+    }
+
+    fn show_chat(&mut self) {
+        let me = self.model.user.get_inner_arc();
+        let messages = self.model.messages.get_inner_arc();
+        let lines = messages
+            .iter()
+            .map(|message| ChatLine::new(message, &me.name));
+        self.app.chat_widget_state.set_lines(lines.collect());
+    }
+
+    fn show_users(&mut self) {
+        let me = self.model.user.get_inner_arc();
+        let users = self.model.user_list.get_inner_arc();
+        let room = self.model.room_status.get_inner();
+        let rows = UserRow::all(&users, &me);
+        self.app.users_widget_state.set_users(rows, room);
     }
 
     fn render(f: &mut Frame, app: &mut App) {
-        let area = f.area();
-        let main_vertical_chunks =
-            Layout::vertical([Constraint::Min(0), Constraint::Length(1)].as_ref()).split(area);
+        let panes = Panes::of(f.area());
+        app.panes = panes;
 
-        let horizontal_chunks =
-            Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)].as_ref())
-                .split(main_vertical_chunks[0]);
+        let theme = app.theme();
+        let name = Line::styled(format!(" {NAME}"), theme.base().bold());
+        f.render_widget(name, panes.name);
 
-        let vertical_left_chunks = Layout::vertical(
-            [
-                Constraint::Percentage(25),
-                Constraint::Min(5),
-                Constraint::Length(4),
-            ]
-            .as_ref(),
-        )
-        .split(horizontal_chunks[0]);
-
-        let vertical_right_chunks = Layout::vertical(
-            [
-                Constraint::Length(3),
-                Constraint::Percentage(25),
-                Constraint::Min(3),
-            ]
-            .as_ref(),
-        )
-        .split(horizontal_chunks[1]);
-
+        // the library is never focused
+        let library = ThemeWrapper::new(theme, ThemeState::Unfocused);
         f.render_stateful_widget(
-            DatabaseWidget,
-            vertical_right_chunks[0],
+            DatabaseWidget { theme: library },
+            panes.database,
             &mut app.database_widget_state,
         );
 
+        let playlist = app.pane(State::Playlist);
         f.render_stateful_widget(
-            RecentlyWidget,
-            vertical_right_chunks[1],
-            &mut app.recently_widget_state,
-        );
-
-        f.render_stateful_widget(
-            PlaylistWidget,
-            vertical_right_chunks[2],
+            PlaylistWidget { theme: playlist },
+            panes.playlist,
             &mut app.playlist_widget_state,
         );
 
+        let users = app.pane(State::Users);
         f.render_stateful_widget(
-            UsersWidget,
-            vertical_left_chunks[0],
+            UsersWidget { theme: users },
+            panes.users,
             &mut app.users_widget_state,
         );
 
+        let chat = app.pane(State::Chat);
         f.render_stateful_widget(
-            ChatWidget {},
-            vertical_left_chunks[1],
+            ChatWidget { theme: chat },
+            panes.chat,
             &mut app.chat_widget_state,
         );
 
+        let chat_input = app.pane(State::ChatInput);
         f.render_stateful_widget(
-            ChatInputWidget {},
-            vertical_left_chunks[2],
+            ChatInputWidget { theme: chat_input },
+            panes.chat_input,
             &mut app.chat_input_widget_state,
         );
 
         match (app.mode, &app.current_overlay_state) {
-            (Mode::Overlay, Some(OverlayState::Command(overlay))) => {
-                overlay.clone().render(f, app);
+            (Mode::Overlay, Some(OverlayState::Command)) => {
+                OverlayState::Command.render(f, app);
             }
             (Mode::Overlay, Some(overlay)) => {
                 f.render_stateful_widget(
-                    FooterWidget,
-                    main_vertical_chunks[1],
+                    FooterWidget { theme },
+                    panes.footer,
                     &mut app.footer_widget_state,
                 );
                 overlay.clone().render(f, app);
             }
             _ => {
                 f.render_stateful_widget(
-                    FooterWidget,
-                    main_vertical_chunks[1],
+                    FooterWidget { theme },
+                    panes.footer,
                     &mut app.footer_widget_state,
                 );
             }
@@ -536,232 +674,29 @@ impl RatatuiView {
     }
 
     pub fn transition(&mut self, to: State) {
-        self.app.prev_state = Some(self.app.state);
-        self.app
-            .state
-            .clone()
-            .set_state(self, ThemeState::Unselected);
         self.app.state = to;
-        self.app.state.clone().set_state(self, ThemeState::Hovered);
+        self.app.pane_state = ThemeState::Focused;
     }
 
     pub fn highlight(&mut self) {
-        self.app.state.clone().set_state(self, ThemeState::Selected);
+        self.app.pane_state = ThemeState::Entered;
     }
 
     pub fn hover_highlight(&mut self) {
-        self.app.state.clone().set_state(self, ThemeState::Hovered);
+        self.app.pane_state = ThemeState::Focused;
     }
 
-    //TODO returning errors
-    // hidden feature
-    pub fn parse_commands(&mut self, msg: String) {
-        //TODO refactor
-        let args: Vec<&str> = msg.split_whitespace().collect();
-        let args = args.as_slice();
-
-        match args {
-            ["w", msg @ ..] | ["write", msg @ ..] => self.model.send_message(msg.concat()),
-            ["room-change", password, room] | ["sc", password, room] => {
-                self.handle_room_change(password.to_string(), RoomName::from(*room))
-            }
-            ["room-change", room] | ["sc", room] => {
-                self.handle_room_change(String::default(), RoomName::from(*room))
-            }
-            ["username-change", username] | ["uc", username] => {
-                self.model.change_username(username.to_string().into())
-            }
-            ["toggle-ready"] | ["tr"] => self.model.user_ready_toggle(),
-            ["start-update"] | ["load"] => self.model.start_db_update(),
-            ["stop-update"] | ["stop"] => self.model.stop_db_update(),
-            ["delete", filename] | ["d", filename] => self.remove(&Video::from(*filename)),
-
-            ["move", filename, position] | ["mv", filename, position] => {
-                self.handle_move(filename, position)
-            }
-            ["add", filename] => self.insert(0, &Video::from(*filename)),
-            _ => {}
-        }
-    }
-
-    pub fn insert(&self, index: usize, video: &Video) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        let saturated_index = std::cmp::min(index, updated_playlist.len());
-        updated_playlist.insert(saturated_index, video.clone());
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn insert_range(&self, index: usize, videos: Vec<Video>) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        let saturated_index = std::cmp::min(index, updated_playlist.len());
-        updated_playlist.insert_range(saturated_index, videos);
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn remove(&self, video: &Video) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        if updated_playlist.remove_by_video(video).is_some() {
-            self.model.playlist.set(updated_playlist.clone());
-            self.model.change_playlist(updated_playlist);
-        }
-    }
-
-    pub fn remove_range(&self, positions: (usize, usize)) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        updated_playlist.remove_range(positions.0..=positions.1);
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn move_range(&self, videos: Vec<Video>) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-
-        for video in videos.iter() {
-            if updated_playlist.remove_by_video(video).is_some() {
-                self.model.playlist.set(updated_playlist.clone());
-            }
-        }
-
-        if let Some(index) = self.app.playlist_widget_state.selected() {
-            self.insert_range(index + 1, videos);
-        } else {
-            self.insert_range(0, videos);
-        }
-    }
-
-    pub fn reverse_range(&self, positions: (usize, usize)) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        updated_playlist.reverse_range(positions.0..=positions.1);
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn append_at(&self, index: usize, videos: Vec<Video>) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        updated_playlist.append_at(index, videos.into_iter());
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    fn move_to(&mut self, video: &Video, index: usize) {
-        let mut updated_playlist = self.model.playlist.get_inner();
-        updated_playlist.move_video(video, index);
-        self.model.playlist.set(updated_playlist.clone());
-        self.model.change_playlist(updated_playlist);
-    }
-
-    pub fn select(&mut self, video: Video) {
-        self.model.change_video(video)
-    }
-
-    pub fn change_media_dirs(&mut self, paths: Vec<PathBuf>) {
-        self.model.change_db_paths(paths)
-    }
-
-    pub fn save_login_info(&mut self, password: String, room: RoomName, username: ArcStr) {
-        self.config.password = password;
-        self.config.room = room;
-        self.config.username = username;
-        _ = self.config.save();
-    }
-
-    pub fn save_settings(
-        &mut self,
-        relay: String,
-        port: u16,
-        auto_connect: bool,
-        auto_share: bool,
-        theme_selection: ThemeSelection,
-    ) {
-        self.config.relay = relay;
-        self.config.port = port;
-        self.config.auto_connect = auto_connect;
-        self.config.auto_share = auto_share;
+    /// Changes the theme: the screen takes it and it is written down, in
+    /// the TUI's own file. Nothing else of the settings is the TUI's to
+    /// save.
+    pub fn set_theme(&mut self, theme_selection: ThemeSelection) {
+        self.app
+            .settings_widget_state
+            .set_theme_selection(theme_selection.clone());
         self.app.theme_config = theme_selection.into();
-        _ = self.config.save();
-        _ = self.app.theme_config.save();
-        self.update_theme();
-    }
-
-    pub fn reset_settings(&mut self) {
-        self.config.with_defaults();
-        self.model.change_settings(SettingsChange {
-            relay: self.config.relay.clone(),
-            port: self.config.port,
-            auto_connect: self.config.auto_connect,
-            auto_share: self.config.auto_share,
-        });
-        let theme_selection: ThemeSelection = self.app.theme_config.clone().into();
-        self.save_settings(
-            self.config.relay.clone(),
-            self.config.port,
-            self.config.auto_connect,
-            self.config.auto_share,
-            theme_selection.clone(),
-        );
-        self.app.settings_widget_state = SettingsWidgetState::new(&self.config, &theme_selection)
-    }
-
-    //TODO: consider putting this into some globally mutable state?
-    pub fn update_theme(&mut self) {
-        let theme_selection: ThemeSelection = self.app.theme_config.clone().into();
-        let theme = theme_selection.theme();
-        self.app.chat_widget_state.set_theme(theme);
-        self.app.database_widget_state.set_theme(theme);
-        self.app.users_widget_state.set_theme(theme);
-        self.app.playlist_widget_state.set_theme(theme);
-        self.app.command_input_widget_state.set_theme(theme);
-        self.app.chat_input_widget_state.set_theme(theme);
-        self.app.options_widget_state.set_theme(theme);
-        self.app.help_widget_state.set_theme(theme);
-        self.app.login_widget_state.set_theme(theme);
-        self.app.media_widget_state.set_theme(theme);
-        self.app.browser_search_widget_state.set_theme(theme);
-        self.app.playlist_search_widget_state.set_theme(theme);
-        self.app.playlist_browser_widget_state.set_theme(theme);
-        self.app.recently_widget_state.set_theme(theme);
-        self.app.footer_widget_state.set_theme(theme);
-        self.app.footer_widget_state.set_content(
-            &self.app.current_state(),
-            &self.app.current_overlay_state,
-            &self.app.mode,
-        );
-        self.app.video_name_widget_state.set_theme(theme);
-        self.app.settings_widget_state.set_theme(theme);
-    }
-
-    pub fn save_media_dir(&mut self, paths: Vec<String>) {
-        self.config.media_dirs = paths;
-        _ = self.config.save();
-    }
-
-    fn handle_room_change(&mut self, password: String, room: RoomName) {
-        self.model.change_room(RoomChange { password, room });
-    }
-
-    pub fn handle_settings_change(
-        &mut self,
-        relay: String,
-        port: u16,
-        auto_connect: bool,
-        auto_share: bool,
-    ) {
-        self.model.change_settings(SettingsChange {
-            relay,
-            port,
-            auto_connect,
-            auto_share,
-        });
-    }
-
-    fn handle_move(&mut self, filename: &str, position: &str) {
-        let position = match position.parse::<usize>() {
-            Ok(value) => value,
-            _ => return,
-        };
-
-        self.move_to(&Video::from(filename), position);
+        if let Err(error) = (self.app.save_theme)(&self.app.theme_config) {
+            warn!(%error, "the theme could not be saved");
+        }
+        self.app.set_footer();
     }
 }

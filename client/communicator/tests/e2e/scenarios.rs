@@ -7,7 +7,7 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::stream::ReadError;
 use niketsu_core::ui;
 
-use crate::harness::{Peer, Relay, eventually};
+use crate::harness::{Nat, Peer, Relay, eventually};
 
 /// What a viewer is told when the stream its player reads fails.
 const STREAM_FAILED: &str = "The stream of the video failed";
@@ -22,7 +22,7 @@ fn select(peer: &Peer, playlist: &[&str], video: &str) {
 }
 
 /// The first peer at the relay hosts the room, the second one joins it, and
-/// both end up with the same user list.
+/// both end up with the same user list, in which the first is the host.
 #[tokio::test(flavor = "multi_thread")]
 async fn two_peers_meet_in_a_room() {
     let relay = Relay::start();
@@ -30,7 +30,7 @@ async fn two_peers_meet_in_a_room() {
     let bob = Peer::join(&relay, "bob", &[]);
 
     eventually("bob joins as a client", || {
-        bob.ui.state().is_host == Some(false)
+        bob.ui.state().hosts() == Some(false)
     })
     .await;
     for (name, peer) in [("alice", &alice), ("bob", &bob)] {
@@ -38,7 +38,25 @@ async fn two_peers_meet_in_a_room() {
             peer.ui.state().user_names() == ["alice", "bob"]
         })
         .await;
+        eventually(&format!("{name} sees that alice hosts"), || {
+            peer.ui.state().host_names() == ["alice"]
+        })
+        .await;
     }
+}
+
+/// Between two NATs a hole punch only gets through to the port the relay saw
+/// the other peer at. Peers on one machine also meet without it, so the
+/// scenario asks whether the punch went there, in both directions.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hole_punch_goes_to_the_port_a_nat_opened() {
+    let relay = Relay::start();
+    let (alices, bobs) = (Nat::before(&relay).await, Nat::before(&relay).await);
+    let _alice = Peer::join(&alices.relay, "alice", &[]).hosting().await;
+    let _bob = Peer::join(&bobs.relay, "bob", &[]);
+
+    eventually("bob punches to alice's NAT", || alices.knocked()).await;
+    eventually("alice punches to bob's NAT", || bobs.knocked()).await;
 }
 
 /// A peer with the wrong password is told so once and stays out of the
@@ -63,7 +81,7 @@ async fn a_wrong_password_keeps_a_peer_out() {
     // a few reconnect intervals.
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert_eq!(denials(), 1, "mallory asked the relay again");
-    assert_eq!(mallory.ui.state().is_host, None);
+    assert_eq!(mallory.ui.state().hosts(), None);
     assert_eq!(alice.ui.state().user_names(), ["alice"]);
 }
 
@@ -271,7 +289,7 @@ async fn stopping_the_share_withdraws_the_offer_for_everyone() {
 
     carol.ui.act(ui::FileRequest {});
     eventually("carol is told nobody offers it", || {
-        let no_provider = |m: &String| m.contains("No providers found");
+        let no_provider = |m: &String| m.contains("Nobody in the room shares this video");
         carol.ui.state().messages.iter().any(no_provider)
     })
     .await;
@@ -455,7 +473,7 @@ async fn a_room_with_5000_episodes_keeps_working() {
     .await;
 
     let mut edited = playlist.clone();
-    edited.remove(edited.len() - 1);
+    edited.remove_at(edited.len() - 1..);
     bob.ui.act(ui::PlaylistChange {
         playlist: edited.clone(),
     });

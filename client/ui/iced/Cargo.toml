@@ -5,7 +5,6 @@ edition = "2024"
 
 [dependencies]
 niketsu-core.path = "../../core"
-arcstr.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tokio.workspace = true
@@ -17,4 +16,9 @@ toml.workspace = true
 serde_with = "3.0"
 iced = { version = "0.14", features = ["tokio", "advanced"] }
 futures = "0.3"
-palette = "0.7"
+rfd = "0.18"
+
+[dev-dependencies]
+iced_test = "0.14"
+tempfile = "3.24"
+tokio = { workspace = true, features = ["test-util"] }
