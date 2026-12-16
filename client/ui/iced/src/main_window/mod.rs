@@ -1,6 +1,6 @@
-use iced::widget::{Column, Container, Id, PaneGrid, Row, Scrollable, pane_grid, toggler};
+use iced::widget::{Column, Container, Id, PaneGrid, Row, Scrollable, Text, pane_grid, toggler};
 use iced::{Alignment, Element, Length};
-use niketsu_core::ui::{Action, Pane, not_in_library_note, sharing_note};
+use niketsu_core::ui::{Action, NAME, Pane, not_in_library_note, sharing_note};
 
 use super::message::Message;
 use super::view::ViewModel;
@@ -9,7 +9,7 @@ use super::widget::playlist::{self, PlaylistWidget};
 use super::widget::{Heading, chat, database, help, pane, rooms, search, settings};
 use crate::message::PaneResized;
 use crate::perform::Place;
-use crate::styling::{self, space as gap};
+use crate::styling::{self, space as gap, text_size};
 
 /// Extra grabbable space around the pane split, in pixels.
 const RESIZE_LEEWAY: f32 = gap::M;
@@ -40,10 +40,12 @@ fn chat_pane(view_model: &ViewModel) -> Element<'_, Message> {
     Column::new()
         .push(
             Row::new()
+                .push(Text::new(NAME).size(text_size::HEADING))
                 .push(settings::open_button())
                 .push(search::searches(view_model.playlist_widget_state.plays()))
                 .push(help::open_button())
-                .spacing(gap::S)
+                .spacing(gap::M)
+                .align_y(Alignment::Center)
                 .wrap(),
         )
         .push(chat::view(&view_model.chat_widget_state))

@@ -11,6 +11,9 @@
 use ratatui::layout::{Margin, Position, Rect, Size};
 use ratatui::text;
 
+/// The rows the name of the program takes at the top of the screen.
+pub(crate) const NAME_ROWS: u16 = 1;
+
 /// The rows the footer takes at the bottom of the screen.
 pub(crate) const FOOTER: u16 = 1;
 

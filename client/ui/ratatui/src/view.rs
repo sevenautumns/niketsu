@@ -18,10 +18,12 @@ use niketsu_core::fuzzy::FuzzySearch;
 use niketsu_core::playlist::Video;
 use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
 use niketsu_core::ui::{
-    ChatLine, FolderSearch, LibraryStatus, PlaylistRow, TextField, UiModel, UserInterface, UserRow,
+    ChatLine, FolderSearch, LibraryStatus, NAME, PlaylistRow, TextField, UiModel, UserInterface,
+    UserRow,
 };
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::prelude::CrosstermBackend;
+use ratatui::text::Line;
 use ratatui::{Frame, Terminal};
 use tokio::task::JoinHandle;
 use tracing::warn;
@@ -47,7 +49,7 @@ use crate::widget::playlist_browser::PlaylistBrowserWidgetState;
 use crate::widget::recently::RecentlyWidgetState;
 use crate::widget::search::SearchWidgetState;
 use crate::widget::settings::{Field, SettingsWidgetState};
-use crate::widget::size::FOOTER;
+use crate::widget::size::{FOOTER, NAME_ROWS};
 use crate::widget::users::{UsersWidget, UsersWidgetState};
 
 #[cfg(test)]
@@ -76,6 +78,7 @@ pub enum Mode {
 /// Where the panes of the main screen are drawn.
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct Panes {
+    name: Rect,
     users: Rect,
     chat: Rect,
     chat_input: Rect,
@@ -86,8 +89,12 @@ pub(crate) struct Panes {
 
 impl Panes {
     fn of(area: Rect) -> Self {
-        let [main, footer] =
-            Layout::vertical([Constraint::Min(0), Constraint::Length(FOOTER)]).areas(area);
+        let [name, main, footer] = Layout::vertical([
+            Constraint::Length(NAME_ROWS),
+            Constraint::Min(0),
+            Constraint::Length(FOOTER),
+        ])
+        .areas(area);
 
         let [left, right] =
             Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
@@ -104,6 +111,7 @@ impl Panes {
             Layout::vertical([Constraint::Length(3), Constraint::Min(3)]).areas(right);
 
         Self {
+            name,
             users,
             chat,
             chat_input,
@@ -604,6 +612,9 @@ impl RatatuiView {
         app.panes = panes;
 
         let theme = app.theme();
+        let name = Line::styled(format!(" {NAME}"), theme.base().bold());
+        f.render_widget(name, panes.name);
+
         // the library is never focused
         let library = ThemeWrapper::new(theme, ThemeState::Unfocused);
         f.render_stateful_widget(

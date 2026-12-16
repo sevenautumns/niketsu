@@ -1,6 +1,7 @@
 ---
 source: client/ui/ratatui/src/view/tests.rs
 ---
+ niketsu
 ┌Users─────────────────────────────────────────────────────────Room lounge┐┌Library──────────────────────────────────────────────────────────────────┐
 │alice (you)  Not ready                                                   ││ 6 videos                                                                │
 │bob (host)   Ready                                                       │└─────────────────────────────────────────────────────────────────────────┘
@@ -36,7 +37,6 @@ source: client/ui/ratatui/src/view/tests.rs
 │                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
 │                                                                         ││                                                                         │
-│                                                                         ││                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘│                                                                         │
 ┌Message──────────────────────────────────────────────────────────────────┐│                                                                         │
 │ Message to the room                                                     ││                                                                         │
@@ -45,23 +45,24 @@ source: client/ui/ratatui/src/view/tests.rs
  Tab: Next, Enter: Open, Space: Menu, ?: Help, q: Quit
 
 styles, by row and columns
-    1  6..12 fg:DarkGray | 14..23 fg:Yellow
-    2  4..11 fg:DarkGray | 14..19 fg:Green
-    3  14..23 fg:Yellow | 75..150 fg:Magenta
-    4  75..76 fg:Magenta | 76..149 fg:Magenta bg:237 BOLD | 149..150 fg:Magenta
-    5  75..76 fg:Magenta | 78..103 fg:Magenta | 149..150 fg:Magenta
-  6-8  75..76 fg:Magenta | 149..150 fg:Magenta
-    9  71..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
-   10  75..76 fg:Magenta | 78..149 fg:Yellow | 149..150 fg:Magenta
-   11  1..28 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
-   12  1..7 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
-   13  1..7 fg:DarkGray | 7..13 BOLD | 75..76 fg:Magenta | 149..150 fg:Magenta
-   14  1..7 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
-15-16  75..76 fg:Magenta | 149..150 fg:Magenta
-   17  1..27 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
-   18  1..7 fg:DarkGray | 7..40 fg:Yellow | 75..76 fg:Magenta | 149..150 fg:Magenta
-   19  1..7 fg:DarkGray | 7..44 fg:Red | 75..76 fg:Magenta | 149..150 fg:Magenta
-20-37  75..76 fg:Magenta | 149..150 fg:Magenta
+    0  0..150 BOLD
+    2  6..12 fg:DarkGray | 14..23 fg:Yellow
+    3  4..11 fg:DarkGray | 14..19 fg:Green
+    4  14..23 fg:Yellow | 75..150 fg:Magenta
+    5  75..76 fg:Magenta | 76..149 fg:Magenta bg:237 BOLD | 149..150 fg:Magenta
+    6  75..76 fg:Magenta | 78..103 fg:Magenta | 149..150 fg:Magenta
+  7-9  75..76 fg:Magenta | 149..150 fg:Magenta
+   10  71..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
+   11  75..76 fg:Magenta | 78..149 fg:Yellow | 149..150 fg:Magenta
+   12  1..28 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
+   13  1..7 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
+   14  1..7 fg:DarkGray | 7..13 BOLD | 75..76 fg:Magenta | 149..150 fg:Magenta
+   15  1..7 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
+16-17  75..76 fg:Magenta | 149..150 fg:Magenta
+   18  1..27 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
+   19  1..7 fg:DarkGray | 7..40 fg:Yellow | 75..76 fg:Magenta | 149..150 fg:Magenta
+   20  1..7 fg:DarkGray | 7..44 fg:Red | 75..76 fg:Magenta | 149..150 fg:Magenta
+21-37  75..76 fg:Magenta | 149..150 fg:Magenta
    38  2..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
    39  1..74 fg:DarkGray | 75..76 fg:Magenta | 149..150 fg:Magenta
    40  75..76 fg:Magenta | 76..97 fg:Yellow | 97..146 fg:Magenta | 146..149 fg:DarkGray | 149..150 fg:Magenta
