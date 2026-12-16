@@ -347,3 +347,52 @@ pub fn playing_mark() -> String {
 pub fn clock(position: Duration) -> String {
     niketsu::ui::clock(position)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tests of the app's screens run without the bindings, and write
+    /// its words down again.
+    const SCENE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../android/ui/src/jvmTest/kotlin/de/autumnal/niketsu/ui/Scene.kt"
+    );
+
+    /// Every word core has for a screen of the app.
+    fn said() -> Vec<&'static str> {
+        let mut said = vec![
+            niketsu::ui::NAME,
+            niketsu::ui::PlaylistRow::PLAYING,
+            CoreTheme::SAME_AS_SYSTEM,
+            PlayerControl::FOR_THE_ROOM,
+            PlayerControl::ONLY_FOR_YOU,
+            PlayerControl::NO_SUBTITLES,
+            nothing_listed(Listed::Found).0,
+            nothing_listed(Listed::RecentlyAdded).0,
+        ];
+        said.extend(niketsu::ui::port_note("").map(|(note, _)| note));
+        let actions = Action::ALL.iter();
+        said.extend(actions.flat_map(|it| [it.label(), it.title(), it.description()]));
+        said.extend(PlayerControl::ALL.iter().map(|it| it.label()));
+        said.extend(Pane::ALL.iter().map(|it| it.title()));
+        said.extend(Timespan::ALL.iter().map(|it| it.label()));
+        let fields = TextField::ALL.iter();
+        said.extend(fields.flat_map(|it| [it.label(), it.placeholder()]));
+        said
+    }
+
+    #[test]
+    fn the_scene_of_the_screens_says_cores_words() {
+        let scene = std::fs::read_to_string(SCENE).unwrap();
+        let (_, words) = scene.split_once("val words = Words(\n").unwrap();
+        let (words, _) = words.split_once("\n)\n").unwrap();
+        // every other piece between two quotes is a word, and one that
+        // starts with a number is worked out
+        let words = words.split('"').skip(1).step_by(2);
+        let words = words.filter(|it| !it.starts_with(|first: char| "$0123456789".contains(first)));
+        let said = said();
+        let others: Vec<&str> = words.filter(|it| !said.contains(it)).collect();
+        assert_eq!(others, [""; 0]);
+    }
+}

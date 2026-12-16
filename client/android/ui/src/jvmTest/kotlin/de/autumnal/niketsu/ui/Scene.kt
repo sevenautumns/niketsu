@@ -20,7 +20,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.ExperimentalTime
 
 // A room that holds still, and writes down what it is asked for. The words
-// are core's, again: the bindings are not here.
+// are core's, again: the bindings are not here. A test of theirs
+// (`client/ffi/src/words.rs`) reads them and fails on one core does not say.
 
 private val Light = Theme("Light", 0xFFFFFF, 0x000000, 0x5865F2, 0x12664F, 0xB77E33, 0xC3423F)
 private val Dark = Theme("Dark", 0x2B2D31, 0xE6E6E6, 0x5865F2, 0x12664F, 0xFFC14E, 0xC3423F)
@@ -57,7 +58,7 @@ internal val words = Words(
     goToPlaying = "Go to playing video",
     savedPlaylists = "Saved playlists",
     recentlyAdded = "Recently added videos",
-    timespans = Timespan.entries.map { it to it.name },
+    timespans = Timespan.entries.zip(listOf("Past day", "Past week", "Past month")),
     usualTimespan = Timespan.Month,
     settings = "Settings",
     joinOnStart = "Join on start",
@@ -72,7 +73,7 @@ internal val words = Words(
     help = "Help",
     helpDoes = "Show every action and how to trigger it.",
     sendMessage = "Send message",
-    resume = "Resume",
+    resume = "Play",
     pause = "Pause",
     position = "Position",
     skipBack = "Back 10 seconds",
@@ -97,16 +98,16 @@ internal val words = Words(
     message = Field("Message", "Message to the room"),
     librarySearch = Field("Search library", "Part of a name"),
     playlistSearch = Field("Search playlist", "Part of a name"),
-    savedSearch = Field("Search saved playlists", "Part of a room or date"),
-    helpFilter = Field("Filter", "Part of a name"),
-    relay = Field("Relay", "Address of the relay"),
-    port = Field("Port", "Port of the relay"),
+    savedSearch = Field("Saved playlists", "Part of a room name or a date"),
+    helpFilter = Field("Filter", "Part of a name or a key"),
+    relay = Field("Relay", "Address, like autumnal.de"),
+    port = Field("Port", "Number, like 7766"),
     playingMark = "▶",
     videoCount = { if (it == 1) "1 video" else "$it videos" },
     foundNote = { if (it == 0) Said("Nothing found", Tone.Muted) else null },
     recentNote = { if (it == 0) Said("Nothing was added in this time span", Tone.Muted) else null },
     typedPort = { it.toIntOrNull()?.takeIf { port -> port in 1..65535 } },
-    portNote = { if (it.toIntOrNull() == null) Said("This is not a port", Tone.Error) else null },
+    portNote = { if (it.toIntOrNull() == null) Said("The port is a number from 1 to 65535.", Tone.Error) else null },
     actions = { typed -> actions.filter { typed in it.name } },
 )
 

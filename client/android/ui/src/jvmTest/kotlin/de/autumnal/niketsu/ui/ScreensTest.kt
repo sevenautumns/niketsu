@@ -352,14 +352,14 @@ class ScreensTest {
         openPlaylist()
         press(words.addToPlaylist)
         onNodeWithText(words.recentlyAdded).assertIsDisplayed()
-        onNodeWithText("Day").performClick()
+        onNodeWithText("Past day").performClick()
         onNodeWithText("Nothing was added in this time span").assertIsDisplayed()
         onNode(hasSetTextAction()).performTextInput("rain")
         gone(words.recentlyAdded)
         press(words.back)
         // the time span stays as it was picked, what was typed does not
         press(words.addToPlaylist)
-        onNodeWithText("Day").assertIsSelected()
+        onNodeWithText("Past day").assertIsSelected()
     }
 
     @Test
@@ -416,7 +416,7 @@ class ScreensTest {
         onNodeWithText(words.keepSharing).performClick()
         onNodeWithText(words.confirm).assertIsNotEnabled()
         onNodeWithText(words.port.label).performTextReplacement("port")
-        onNodeWithText("This is not a port").assertIsDisplayed()
+        onNodeWithText("The port is a number from 1 to 65535.").assertIsDisplayed()
         onNodeWithText(words.confirm).assertIsNotEnabled()
         onNodeWithText(words.port.label).performTextReplacement("7000")
         onNodeWithText(words.confirm).performClick()
