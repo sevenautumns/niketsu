@@ -258,7 +258,7 @@ pub struct Shown {
 impl From<&UiState> for Shown {
     fn from(ui: &UiState) -> Self {
         let action = |line: &PlayerMessage| match line.source {
-            MessageSource::UserAction(_) => Some(line.message.clone()),
+            MessageSource::UserAction(_) | MessageSource::Playback(_) => Some(line.message.clone()),
             _ => None,
         };
         Self {

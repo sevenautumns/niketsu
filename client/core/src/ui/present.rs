@@ -292,7 +292,10 @@ impl ChatLine {
     pub fn new(message: &PlayerMessage, me: &str) -> Self {
         let author = match &message.source {
             MessageSource::UserMessage(name) => Some(name.clone()),
-            MessageSource::UserAction(_) | MessageSource::Room | MessageSource::Internal => None,
+            MessageSource::UserAction(_)
+            | MessageSource::Playback(_)
+            | MessageSource::Room
+            | MessageSource::Internal => None,
         };
         Self {
             time: message.timestamp.format("%H:%M").to_string(),
@@ -322,7 +325,10 @@ impl ChatLine {
                 | MessageLevel::Success
                 | MessageLevel::Debug
                 | MessageLevel::Trace,
-                MessageSource::UserAction(_) | MessageSource::Room | MessageSource::Internal,
+                MessageSource::UserAction(_)
+                | MessageSource::Playback(_)
+                | MessageSource::Room
+                | MessageSource::Internal,
             ) => Tone::Muted,
         }
     }
@@ -988,6 +994,7 @@ mod tests {
         let sources = [
             MessageSource::UserMessage("bob".into()),
             MessageSource::UserAction("bob".into()),
+            MessageSource::Playback("bob".into()),
             MessageSource::Room,
             MessageSource::Internal,
         ];

@@ -514,6 +514,7 @@ mod tests {
             actor: "someone".into(),
             message: line.into(),
             kind: LineKind::Chat { author },
+            playback: false,
         }
     }
 
@@ -530,6 +531,7 @@ mod tests {
             actor: "someone".into(),
             message: line.into(),
             kind: LineKind::Action,
+            playback: false,
         }
     }
 

@@ -632,6 +632,7 @@ mod tests {
                 actor: actor.into(),
                 message: format!("{actor} changed playlist"),
                 kind: LineKind::Action,
+                playback: false,
             }),
             NiketsuMessage::Line(LineMsg {
                 actor: actor.into(),
@@ -639,6 +640,7 @@ mod tests {
                 kind: LineKind::Chat {
                     author: PeerId::random(),
                 },
+                playback: false,
             }),
         ];
         for msg in messages {
