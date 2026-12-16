@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTime::class)
+
 package de.autumnal.niketsu.ui
 
 import androidx.compose.foundation.background
@@ -9,23 +11,44 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.ExperimentalTime
 
 // A room that holds still, and writes down what it is asked for. The words
 // are core's, again: the bindings are not here.
 
 internal val words = Words(
+    niketsu = "niketsu",
+    menu = "Menu",
     joinRoom = "Join room",
     back = "Back",
     ready = "Ready",
     play = "Play",
     remove = "Remove",
+    showFullName = "Show full name",
+    undo = "Undo",
+    redo = "Redo",
     streamFromUser = "Stream from another user",
     sendMessage = "Send message",
     resume = "Resume",
     pause = "Pause",
     position = "Position",
+    skipBack = "Back 10 seconds",
+    skipForward = "Forward 10 seconds",
+    skip = 10.seconds,
+    fullScreen = "Full screen",
+    leaveFullScreen = "Leave full screen",
+    playback = "Playback",
+    forTheRoom = "For the whole room",
+    onlyForYou = "Only for you",
+    speed = "Speed",
+    speeds = listOf("0.5", "0.75", "1", "1.25", "1.5", "2").map { Speed(it.toDouble(), "$it×") },
+    audio = "Audio",
+    subtitles = "Subtitles",
+    noSubtitles = "None",
     playlist = "Playlist",
     chat = "Chat",
     users = "Users",
@@ -34,15 +57,21 @@ internal val words = Words(
     password = Field("Password", "Room password, if it has one"),
     message = Field("Message", "Message to the room"),
     playingMark = "▶",
+    videoCount = { if (it == 1) "1 video" else "$it videos" },
 )
 
 internal val alone = Shown(
+    inRoom = false,
     room = Said("Not in a room", Tone.Warning),
+    roomNote = Said("0 users", Tone.Muted),
     roomFailure = null,
     ready = false,
     users = emptyList(),
     playlist = emptyList(),
     playlistNote = null,
+    playlistPlace = "0 videos",
+    canUndo = false,
+    canRedo = false,
     playing = null,
     canStream = false,
     chat = emptyList(),
@@ -66,8 +95,13 @@ private fun user(name: String, ready: Boolean, isMe: Boolean, vararg markers: St
 
 internal const val PLAYS = "Harbour Lights - 02.mkv"
 
+internal fun line(text: String, author: String? = null, tone: Tone = Tone.Muted, over: Boolean = false) =
+    ChatLine("20:15", author, text, tone, own = author == "bob", overVideo = over, Clock.System.now())
+
 internal val inRoom = alone.copy(
+    inRoom = true,
     room = Said("Room lounge", Tone.Normal),
+    roomNote = Said("1 of 3 not ready: carol", Tone.Warning),
     ready = true,
     users = listOf(
         user("alice", ready = true, isMe = false, "host", "shares this video"),
@@ -81,16 +115,22 @@ internal val inRoom = alone.copy(
         video("The Lamplighter's Long Way Home Through the Winter City - Director's Cut.mkv"),
     ),
     playlistNote = Said("2 not in your library", Tone.Warning),
+    playlistPlace = "2 of 4",
+    canUndo = true,
     playing = PLAYS,
     canStream = true,
     chat = listOf(
-        ChatLine("20:14", null, "bob joined the room", Tone.Muted, own = false),
-        ChatLine("20:15", "alice", "ready when you are", Tone.Normal, own = false),
-        ChatLine("20:15", "bob", "one moment, I am still looking for the good headphones", Tone.Normal, own = true),
-        ChatLine("20:16", null, "Nobody in the room shares this video.", Tone.Error, own = false),
+        line("bob joined the room"),
+        line("ready when you are", "alice", Tone.Normal),
+        line("one moment, I am still looking for the good headphones", "bob", Tone.Normal),
+        line("alice paused playback", over = true),
+        line("Nobody in the room shares this video.", tone = Tone.Error, over = true),
     ),
     joinsOnStart = true,
 )
+
+/** With a chat that was written just now. */
+internal fun Shown.now() = copy(chat = chat.map { it.copy(written = Clock.System.now()) })
 
 internal val keptOut = alone.copy(
     roomFailure = Said("Could not establish a direct connection to the host", Tone.Warning),
@@ -108,7 +148,13 @@ internal class Asked : Asks {
 
     override fun play(video: String) = ask("play $video")
 
-    override fun remove(video: String) = ask("remove $video")
+    override fun remove(videos: List<String>) = ask("remove $videos")
+
+    override fun move(videos: List<String>, before: String?) = ask("move $videos before $before")
+
+    override fun undo() = ask("undo")
+
+    override fun redo() = ask("redo")
 
     override fun streamFromUser() = ask("stream")
 
@@ -118,7 +164,13 @@ internal class Asked : Asks {
 }
 
 internal class StillPlayer(loaded: Boolean) : Player {
-    var now by mutableStateOf(if (loaded) Playing(12.minutes, 24.minutes, paused = true) else null)
+    var now by mutableStateOf(if (loaded) Playing(12.minutes, 24.minutes, paused = true, 1.0) else null)
+    private var tracks = listOf(
+        Track(TrackKind.Audio, 1, "Japanese", chosen = true),
+        Track(TrackKind.Audio, 2, "English", chosen = false),
+        Track(TrackKind.Subtitle, 1, "English: Signs", chosen = false),
+        Track(TrackKind.Subtitle, 2, "German", chosen = true),
+    )
 
     override fun playing() = now
 
@@ -134,6 +186,16 @@ internal class StillPlayer(loaded: Boolean) : Player {
         now = now?.copy(position = position)
     }
 
+    override fun setSpeed(speed: Double) {
+        now = now?.copy(speed = speed)
+    }
+
+    override fun tracks() = if (now == null) emptyList() else tracks
+
+    override fun choose(kind: TrackKind, id: Long?) {
+        tracks = tracks.map { if (it.kind == kind) it.copy(chosen = it.id == id) else it }
+    }
+
     override fun clock(position: Duration) =
         position.toComponents { minutes, seconds, _ -> "%d:%02d".format(minutes, seconds) }
 
@@ -141,5 +203,19 @@ internal class StillPlayer(loaded: Boolean) : Player {
     override fun Picture(modifier: Modifier) {
         val colours = listOf(Color(0xFF20304A), Color(0xFFC77B4A))
         Box(if (now == null) modifier else modifier.background(Brush.verticalGradient(colours)))
+    }
+}
+
+/** A screen that says how it is held. */
+internal class StillDisplay : Display {
+    var sideways: Boolean? = null
+    var bars = true
+
+    override fun turn(sideways: Boolean) {
+        this.sideways = sideways
+    }
+
+    override fun bars(shown: Boolean) {
+        bars = shown
     }
 }

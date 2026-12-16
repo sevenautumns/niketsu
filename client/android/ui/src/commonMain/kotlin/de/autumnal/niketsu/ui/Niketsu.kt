@@ -1,123 +1,256 @@
 package de.autumnal.niketsu.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.min
 
-/** All of niketsu: the join form, and the room behind it. */
+/** A page, the one behind it being the one that is gone back to. */
+private enum class Page { Room, Menu, JoinRoom }
+
+/** All of niketsu: the room, or the form to join one, and what is behind the menu. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player) = Surface(Modifier.fillMaxSize()) {
-    // asked for on start, unless niketsu joins by itself
-    var joining by rememberSaveable { mutableStateOf(!shown.joinsOnStart) }
-    BackHandler(joining) { joining = false }
-    if (joining) {
+fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Display) =
+    Surface(Modifier.fillMaxSize()) {
+        var page by rememberSaveable { mutableStateOf(Page.Room) }
+        val back = { page = if (page == Page.JoinRoom) Page.Menu else Page.Room }
+        BackHandler(page != Page.Room) { back() }
+        when (page) {
+            Page.Menu -> Menu(shown, words, joinRoom = { page = Page.JoinRoom }, back)
+            Page.JoinRoom -> Column(Modifier.safeDrawingPadding()) {
+                PageBar(words.joinRoom, words, back)
+                JoinRoom(shown.joinForm, words) {
+                    asks.joinRoom(it)
+                    page = Page.Room
+                }
+            }
+            // a video goes on to play when its room is lost
+            Page.Room -> if (shown.inRoom || shown.playing != null) {
+                Room(shown, words, asks, player, display, joinRoom = { page = Page.JoinRoom }) {
+                    page = Page.Menu
+                }
+            } else {
+                NoRoom(shown, words, asks) { page = Page.Menu }
+            }
+        }
+    }
+
+/** The program's name, and the dots the menu is behind. */
+@Composable
+private fun NameBar(words: Words, menu: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(start = Size.L),
+    Arrangement.SpaceBetween,
+    Alignment.CenterVertically,
+) {
+    val style = MaterialTheme.typography.titleMedium
+    Text(words.niketsu, style = style, fontWeight = FontWeight.Bold)
+    GlyphButton(Glyphs.More, words.menu, menu)
+}
+
+/** What a page is about, and the way back. */
+@Composable
+internal fun PageBar(title: String, words: Words, back: () -> Unit) =
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        GlyphButton(Glyphs.Back, words.back, back)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+    }
+
+/** Why the user is in no room, and the way into one. */
+@Composable
+private fun NoRoom(shown: Shown, words: Words, asks: Asks, menu: () -> Unit) =
+    Column(Modifier.safeDrawingPadding()) {
+        NameBar(words, menu)
         JoinRoom(
             shown.joinForm,
             words,
-            join = {
-                asks.joinRoom(it)
-                joining = false
+            heading = {
+                Toned(shown.room, style = MaterialTheme.typography.titleLarge)
+                shown.roomFailure?.let { Toned(it, lines = 3) }
             },
-            back = { joining = false },
+            join = asks::joinRoom,
         )
-    } else {
-        Room(shown, words, asks, player, join = { joining = true })
+    }
+
+/** What lies below the video. The chat does while nothing else is opened. */
+private enum class Pane { Chat, Playlist, Users, Playback }
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun Room(
+    shown: Shown,
+    words: Words,
+    asks: Asks,
+    player: Player,
+    display: Display,
+    joinRoom: () -> Unit,
+    menu: () -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    var filled by remember { mutableStateOf(false) }
+    var pane by rememberSaveable { mutableStateOf(Pane.Chat) }
+    // a phone held sideways has no room for anything but the video
+    val low = maxWidth > maxHeight && maxHeight < Size.Low
+    val alone = shown.playing != null && (filled || low)
+    val phone = min(maxWidth, maxHeight) < Size.Phone
+    val fill = { on: Boolean ->
+        filled = on
+        if (phone) display.turn(sideways = on)
+    }
+    LaunchedEffect(alone) { display.bars(shown = !alone) }
+    BackHandler(alone) { fill(false) }
+    BackHandler(pane != Pane.Chat) { pane = Pane.Chat }
+
+    // the same picture wherever it is: mpv need not draw on another one
+    val picture = remember(player) { movableContentOf { modifier: Modifier -> player.Picture(modifier) } }
+    val open = { to: Pane -> pane = if (pane == to) Pane.Chat else to }
+    val video = @Composable { modifier: Modifier ->
+        Video(shown, words, asks, player, picture, alone, fill, { open(Pane.Playback) }, modifier)
+    }
+    val below = @Composable { modifier: Modifier, opened: Pane ->
+        when (opened) {
+            Pane.Chat -> Chat(shown.chat, words, asks, modifier)
+            Pane.Playlist -> Playlist(shown, words, asks, modifier)
+            Pane.Users -> Users(shown.users, modifier)
+            Pane.Playback -> Playback(words, player, modifier)
+        }
+    }
+    val room = @Composable {
+        RoomRow(shown, words, asks) { if (shown.inRoom) open(Pane.Users) else joinRoom() }
+    }
+    val height = min(maxWidth * Size.VIDEO_SIDE / Size.PICTURE, maxHeight * Size.VIDEO_HEIGHT)
+    when {
+        alone -> Row {
+            video(Modifier.weight(1f).fillMaxSize())
+            if (pane == Pane.Playback) below(Modifier.fillMaxHeight().width(Size.Form), pane)
+        }
+        maxWidth >= Size.Wide -> Column(Modifier.safeDrawingPadding()) {
+            NameBar(words, menu)
+            Row {
+                Column(Modifier.weight(Size.VIDEO_SIDE)) {
+                    if (shown.playing != null) video(Modifier.fillMaxWidth().height(height))
+                    room()
+                    below(Modifier.weight(1f), if (pane == Pane.Chat) Pane.Playlist else pane)
+                }
+                VerticalDivider()
+                below(Modifier.weight(1f - Size.VIDEO_SIDE), Pane.Chat)
+            }
+        }
+        else -> Upright(shown, words, menu, video, room, below, pane) { open(Pane.Playlist) }
     }
 }
 
-/** Upright the video and the panes below it, sideways the video alone. */
+/** A phone held upright: the video as wide as it is, and one thing below it. */
 @Composable
-private fun Room(shown: Shown, words: Words, asks: Asks, player: Player, join: () -> Unit) =
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val video = shown.playing != null
-        if (video && maxWidth > maxHeight) {
-            VideoAlone(shown, words, asks, player)
-            return@BoxWithConstraints
+private fun Upright(
+    shown: Shown,
+    words: Words,
+    menu: () -> Unit,
+    video: @Composable (Modifier) -> Unit,
+    room: @Composable () -> Unit,
+    below: @Composable (Modifier, Pane) -> Unit,
+    pane: Pane,
+    openPlaylist: () -> Unit,
+) = BoxWithConstraints(Modifier.safeDrawingPadding()) {
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val height = pictureHeight(maxWidth, maxHeight, typing)
+    Column {
+        NameBar(words, menu)
+        if (shown.playing != null) video(Modifier.fillMaxWidth().height(height))
+        // a keyboard leaves room for the picture and what is written
+        if (!typing) {
+            NowPlaying(shown, words, pane == Pane.Playlist, openPlaylist)
+            if (pane == Pane.Chat || pane == Pane.Users) room()
         }
-        Column(Modifier.safeDrawingPadding()) {
-            Heading(shown, words, asks, join)
-            shown.roomFailure?.let {
-                Toned(it, Modifier.padding(horizontal = Size.L).padding(bottom = Size.M), lines = 3)
-            }
-            if (video) Video(shown, words, asks, player)
-            Panes(shown, words, asks)
-        }
+        below(Modifier.weight(1f), pane)
     }
+}
 
+/** As wide as the screen is, unless too little is left for the chat then. */
+private fun pictureHeight(width: Dp, height: Dp, typing: Boolean): Dp {
+    val bars = Size.Touch * if (typing) 2 else 4
+    val left = (height - bars - Size.LeastChat).coerceAtLeast(Size.LeastPicture)
+    return min(width / Size.PICTURE, left)
+}
+
+/** The playing video, which its playlist opens from. */
 @Composable
-private fun Heading(shown: Shown, words: Words, asks: Asks, join: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(horizontal = Size.L),
-    horizontalArrangement = Arrangement.spacedBy(Size.M),
-    verticalAlignment = Alignment.CenterVertically,
+private fun NowPlaying(shown: Shown, words: Words, opened: Boolean, open: () -> Unit) = Row(
+    Modifier.fillMaxWidth()
+        .background(MaterialTheme.colorScheme.surfaceVariant)
+        .clickable(onClickLabel = words.playlist, onClick = open)
+        .heightIn(min = Size.Touch)
+        .padding(start = Size.L, end = Size.M),
+    Arrangement.spacedBy(Size.M),
+    Alignment.CenterVertically,
 ) {
-    Toned(shown.room, Modifier.weight(1f), MaterialTheme.typography.titleMedium)
-    TextButton(join) { Text(words.joinRoom) }
-    Row(
-        Modifier.toggleable(shown.ready, role = Role.Switch) { asks.toggleReady() }
-            .heightIn(min = Size.Touch),
-        horizontalArrangement = Arrangement.spacedBy(Size.M),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(words.ready, style = MaterialTheme.typography.labelLarge)
-        val on = SwitchDefaults.colors(
-            checkedTrackColor = Tone.Good.colour(),
-            checkedThumbColor = MaterialTheme.colorScheme.surface,
-        )
-        Switch(shown.ready, onCheckedChange = null, colors = on)
-    }
+    Text(
+        shown.playing ?: words.playlist,
+        Modifier.weight(1f),
+        style = MaterialTheme.typography.titleSmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Toned(Said(shown.playlistPlace, Tone.Muted), style = MaterialTheme.typography.labelMedium)
+    Icon(if (opened) Glyphs.Down else Glyphs.Up, null, tint = Tone.Muted.colour())
 }
 
-private enum class Pane { Playlist, Chat, Users }
-
-@OptIn(ExperimentalMaterial3Api::class)
+/** The room, who it waits for, and whether the user is ready. */
 @Composable
-private fun Panes(shown: Shown, words: Words, asks: Asks) {
-    var open by rememberSaveable { mutableStateOf(Pane.Playlist) }
-    PrimaryTabRow(open.ordinal) {
-        for (pane in Pane.entries) {
-            val title = when (pane) {
-                Pane.Playlist -> "${words.playlist} ${shown.playlist.size}"
-                Pane.Chat -> words.chat
-                Pane.Users -> "${words.users} ${shown.users.size}"
-            }
-            Tab(
-                pane == open,
-                onClick = { open = pane },
-                text = { Text(title, maxLines = 1) },
-                unselectedContentColor = Tone.Muted.colour(),
-            )
+private fun RoomRow(shown: Shown, words: Words, asks: Asks, open: () -> Unit) = Column {
+    Row(
+        Modifier.padding(end = Size.M),
+        Arrangement.spacedBy(Size.M),
+        Alignment.CenterVertically,
+    ) {
+        val opens = if (shown.inRoom) words.users else words.joinRoom
+        Column(
+            Modifier.weight(1f)
+                .clickable(onClickLabel = opens, onClick = open)
+                .heightIn(min = Size.Touch)
+                .padding(start = Size.L, top = Size.S, bottom = Size.S),
+            Arrangement.Center,
+        ) {
+            Toned(shown.room, style = MaterialTheme.typography.labelLarge)
+            val note = if (shown.inRoom) shown.roomNote else shown.roomFailure
+            note?.let { Toned(it, style = MaterialTheme.typography.labelMedium, lines = 2) }
         }
+        ReadySwitch(shown.ready, words, asks)
     }
-    when (open) {
-        Pane.Playlist -> Playlist(shown, words, asks)
-        Pane.Chat -> Chat(shown.chat, words, asks)
-        Pane.Users -> Users(shown.users)
-    }
+    HorizontalDivider()
 }

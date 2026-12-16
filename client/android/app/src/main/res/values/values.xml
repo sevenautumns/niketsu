@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="name" translatable="false">niketsu</string>
-    <color name="ground">#1C1B1F</color>
+    <color name="ground">#2B2D31</color>
     <style name="Window" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
     </style>

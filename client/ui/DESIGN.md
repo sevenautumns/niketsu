@@ -89,17 +89,17 @@ core set, with the same words and the same result. *How* it is triggered
 | Chat: read, scroll, send | yes | yes | yes |
 | Users: name, ready or not, which one is you, who hosts, how many | yes | yes | yes |
 | Set yourself ready / not ready | yes | yes | yes |
-| Playlist: play, remove, reorder | yes | yes | no reorder |
+| Playlist: play, remove, reorder | yes | yes | yes |
 | Playlist: which video plays, which are not in your library | yes | yes | yes |
 | Playlist: add by pasting a name or URL | yes | yes | no |
-| Playlist: select several, act on all | yes | yes | no |
+| Playlist: select several, act on all | yes | yes | yes |
 | Playlist: search and go to a found video, jump to the playing video | yes | yes | no |
-| Playlist: undo and redo its changes, for the whole room | yes | yes | no |
+| Playlist: undo and redo its changes, for the whole room | yes | yes | yes |
 | Share the playing video, stop sharing | yes | yes | no |
 | See who shares the playing video; stream it from them | yes | yes | yes |
 | Recently added videos | yes | yes | no |
 | Saved playlists: browse, load | yes | yes | no |
-| A name a list cuts: show it in full | yes | yes | no |
+| A name a list cuts: show it in full | yes | yes | yes |
 | Choose a theme | yes | yes | no |
 | Help: every action and how to trigger it, filtered by what is typed | yes | yes | no |
 
@@ -441,24 +441,47 @@ says it once it has answered, not while it looks.
 
 - Colours, the tones among them, and sizes are in `Theme.kt`, and nowhere
   else. What is not ours is Material's: its type, its spacing inside a
-  control. The theme is the system's, dark or light.
+  control. The themes are palettes of the window's, Light and Dark, and the
+  system says which; every colour is moved until it reads on every ground.
+  What stands on a picture has the dark one's colours in both.
 - The screens (`client/android/ui`) know nothing of Android: they are handed
-  what they show and the words, and what they can ask for.
-- Upright, the heading says the room and has "Join room" and the switch
-  Ready; below it are the picture with its controls, and the tabs Playlist,
-  Chat and Users, with how many rows the first and the last hold. Nothing of
-  the picture is there while the room plays no video. Sideways, the video is
-  alone on the screen, and a touch shows its controls or hides them.
-- Why a room was lost or could not be joined stands below the heading
-  (`UiState::room_failure`), as the chat, which says it as well, may be
-  behind another tab. The desktop's chat is always in sight.
+  what they show and the words, and what they can ask for. Turning the screen
+  and hiding the system's bars is asked of a `Display`.
+- **What is done to a thing stands on that thing**: to the video on its
+  picture, to the playlist above it, to a video on its row. The three dots at
+  the top right hold only what changes nothing of these, a page for each
+  topic, and each entry says how it is now.
+- **Upright, one thing lies below the video: the chat**, until something is
+  opened in its place. The row with the name of the playing video opens the
+  playlist, the row with the room the users, and the same row, or going back,
+  closes it. The room's row says who the room waits for (`ui::waiting_note`)
+  and has the switch Ready.
+- The picture is as wide as the phone. With a keyboard the two rows go, and
+  the picture shrinks only as far as the chat needs (`LeastChat`).
+- A touch on the picture shows its controls, another hides them, and while
+  the video plays they go by themselves. The speed is said only where it is
+  not the normal one.
+- The options of the playback are in two parts, what is "For the whole room"
+  and what is "Only for you".
+- **Full screen is the video alone.** A phone held sideways shows that, and
+  the button turns the screen for it. Over the video stands, for a few
+  seconds and at most three at once, what another user did to the playback,
+  and longer what went wrong (`ChatLine::over_video`); that the room is lost
+  stays until there is one again. The chat does not show there.
+- In no room and with no video playing, the form to join one is the screen,
+  below why a room was lost or could not be joined (`UiState::room_failure`).
+- A touch on a video of the playlist plays it. Holding one picks it, and
+  while one is picked a touch picks another or leaves it, wherever it lies:
+  a finger has no Shift, so this is no `Selection`. The picked ones are
+  removed, or dragged by the grip at the end of their rows.
 - "Stream from another user" stands on the empty picture, and only while core
   says there is something to stream and the player has nothing loaded.
-- A touch picks a video of the playlist, and another one leaves it. What can
-  be done to the picked video stands below the list, and only then.
+- A wide screen has the chat beside the video, and the playlist below it.
 - The player's controls show a glyph, and core names them
   (`PlayerControl`) for who does not see it. The mark of the playing video is
   drawn as well: a phone's font makes a coloured picture of `▶`.
+- Rows of a list are 40 high with text of 14, less than Material's 48: they
+  lie together. A button that shows a glyph is 44.
 
 ### ratatui
 

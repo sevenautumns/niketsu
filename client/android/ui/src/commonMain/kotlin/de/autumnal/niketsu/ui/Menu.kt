@@ -1,0 +1,38 @@
+package de.autumnal.niketsu.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+
+/** What is behind the dots: a page for each thing, with how it is now. */
+@Composable
+internal fun Menu(shown: Shown, words: Words, joinRoom: () -> Unit, back: () -> Unit) =
+    Column(Modifier.safeDrawingPadding()) {
+        PageBar(words.menu, words, back)
+        Entry(words.joinRoom, shown.room, joinRoom)
+    }
+
+@Composable
+private fun Entry(name: String, now: Said, open: () -> Unit) = Row(
+    Modifier.fillMaxWidth()
+        .clickable(onClick = open)
+        .padding(start = Size.L, top = Size.M, end = Size.M, bottom = Size.M),
+    Arrangement.spacedBy(Size.M),
+    Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(name, style = MaterialTheme.typography.titleSmall)
+        Toned(now.copy(tone = Tone.Muted), style = MaterialTheme.typography.bodySmall)
+    }
+    Icon(Glyphs.Next, null, tint = Tone.Muted.colour())
+}

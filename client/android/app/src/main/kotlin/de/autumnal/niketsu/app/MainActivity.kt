@@ -8,15 +8,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.autumnal.niketsu.Niketsu
 import de.autumnal.niketsu.StartException
@@ -53,6 +48,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Running(niketsu: Niketsu) {
+    val activity = checkNotNull(LocalActivity.current)
+    val display = remember(activity) { PhoneDisplay(activity) }
     val states = remember(niketsu) {
         niketsu.states().map { state -> state.use { it.shown() } }.conflate().flowOn(Dispatchers.Default)
     }
@@ -62,23 +59,6 @@ private fun Running(niketsu: Niketsu) {
     // it is there: the app brings no player of its own
     val player = remember(niketsu) { MpvPlayer(checkNotNull(niketsu.screen())) }
     shown?.let {
-        Bars(shown = it.playing == null || !isSideways())
-        Screens(it, words, asks, player)
-    }
-}
-
-@Composable
-private fun isSideways() =
-    LocalConfiguration.current.run { screenWidthDp > screenHeightDp }
-
-/** Android's own bars: a video that is alone on the screen has all of it. */
-@Composable
-private fun Bars(shown: Boolean) {
-    val window = LocalActivity.current?.window ?: return
-    LaunchedEffect(shown) {
-        val bars = WindowCompat.getInsetsController(window, window.decorView)
-        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        val all = WindowInsetsCompat.Type.systemBars()
-        if (shown) bars.show(all) else bars.hide(all)
+        Screens(it, words, asks, player, display)
     }
 }

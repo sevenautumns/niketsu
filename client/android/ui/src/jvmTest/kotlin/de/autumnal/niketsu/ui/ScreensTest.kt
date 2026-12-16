@@ -1,13 +1,21 @@
 package de.autumnal.niketsu.ui
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as Window
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
-import androidx.compose.ui.geometry.Size as Window
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -15,71 +23,154 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.ExperimentalTime
 
 private val Upright = Window(720f, 1440f)
 private val Sideways = Window(1440f, 720f)
+private val Small = Window(720f, 1100f)
+private val Tablet = Window(2360f, 1640f)
 
-@OptIn(ExperimentalTestApi::class)
+private const val FIRST = "Harbour Lights - 01.mkv"
+private const val THIRD = "Harbour Lights - 03.mkv"
+
+@OptIn(ExperimentalTestApi::class, ExperimentalTime::class)
 class ScreensTest {
     private val asks = Asked()
     private val shown = mutableStateOf(inRoom)
+    private val display = StillDisplay()
 
     private fun screens(
         player: StillPlayer = StillPlayer(loaded = true),
         window: Window = Upright,
         test: ComposeUiTest.() -> Unit,
     ) = SkikoComposeUiTest(window.width.toInt(), window.height.toInt(), density = Density(2f)).runTest {
-        setContent { NiketsuTheme { Niketsu(shown.value, words, asks, player) } }
+        setContent { NiketsuTheme { Niketsu(shown.value, words, asks, player, display) } }
         test()
     }
 
     private fun ComposeUiTest.gone(text: String) = onAllNodesWithText(text).assertCountEquals(0)
 
+    private fun ComposeUiTest.press(name: String) = onNodeWithContentDescription(name).performClick()
+
+    /** A touch on the picture, beside every control. */
+    private fun ComposeUiTest.touchPicture() =
+        onRoot().performTouchInput { click(Offset(60f, 250f)) }
+
+    private fun ComposeUiTest.openPlaylist() =
+        onNodeWithText(inRoom.playlistPlace).performClick()
+
     @Test
-    fun `the join form is asked for on start and joins with what is typed`() {
+    fun `in no room there is the form, which joins with what is typed`() {
         shown.value = alone
         screens {
+            onNodeWithText("Not in a room").assertIsDisplayed()
             onNodeWithText(words.username.label).performTextInput("bob")
             onNodeWithText(words.room.label).performTextInput("lounge")
             onNodeWithText(words.password.label).performTextInput("secret")
-            onAllNodesWithText(words.joinRoom)[1].performClick()
+            onNodeWithText(words.joinRoom).performClick()
             assertEquals(listOf("join ${JoinForm("bob", "lounge", "secret")}"), asks.asked)
-            onNodeWithText("Not in a room").assertIsDisplayed()
         }
     }
 
     @Test
-    fun `the join form is not asked for when niketsu joins by itself, and can be left`() = screens {
-        onNodeWithText("Room lounge").assertIsDisplayed()
-        onNodeWithText(words.joinRoom).performClick()
-        gone("Room lounge")
-        onNodeWithText(words.back).performClick()
-        onNodeWithText("Room lounge").assertIsDisplayed()
-        assertEquals(emptyList(), asks.asked)
-    }
-
-    @Test
-    fun `why there is no room stands below the heading`() {
+    fun `why there is no room stands above the form`() {
         shown.value = keptOut
         screens { onNodeWithText(keptOut.roomFailure!!.text).assertIsDisplayed() }
     }
 
     @Test
-    fun `what can be done to a video shows once it is picked`() = screens {
-        gone(words.play)
-        onNodeWithText("Harbour Lights - 01.mkv").performClick()
-        onNodeWithText(words.play).performClick()
+    fun `the menu leads to another room, and back`() = screens {
+        onNodeWithText(words.niketsu).assertIsDisplayed()
+        press(words.menu)
+        onNodeWithText(words.joinRoom).performClick()
+        press(words.back)
+        press(words.back)
+        onNodeWithText("Room lounge").assertIsDisplayed()
+        assertEquals(emptyList(), asks.asked)
+    }
+
+    @Test
+    fun `below the video is the chat, and the playlist or the users once opened`() = screens {
+        val place = onNodeWithText(words.message.placeholder)
+        place.assertIsDisplayed()
+        gone(FIRST)
+        openPlaylist()
+        onNodeWithText(FIRST).assertIsDisplayed()
+        place.assertDoesNotExist()
+        openPlaylist()
+        place.assertIsDisplayed()
+        onNodeWithText("Room lounge").performClick()
+        onNodeWithText("alice").assertIsDisplayed()
+        place.assertDoesNotExist()
+    }
+
+    @Test
+    fun `a touch plays a video, and its changes are undone`() = screens {
+        openPlaylist()
+        onNodeWithText(FIRST).performClick()
+        press(words.undo)
+        onNodeWithContentDescription(words.redo).assertIsNotEnabled()
+        assertEquals(listOf("play $FIRST", "undo"), asks.asked)
+    }
+
+    @Test
+    fun `holding a video picks it, and touches pick more`() = screens {
+        openPlaylist()
+        onNodeWithText(THIRD).performTouchInput { longClick() }
+        onNodeWithText("1 video").assertIsDisplayed()
+        onNodeWithText(FIRST).performClick()
+        onNodeWithText("2 videos").assertIsDisplayed()
+        onNodeWithText(words.play).assertIsNotEnabled()
+        // in the order of the playlist
         onNodeWithText(words.remove).performClick()
-        val video = "Harbour Lights - 01.mkv"
-        assertEquals(listOf("play $video", "remove $video"), asks.asked)
-        // it is gone, and nothing else is picked in its place
+        assertEquals(listOf("remove [$FIRST, $THIRD]"), asks.asked)
+        gone(words.remove)
+    }
+
+    @Test
+    fun `a video that is gone is picked no more`() = screens {
+        openPlaylist()
+        onNodeWithText(FIRST).performTouchInput { longClick() }
         shown.value = inRoom.copy(playlist = inRoom.playlist.drop(1))
         waitForIdle()
         gone(words.remove)
+    }
+
+    @Test
+    fun `picked videos are dragged by their grip`() = screens {
+        openPlaylist()
+        onNodeWithText(FIRST).performTouchInput { longClick() }
+        onNodeWithText(THIRD).performClick()
+        val row = onNodeWithText(THIRD)
+        row.performTouchInput {
+            down(Offset(width - 20f, centerY))
+            moveBy(Offset(0f, height / 2f))
+            moveBy(Offset(0f, height * 3f))
+            up()
+        }
+        row.performTouchInput {
+            down(Offset(width - 20f, centerY))
+            moveTo(Offset(width - 20f, centerY - height - 4f))
+            up()
+        }
+        val both = "[$FIRST, $THIRD]"
+        assertEquals(listOf("move $both before null", "move $both before $PLAYS"), asks.asked)
+        onNodeWithText("2 videos").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a name is shown in full`() = screens {
+        openPlaylist()
+        val name = inRoom.playlist.last().name
+        onNodeWithText(name).performTouchInput { longClick() }
+        onNodeWithText(words.showFullName).performClick()
+        onAllNodesWithText(name).assertCountEquals(2)
     }
 
     @Test
@@ -88,7 +179,7 @@ class ScreensTest {
         screens(player) {
             onNodeWithText(words.streamFromUser).performClick()
             assertEquals(listOf("stream"), asks.asked)
-            player.now = Playing(0.minutes, 24.minutes, paused = true)
+            player.now = Playing(0.minutes, 24.minutes, paused = true, 1.0)
             mainClock.advanceTimeBy(1_000)
             gone(words.streamFromUser)
         }
@@ -98,26 +189,111 @@ class ScreensTest {
     fun `the controls move the player`() {
         val player = StillPlayer(loaded = true)
         screens(player) {
-            onNodeWithText("12:00 / 24:00").assertIsDisplayed()
-            onNodeWithContentDescription(words.resume).performClick()
-            assertEquals(false, player.now?.paused)
-            mainClock.advanceTimeBy(1_000)
-            onNodeWithContentDescription(words.pause).performClick()
-            assertEquals(true, player.now?.paused)
+            onAllNodesWithContentDescription(words.resume).assertCountEquals(0)
+            touchPicture()
+            onNodeWithText("12:00").assertIsDisplayed()
+            press(words.skipForward)
+            assertEquals(12.minutes + 10.seconds, player.now?.position)
             onNodeWithContentDescription(words.position)
                 .performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
             assertEquals(6.minutes, player.now?.position)
+            player.seek(4.seconds)
+            mainClock.advanceTimeBy(1_000)
+            press(words.skipBack)
+            assertEquals(0.minutes, player.now?.position)
+            press(words.resume)
+            assertEquals(false, player.now?.paused)
         }
     }
 
     @Test
-    fun `sideways the video is alone, and a touch shows its controls`() = screens(window = Sideways) {
+    fun `the controls go by themselves while the video plays`() {
+        val player = StillPlayer(loaded = true)
+        screens(player) {
+            touchPicture()
+            mainClock.advanceTimeBy(10_000)
+            onNodeWithContentDescription(words.resume).assertIsDisplayed()
+            press(words.resume)
+            mainClock.advanceTimeBy(10_000)
+            onAllNodesWithContentDescription(words.pause).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun `the speed is the room's, the tracks are the user's`() {
+        val player = StillPlayer(loaded = true)
+        screens(player) {
+            touchPicture()
+            press(words.playback)
+            onNodeWithText("1.5×").performClick()
+            assertEquals(1.5, player.now?.speed)
+            onNodeWithText(words.noSubtitles).performClick()
+            onNodeWithText("English").performClick()
+            mainClock.advanceTimeBy(1_000)
+            onNodeWithText(words.noSubtitles).assertIsSelected()
+            onNodeWithText("English").assertIsSelected()
+            val chosen = player.tracks().filter { it.chosen }.map { it.name }
+            assertEquals(listOf("English"), chosen)
+        }
+    }
+
+    @Test
+    fun `the button fills the screen and turns it, and its other one gives it back`() = screens {
+        touchPicture()
+        press(words.fullScreen)
+        waitForIdle()
+        assertEquals(true, display.sideways)
+        assertEquals(false, display.bars)
         gone("Room lounge")
-        onAllNodesWithText("12:00 / 24:00").assertCountEquals(0)
-        onRoot().performClick()
-        onNodeWithText("12:00 / 24:00").assertIsDisplayed()
-        onRoot().performClick()
-        gone("12:00 / 24:00")
+        touchPicture()
+        press(words.leaveFullScreen)
+        waitForIdle()
+        assertEquals(false, display.sideways)
+        assertEquals(true, display.bars)
+        onNodeWithText("Room lounge").assertIsDisplayed()
+    }
+
+    @Test
+    fun `sideways the video is alone, and the user is ready from there`() = screens(window = Sideways) {
+        gone("Room lounge")
+        gone(words.ready)
+        assertEquals(false, display.bars)
+        touchPicture()
+        onNodeWithText(inRoom.roomNote.text).assertIsDisplayed()
+        onNodeWithText(words.ready).performClick()
+        assertEquals(listOf("ready"), asks.asked)
+        touchPicture()
+        gone(words.ready)
+    }
+
+    @Test
+    fun `over a video that is alone stands what others did to it, for a while`() {
+        val late = line("bob started playback", over = true).let { it.copy(written = it.written - 1.minutes) }
+        shown.value = inRoom.now().run { copy(chat = chat + late) }
+        screens(window = Sideways) {
+            onNodeWithText("alice paused playback").assertIsDisplayed()
+            gone("bob joined the room")
+            gone("bob started playback")
+            mainClock.advanceTimeBy(7_000)
+            gone("alice paused playback")
+            // what went wrong stays longer
+            onNodeWithText("Nobody in the room shares this video.").assertIsDisplayed()
+            mainClock.advanceTimeBy(7_000)
+            gone("Nobody in the room shares this video.")
+        }
+    }
+
+    @Test
+    fun `that the room is lost stands over the video until there is one again`() {
+        val why = keptOut.roomFailure!!
+        shown.value = inRoom.copy(inRoom = false, room = keptOut.room, roomFailure = why)
+        screens(window = Sideways) {
+            mainClock.advanceTimeBy(60_000)
+            onNodeWithText(why.text).assertIsDisplayed()
+            shown.value = inRoom
+            waitForIdle()
+            gone(why.text)
+        }
     }
 
     @Test
@@ -127,14 +303,28 @@ class ScreensTest {
     }
 
     @Test
+    fun `on a tablet the chat stands beside the playlist`() = screens(window = Tablet) {
+        onNodeWithText(FIRST).assertIsDisplayed()
+        onNodeWithText(words.message.placeholder).assertIsDisplayed()
+        onNodeWithText("Room lounge").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a small screen keeps room for the chat`() = screens(window = Small) {
+        onNodeWithText(words.message.placeholder).assertIsDisplayed()
+        onNodeWithText("Nobody in the room shares this video.").assertIsDisplayed()
+    }
+
+    @Test
     fun `a message is sent, and an empty one is not`() = screens {
-        onNodeWithText(words.chat).performClick()
         val send = onNodeWithContentDescription(words.sendMessage)
         send.performClick()
-        onNodeWithText(words.message.placeholder).performTextInput("found them")
+        val field = onNode(hasSetTextAction())
+        field.performTextInput("found them")
         send.performClick()
         send.performClick()
         assertEquals(listOf("say found them"), asks.asked)
+        assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
     }
 
     @Test
