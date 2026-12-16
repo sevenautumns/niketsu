@@ -37,6 +37,16 @@ nix develop .#emulator -c client/ffi/kotlin/emulator.sh -- nix develop .#android
 nix develop .#emulator -c client/ffi/kotlin/emulator.sh --window
 ```
 
+The app for Android is built with Gradle, which builds its part of Rust as well:
+
+```bash
+nix develop .#android -c gradle -p client/android assembleDebug   # app/build/outputs/apk/debug
+nix develop .#android -c gradle -p client/android installDebug    # on the Android that adb reaches; -Pabis=x86_64 for the emulator alone
+nix develop .#android -c gradle -p client/android :ui:jvmTest     # its screens, on this machine; with PICTURES=folder also as pictures
+```
+
+niketsu's log on an Android is `adb logcat -s niketsu`.
+
 Both shells hold Google's SDK, under its own licence; the default shell does not. CI builds nothing for Android yet; a workflow that does must not push the SDK to cachix (`skipPush`). The emulator is several GB: keep it out of every other shell and of what CI runs.
 
 Runtime: the client requires `mpv` to be reachable, which the nix shell provides on macOS.
@@ -55,6 +65,7 @@ This is a **jj-colocated** repo: `.jj` and `.git` exist side by side. Either too
 client/                       niketsu-desktop (the binary `niketsu`: mpv, a UI and the user's files on the library; entry: src/main.rs)
 client/niketsu/               niketsu (the library: core + communicator behind `Niketsu::builder()`, re-exports what a platform needs)
 client/ffi/                   niketsu-ffi: the library for Kotlin and Swift, through UniFFI (traits an app implements, `State`/`Watch`); Kotlin that goes with it in kotlin/
+client/android/               the app for Android: ui/ are the Compose screens, which know nothing of Android, app/ fills them from client/ffi
 client/core/                  niketsu-core: traits, CoreModel, the event loop
 client/communicator/          niketsu-communicator: libp2p (one ordered stream per member to the host, request-response for file chunks, relay, QUIC/TCP)
 client/player/mpv/            niketsu-mpv: libmpv FFI; reads other peers' files through mpv's stream callbacks
@@ -70,7 +81,7 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 ## Architecture — the non-obvious bits
 
 - **`Niketsu::builder()` is the one way to start niketsu** (`client/niketsu/src/lib.rs`). It makes the chunk routes, the communicator and the video provider, and gives a `UiModel` and a future. A platform hands in its player, file database and storage. The library makes no tokio runtime and asks for no thread, and nothing of the desktop (mpv, iced, ratatui, clap, Cocoa) may be in its tree: `cargo tree -p niketsu -e normal`. `CoreBuilder` is for the tests of core and communicator.
-- **The bindings are a platform, not a part of the library** (`client/ffi`): they bring the tokio runtime and pass on what an app brings. Words, tones and what can be done come from core's view models, as in the two front ends: a getter of `State` calls one, and decides nothing. An app that brings no `Player` gets mpv (`Mpv::embedded`) and draws its controls around a `Screen`; what its user does there is seen as a change of mpv that core did not ask for, as in mpv's own window. One mpv at a time wakes its process (`EVENT_WAKER`). A name of JNA's (`Library`, `Structure`, …) cannot be one of ours: the generated Kotlin would mean the other.
+- **The bindings are a platform, not a part of the library** (`client/ffi`): they bring the tokio runtime and pass on what an app brings. Words, tones and what can be done come from core's view models, as in the two front ends: a getter of `State` calls one, and decides nothing. An app that brings no `Player` gets mpv (`Mpv::embedded`) and draws its controls around a `Screen`; what its user does there is seen as a change of mpv that core did not ask for, as in mpv's own window. One mpv at a time wakes its process (`EVENT_WAKER`). The words an app needs are in `words.rs`, which mirrors core's enums: a new `Action` is added there as well. A name of JNA's (`Library`, `Structure`, …) cannot be one of ours: the generated Kotlin would mean the other.
 - **The room state is a value the core owns** (`RoomState` in `client/core/src/room/state.rs`: playlist, selected video, timeline, users). Nothing asks the player what the room's video, position or play state is; the player is an output device that reports only what its own user did.
 - **A core is the authority or a follower** (`Role` in `client/core/src/room.rs`). The authority (the room's host, or a core in no room) runs `RoomState::apply(peer, intent, now)`, which holds every rule of the room, and publishes the result. A follower sends its intent and takes the host's state once the host has handled it (`User.handled`); it never applies its own intent. Both bring player, UI and sharing in line through the one `CoreModel::follow`.
 - **Time is a parameter in pure code.** `apply` and `Timeline` take `now` (`tokio::time::Instant`); only event handlers read the clock. Test room rules as plain values next to the code, not through the dance harness.
@@ -90,7 +101,7 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 
 ## UI design — read before touching `client/ui` or `client/core/src/ui`
 
-**`client/ui/DESIGN.md` is the standard for both front ends. Consistency between iced and ratatui outranks any local improvement.** Read it before adding or changing anything a user can see. Both front ends meet it: a gap would be a "no" in the table of its §3, and there is none.
+**`client/ui/DESIGN.md` is the standard for both front ends. Consistency between iced and ratatui outranks any local improvement.** Read it before adding or changing anything a user can see. Both front ends meet it. The app for Android is a third that is being built: the table of its §3 says what it lacks.
 
 The rules that most often get broken:
 
@@ -107,7 +118,7 @@ The rules that most often get broken:
 - **A control of iced sends its `Action` as its message**, answered in `ViewModel::perform` (`client/ui/iced/src/perform.rs`), one match without a wildcard like the TUI's. Another message exists only for what an action cannot carry: typed text, a clicked row, where a video was dropped. All are handled through the one `MessageHandler`.
 - **A key of iced is a row in its table of shortcuts** (`client/ui/iced/src/shortcuts.rs`), which also lists every action the window offers and what the mouse does to a row. A key press is looked up in it and the help is written from it; no other file names a key.
 
-Four checks hold this up. The TUI's screens are snapshots (`client/ui/ratatui/src/view/tests.rs`, `insta`): a change to a screen fails until its snapshot is reviewed and committed. `client/core/tests/vocabulary.rs` fails on a string, or a doc comment `niketsu --help` is written from, that says a word of DESIGN.md §4's "Never say" column or of the further words of §8; it excuses no file. Each UI crate has a `clippy.toml` that bans literal colours, and in iced the button styles that show a state: only `theme.rs` (TUI) and `styling.rs` (iced) name one. The iced window is tested without a window (`client/ui/iced/src/tests.rs`, `iced_test`): a click or a key goes into its laid-out view, and the test reads what core is asked for. That checks what the window does and says, not how it looks.
+Four checks hold this up. The TUI's screens are snapshots (`client/ui/ratatui/src/view/tests.rs`, `insta`): a change to a screen fails until its snapshot is reviewed and committed. `client/core/tests/vocabulary.rs` fails on a string, of Rust or of the app's Kotlin, or a doc comment `niketsu --help` is written from, that says a word of DESIGN.md §4's "Never say" column or of the further words of §8; it excuses no file. Each UI crate has a `clippy.toml` that bans literal colours, and in iced the button styles that show a state: only `theme.rs` (TUI) and `styling.rs` (iced) name one. The iced window is tested without a window (`client/ui/iced/src/tests.rs`, `iced_test`): a click or a key goes into its laid-out view, and the test reads what core is asked for. That checks what the window does and says, not how it looks.
 
 To look at the TUI without mpv or a relay: `cargo run -p niketsu-desktop --no-default-features --features ratatui --example ratatui` (mock core). Set `XDG_CONFIG_HOME` to a scratch directory first — the UI writes its theme there. The iced window runs on the same mock core with `--features iced --example iced`, and on a scene that holds still with `--example iced_scene` (`SCENE=room|sharing|stream|alone|start`); it writes `iced.toml` there when its theme or its split changes. `--features ratatui --example ratatui_scene` shows the TUI on the same scene, from the one module both take it from (`client/examples/scene/mod.rs`); the book's screenshots are taken from the two. Inside tmux, set it in the session's own command (`tmux new-session -d … "env XDG_CONFIG_HOME=… cargo run …"`): a tmux server that is already running does not pass on the environment of the shell that asks for the session.
 

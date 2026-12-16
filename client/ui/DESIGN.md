@@ -4,6 +4,10 @@ niketsu has two front ends, `iced` and `ratatui`. They are one product. This
 file is the standard both are held to, and both meet it. Where the code and
 this file disagree, the code is wrong.
 
+A third one, the app for Android (`client/android`), is being built. What is
+said here of both front ends holds for it as well, for as much as it offers:
+the table of §3 says what it lacks.
+
 The philosophy is the "motivated move": every colour, border, label and badge
 exists to tell the user where they are, what state the room is in, or what they
 can do next. Anything else is cut.
@@ -73,36 +77,41 @@ A capability is *what* the user can do. Both UIs offer every capability in the
 core set, with the same words and the same result. *How* it is triggered
 (mouse, keys, drag, command line) is the UI's own business.
 
-| Capability | iced | ratatui |
-|---|---|---|
-| Join a room (username, room, password); asked for on start unless joining automatically | yes | yes |
-| See whether you are in a room, and which | yes | yes |
-| Settings: relay, port, join on start, keep sharing | yes | yes |
-| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes |
-| Library: file count, scan progress, rescan, stop | yes | yes |
-| Search the library, matches marked | yes | yes |
-| Add from search: several at once | yes | yes |
-| Chat: read, scroll, send | yes | yes |
-| Users: name, ready or not, which one is you, who hosts, how many | yes | yes |
-| Set yourself ready / not ready | yes | yes |
-| Playlist: play, remove, reorder | yes | yes |
-| Playlist: which video plays, which are not in your library | yes | yes |
-| Playlist: add by pasting a name or URL | yes | yes |
-| Playlist: select several, act on all | yes | yes |
-| Playlist: search and go to a found video, jump to the playing video | yes | yes |
-| Playlist: undo and redo its changes, for the whole room | yes | yes |
-| Share the playing video, stop sharing | yes | yes |
-| See who shares the playing video; stream it from them | yes | yes |
-| Recently added videos | yes | yes |
-| Saved playlists: browse, load | yes | yes |
-| A name a list cuts: show it in full | yes | yes |
-| Choose a theme | yes | yes |
-| Help: every action and how to trigger it, filtered by what is typed | yes | yes |
+| Capability | iced | ratatui | Android |
+|---|---|---|---|
+| Join a room (username, room, password); asked for on start unless joining automatically | yes | yes | yes |
+| See whether you are in a room, and which | yes | yes | yes |
+| Settings: relay, port, join on start, keep sharing | yes | yes | no |
+| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes | no |
+| Library: file count, scan progress, rescan, stop | yes | yes | no |
+| Search the library, matches marked | yes | yes | no |
+| Add from search: several at once | yes | yes | no |
+| Chat: read, scroll, send | yes | yes | yes |
+| Users: name, ready or not, which one is you, who hosts, how many | yes | yes | yes |
+| Set yourself ready / not ready | yes | yes | yes |
+| Playlist: play, remove, reorder | yes | yes | no reorder |
+| Playlist: which video plays, which are not in your library | yes | yes | yes |
+| Playlist: add by pasting a name or URL | yes | yes | no |
+| Playlist: select several, act on all | yes | yes | no |
+| Playlist: search and go to a found video, jump to the playing video | yes | yes | no |
+| Playlist: undo and redo its changes, for the whole room | yes | yes | no |
+| Share the playing video, stop sharing | yes | yes | no |
+| See who shares the playing video; stream it from them | yes | yes | yes |
+| Recently added videos | yes | yes | no |
+| Saved playlists: browse, load | yes | yes | no |
+| A name a list cuts: show it in full | yes | yes | no |
+| Choose a theme | yes | yes | no |
+| Help: every action and how to trigger it, filtered by what is typed | yes | yes | no |
 
 Not in the core set, and free to exist in one UI only: drag and drop, dropping
 files from the desktop, resizing panes, the context menu (iced); the command
 line, yank/paste registers, reversing a selection, copying a name (ratatui).
 These still use core's words and commands.
+
+A row of Android that says what is missing is a "no" for that. Two rows mean
+something else on a phone, once they are there: a folder is picked in the
+system's picker, not typed, and every action is a control, so that its help
+has no keys to list.
 
 A capability enters the core set by adding a row here. A row that is "no"
 for one UI is a known gap to be closed, not a licence.
@@ -423,6 +432,29 @@ says it once it has answered, not while it looks.
   playlist's only while no field has the keyboard. Tab fills in a folder,
   in the field of the folders alone. The table also says what the mouse does to a row, a double
   click, a click with Shift held, a drag, which the row itself answers.
+
+### Android
+
+- Colours, the tones among them, and sizes are in `Theme.kt`, and nowhere
+  else. What is not ours is Material's: its type, its spacing inside a
+  control. The theme is the system's, dark or light.
+- The screens (`client/android/ui`) know nothing of Android: they are handed
+  what they show and the words, and what they can ask for.
+- Upright, the heading says the room and has "Join room" and the switch
+  Ready; below it are the picture with its controls, and the tabs Playlist,
+  Chat and Users, with how many rows the first and the last hold. Nothing of
+  the picture is there while the room plays no video. Sideways, the video is
+  alone on the screen, and a touch shows its controls or hides them.
+- Why a room was lost or could not be joined stands below the heading
+  (`UiState::room_failure`), as the chat, which says it as well, may be
+  behind another tab. The desktop's chat is always in sight.
+- "Stream from another user" stands on the empty picture, and only while core
+  says there is something to stream and the player has nothing loaded.
+- A touch picks a video of the playlist, and another one leaves it. What can
+  be done to the picked video stands below the list, and only then.
+- The player's controls show a glyph, and core names them
+  (`PlayerControl`) for who does not see it. The mark of the playing video is
+  drawn as well: a phone's font makes a coloured picture of `▶`.
 
 ### ratatui
 

@@ -24,7 +24,7 @@ cargo run -q -p niketsu-ffi --features bindgen --bin uniffi-bindgen -- \
 
 sdk=$ANDROID_HOME/platforms/android-$ANDROID_PLATFORM/android.jar
 kotlinc -nowarn -classpath "$JNA_JAR:$COROUTINES_JAR:$sdk" -d "$out/smoke.jar" \
-    "$out/generated" client/ffi/kotlin/{src,smoke,android}
+    "$out/generated" client/ffi/kotlin/{src,smoke,android,smoke-android}
 mkdir "$out/push"
 "$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)d8" --min-api 26 --lib "$sdk" \
     --output "$out/push/smoke.jar" \

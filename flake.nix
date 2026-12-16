@@ -229,14 +229,22 @@
             jujutsu
           ];
         };
-        # the default shell, and what the Kotlin bindings are tried with
+        # the default shell, and what the Kotlin bindings are tried with and the
+        # app for Android is built with
         devShells.android = pkgs.mkShell {
           inputsFrom = [ devShells.default ];
           nativeBuildInputs = with pkgs; [
             kotlin
             jdk_headless
             cargo-ndk
+            gradle_8
           ];
+          # what draws the screens of the app in their tests
+          LD_LIBRARY_PATH = lib.optionalString isLinux (lib.makeLibraryPath (libraries ++ [ pkgs.libGL ]));
+          # the aapt2 that Gradle would fetch does not run on NixOS
+          shellHook = ''
+            export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)aapt2"
+          '';
           ANDROID_HOME = android.home;
           ANDROID_NDK_HOME = "${android.home}/ndk-bundle";
           ANDROID_PLATFORM = android.platform;

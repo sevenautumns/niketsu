@@ -1,0 +1,46 @@
+package de.autumnal.niketsu.app
+
+import android.app.Application
+import android.net.wifi.WifiManager
+import de.autumnal.niketsu.AndroidContext
+import de.autumnal.niketsu.Niketsu
+import de.autumnal.niketsu.Platform
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+
+/**
+ * The process, which has the one niketsu there is: Android makes the screen
+ * anew whenever it likes, and the room is to notice nothing of that.
+ */
+class NiketsuApp : Application() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Android drops what mDNS hears while nobody holds this. It is let go of
+     * when it is forgotten, so it is kept.
+     */
+    private var multicast: WifiManager.MulticastLock? = null
+
+    /** Fails with a `StartException` where niketsu does not start. */
+    lateinit var niketsu: Deferred<Niketsu>
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        AndroidContext.attach(this)
+        val wifi = getSystemService(WifiManager::class.java)
+        multicast = wifi?.createMulticastLock(packageName)?.apply { acquire() }
+        niketsu = scope.async { start() }
+    }
+
+    /** With mpv as the player. */
+    private fun start(): Niketsu {
+        fun folder(name: String) = File(filesDir, name).path
+        val platform = Platform(folder("config"), folder("data"), localNetwork = true)
+        return Niketsu.start(platform, player = null, videos = null, passwords = null)
+    }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- the Kotlin of the bindings looks at run time whether there is a Cleaner -->
+    <issue id="NewApi">
+        <ignore path="build/native/kotlin" />
+        <ignore regexp="java\.lang\.ref\.Cleaner" />
+    </issue>
+</lint>
