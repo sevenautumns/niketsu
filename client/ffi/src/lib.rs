@@ -15,12 +15,12 @@ use niketsu::file_database::{FileDatabase, FileDatabaseTrait};
 use niketsu::playlist::Video;
 use niketsu::room::RoomName;
 use niketsu::storage::Files;
-use niketsu::ui::{SettingsChange, UiModel};
+use niketsu::ui::{LineError, SettingsChange, Tone, UiModel};
 use niketsu_mpv::Mpv;
 use passwords::{AppPasswords, Passwords};
 use player::{AppPlayer, Player};
 use screen::Screen;
-use state::{Found, State, Watch};
+use state::{Found, Said, State, Watch};
 use tokio::runtime::Runtime;
 use videos::{AppVideos, Videos};
 
@@ -175,6 +175,17 @@ impl Niketsu {
     /// user has selected, or at the end.
     pub fn add_videos(&self, names: Vec<String>, after: Option<String>) {
         self.ui.add_videos(videos(names), after.map(video));
+    }
+
+    /// Adds the video that `text`, what the clipboard holds, names, as
+    /// [`Niketsu::add_videos`] does. Says why not where it names none.
+    pub fn add_from_clipboard(&self, text: String, after: Option<String>) -> Option<Said> {
+        let Some(named) = Video::named(&text) else {
+            let why = LineError::NotAVideo(text).sentence();
+            return Some(Said::new(why, Tone::Error));
+        };
+        self.ui.add_videos(vec![named], after.map(video));
+        None
     }
 
     pub fn remove_videos(&self, names: Vec<String>) {

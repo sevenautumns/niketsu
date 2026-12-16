@@ -4,6 +4,10 @@
 
 use std::time::Duration;
 
+use niketsu::ui::{Listed, cut_off_note, nothing_listed};
+
+use crate::state::Said;
+
 type Action = niketsu::ui::Action;
 type Pane = niketsu::ui::Pane;
 type PlayerControl = niketsu::ui::PlayerControl;
@@ -127,6 +131,26 @@ pub fn program_name() -> String {
 #[uniffi::export]
 pub fn action_label(action: Action) -> String {
     action.label().to_string()
+}
+
+/// What an action that opens something calls what it opened.
+#[uniffi::export]
+pub fn action_title(action: Action) -> String {
+    action.title().to_string()
+}
+
+/// What is said at a list of `found` videos that a search gave: that it is
+/// empty, or that it was cut off.
+#[uniffi::export]
+pub fn found_note(found: u32) -> Option<Said> {
+    let (note, tone) = match found {
+        0 => {
+            let (note, tone) = nothing_listed(Listed::Found);
+            (note.to_string(), tone)
+        }
+        _ => cut_off_note(found as usize)?,
+    };
+    Some(Said::new(note, tone))
 }
 
 #[uniffi::export]

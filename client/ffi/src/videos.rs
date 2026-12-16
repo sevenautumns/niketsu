@@ -14,6 +14,7 @@ use niketsu::file_database::{
 };
 use niketsu::playlist::Video;
 use tokio::fs::File;
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tracing::warn;
 
@@ -23,12 +24,41 @@ use tracing::warn;
 pub trait Videos: Send + Sync {
     /// Every file in `folders`, as the settings name them, at any depth.
     /// niketsu leaves out what is no video. It may take its time: it has a
-    /// thread to itself.
-    fn scan(&self, folders: Vec<String>) -> Vec<VideoFile>;
+    /// thread to itself, and tells `scan` how far it is.
+    fn scan(&self, folders: Vec<String>, scan: Arc<Scan>) -> Vec<VideoFile>;
     /// Opens the file `uri` for reading, to share it with other users, and
     /// gives its file descriptor, which is niketsu's to close: on Android
     /// `ParcelFileDescriptor.detachFd()`. Nothing if it cannot be opened.
     fn open(&self, uri: String) -> Option<i32>;
+}
+
+/// A running scan, as the app's library tells of it: the percent that are
+/// done.
+#[derive(uniffi::Object)]
+pub struct Scan(watch::Sender<u8>);
+
+#[uniffi::export]
+impl Scan {
+    /// `listed` of the `known` folders have been looked into. The more are
+    /// looked into, the more may be known.
+    pub fn progress(&self, listed: u32, known: u32) {
+        let percent = u64::from(listed) * 100 / u64::from(known.max(1));
+        // it is done once its videos are there
+        let percent = percent.min(99) as u8;
+        self.0
+            .send_if_modified(|told| std::mem::replace(told, percent) != percent);
+    }
+
+    /// Whether nobody waits for what it finds any more, so that it may end.
+    pub fn stopped(&self) -> bool {
+        self.0.is_closed()
+    }
+}
+
+/// A scan from the side of who waits for it. It stops when this is dropped.
+struct Running {
+    found: JoinHandle<FileStore>,
+    percent: watch::Receiver<u8>,
 }
 
 #[derive(uniffi::Record)]
@@ -54,9 +84,9 @@ pub(crate) struct AppVideos {
     library: Arc<dyn Videos>,
     folders: Vec<String>,
     found: FileStore,
-    scan: Option<JoinHandle<FileStore>>,
-    /// What there is to tell before the scan has ended.
-    news: Option<FileDatabaseEvent>,
+    scan: Option<Running>,
+    /// Whether it is still to be told that a scan was stopped.
+    stopped: bool,
 }
 
 impl fmt::Debug for AppVideos {
@@ -74,7 +104,7 @@ impl AppVideos {
             folders,
             found: FileStore::default(),
             scan: None,
-            news: None,
+            stopped: false,
         };
         library.start_update();
         library
@@ -95,19 +125,20 @@ impl FileDatabaseTrait for AppVideos {
         }
         let library = self.library.clone();
         let folders = self.folders.clone();
+        let (told, mut percent) = watch::channel(0);
+        // that it has begun is the first there is to tell
+        percent.mark_changed();
         let scan = move || {
-            let files = library.scan(folders).into_iter();
+            let files = library.scan(folders, Arc::new(Scan(told))).into_iter();
             files.filter_map(VideoFile::entry).collect()
         };
-        self.scan = Some(tokio::task::spawn_blocking(scan));
-        // how far it is, the app does not say
-        self.news = Some(UpdateProgress { ratio: 0.0 }.into());
+        let found = tokio::task::spawn_blocking(scan);
+        self.scan = Some(Running { found, percent });
+        self.stopped = false;
     }
 
     fn stop_update(&mut self) {
-        if self.scan.take().is_some() {
-            self.news = Some(UpdateComplete { scanned: false }.into());
-        }
+        self.stopped |= self.scan.take().is_some();
     }
 
     fn find_file(&self, filename: &str) -> Option<FileEntry> {
@@ -132,12 +163,19 @@ impl FileDatabaseTrait for AppVideos {
     }
 
     async fn event(&mut self) -> Option<FileDatabaseEvent> {
-        if let Some(news) = self.news.take() {
-            return Some(news);
+        if std::mem::take(&mut self.stopped) {
+            return Some(UpdateComplete { scanned: false }.into());
         }
-        match self.scan.as_mut()?.await {
-            Ok(found) => self.found = found,
-            Err(error) => warn!(%error, "the scan of the library failed"),
+        let scan = self.scan.as_mut()?;
+        tokio::select! {
+            found = &mut scan.found => match found {
+                Ok(found) => self.found = found,
+                Err(error) => warn!(%error, "the scan of the library failed"),
+            },
+            Ok(()) = scan.percent.changed() => {
+                let ratio = f32::from(*scan.percent.borrow_and_update()) / 100.0;
+                return Some(UpdateProgress { ratio }.into());
+            }
         }
         self.scan = None;
         Some(UpdateComplete { scanned: true }.into())
@@ -160,4 +198,90 @@ fn owned(descriptor: i32) -> std::io::Result<File> {
 #[cfg(not(unix))]
 fn owned(_descriptor: i32) -> std::io::Result<File> {
     Err(Error::from(ErrorKind::Unsupported))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Mutex, mpsc};
+
+    use super::*;
+
+    /// A library whose scan goes on at each word of the test: it looks into
+    /// as many folders as the word says.
+    struct Told(Mutex<mpsc::Receiver<u32>>, mpsc::Sender<bool>);
+
+    impl Videos for Told {
+        fn scan(&self, _: Vec<String>, scan: Arc<Scan>) -> Vec<VideoFile> {
+            let words = self.0.lock().unwrap();
+            while let Ok(listed) = words.recv() {
+                scan.progress(listed, 4);
+                self.1.send(scan.stopped()).unwrap();
+                if listed == 4 || scan.stopped() {
+                    break;
+                }
+            }
+            let file = |name: &str| VideoFile {
+                name: name.to_string(),
+                uri: format!("content://{name}"),
+                modified: None,
+            };
+            vec![file("Night Ferry.mkv"), file("notes.txt")]
+        }
+
+        fn open(&self, _: String) -> Option<i32> {
+            None
+        }
+    }
+
+    fn library() -> (AppVideos, mpsc::Sender<u32>, mpsc::Receiver<bool>) {
+        let (word, words) = mpsc::channel();
+        let (answer, answers) = mpsc::channel();
+        let library = Told(Mutex::new(words), answer);
+        (AppVideos::new(Arc::new(library), vec![]), word, answers)
+    }
+
+    async fn ratio(library: &mut AppVideos) -> f32 {
+        match library.event().await {
+            Some(FileDatabaseEvent::UpdateProgress(progress)) => progress.ratio,
+            other => panic!("{other:?} is no progress"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_scan_tells_how_far_it_is_until_its_videos_are_there() {
+        let (mut library, word, _answers) = library();
+        assert_eq!(ratio(&mut library).await, 0.0);
+        word.send(1).unwrap();
+        assert_eq!(ratio(&mut library).await, 0.25);
+        word.send(4).unwrap();
+        let done = loop {
+            match library.event().await {
+                Some(FileDatabaseEvent::UpdateProgress(told)) => assert!(told.ratio < 1.0),
+                other => break other,
+            }
+        };
+        assert!(matches!(
+            done,
+            Some(FileDatabaseEvent::UpdateComplete(UpdateComplete {
+                scanned: true
+            }))
+        ));
+        assert_eq!(library.all_files().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_stopped_scan_is_told_so_and_finds_nothing() {
+        let (mut library, word, answers) = library();
+        ratio(&mut library).await;
+        library.stop_update();
+        word.send(1).unwrap();
+        assert!(answers.recv().unwrap());
+        assert!(matches!(
+            library.event().await,
+            Some(FileDatabaseEvent::UpdateComplete(UpdateComplete {
+                scanned: false
+            }))
+        ));
+        assert_eq!(library.all_files().len(), 0);
+    }
 }

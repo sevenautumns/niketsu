@@ -6,7 +6,8 @@ use std::time::SystemTime;
 use niketsu::file_database::FileEntry;
 use niketsu::ui::{
     ChatLine as CoreLine, LibraryStatus, PlayerMessage, PlaylistRow, UiState, UserRow,
-    can_share_video, can_stream_from_user, not_in_library_note, playlist_place, waiting_note,
+    can_share_video, can_stream_from_user, not_in_library_note, playlist_place, sharing_note,
+    waiting_note,
 };
 use niketsu::util::FuzzyResult;
 use tokio::sync::{Mutex, watch};
@@ -32,7 +33,7 @@ pub struct Said {
 }
 
 impl Said {
-    fn new(text: impl Into<String>, tone: Tone) -> Self {
+    pub(crate) fn new(text: impl Into<String>, tone: Tone) -> Self {
         let text = text.into();
         Self { text, tone }
     }
@@ -157,6 +158,10 @@ impl State {
         PlaylistRow::all(&self.0.playlist, playing, &self.0.file_database)
     }
 
+    fn library_status(&self) -> LibraryStatus {
+        LibraryStatus::new(self.0.file_database_status, self.0.file_database.len())
+    }
+
     fn user_rows(&self) -> Vec<UserRow> {
         UserRow::all(&self.0.user_list, &self.0.user)
     }
@@ -225,8 +230,12 @@ impl State {
 
     /// How many videos the library holds, or how far its scan is, in words.
     pub fn library(&self) -> String {
-        let videos = self.0.file_database.len();
-        LibraryStatus::new(self.0.file_database_status, videos).phrase()
+        self.library_status().phrase()
+    }
+
+    /// Whether the library is being scanned, which can be stopped then.
+    pub fn scanning(&self) -> bool {
+        matches!(self.library_status(), LibraryStatus::Scanning(_))
     }
 
     pub fn can_undo(&self) -> bool {
@@ -239,6 +248,11 @@ impl State {
 
     pub fn sharing(&self) -> bool {
         self.0.video_share
+    }
+
+    /// That the user shares the playing video, in words, while they do.
+    pub fn sharing_note(&self) -> Option<Said> {
+        sharing_note(self.0.video_share).map(|(note, tone)| Said::new(note, tone))
     }
 
     /// Whether the playing video can be shared.

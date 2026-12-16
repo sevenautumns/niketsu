@@ -10,6 +10,7 @@ import de.autumnal.niketsu.Passwords
 import de.autumnal.niketsu.Platform
 import de.autumnal.niketsu.Player
 import de.autumnal.niketsu.PlayerReports
+import de.autumnal.niketsu.Scan
 import de.autumnal.niketsu.Screen
 import de.autumnal.niketsu.Source
 import de.autumnal.niketsu.State
@@ -107,7 +108,7 @@ interface LibC : Library {
 class Documents(private val folder: File) : Videos {
     private val libc = Native.load("c", LibC::class.java)
 
-    override fun scan(folders: List<String>) = folders.flatMap { tree ->
+    override fun scan(folders: List<String>, scan: Scan) = folders.flatMap { tree ->
         folder.listFiles().orEmpty().map { VideoFile(it.name, "$tree/${it.name}", Instant.now()) }
     }
 
@@ -193,7 +194,9 @@ fun meet(args: Array<String>, onScreen: suspend (Screen) -> Unit = {}) = runBloc
         state.chat().any { it.author == "bob" && it.text == "hello from Kotlin" && !it.own }
     }
 
-    alice.addVideos(listOf(CLIP, "Lost Reel.mkv"), null)
+    alice.addVideos(listOf(CLIP), null)
+    check(alice.addFromClipboard("Lost Reel.mkv ", null) == null)
+    checkNotNull(alice.addFromClipboard("no video", null))
     alice.play(CLIP)
     bob.until("bob has alice's playlist and what plays") { state ->
         state.playlist().size == 2 && state.playing() == CLIP
@@ -203,6 +206,7 @@ fun meet(args: Array<String>, onScreen: suspend (Screen) -> Unit = {}) = runBloc
     }
 
     alice.toggleSharing()
+    alice.until("alice's app says that the video is shared") { it.sharingNote() != null }
     bob.until("bob can stream it") { it.canStream() }
     bob.streamFromUser()
     until("bob's player has the stream") { bobPlayer.source is Source.Stream }
