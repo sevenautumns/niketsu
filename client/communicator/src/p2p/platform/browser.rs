@@ -27,8 +27,13 @@ pub(crate) fn relay_addr(relay: &Relay) -> Multiaddr {
         .with(Protocol::Wss("/".into()))
 }
 
-pub(crate) fn swarm(keypair: Keypair, local_network: bool) -> Result<Swarm<Behaviour>> {
-    Ok(SwarmBuilder::with_existing_identity(keypair)
+pub(crate) fn swarm(
+    keypair: Keypair,
+    local_network: bool,
+    browser: bool,
+) -> Result<(Swarm<Behaviour>, niketsu_webrtc::Control)> {
+    let (webrtc, control) = niketsu_webrtc::new(niketsu_webrtc::Config::default());
+    let swarm = SwarmBuilder::with_existing_identity(keypair)
         .with_wasm_bindgen()
         .with_other_transport(|key| {
             Ok(websocket_websys::Transport::default()
@@ -36,10 +41,17 @@ pub(crate) fn swarm(keypair: Keypair, local_network: bool) -> Result<Swarm<Behav
                 .authenticate(noise::Config::new(key)?)
                 .multiplex(yamux::Config::default()))
         })?
+        .with_other_transport(|key| {
+            Ok(webrtc
+                .upgrade(Version::V1Lazy)
+                .authenticate(noise::Config::new(key)?)
+                .multiplex(yamux::Config::default()))
+        })?
         .with_relay_client(noise::Config::new, yamux::Config::default)?
-        .with_behaviour(|key, relay| Ok(Behaviour::new(key, relay, local_network)?))?
+        .with_behaviour(|key, relay| Ok(Behaviour::new(key, relay, local_network, browser)?))?
         .with_swarm_config(|c| c.with_idle_connection_timeout(IDLE_CONNECTION_TIMEOUT))
-        .build())
+        .build();
+    Ok((swarm, control))
 }
 
 /// Never enabled.

@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
+use libp2p::core::Transport;
+use libp2p::core::upgrade::Version;
 use libp2p::identity::Keypair;
 use libp2p::multiaddr::Protocol;
 use libp2p::swarm::behaviour::toggle::Toggle;
@@ -27,12 +29,17 @@ pub(crate) fn relay_addr(relay: &Relay) -> Multiaddr {
         .with(Protocol::QuicV1)
 }
 
-pub(crate) fn swarm(keypair: Keypair, local_network: bool) -> Result<Swarm<Behaviour>> {
+pub(crate) fn swarm(
+    keypair: Keypair,
+    local_network: bool,
+    browser: bool,
+) -> Result<(Swarm<Behaviour>, niketsu_webrtc::Control)> {
     let mut quic_config = quic::Config::new(&keypair);
     quic_config.handshake_timeout = QUIC_HANDSHAKE_TIMEOUT;
     quic_config.max_idle_timeout = QUIC_IDLE_TIMEOUT.as_millis() as u32;
+    let (webrtc, control) = niketsu_webrtc::new(niketsu_webrtc::Config::default());
 
-    Ok(SwarmBuilder::with_existing_identity(keypair)
+    let swarm = SwarmBuilder::with_existing_identity(keypair)
         .with_tokio()
         .with_tcp(
             tcp::Config::default(),
@@ -40,11 +47,18 @@ pub(crate) fn swarm(keypair: Keypair, local_network: bool) -> Result<Swarm<Behav
             yamux::Config::default,
         )?
         .with_quic_config(|_| quic_config)
+        .with_other_transport(|key| {
+            Ok(webrtc
+                .upgrade(Version::V1Lazy)
+                .authenticate(noise::Config::new(key)?)
+                .multiplex(yamux::Config::default()))
+        })?
         .with_dns()?
         .with_relay_client(noise::Config::new, yamux::Config::default)?
-        .with_behaviour(|key, relay| Ok(Behaviour::new(key, relay, local_network)?))?
+        .with_behaviour(|key, relay| Ok(Behaviour::new(key, relay, local_network, browser)?))?
         .with_swarm_config(|c| c.with_idle_connection_timeout(IDLE_CONNECTION_TIMEOUT))
-        .build())
+        .build();
+    Ok((swarm, control))
 }
 
 pub(crate) type LocalNetwork = Toggle<mdns::tokio::Behaviour>;

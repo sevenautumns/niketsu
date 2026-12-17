@@ -15,8 +15,9 @@ use libp2p::swarm::{
     ConnectionError, ConnectionId, FromSwarm, NetworkBehaviour, NewExternalAddrCandidate, Swarm,
     SwarmEvent,
 };
-use libp2p::{Multiaddr, PeerId, StreamProtocol, dcutr, identify, ping, relay};
+use libp2p::{Multiaddr, PeerId, StreamProtocol, identify, ping, relay};
 use links::{Closed, Links, Opened};
+use meet::{Made, Meetings, Missed};
 use n0_future::task::spawn;
 use niketsu_core::chunk::{ChunkFetch, ProvideRoute};
 use niketsu_core::communicator::{IncomingMessage, OutgoingMessage, Relay};
@@ -39,8 +40,10 @@ mod client;
 mod file_share;
 mod host;
 mod links;
+mod meet;
 mod member;
 mod platform;
+mod punch;
 mod stream;
 
 pub(crate) use auth::AuthDenied;
@@ -63,6 +66,8 @@ enum LoopEvent {
     ChunkRead(ResponseChannel<FileShareResponseResult>, Option<Vec<u8>>),
     /// The rendezvous with the host took too long.
     RendezvousExpired,
+    /// An offer or an answer is ready.
+    Meet(Made),
 }
 
 /// Why the event loop of a connection ended. The core reconnects after
@@ -75,6 +80,8 @@ pub(crate) enum Stop {
     HostUnreachable,
     /// The last direct connection to the host closed.
     HostLost,
+    /// The host speaks no WebRTC, which a browser needs.
+    HostOutdated,
     /// The host lost the relay, and its room there with it.
     RelayLost,
     /// The event loop's task panicked.
@@ -87,6 +94,7 @@ impl std::fmt::Display for Stop {
             Self::Dropped => "Connection closed",
             Self::HostUnreachable => "Could not establish a direct connection to the host",
             Self::HostLost => "Lost the connection to the host",
+            Self::HostOutdated => "The host needs a newer version of niketsu.",
             Self::RelayLost => "Lost the connection to the relay",
             Self::Crashed => "The connection crashed",
         })
@@ -143,17 +151,18 @@ pub(crate) type MessagingBehaviour = libp2p_stream::Behaviour;
 mod derived {
     use super::*;
 
-    /// Connection setup: relay, identify, hole-punching, keepalive, and room auth.
-    /// `relay_server` is off until this peer turns out to host the room (see
-    /// [`host_relay`]).
+    /// Connection setup: relay, identify, hole-punching, keepalive, room
+    /// auth, and meeting a browser. `relay_server` is off until this peer
+    /// turns out to host the room (see [`host_relay`]).
     #[derive(NetworkBehaviour)]
     pub(crate) struct TransportBehaviour {
         pub(super) relay_client: relay::client::Behaviour,
         pub(super) relay_server: Toggle<relay::Behaviour>,
         pub(super) identify: identify::Behaviour,
-        pub(super) dcutr: dcutr::Behaviour,
+        pub(super) dcutr: punch::Punch,
         pub(super) ping: ping::Behaviour,
         pub(super) auth: auth::AuthBehaviour,
+        pub(super) meet: meet::MeetBehaviour,
     }
 
     /// P2P file sharing: chunk transfer, and what finds the addresses of peers on
@@ -182,23 +191,26 @@ impl Behaviour {
         key: &Keypair,
         relay_client: relay::client::Behaviour,
         local_network: bool,
+        browser: bool,
     ) -> Result<Self> {
         let peer_id = key.public().to_peer_id();
+        let mut identify = identify::Config::new("/niketsu-identify/1".to_string(), key.public());
+        if browser {
+            identify = identify.with_agent_version(meet::BROWSER.to_string());
+        }
         Ok(Behaviour {
             transport: TransportBehaviour {
                 relay_client,
                 relay_server: None.into(),
-                identify: identify::Behaviour::new(identify::Config::new(
-                    "/niketsu-identify/1".to_string(),
-                    key.public(),
-                )),
-                dcutr: dcutr::Behaviour::new(peer_id),
+                identify: identify::Behaviour::new(identify),
+                dcutr: punch::Punch::new(peer_id, browser),
                 ping: ping::Behaviour::new(
                     ping::Config::new()
                         .with_interval(PING_INTERVAL)
                         .with_timeout(PING_TIMEOUT),
                 ),
                 auth: auth::AuthBehaviour::new(),
+                meet: meet::behaviour(),
             },
             messaging: DirectOnly::new(MessagingBehaviour::new()),
             file_share: DirectOnly::new(FileShareBehaviour {
@@ -244,6 +256,8 @@ pub(crate) trait Role: Send {
     );
     /// Role-specific swarm events not covered by `dispatch_swarm_event`.
     fn handle_swarm_event(&mut self, event: SwarmEvent<BehaviourEvent>);
+    /// An attempt to meet a peer over WebRTC came to nothing.
+    fn on_missed(&mut self, missed: Missed);
 
     async fn run(&mut self) -> Stop {
         loop {
@@ -251,7 +265,12 @@ pub(crate) trait Role: Send {
                 return stop;
             }
             let next = {
-                let Session { net, streams, .. } = self.session();
+                let Session {
+                    net,
+                    streams,
+                    meetings,
+                    ..
+                } = self.session();
                 tokio::select! {
                     event = net.swarm.select_next_some() => LoopEvent::Swarm(event),
                     msg = net.core_receiver.recv() => LoopEvent::Core(msg),
@@ -261,6 +280,7 @@ pub(crate) trait Role: Send {
                         LoopEvent::ChunkRead(channel, bytes)
                     }
                     _ = net.host_link.rendezvous_expired() => LoopEvent::RendezvousExpired,
+                    made = meetings.next() => LoopEvent::Meet(made),
                 }
             };
             match next {
@@ -291,6 +311,11 @@ pub(crate) trait Role: Send {
                     warn!("No direct connection to host within timeout");
                     return Stop::HostUnreachable;
                 }
+                LoopEvent::Meet(made) => {
+                    if let Some(missed) = self.session().meet_made(made) {
+                        self.on_missed(missed);
+                    }
+                }
             }
         }
     }
@@ -301,16 +326,29 @@ pub(crate) trait Role: Send {
         use FileShareBehaviourEvent as F;
         use TransportBehaviourEvent as T;
         // looked at and passed on: a client also dials where its host listens
-        if let SwarmEvent::Behaviour(Transport(T::Identify(identify::Event::Received {
-            info,
-            ..
-        }))) = &event
-        {
-            self.session().net.swarm.seen_at(&info.observed_addr);
+        match &event {
+            SwarmEvent::Behaviour(Transport(T::Identify(identify::Event::Received {
+                peer_id,
+                connection_id,
+                info,
+            }))) => {
+                let session = self.session();
+                session.net.swarm.seen_at(&info.observed_addr);
+                session.meet_on_identify(*peer_id, *connection_id, info);
+            }
+            SwarmEvent::OutgoingConnectionError { connection_id, .. } => {
+                self.session().meet_on_dial_error(*connection_id);
+            }
+            _ => {}
         }
         match event {
             SwarmEvent::Behaviour(FileShare(F::RequestResponse(e))) => {
                 self.session().fs_req_resp_event(e)
+            }
+            SwarmEvent::Behaviour(Transport(T::Meet(e))) => {
+                if let Some(missed) = self.session().meet_event(e) {
+                    self.on_missed(missed);
+                }
             }
             SwarmEvent::ConnectionEstablished {
                 peer_id,
@@ -318,8 +356,11 @@ pub(crate) trait Role: Send {
                 endpoint,
                 ..
             } => {
-                let links = &mut self.session().links;
-                let opened = links.opened(peer_id, connection_id, endpoint.is_relayed());
+                let session = self.session();
+                let opened = session
+                    .links
+                    .opened(peer_id, connection_id, endpoint.is_relayed());
+                session.meet_on_opened(peer_id, connection_id, &endpoint);
                 self.on_opened(peer_id, connection_id, endpoint, opened);
             }
             SwarmEvent::ConnectionClosed {
@@ -328,7 +369,9 @@ pub(crate) trait Role: Send {
                 cause,
                 ..
             } => {
-                let closed = self.session().links.closed(peer_id, connection_id);
+                let session = self.session();
+                session.meet_on_closed(connection_id);
+                let closed = session.links.closed(peer_id, connection_id);
                 self.on_closed(peer_id, connection_id, cause, closed);
             }
             other => self.handle_swarm_event(other),
@@ -398,15 +441,17 @@ impl SessionHandle {
         let Node {
             keypair,
             mdns,
+            browser,
             chunk_routes,
         } = node;
-        let swarm = platform::swarm(keypair, mdns)?;
+        let (swarm, control) = platform::swarm(keypair, mdns, browser)?;
 
         let (core_sender, core_receiver) = tokio::sync::mpsc::unbounded_channel();
         let (message_sender, message_receiver) = tokio::sync::mpsc::unbounded_channel();
 
         let mut role = connecting::Setup::new(
             swarm,
+            Meetings::new(control, browser),
             relay,
             room,
             password,
@@ -467,11 +512,14 @@ pub(crate) struct Session {
     /// host.
     streams: Streams,
     pending_chunks: PendingChunks,
+    meetings: Meetings,
 }
 
 impl Session {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         mut swarm: Swarm<Behaviour>,
+        meetings: Meetings,
         membership: Membership,
         host: PeerId,
         host_link: HostLink,
@@ -499,6 +547,7 @@ impl Session {
             links: Links::default(),
             streams,
             pending_chunks: PendingChunks::default(),
+            meetings,
         }
     }
 

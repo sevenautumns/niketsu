@@ -178,6 +178,9 @@ pub(crate) struct Node {
     pub(crate) keypair: Keypair,
     /// Whether peers on the local network are discovered through mDNS.
     pub(crate) mdns: bool,
+    /// Whether this peer is a browser, which listens nowhere and punches no
+    /// holes, and meets others over WebRTC.
+    pub(crate) browser: bool,
     pub(crate) chunk_routes: ChunkRoutes,
 }
 
@@ -198,7 +201,8 @@ impl P2PCommunicator {
             endpoint: None,
             node: Node {
                 keypair: Keypair::generate_ed25519(),
-                mdns: true,
+                mdns: !cfg!(target_arch = "wasm32"),
+                browser: cfg!(target_arch = "wasm32"),
                 chunk_routes: ChunkRoutes { fetch, provide },
             },
         }
@@ -207,6 +211,14 @@ impl P2PCommunicator {
     /// Reaches peers through the relay only, leaving the local network alone.
     pub fn without_mdns(mut self) -> Self {
         self.node.mdns = false;
+        self
+    }
+
+    /// Behaves as a browser does, for tests in a browser's place.
+    #[doc(hidden)]
+    pub fn as_browser(mut self) -> Self {
+        self.node.mdns = false;
+        self.node.browser = true;
         self
     }
 }

@@ -89,6 +89,19 @@ async fn a_description_names_where_the_server_sees_the_socket_it_asked_from() {
     assert_eq!(reflexive(&offer), [SEEN]);
 }
 
+/// A peer learns of its STUN server after its transport is made: from
+/// the relay, once it is let in.
+#[tokio::test]
+async fn a_server_told_later_is_asked_from_then_on() {
+    let (stun, _asked) = server(true).await;
+    let mut a = Peer::with(Config::default());
+    let (offer, _pending) = a.control.offer().await.unwrap();
+    assert!(reflexive(&offer).is_empty());
+    a.control.set_stun(Some(stun));
+    let (offer, _pending) = a.control.offer().await.unwrap();
+    assert_eq!(reflexive(&offer), [SEEN]);
+}
+
 #[tokio::test]
 async fn a_server_that_does_not_answer_holds_up_a_description_briefly() {
     let (stun, _asked) = server(false).await;

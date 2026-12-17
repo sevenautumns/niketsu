@@ -40,7 +40,12 @@ impl std::error::Error for AuthDenied {}
 
 #[derive(Debug)]
 pub(crate) enum AuthEvent {
-    Complete { relay: PeerId, host: Option<PeerId> },
+    Complete {
+        relay: PeerId,
+        host: Option<PeerId>,
+        /// Where the relay answers STUN, if it does.
+        stun_port: Option<u16>,
+    },
     Denied,
     Failed(anyhow::Error),
 }
@@ -165,6 +170,7 @@ impl NetworkBehaviour for AuthBehaviour {
                                 AuthStatus::Ok => AuthEvent::Complete {
                                     relay,
                                     host: response.peer_id,
+                                    stun_port: response.stun_port,
                                 },
                                 AuthStatus::Err => AuthEvent::Denied,
                             }

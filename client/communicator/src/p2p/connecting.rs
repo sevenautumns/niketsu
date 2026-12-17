@@ -8,11 +8,13 @@ use libp2p::swarm::{Swarm, SwarmEvent};
 use libp2p::{PeerId, identify};
 use niketsu_core::communicator::{IncomingMessage, OutgoingMessage, Relay};
 use niketsu_core::room::RoomName;
+use niketsu_webrtc::StunServer;
 use tracing::{debug, info, warn};
 
 use super::auth::{AuthDenied, AuthEvent};
 use super::client::ClientRole;
 use super::host::HostRole;
+use super::meet::Meetings;
 use super::member::Membership;
 use super::{
     Behaviour, BehaviourEvent, ChunkRoutes, Role, SwarmExt, TransportBehaviourEvent, host_relay,
@@ -47,12 +49,14 @@ impl std::error::Error for RelayUnreachable {}
 struct PeerInfo {
     relay: PeerId,
     host: Option<PeerId>,
+    stun_port: Option<u16>,
 }
 
 /// Takes a fresh swarm into the room: listens, authenticates with the
 /// relay, and learns from it which role this peer has there.
 pub(crate) struct Setup {
     swarm: Swarm<Behaviour>,
+    meetings: Meetings,
     relay: Relay,
     room: RoomName,
     password: String,
@@ -62,8 +66,10 @@ pub(crate) struct Setup {
 }
 
 impl Setup {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         swarm: Swarm<Behaviour>,
+        meetings: Meetings,
         relay: Relay,
         room: RoomName,
         password: String,
@@ -73,6 +79,7 @@ impl Setup {
     ) -> Self {
         Self {
             swarm,
+            meetings,
             relay,
             room,
             password,
@@ -83,11 +90,14 @@ impl Setup {
     }
 
     pub(crate) async fn run(mut self) -> Result<Box<dyn Role>> {
-        let listeners = platform::LISTEN_ON
-            .iter()
-            .map(|addr| Ok(self.swarm.listen_on(addr.parse()?)?))
-            .collect::<Result<HashSet<ListenerId>>>()?;
-        self.await_listeners(listeners).await;
+        // a browser is dialed nowhere
+        if !self.meetings.browser() {
+            let listeners = platform::LISTEN_ON
+                .iter()
+                .map(|addr| Ok(self.swarm.listen_on(addr.parse()?)?))
+                .collect::<Result<HashSet<ListenerId>>>()?;
+            self.await_listeners(listeners).await;
+        }
 
         let mut relay_addr = platform::relay_addr(&self.relay);
         if let Some(peer) = self.relay.peer {
@@ -100,6 +110,12 @@ impl Setup {
 
         let peer_info = self.connect().await?;
         let local_peer_id = *self.swarm.local_peer_id();
+        // the relay's name leads to it, and to its STUN server
+        let stun = peer_info.stun_port.map(|port| StunServer {
+            name: self.relay.name.to_string(),
+            port,
+        });
+        self.meetings.set_stun(stun);
 
         let relay_with_peer = relay_addr
             .with_p2p(peer_info.relay)
@@ -118,6 +134,7 @@ impl Setup {
                 let local_network = file_share.local_network.is_enabled();
                 Box::new(ClientRole::new(
                     self.swarm,
+                    self.meetings,
                     membership,
                     host_peer_id,
                     local_network,
@@ -138,6 +155,7 @@ impl Setup {
                     host_relay::serve(local_peer_id);
                 Box::new(HostRole::new(
                     self.swarm,
+                    self.meetings,
                     membership,
                     local_peer_id,
                     peer_info.relay,
@@ -204,8 +222,18 @@ impl Setup {
                         .initiate(peer_id, self.room.clone(), self.password.clone());
                 }
                 SwarmEvent::Behaviour(BehaviourEvent::Transport(
-                    TransportBehaviourEvent::Auth(AuthEvent::Complete { relay, host }),
-                )) => return Ok(PeerInfo { relay, host }),
+                    TransportBehaviourEvent::Auth(AuthEvent::Complete {
+                        relay,
+                        host,
+                        stun_port,
+                    }),
+                )) => {
+                    return Ok(PeerInfo {
+                        relay,
+                        host,
+                        stun_port,
+                    });
+                }
                 SwarmEvent::Behaviour(BehaviourEvent::Transport(
                     TransportBehaviourEvent::Auth(AuthEvent::Denied),
                 )) => return Err(AuthDenied.into()),

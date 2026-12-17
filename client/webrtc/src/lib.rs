@@ -83,7 +83,7 @@ pub fn new(config: Config) -> (Transport, Control) {
     let shared = Arc::new(transport::Shared::default());
     let control = Control {
         shared: shared.clone(),
-        config: Arc::new(config),
+        config,
     };
     (Transport::new(shared), control)
 }
@@ -92,10 +92,16 @@ pub fn new(config: Config) -> (Transport, Control) {
 #[derive(Clone)]
 pub struct Control {
     shared: Arc<transport::Shared>,
-    config: Arc<Config>,
+    config: Config,
 }
 
 impl Control {
+    /// The STUN server of the offers and answers made from now on, of this
+    /// control and of its clones made after.
+    pub fn set_stun(&mut self, stun: Option<StunServer>) {
+        self.config.stun = stun;
+    }
+
     /// An offer, and what takes the answer to it.
     pub async fn offer(&self) -> Result<(String, PendingOffer), Error> {
         let (offer, offering) = platform::offer(&self.config).await?;

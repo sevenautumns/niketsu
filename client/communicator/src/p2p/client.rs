@@ -11,6 +11,7 @@ use niketsu_core::communicator::{
 use tracing::{debug, info, warn};
 
 use super::links::{Closed, Opened};
+use super::meet::{Meetings, Missed};
 use super::member::Membership;
 use super::stream::StreamEvent;
 use super::{
@@ -28,8 +29,10 @@ pub(crate) struct ClientRole {
 }
 
 impl ClientRole {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         swarm: Swarm<Behaviour>,
+        meetings: Meetings,
         membership: Membership,
         host: PeerId,
         local_network: bool,
@@ -42,6 +45,7 @@ impl ClientRole {
         // its stream to the host is open on it.
         let session = Session::new(
             swarm,
+            meetings,
             membership,
             host,
             HostLink::rendezvous(),
@@ -167,6 +171,19 @@ impl ClientRole {
         }
     }
 
+    /// Without the host there is no room; another peer is not needed for
+    /// it.
+    fn on_missed_meeting(&mut self, missed: Missed) {
+        let host = self.session.net.host;
+        if missed.peer != host || self.session.links.is_linked(&host) {
+            return;
+        }
+        self.session.net.stop(match missed.outdated {
+            true => Stop::HostOutdated,
+            false => Stop::HostUnreachable,
+        });
+    }
+
     fn on_outgoing_connection_error(
         &mut self,
         connection_id: ConnectionId,
@@ -243,6 +260,10 @@ impl Role for ClientRole {
             warn!(?cause, %peer_id, %connection_id, "Connection to host closed");
             self.session.net.stop(stop);
         }
+    }
+
+    fn on_missed(&mut self, missed: Missed) {
+        self.on_missed_meeting(missed);
     }
 
     fn handle_swarm_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
@@ -452,7 +473,7 @@ mod tests {
         });
 
         let mut client =
-            swarm(|key, relay_client| Behaviour::new(key, relay_client, false).unwrap());
+            swarm(|key, relay_client| Behaviour::new(key, relay_client, false, false).unwrap());
         let peer = *client.local_peer_id();
         client.dial(addr).unwrap();
         let (core, core_receiver) = unbounded_channel();
@@ -464,6 +485,7 @@ mod tests {
         let membership = Membership::new(ROOM.into(), PASSWORD.into(), &peer);
         let mut role = ClientRole::new(
             client,
+            Meetings::none(),
             membership,
             host,
             true,
