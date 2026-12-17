@@ -12,6 +12,7 @@ fn relay(stun_port: u16) -> Relay {
     let config = Config {
         port: 0,
         stun_port,
+        websocket_port: 0,
         ..Config::default()
     };
     Relay::new(libp2p::identity::Keypair::generate_ed25519(), &config).unwrap()
