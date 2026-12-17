@@ -11,5 +11,6 @@
 //! Nothing here is instant, so scenarios state what must *eventually* hold
 //! (see `harness::eventually`) and never sleep for a fixed time.
 
+mod browsers;
 mod harness;
 mod scenarios;

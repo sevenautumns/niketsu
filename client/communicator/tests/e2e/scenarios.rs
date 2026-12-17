@@ -13,7 +13,7 @@ use crate::harness::{Nat, Peer, Relay, eventually};
 const STREAM_FAILED: &str = "The stream of the video failed";
 
 /// The user of `peer` adds `videos` to the playlist and plays `video`.
-fn select(peer: &Peer, videos: &[&str], video: &str) {
+pub(crate) fn select(peer: &Peer, videos: &[&str], video: &str) {
     peer.ui.act(ui::PlaylistChange::Add {
         videos: videos.iter().copied().map(Video::from).collect(),
         after: None,
@@ -141,7 +141,7 @@ async fn three_in_a_room(relay: &Relay) -> [Peer; 3] {
 }
 
 /// Every peer shows `line` exactly once, its author included.
-async fn everyone_shows_once(peers: &[Peer], line: &str) {
+pub(crate) async fn everyone_shows_once(peers: &[Peer], line: &str) {
     let count = |peer: &Peer| {
         peer.ui
             .state()
@@ -501,13 +501,13 @@ async fn a_room_with_5000_episodes_keeps_working() {
 
 /// The video "ep1" as a file on disk: several chunks long, the last of them
 /// not a full one.
-struct Episode {
+pub(crate) struct Episode {
     dir: tempfile::TempDir,
     content: Vec<u8>,
 }
 
 impl Episode {
-    fn on_disk() -> Self {
+    pub(crate) fn on_disk() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let content: Vec<u8> = (0..1_300_000u32).map(|i| (i % 251) as u8).collect();
         std::fs::write(dir.path().join("ep1"), &content).unwrap();
@@ -515,7 +515,7 @@ impl Episode {
     }
 
     /// The file database of a peer that has the episode.
-    fn files(&self) -> Vec<FileEntry> {
+    pub(crate) fn files(&self) -> Vec<FileEntry> {
         vec![FileEntry::new(
             "ep1".into(),
             self.dir.path().join("ep1"),
@@ -525,7 +525,7 @@ impl Episode {
 
     /// `provider` shares the selected episode, `viewer` requests it and
     /// reads it like its player would.
-    async fn stream(&self, provider: &Peer, viewer: &Peer) {
+    pub(crate) async fn stream(&self, provider: &Peer, viewer: &Peer) {
         provider.ui.act(ui::FileShareChange {});
         self.request(provider, viewer).await;
         let received = viewer.read_stream().await.unwrap();

@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::num::NonZeroU32;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -178,6 +180,7 @@ pub struct Relay {
     swarm: Swarm<Behaviour>,
     rooms: Rooms,
     stun: Option<stun::Server>,
+    circuits: Arc<AtomicUsize>,
 }
 
 impl Relay {
@@ -267,11 +270,21 @@ impl Relay {
             stun_port: stun.as_ref().and_then(stun::Server::port),
             ..Rooms::default()
         };
-        Ok(Self { swarm, rooms, stun })
+        Ok(Self {
+            swarm,
+            rooms,
+            stun,
+            circuits: Arc::default(),
+        })
     }
 
     pub fn peer_id(&self) -> &PeerId {
         self.swarm.local_peer_id()
+    }
+
+    /// How many circuits are open, as long as the relay runs.
+    pub fn circuits(&self) -> Arc<AtomicUsize> {
+        self.circuits.clone()
     }
 
     /// Where STUN is answered, if it is.
@@ -296,6 +309,24 @@ impl Relay {
     async fn relay(&mut self) {
         loop {
             match self.swarm.next().await.expect("Infinite Stream.") {
+                SwarmEvent::Behaviour(BehaviourEvent::Relay(event)) => match event {
+                    relay::Event::CircuitReqAccepted {
+                        src_peer_id,
+                        dst_peer_id,
+                    } => {
+                        let open = self.circuits.fetch_add(1, Ordering::Relaxed) + 1;
+                        debug!(%src_peer_id, %dst_peer_id, open, "Circuit opened");
+                    }
+                    relay::Event::CircuitClosed {
+                        src_peer_id,
+                        dst_peer_id,
+                        ..
+                    } => {
+                        let open = self.circuits.fetch_sub(1, Ordering::Relaxed) - 1;
+                        debug!(%src_peer_id, %dst_peer_id, open, "Circuit closed");
+                    }
+                    _ => {}
+                },
                 SwarmEvent::Behaviour(BehaviourEvent::Identify(identify::Event::Received {
                     info: identify::Info { observed_addr, .. },
                     ..

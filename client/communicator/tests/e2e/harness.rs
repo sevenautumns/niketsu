@@ -1,13 +1,17 @@
 use std::net::{SocketAddr, UdpSocket};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use arcstr::ArcStr;
 use async_trait::async_trait;
+use futures::StreamExt;
 use futures::future::BoxFuture;
+use libp2p::Multiaddr;
 use libp2p::identity::Keypair;
+use libp2p::multiaddr::Protocol;
+use libp2p::swarm::SwarmEvent;
 use niketsu_communicator::P2PCommunicator;
 use niketsu_core::builder::CoreBuilder;
 use niketsu_core::chunk::{ChunkRoute, FetchRoute};
@@ -28,6 +32,7 @@ use niketsu_core::stream::{Cancel, ReadError, Reader};
 use niketsu_core::ui::{RoomStatus, UiModel, UiState, UserInterfaceEvent};
 use niketsu_core::user::UserStatus;
 use niketsu_core::video_provider::VideoProvider;
+use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 use tracing::Level;
@@ -44,7 +49,12 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// Waits until `holds`, panicking with `what` if the network never gets
 /// there.
 pub async fn eventually(what: &str, holds: impl Fn() -> bool) {
-    let deadline = Instant::now() + PATIENCE;
+    within(PATIENCE, what, holds).await
+}
+
+/// Like [`eventually`], for what has to come about before `patience` is up.
+pub async fn within(patience: Duration, what: &str, holds: impl Fn() -> bool) {
+    let deadline = Instant::now() + patience;
     while !holds() {
         assert!(Instant::now() < deadline, "never happened: {what}");
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -77,11 +87,29 @@ fn log_to_stderr() {
 pub struct Relay {
     port: u16,
     task: JoinHandle<()>,
+    circuits: Arc<AtomicUsize>,
 }
 
 impl Relay {
     pub fn start() -> Self {
+        Self::answering_stun(true)
+    }
+
+    /// A relay as an older one is, which tells no STUN server.
+    pub fn without_stun() -> Self {
+        Self::answering_stun(false)
+    }
+
+    fn answering_stun(stun: bool) -> Self {
         log_to_stderr();
+        // a port of IPv4 and IPv6 alike, as Linux has it, which the relay
+        // finds taken
+        let taken = UdpSocket::bind("[::]:0").unwrap();
+        let stun_port = match stun {
+            // what is free
+            true => 0,
+            false => taken.local_addr().unwrap().port(),
+        };
         let keypair = Keypair::generate_ed25519();
         // The relay takes one port number for all its listeners, so ask the
         // system for a free one first. Free for one listener is not free for
@@ -95,22 +123,129 @@ impl Relay {
                     .port();
                 let config = niketsu_relay::config::Config {
                     port,
-                    // what is free
-                    stun_port: 0,
+                    stun_port,
                     ..Default::default()
                 };
                 let relay = niketsu_relay::relay::Relay::new(keypair.clone(), &config).ok()?;
                 Some((port, relay))
             })
             .expect("relay failed to start");
+        assert_eq!(relay.stun_port().is_some(), stun);
+        let circuits = relay.circuits();
         let task = tokio::spawn(async move { relay.run().await });
-        Self { port, task }
+        Self {
+            port,
+            task,
+            circuits,
+        }
+    }
+
+    /// How many circuits through the relay are open.
+    pub fn circuits(&self) -> usize {
+        self.circuits.load(Ordering::Relaxed)
     }
 }
 
 impl Drop for Relay {
     fn drop(&mut self) {
         self.task.abort();
+    }
+}
+
+// ------------------------------------------------------------------
+// An older host: the room's host as niketsu was before it met browsers.
+// ------------------------------------------------------------------
+
+/// In a module of its own for the `allow`: what the derive makes of a
+/// relay client rustc reports as unreachable.
+#[allow(unreachable_code)]
+mod older {
+    use super::*;
+
+    #[derive(libp2p::swarm::NetworkBehaviour)]
+    pub(super) struct OlderBehaviour {
+        pub(super) relay_client: libp2p::relay::client::Behaviour,
+        pub(super) identify: libp2p::identify::Behaviour,
+        pub(super) ping: libp2p::ping::Behaviour,
+        pub(super) auth: libp2p::request_response::cbor::Behaviour<AuthRequest, AuthResponse>,
+    }
+}
+use older::{OlderBehaviour, OlderBehaviourEvent};
+
+/// Opens the room at the relay and waits on its circuit, but speaks none of
+/// what a browser needs to reach it.
+pub struct OlderHost(JoinHandle<()>);
+
+impl OlderHost {
+    pub async fn open(relay: &Relay) -> Self {
+        let mut swarm = libp2p::SwarmBuilder::with_new_identity()
+            .with_tokio()
+            .with_quic()
+            .with_relay_client(libp2p::noise::Config::new, libp2p::yamux::Config::default)
+            .unwrap()
+            .with_behaviour(|key, relay_client| OlderBehaviour {
+                relay_client,
+                identify: libp2p::identify::Behaviour::new(libp2p::identify::Config::new(
+                    "/niketsu-identify/1".into(),
+                    key.public(),
+                )),
+                ping: libp2p::ping::Behaviour::default(),
+                auth: libp2p::request_response::cbor::Behaviour::new(
+                    [(
+                        libp2p::StreamProtocol::new(AUTH_PROTOCOL),
+                        libp2p::request_response::ProtocolSupport::Outbound,
+                    )],
+                    Default::default(),
+                ),
+            })
+            .unwrap()
+            .with_swarm_config(|c| c.with_idle_connection_timeout(PATIENCE))
+            .build();
+        let relay: Multiaddr = format!("/ip4/127.0.0.1/udp/{}/quic-v1", relay.port)
+            .parse()
+            .unwrap();
+        swarm.dial(relay.clone()).unwrap();
+        let mut asked = false;
+        let opened = async {
+            loop {
+                match swarm.select_next_some().await {
+                    SwarmEvent::Behaviour(OlderBehaviourEvent::Identify(
+                        libp2p::identify::Event::Received { peer_id, .. },
+                    )) if !asked => {
+                        asked = true;
+                        let request = AuthRequest {
+                            room: "e2e".into(),
+                            password: sha256::digest("secret"),
+                        };
+                        swarm.behaviour_mut().auth.send_request(&peer_id, request);
+                    }
+                    SwarmEvent::Behaviour(OlderBehaviourEvent::Auth(
+                        libp2p::request_response::Event::Message { peer, .. },
+                    )) => {
+                        let circuit = relay.clone().with(Protocol::P2p(peer));
+                        swarm.listen_on(circuit.with(Protocol::P2pCircuit)).unwrap();
+                    }
+                    // the reservation is there
+                    SwarmEvent::NewListenAddr { .. } => return,
+                    _ => {}
+                }
+            }
+        };
+        tokio::time::timeout(PATIENCE, opened)
+            .await
+            .expect("the older host never opened its room");
+        let task = tokio::spawn(async move {
+            loop {
+                swarm.select_next_some().await;
+            }
+        });
+        Self(task)
+    }
+}
+
+impl Drop for OlderHost {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -128,6 +263,7 @@ pub struct Nat {
 
 impl Nat {
     pub async fn before(relay: &Relay) -> Self {
+        let circuits = relay.circuits.clone();
         let bind = || tokio::net::UdpSocket::bind("127.0.0.1:0");
         let (inside, outside) = (bind().await.unwrap(), bind().await.unwrap());
         let relay = SocketAddr::from(([127, 0, 0, 1], relay.port));
@@ -153,7 +289,11 @@ impl Nat {
             }
         });
         Self {
-            relay: Relay { port, task },
+            relay: Relay {
+                port,
+                task,
+                circuits,
+            },
             knocked,
         }
     }
@@ -495,6 +635,14 @@ impl FileDatabaseTrait for FakeDatabase {
 // client binary.
 // ------------------------------------------------------------------
 
+/// Files known by name only; nothing is on disk.
+pub fn by_name(files: &[&str]) -> Vec<FileEntry> {
+    files
+        .iter()
+        .map(|name| FileEntry::new(name.to_string(), PathBuf::from(format!("/{name}")), None))
+        .collect()
+}
+
 pub struct Peer {
     pub player: PlayerHandle,
     pub ui: UiHandle,
@@ -509,27 +657,38 @@ impl Peer {
     /// The first to arrive becomes the host, see [`Peer::hosting`]. The
     /// peer knows `files` by name only; nothing is on disk.
     pub fn join(relay: &Relay, name: &str, files: &[&str]) -> Self {
-        let files = files
-            .iter()
-            .map(|name| FileEntry::new(name.to_string(), PathBuf::from(format!("/{name}")), None))
-            .collect();
-        Self::join_with_files(relay, name, files)
+        Self::join_with_files(relay, name, by_name(files))
     }
 
     /// Like [`Peer::join`], for a peer whose files exist on disk.
     pub fn join_with_files(relay: &Relay, name: &str, files: Vec<FileEntry>) -> Self {
-        Self::start(relay, name, files, "secret")
+        Self::start(relay, name, files, "secret", false)
     }
 
     /// Like [`Peer::join`], for a peer that knows the room by `password`.
     pub fn join_with_password(relay: &Relay, name: &str, password: &str) -> Self {
-        Self::start(relay, name, vec![], password)
+        Self::start(relay, name, vec![], password, false)
     }
 
-    fn start(relay: &Relay, name: &str, files: Vec<FileEntry>, password: &str) -> Self {
+    /// Like [`Peer::join`], for a peer in a browser's place: it listens
+    /// nowhere, punches no holes, and meets others over WebRTC.
+    pub fn browser(relay: &Relay, name: &str, files: Vec<FileEntry>) -> Self {
+        Self::start(relay, name, files, "secret", true)
+    }
+
+    fn start(
+        relay: &Relay,
+        name: &str,
+        files: Vec<FileEntry>,
+        password: &str,
+        browser: bool,
+    ) -> Self {
         let fetch = FetchRoute::default();
         let provide = ChunkRoute::default();
-        let communicator = P2PCommunicator::new(fetch.clone(), provide.clone()).without_mdns();
+        let mut communicator = P2PCommunicator::new(fetch.clone(), provide.clone()).without_mdns();
+        if browser {
+            communicator = communicator.as_browser();
+        }
         let (player, player_handle) = FakePlayer::new();
         let config = Config {
             username: ArcStr::from(name),
