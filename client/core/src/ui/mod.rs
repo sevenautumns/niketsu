@@ -12,6 +12,7 @@ mod model;
 mod state;
 
 pub mod action;
+#[cfg(feature = "files")]
 pub mod folders;
 pub mod present;
 pub mod selection;
@@ -19,6 +20,7 @@ pub mod themes;
 
 pub use action::{Action, Kind, Parameter, Scope};
 pub use event::*;
+#[cfg(feature = "files")]
 pub use folders::{
     FittingFolder, FolderSearch, above, browse_from, fitting_folders, folder_to_add, inside,
 };

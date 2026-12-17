@@ -6,8 +6,13 @@ authors = ["Sven Friedrich <sven@autumnal.de>"]
 license = "GPL-3.0-or-later"
 description = "Video synchronization between peers, without a player or a user interface"
 
+[features]
+default = ["files"]
+# `FileDatabase`, `Files` and the folder browser, for a platform with files
+files = ["niketsu-core/files"]
+
 [dependencies]
-niketsu-core.path = "../core"
+niketsu-core = { path = "../core", default-features = false }
 niketsu-communicator.path = "../communicator"
 anyhow.workspace = true
 futures = "0.3"
