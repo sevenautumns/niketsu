@@ -10,6 +10,10 @@
 //! niketsu runs until the future ends or is dropped, and every front end
 //! learns of it from the model.
 //!
+//! The feature `files`, on by default, has a library in folders and a storage
+//! in files. A browser is built for without it, and runs the future on its
+//! own loop in place of tokio's.
+//!
 //! ```no_run
 //! use niketsu::Niketsu;
 //! use niketsu::config::Config;
