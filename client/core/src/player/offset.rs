@@ -11,7 +11,7 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use tokio::time::Instant;
+use n0_future::time::Instant;
 
 /// How long offsets are measured before the player is judged by them.
 const WINDOW: Duration = Duration::from_secs(3);

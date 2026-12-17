@@ -1,4 +1,4 @@
-use tokio::time::Instant;
+use n0_future::time::Instant;
 use typed_builder::TypedBuilder;
 
 use crate::communicator::CommunicatorTrait;

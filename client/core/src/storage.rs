@@ -87,7 +87,7 @@ impl Storage for Files {
         let file = folder
             .join(self.run.get_or_init(run))
             .with_extension(EXTENSION);
-        tokio::task::spawn(async move {
+        n0_future::task::spawn(async move {
             let _permit = WRITING.acquire().await;
             if let Err(error) = tokio::fs::create_dir_all(folder).await {
                 error!(%error, "error creating directories");

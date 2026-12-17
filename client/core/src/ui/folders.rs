@@ -20,7 +20,7 @@ use std::path::{MAIN_SEPARATOR, Path, PathBuf, is_separator};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use tokio::task::JoinHandle;
+use n0_future::task::JoinHandle;
 
 use crate::fuzzy::{self, FuzzyEntry};
 use crate::ui::LISTED_AT_MOST;

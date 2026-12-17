@@ -189,7 +189,7 @@ impl Setup {
                 }
             }
         };
-        if tokio::time::timeout(LISTENER_PATIENCE, reported)
+        if n0_future::time::timeout(LISTENER_PATIENCE, reported)
             .await
             .is_err()
         {

@@ -5,13 +5,13 @@ use config::Config;
 use enum_dispatch::enum_dispatch;
 use futures::future::OptionFuture;
 use logging::ChatLogger;
+use n0_future::task::{JoinError, JoinHandle};
 use playlist::Video;
 use playlist::file::PlaylistBrowser;
 use playlist::handler::PlaylistHandler;
 use room::{Followed, Role, RoomState};
 use storage::Storage;
 use tokio::sync::{mpsc, watch};
-use tokio::task::{JoinError, JoinHandle};
 use tracing::{info, trace, warn};
 use video_provider::VideoProviderTrait;
 
@@ -143,7 +143,7 @@ impl CoreModel {
     /// Reads the saved playlists again: one saved in this run is among them
     /// then. The user is shown them once they are read.
     pub(crate) fn read_saved_playlists(&mut self) {
-        self.saved_read = Some(tokio::task::spawn(self.storage.playlists()));
+        self.saved_read = Some(n0_future::task::spawn(self.storage.playlists()));
     }
 
     fn show_saved_playlists(&mut self, read: Result<PlaylistBrowser, JoinError>) {

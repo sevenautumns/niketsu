@@ -24,7 +24,7 @@ niketsu-mpv.path = "../player/mpv"
 anyhow.workspace = true
 async-trait.workspace = true
 thiserror = "2.0"
-tokio.workspace = true
+tokio = { workspace = true, features = ["full"] }
 tracing.workspace = true
 uniffi = "0.33"
 

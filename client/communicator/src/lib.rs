@@ -1,15 +1,16 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Error, Result};
 use async_trait::async_trait;
 use backoff::Backoff;
 use libp2p::identity::Keypair;
+use n0_future::task::JoinHandle;
+use n0_future::time::Instant;
 use niketsu_core::chunk::{FetchRoute, ProvideRoute};
 use niketsu_core::communicator::*;
 use p2p::{AuthDenied, ChunkRoutes, RelayUnreachable, SessionHandle};
 use timing::CONNECT_TIMEOUT;
-use tokio::task::JoinHandle;
 use tracing::error;
 
 mod backoff;
@@ -101,8 +102,8 @@ pub struct Connecting {
 impl Connecting {
     fn new(endpoint: EndpointInfo, node: Node, backoff: Backoff) -> Self {
         let unreachable = RelayUnreachable::at(&endpoint.addr);
-        let connect_task = tokio::task::spawn(async move {
-            tokio::time::timeout(
+        let connect_task = n0_future::task::spawn(async move {
+            n0_future::time::timeout(
                 CONNECT_TIMEOUT,
                 SessionHandle::new(node, endpoint.addr, endpoint.room, endpoint.password),
             )
@@ -152,7 +153,7 @@ impl Disconnected {
         let elapsed = self.when.map(|i| i.elapsed()).unwrap_or(Duration::MAX);
         let remaining = self.backoff.delay().saturating_sub(elapsed);
         if !remaining.is_zero() {
-            tokio::time::sleep(remaining).await;
+            n0_future::time::sleep(remaining).await;
         }
         Connection::Connecting(Connecting::new(
             endpoint.clone(),

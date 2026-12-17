@@ -18,11 +18,11 @@ use futures::stream::FuturesUnordered;
 use futures::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, StreamExt};
 use libp2p::{PeerId, Stream, StreamProtocol};
 use libp2p_stream::{Control, IncomingStreams};
+use n0_future::time::timeout;
 use niketsu_core::playlist::Playlist;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio::time::timeout;
 use tracing::{debug, error};
 
 use super::member::{MemberTag, Membership};
@@ -256,7 +256,7 @@ impl Streams {
     fn opened(&mut self, peer: PeerId, stream: Stream) {
         let (outgoing, to_write) = unbounded_channel();
         let (received, incoming) = unbounded_channel();
-        tokio::spawn(carry(stream, to_write, received));
+        n0_future::task::spawn(carry(stream, to_write, received));
         self.open.insert(peer, Ends { outgoing, incoming });
     }
 

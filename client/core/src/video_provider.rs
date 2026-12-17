@@ -144,7 +144,7 @@ impl FileServer {
 
         // On any I/O error the task returns, which closes the size channel
         // and surfaces as a `SharingStopped` event in `VideoProvider::event`.
-        tokio::spawn(async move {
+        n0_future::task::spawn(async move {
             let file = match file.await {
                 Ok(file) => file,
                 Err(error) => return warn!(%error, %name, "failed to open shared file"),

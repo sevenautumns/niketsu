@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use arcstr::ArcStr;
 use multiaddr::PeerId;
-use tokio::time::Instant;
+use n0_future::time::Instant;
 use tracing::{debug, warn};
 
 use crate::CoreModel;

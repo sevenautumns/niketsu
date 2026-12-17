@@ -23,5 +23,5 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 tracing-appender.workspace = true
 directories.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["full"] }
 

@@ -3,7 +3,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use enum_dispatch::enum_dispatch;
 use multiaddr::PeerId;
-use tokio::time::Instant;
+use n0_future::time::Instant;
 use tracing::trace;
 
 use super::chunk::SharedFile;

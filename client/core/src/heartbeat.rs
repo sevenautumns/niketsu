@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use tokio::time::Interval;
+use n0_future::time::Interval;
 use tracing::trace;
 
 use super::{CoreModel, EventHandler};
@@ -13,8 +13,8 @@ pub struct Pacemaker {
 
 impl Default for Pacemaker {
     fn default() -> Self {
-        let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut interval = n0_future::time::interval(HEARTBEAT_INTERVAL);
+        interval.set_missed_tick_behavior(n0_future::time::MissedTickBehavior::Skip);
         Self { interval }
     }
 }

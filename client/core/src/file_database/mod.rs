@@ -4,7 +4,7 @@ use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use arcstr::ArcStr;
 use async_trait::async_trait;
@@ -12,9 +12,10 @@ use enum_dispatch::enum_dispatch;
 use futures::future::BoxFuture;
 use im::Vector;
 use itertools::Itertools;
+use n0_future::task::JoinHandle;
+use n0_future::time::Instant;
 use rayon::prelude::IntoParallelRefIterator;
 use tokio::fs::File;
-use tokio::task::JoinHandle;
 use tracing::{trace, warn};
 
 use self::updater::FileDatabaseUpdater;
@@ -270,7 +271,7 @@ impl FileDatabase {
         let progress = self.progress.clone();
         let update = FileDatabaseUpdater::update_all(folders, progress);
         self.last_progress_event = None;
-        self.update = Some(tokio::task::spawn(update));
+        self.update = Some(n0_future::task::spawn(update));
         self.stopped = false;
         self.adds = adds;
     }
@@ -399,7 +400,7 @@ impl FileDatabaseTrait for FileDatabase {
                 self.update.take();
                 Some(UpdateComplete { scanned: true }.into())
             }
-            _ = tokio::time::sleep(remaining_time) => {
+            _ = n0_future::time::sleep(remaining_time) => {
                 self.last_progress_event = Some(Instant::now());
                 Some(Prog {
                     ratio: self.progress.percent_complete(),

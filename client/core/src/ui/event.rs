@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use arcstr::ArcStr;
 use enum_dispatch::enum_dispatch;
-use tokio::time::Instant;
+use n0_future::time::Instant;
 use tracing::{debug, trace};
 
 use super::*;

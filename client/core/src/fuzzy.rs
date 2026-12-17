@@ -7,9 +7,9 @@ use anyhow::Result;
 use futures::Future;
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
+use n0_future::task::JoinHandle;
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use rayon::slice::ParallelSliceMut;
-use tokio::task::JoinHandle;
 
 use crate::ui::LISTED_AT_MOST;
 use crate::util::FuzzyResult;
@@ -28,6 +28,16 @@ where
     fn is_empty(&self) -> bool {
         self.len() == 0
     }
+}
+
+/// Does `work` where it holds up nothing else: on a thread of tokio's for
+/// work that blocks. A page in a browser has no thread but its own, which
+/// does it when it gets to it.
+fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return tokio::task::spawn_blocking(work);
+    #[cfg(target_arch = "wasm32")]
+    n0_future::task::spawn(async { work() })
 }
 
 /// The entries that fit `query` best, best first, as many as a front end
@@ -83,7 +93,7 @@ where
     where
         S: Send + Sync + 'static + for<'a> IntoParallelRefIterator<'a, Item = &'a E>,
     {
-        tokio::task::spawn_blocking(move || {
+        aside(move || {
             let matcher = SkimMatcherV2::default();
             let mut scores = store
                 .par_iter()

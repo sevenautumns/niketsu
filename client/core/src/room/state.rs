@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use multiaddr::PeerId;
-use tokio::time::Instant;
+use n0_future::time::Instant;
 use tracing::debug;
 
 use super::RoomName;

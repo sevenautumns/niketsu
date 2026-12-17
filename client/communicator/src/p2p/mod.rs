@@ -19,12 +19,12 @@ use libp2p::{
     Multiaddr, PeerId, StreamProtocol, dcutr, identify, mdns, noise, ping, relay, tcp, yamux,
 };
 use links::{Closed, Links, Opened};
+use n0_future::task::spawn;
 use niketsu_core::chunk::{ChunkFetch, ProvideRoute};
 use niketsu_core::communicator::{IncomingMessage, OutgoingMessage};
 use niketsu_core::log_err_msg;
 use niketsu_core::room::RoomName;
 use stream::{StreamEvent, Streams};
-use tokio::spawn;
 use tracing::{debug, warn};
 
 use crate::Node;
@@ -104,7 +104,7 @@ enum HostLink {
     /// Reachable only through the relay circuit, the rendezvous for the hole
     /// punch. The run loop gives up at `deadline`.
     Rendezvous {
-        deadline: Pin<Box<tokio::time::Sleep>>,
+        deadline: Pin<Box<n0_future::time::Sleep>>,
     },
     /// Linked by a direct connection, on which the host has `addr`.
     Direct { addr: Multiaddr },
@@ -113,7 +113,7 @@ enum HostLink {
 impl HostLink {
     fn rendezvous() -> Self {
         Self::Rendezvous {
-            deadline: Box::pin(tokio::time::sleep(DIRECT_CONNECT_TIMEOUT)),
+            deadline: Box::pin(n0_future::time::sleep(DIRECT_CONNECT_TIMEOUT)),
         }
     }
 
@@ -388,7 +388,7 @@ impl SwarmExt for Swarm<Behaviour> {
 pub(crate) struct SessionHandle {
     sender: tokio::sync::mpsc::UnboundedSender<OutgoingMessage>,
     receiver: tokio::sync::mpsc::UnboundedReceiver<IncomingMessage>,
-    event_loop: tokio::task::JoinHandle<Stop>,
+    event_loop: n0_future::task::JoinHandle<Stop>,
 }
 
 impl SessionHandle {
