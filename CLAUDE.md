@@ -58,6 +58,12 @@ nix develop .#web -c cargo check -p niketsu --target wasm32-unknown-unknown --no
 
 Nothing uses it there yet, and CI does not check it: run it after a change of core or communicator. `.#web` also holds the `wasm-bindgen` of the version in `Cargo.lock`; the two change together.
 
+`client/webrtc` has a half for each side; nextest tests the native one. Its browser half is tested by a page in a headless Firefox against a native peer, which neither nextest nor CI does: run it after a change of the crate.
+
+```bash
+nix develop .#web -c client/webrtc/browser.sh   # needs firefox on the PATH, which the shell does not hold
+```
+
 Runtime: the client requires `mpv` to be reachable, which the nix shell provides on macOS.
 
 ## Version control — jj *and* git
@@ -77,6 +83,7 @@ client/ffi/                   niketsu-ffi: the library for Kotlin and Swift, thr
 client/android/               the app for Android: ui/ are the Compose screens, which know nothing of Android, app/ fills them from client/ffi
 client/core/                  niketsu-core: traits, CoreModel, the event loop
 client/communicator/          niketsu-communicator: libp2p (one ordered stream per member to the host, request-response for file chunks, relay, QUIC/TCP)
+client/webrtc/                niketsu-webrtc: a libp2p transport over one WebRTC data channel, str0m natively and the browser's own in a page
 client/player/mpv/            niketsu-mpv: libmpv FFI; reads other peers' files through mpv's stream callbacks
 client/ui/iced/               niketsu-iced (feature-gated GUI)
 client/ui/ratatui/            niketsu-ratatui (feature-gated TUI)
@@ -96,6 +103,7 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 - **Time is a parameter in pure code.** `apply` and `Timeline` take `now` (`n0_future::time::Instant`); only event handlers read the clock. Test room rules as plain values next to the code, not through the dance harness.
 - **Core ↔ communicator is three messages out** (`OutgoingMessage`: room state and line from the host, intent from a client) and `IncomingMessage` in. A message the session's role does not send is dropped in `Role::run`.
 - **The room travels on one stream per member** (`client/communicator/src/p2p/stream.rs`, `libp2p-stream`). A client joins by opening it with its member tag; the stream's order is the order of the room's messages, and its end is the one failure signal: the host's core hears the member leave, the client's session ends with `Stop::HostLost`. Nothing is acknowledged or retried. File chunks stay request-response.
+- **A browser reaches a peer over one WebRTC data channel** (`client/webrtc`). Offer and answer are text that the caller carries, each with all its addresses; the channel is a byte stream that noise and yamux go on top of, as over TCP, and the one who offers dials. A connection's address is `/webrtc/certhash/…`, without `/p2p-circuit`, so it counts as direct. ICE "disconnected" ends nothing: pings above decide. The swarm's own connection timeout (10 s in libp2p's builder) also bounds the open.
 - **Event-loop dispatch via `EventHandler`.** `Core::run_loop` in `client/core/src/lib.rs` is a `tokio::select!` across every subsystem (communicator, player, UI, video_provider, file_database, heartbeat). Each event type implements `EventHandler::handle(&mut CoreModel)` and mutates state + fans out side effects. To add an event: define the struct, impl `EventHandler`, wire it into the matching enum (usually via `enum_dispatch`). Don't create side channels — go through the loop.
 - **Subsystems behind traits in `niketsu-core`.** `CommunicatorTrait`, `MediaPlayerTrait`, `FileDatabaseTrait`, `VideoProviderTrait`. All are `#[cfg_attr(test, mockall::automock)]`; core tests use the generated `Mock*Trait` types.
 - **Core writes `config.toml`, through its `Storage`** (`client/core/src/storage.rs`). A handler changes the config through `CoreModel::commit`, which shows it to the UI (`UiState.config`) and hands it to `Storage::save_config`; the playlist of a room goes the same way. `Files` is the one storage there is: it writes into the folders and keeps the password in the `PasswordStore` it is given. `CoreBuilder` has no default for it on purpose: a test hands in `MockStorage` or a fake, so none reads or writes the user's files. **The library knows no folder of the user, no keyring and no log file**: the desktop binary picks them (`client/src/main.rs`, `keyring.rs`, `logging.rs`). The saved playlists are in the `UiState` as well; a front end asks for them to be read again with `UiModel::read_saved_playlists`. The TUI writes only its theme (`ratatui.toml`), through the `ThemeSaver` its `App` is handed, which a test replaces. The iced window writes only what is its own, theme and pane split (`iced.toml`), when either changes, through the `IcedConfigSaver` in its `Flags`.
