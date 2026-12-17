@@ -247,7 +247,13 @@ impl Drop for Link {
 
 impl Link {
     pub async fn bind() -> Self {
-        let socket = || async { Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap()) };
+        let socket = || async {
+            let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            // as the crate's own: the system's usual one loses a burst before
+            // the router would, and SCTP waits a second for each datagram
+            _ = socket2::SockRef::from(&socket).set_recv_buffer_size(4 << 20);
+            Arc::new(socket)
+        };
         let (for_a, for_b) = (socket().await, socket().await);
         Self {
             for_a: for_a.local_addr().unwrap(),

@@ -33,6 +33,7 @@
 mod sdp;
 mod stream;
 mod transport;
+mod unsent;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
@@ -54,13 +55,6 @@ pub use transport::Transport;
 /// into messages of this size: RFC 8831 asks no more of a peer, and a
 /// message is read whole.
 const MESSAGE: usize = 16 * 1024;
-
-/// The most written that has not reached the other end yet. A write waits
-/// beyond it. What is unsent delays all that is written after it, a ping as
-/// well: on 2 Mbit/s 64 KiB keep a ping under 1.1 s while a video streams,
-/// 256 KiB made it 3 s. It still fills a link of 50 Mbit/s with a round trip
-/// of 10 ms.
-const MAX_UNSENT: usize = 64 * 1024;
 
 /// How long an attempt may take to open, from the description that started
 /// it. ICE usually takes well under a second.

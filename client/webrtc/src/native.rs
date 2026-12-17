@@ -24,7 +24,8 @@ mod stun;
 
 use crate::stream::{Ended, Received};
 use crate::transport::Opening;
-use crate::{Config, Error, LABEL, MAX_UNSENT, MESSAGE, OPEN_TIMEOUT, StunServer};
+use crate::unsent::{self, Unsent};
+use crate::{Config, Error, LABEL, MESSAGE, OPEN_TIMEOUT, StunServer};
 
 /// With the system's usual 208 KiB the kernel drops datagrams once about
 /// 112 KiB are under way, and SCTP waits a second for each one lost.
@@ -99,6 +100,8 @@ async fn start(config: &Config) -> Result<(Rtc, Sockets), Error> {
     let crypto = Arc::new(str0m::crypto::from_feature_flags());
     let mut rtc = Rtc::builder()
         .set_crypto_provider(crypto)
+        // its own limit, across channels, is not what holds a writer back
+        .set_sctp_max_buffered_amount(unsent::MOST)
         .build(Instant::now());
     for (_, addr) in &sockets.0 {
         if let Ok(candidate) = Candidate::host(*addr, "udp") {
@@ -351,6 +354,7 @@ struct Link {
     rtc: Rtc,
     channel: Option<ChannelId>,
     received: Received,
+    unsent: Unsent,
     /// When this side closed it.
     closing: Option<Instant>,
     writer: Option<Waker>,
@@ -370,6 +374,7 @@ impl Link {
             rtc,
             channel: None,
             received: Received::default(),
+            unsent: Unsent::default(),
             closing: None,
             writer: None,
         }
@@ -450,10 +455,17 @@ impl Link {
         }
     }
 
-    /// Whether `n` more bytes may be written.
-    fn room(&mut self, n: usize) -> bool {
+    /// What was written and is not acknowledged yet, once the channel is
+    /// open.
+    fn buffered(&mut self) -> Option<usize> {
         let channel = self.channel.and_then(|id| self.rtc.channel(id));
-        channel.is_some_and(|mut c| c.buffered_amount() + n <= MAX_UNSENT)
+        channel.map(|mut c| c.buffered_amount())
+    }
+
+    /// Whether `n` more bytes would be let through.
+    fn room(&mut self, n: usize) -> bool {
+        let buffered = self.buffered();
+        buffered.is_some_and(|b| b + n <= self.unsent.limit())
     }
 }
 
@@ -492,7 +504,9 @@ impl AsyncWrite for Connection {
         if n == 0 {
             return Poll::Ready(Ok(0));
         }
-        let written = match link.room(n) {
+        let now = n0_future::time::Instant::now();
+        let buffered = link.buffered();
+        let written = match buffered.is_some_and(|b| link.unsent.allows(now, b, n)) {
             true => link.channel.and_then(|id| link.rtc.channel(id)),
             false => None,
         }

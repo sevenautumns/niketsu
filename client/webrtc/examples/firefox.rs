@@ -3,7 +3,11 @@
 //! page meets. It fails when a check fails, the page reports one, or the run
 //! takes too long.
 //!
-//! `firefox <folder of wasm-bindgen's output> <port>`
+//! `firefox <folder of wasm-bindgen's output> <port> [<Mbit/s> <round trip in ms>]`
+//!
+//! With a link's speed and round trip, the two reach each other through a
+//! link slowed to that, as `tests/native.rs` has it, and the page's rates
+//! are the link's.
 
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "../tests/harness/mod.rs"]
@@ -15,12 +19,20 @@ fn main() {}
 #[cfg(not(target_arch = "wasm32"))]
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
-    let mut args = std::env::args().skip(1);
-    let (Some(pkg), Some(port)) = (args.next(), args.next().and_then(|p| p.parse().ok())) else {
-        eprintln!("firefox <folder of the page's WebAssembly> <port>");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let number = |i: usize| args.get(i).and_then(|a| a.parse::<u64>().ok());
+    let (Some(pkg), Some(port)) = (args.first(), number(1).and_then(|p| p.try_into().ok())) else {
+        eprintln!(
+            "firefox <folder of the page's WebAssembly> <port> [<Mbit/s> <round trip in ms>]"
+        );
         return std::process::ExitCode::FAILURE;
     };
-    match tokio::time::timeout(native::LIMIT, native::run(pkg.into(), port)).await {
+    let shape = number(2).zip(number(3)).map(|(mbit, rtt)| harness::Shape {
+        bits_per_s: mbit as f64 * 1e6,
+        delay: std::time::Duration::from_millis(rtt / 2),
+        queue: std::time::Duration::from_millis(200),
+    });
+    match tokio::time::timeout(native::LIMIT, native::run(pkg.into(), port, shape)).await {
         Ok(Ok(())) => {
             println!("native: everything passed");
             std::process::ExitCode::SUCCESS
@@ -38,6 +50,7 @@ async fn main() -> std::process::ExitCode {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
+    use std::net::SocketAddr;
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
@@ -46,7 +59,9 @@ mod native {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use tokio::net::{TcpListener, TcpStream};
 
-    use crate::harness::{Peer, Seen, bytes, serve};
+    use crate::harness::{
+        Link, Peer, Seen, Shape, bytes, loopback_candidate, only_candidate, serve,
+    };
 
     /// The page idles 30 s of it.
     pub const LIMIT: Duration = Duration::from_secs(150);
@@ -60,10 +75,15 @@ mod native {
 
     #[derive(Default)]
     struct Run {
+        /// What the two reach each other through, if not directly.
+        shape: Option<Shape>,
+        /// The page is `a` of each, the native side `b`. The last one
+        /// waits for the page's answer.
+        links: Vec<Link>,
         /// The page's offer was answered by it.
         answered: Option<Peer>,
-        /// It offered to the page.
-        offered: Option<(Peer, Option<PendingOffer>)>,
+        /// It offered to the page, with the description it sent.
+        offered: Option<(Peer, Option<(PendingOffer, String)>)>,
     }
 
     enum Reply {
@@ -73,11 +93,14 @@ mod native {
         Last(Result<()>),
     }
 
-    pub async fn run(pkg: PathBuf, port: u16) -> Result<()> {
+    pub async fn run(pkg: PathBuf, port: u16, shape: Option<Shape>) -> Result<()> {
         let listener = TcpListener::bind(("127.0.0.1", port))
             .await
             .map_err(|e| e.to_string())?;
-        let mut run = Run::default();
+        let mut run = Run {
+            shape,
+            ..Run::default()
+        };
         loop {
             let (mut socket, _) = listener.accept().await.map_err(|e| e.to_string())?;
             let (line, body) = request(&mut socket).await?;
@@ -191,10 +214,13 @@ mod native {
                 "/fail" => Ok(Reply::Last(Err(format!("the page: {body}")))),
                 "/answer" => {
                     let peer = peer();
-                    let answer = peer.control.answer(&body).await;
+                    self.bind().await;
+                    let offer = self.through(&body, |link| link.for_a);
+                    let answer = peer.control.answer(&offer).await;
                     let answer = answer.map_err(|e| format!("answering: {e}"))?;
+                    self.start(&body, &answer);
                     self.answered = Some(peer);
-                    text(answer)
+                    text(self.through(&answer, |link| link.for_b))
                 }
                 "/leave" => {
                     let mut peer = self.answered.take().ok_or("left before it came")?;
@@ -206,18 +232,46 @@ mod native {
                 "/offer" => {
                     let peer = peer();
                     let (offer, pending) = peer.control.offer().await.map_err(|e| e.to_string())?;
-                    self.offered = Some((peer, Some(pending)));
-                    text(offer)
+                    self.bind().await;
+                    let to_page = self.through(&offer, |link| link.for_b);
+                    self.offered = Some((peer, Some((pending, offer))));
+                    text(to_page)
                 }
                 "/accept" => {
-                    let (peer, pending) = self.offered.as_mut().ok_or("no offer")?;
-                    let pending = pending.take().ok_or("accepted twice")?;
-                    let addr = pending.accept(&body).await;
+                    let (_, pending) = self.offered.as_mut().ok_or("no offer")?;
+                    let (pending, offer) = pending.take().ok_or("accepted twice")?;
+                    self.start(&body, &offer);
+                    let answer = self.through(&body, |link| link.for_a);
+                    let addr = pending.accept(&answer).await;
+                    let (peer, _) = self.offered.as_ref().ok_or("no offer")?;
                     peer.dial(addr.map_err(|e| format!("accepting: {e}"))?);
                     text(String::new())
                 }
                 "/leaving" => Ok(Reply::Last(Ok(()))),
                 _ => Ok(Reply::NotFound),
+            }
+        }
+
+        /// A link for the next meeting, if they meet through one.
+        async fn bind(&mut self) {
+            if self.shape.is_some() {
+                self.links.push(Link::bind().await);
+            }
+        }
+
+        /// The description, naming the end of the last link in place of
+        /// its own addresses if there is one.
+        fn through(&self, sdp: &str, end: fn(&Link) -> SocketAddr) -> String {
+            match self.links.last() {
+                Some(link) => only_candidate(sdp, end(link)),
+                None => sdp.to_owned(),
+            }
+        }
+
+        /// Starts the last link between the addresses the two described.
+        fn start(&mut self, page: &str, native: &str) {
+            if let (Some(link), Some(shape)) = (self.links.last_mut(), self.shape) {
+                link.start(loopback_candidate(page), loopback_candidate(native), shape);
             }
         }
 

@@ -8,10 +8,13 @@
 #[path = "../tests/harness/bytes.rs"]
 mod bytes;
 
+use std::cell::Cell;
+use std::pin::pin;
 use std::time::Duration;
 
 use bytes::bytes;
 use futures::channel::mpsc;
+use futures::future::{Either, select};
 use futures::{AsyncReadExt, AsyncWriteExt, SinkExt, StreamExt};
 use js_sys::{Function, Promise};
 use libp2p::core::Transport;
@@ -184,32 +187,72 @@ impl Page {
             .map_err(|e| format!("{name}: {e}"))
     }
 
-    /// Echo, then 10 MB each way.
+    /// Echo, then 10 MB each way, echoing beside them.
     async fn carry(&self, peer: PeerId) -> Result<()> {
         self.echo(peer).await?;
         let io = |e: std::io::Error| e.to_string();
 
         let start = Instant::now();
-        let mut up = self.open(peer, "/up").await?;
-        up.write_all(&bytes(1, TEN_MB)).await.map_err(io)?;
-        up.close().await.map_err(io)?;
-        let mut verdict = String::new();
-        up.read_to_string(&mut verdict).await.map_err(io)?;
-        if verdict != "whole" {
-            return Err(format!("up: {verdict}"));
-        }
-        self.report(&format!("10 MB up, whole: {}", rate(start)))
-            .await?;
+        let up = async {
+            let mut up = self.open(peer, "/up").await?;
+            up.write_all(&bytes(1, TEN_MB)).await.map_err(io)?;
+            up.close().await.map_err(io)?;
+            let mut verdict = String::new();
+            up.read_to_string(&mut verdict).await.map_err(io)?;
+            match verdict == "whole" {
+                true => Ok(()),
+                false => Err(format!("up: {verdict}")),
+            }
+        };
+        let worst = self.beside(peer, up).await?;
+        let up = format!("10 MB up, whole: {}, echo {worst:?} at worst", rate(start));
+        self.report(&up).await?;
 
         let start = Instant::now();
-        let mut down = self.open(peer, "/down").await?;
-        let mut got = Vec::new();
-        down.read_to_end(&mut got).await.map_err(io)?;
-        if got != bytes(2, TEN_MB) {
-            return Err(format!("down: {} bytes, not the ones sent", got.len()));
+        let down = async {
+            let mut down = self.open(peer, "/down").await?;
+            let mut got = Vec::new();
+            down.read_to_end(&mut got).await.map_err(io)?;
+            match got == bytes(2, TEN_MB) {
+                true => Ok(()),
+                false => Err(format!("down: {} bytes, not the ones sent", got.len())),
+            }
+        };
+        let worst = self.beside(peer, down).await?;
+        let down = format!(
+            "10 MB down, whole: {}, echo {worst:?} at worst",
+            rate(start)
+        );
+        self.report(&down).await
+    }
+
+    /// Echoes while `work` runs: the longest an echo took.
+    async fn beside(
+        &self,
+        peer: PeerId,
+        work: impl Future<Output = Result<()>>,
+    ) -> Result<Duration> {
+        let mut echo = self.open(peer, "/echo").await?;
+        let worst = Cell::new(Duration::ZERO);
+        let echoing = async {
+            loop {
+                let start = Instant::now();
+                let mut back = [0; 100];
+                let round = async {
+                    echo.write_all(&[1; 100]).await?;
+                    echo.read_exact(&mut back).await
+                };
+                if let Err(e) = round.await {
+                    return e.to_string();
+                }
+                worst.set(worst.get().max(start.elapsed()));
+                n0_future::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        match select(pin!(work), pin!(echoing)).await {
+            Either::Left((done, _)) => done.map(|()| worst.get()),
+            Either::Right((failed, _)) => Err(format!("echo: {failed}")),
         }
-        self.report(&format!("10 MB down, whole: {}", rate(start)))
-            .await
     }
 
     async fn echo(&self, peer: PeerId) -> Result<()> {

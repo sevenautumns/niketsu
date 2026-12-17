@@ -100,16 +100,11 @@ async fn an_attempt_nobody_answers_ends_in_time_and_frees_its_sockets() {
     drop(pending);
 }
 
-/// The viewer `a` reads chunks of the provider `b` one after the other, as
-/// niketsu's reader does, and pings it meanwhile on another stream.
-#[tokio::test]
-async fn pings_stay_quick_while_a_chunk_crosses_a_slow_link() {
+/// The viewer `a` reads `n` chunks of the provider `b` through a link of
+/// `shape`, one after the other as niketsu's reader does, and pings it
+/// meanwhile on another stream: how long they took, and the longest ping.
+async fn chunks(shape: Shape, n: usize) -> (Duration, Duration) {
     let (mut a, mut b) = (Peer::new(), Peer::new());
-    let shape = Shape {
-        bits_per_s: 4e6,
-        delay: Duration::from_millis(20),
-        queue: Duration::from_millis(200),
-    };
     let mut link = Link::bind().await;
     let (offer, pending) = a.control.offer().await.unwrap();
     let answer = b
@@ -163,7 +158,7 @@ async fn pings_stay_quick_while_a_chunk_crosses_a_slow_link() {
 
     let start = Instant::now();
     let mut chunk = vec![0; CHUNK];
-    for _ in 0..3 {
+    for _ in 0..n {
         chunks.write_all(&[1]).await.unwrap();
         timeout(PATIENCE, chunks.read_exact(&mut chunk))
             .await
@@ -173,9 +168,36 @@ async fn pings_stay_quick_while_a_chunk_crosses_a_slow_link() {
     let took = start.elapsed();
     stop.send(()).unwrap();
     let worst = pinging.await.unwrap();
-    eprintln!("3 chunks in {took:?}, worst ping {worst:?}");
+    eprintln!("{n} chunks in {took:?}, worst ping {worst:?}");
+    (took, worst)
+}
+
+#[tokio::test]
+async fn pings_stay_quick_while_chunks_cross_a_slow_link() {
+    let shape = Shape {
+        bits_per_s: 4e6,
+        delay: Duration::from_millis(20),
+        queue: Duration::from_millis(200),
+    };
+    let (took, worst) = chunks(shape, 3).await;
     // the chunks alone take 3 s on this link
     assert!(took > Duration::from_secs(3), "{took:?}");
     // about 0.55 s; 1.7 s when as much as 1 MiB may be unsent
     assert!(worst < Duration::from_secs(1), "{worst:?}");
+}
+
+/// Far away, what may be unsent grows to fill the link: 64 KiB a round
+/// trip of 100 ms are 5.2 Mbit/s at most.
+#[tokio::test]
+async fn chunks_cross_a_far_link_at_its_pace() {
+    let shape = Shape {
+        bits_per_s: 50e6,
+        delay: Duration::from_millis(50),
+        queue: Duration::from_millis(200),
+    };
+    let n = 10;
+    let (took, _) = chunks(shape, n).await;
+    // about 15 Mbit/s
+    let mbit = (n * CHUNK * 8) as f64 / took.as_secs_f64() / 1e6;
+    assert!(mbit > 7.0, "{mbit:.1} Mbit/s");
 }

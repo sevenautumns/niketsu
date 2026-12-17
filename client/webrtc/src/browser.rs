@@ -33,7 +33,8 @@ use web_sys::{
 
 use crate::stream::{Ended, Received};
 use crate::transport::Opening;
-use crate::{Config, Error, LABEL, MAX_UNSENT, MESSAGE, OPEN_TIMEOUT, StunServer};
+use crate::unsent::Unsent;
+use crate::{Config, Error, LABEL, MESSAGE, OPEN_TIMEOUT, StunServer};
 
 /// How long the browser has to gather its addresses, which includes asking
 /// the STUN server. What it has by then is in the description.
@@ -122,6 +123,7 @@ struct State {
     channel: Option<RtcDataChannel>,
     open: bool,
     received: Received,
+    unsent: Unsent,
     opener: Option<Waker>,
     writer: Option<Waker>,
 }
@@ -314,8 +316,6 @@ impl Link {
 
 fn adopt(state: &Rc<RefCell<State>>, handlers: &Handlers, channel: RtcDataChannel) {
     channel.set_binary_type(RtcDataChannelType::Arraybuffer);
-    // a writer waits for room for one message
-    channel.set_buffered_amount_low_threshold((MAX_UNSENT - MESSAGE) as u32);
     handlers.attach(&channel);
     let mut state = state.borrow_mut();
     state.open = channel.ready_state() == RtcDataChannelState::Open;
@@ -361,7 +361,15 @@ impl AsyncWrite for Connection {
             return Poll::Ready(Err(io::ErrorKind::NotConnected.into()));
         };
         let n = buf.len().min(MESSAGE);
-        if channel.buffered_amount() as usize + n > MAX_UNSENT {
+        let now = n0_future::time::Instant::now();
+        if !state
+            .unsent
+            .allows(now, channel.buffered_amount() as usize, n)
+        {
+            // the browser tells once there is room for one message: the
+            // limit may have grown
+            let low = state.unsent.limit() - MESSAGE;
+            channel.set_buffered_amount_low_threshold(low as u32);
             state.writer = Some(cx.waker().clone());
             return Poll::Pending;
         }

@@ -4,6 +4,9 @@
 # examples/firefox.rs twice, once offering and once answering, over noise and
 # yamux. Fails when anything does. In the shell `nix develop .#web`, from
 # anywhere; Firefox has to be on the PATH.
+#
+# browser.sh [<Mbit/s> <round trip in ms>]: the two meet through a link
+# slowed to that, and the page reports its rates there.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 cargo build -p niketsu-webrtc --example firefox
@@ -30,7 +33,7 @@ user_pref("permissions.default.camera", 1);
 PREFS
 
 port=$((20000 + RANDOM % 20000))
-"$target/debug/examples/firefox" "$out/pkg" "$port" &
+"$target/debug/examples/firefox" "$out/pkg" "$port" "$@" &
 native=$!
 HOME="$out" firefox --headless --no-remote --profile "$out/profile" \
     "http://127.0.0.1:$port/" >"$out/firefox.log" 2>&1 &
