@@ -17,6 +17,9 @@ async fn main() -> Result<()> {
     if let Some(port) = args.stun_port {
         config.stun_port = port;
     }
+    if let Some(port) = args.websocket_port {
+        config.websocket_port = port;
+    }
     let keypair = config.identity()?;
     if let Err(error) = config.save() {
         warn!(%error, "Failed to save config to file");

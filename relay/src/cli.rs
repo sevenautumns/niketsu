@@ -29,6 +29,9 @@ pub struct Args {
     /// Set UDP port to answer STUN on
     #[arg(long)]
     pub stun_port: Option<u16>,
+    /// Set TCP port to take WebSockets on, without TLS
+    #[arg(long)]
+    pub websocket_port: Option<u16>,
 }
 
 #[derive(ValueEnum, Debug, Default, Display, Clone, Copy, PartialEq)]

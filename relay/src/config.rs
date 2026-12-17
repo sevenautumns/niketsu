@@ -16,6 +16,9 @@ pub struct Config {
     pub port: u16,
     /// UDP, where peers ask where they are seen from outside.
     pub stun_port: u16,
+    /// TCP, for WebSockets without TLS: a browser reaches the relay through
+    /// a server in front that brings it.
+    pub websocket_port: u16,
 }
 
 impl Default for Config {
@@ -24,6 +27,7 @@ impl Default for Config {
             keypair: None,
             port: 7766,
             stun_port: 3478,
+            websocket_port: 7767,
         }
     }
 }

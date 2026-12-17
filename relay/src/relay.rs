@@ -1,17 +1,23 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::num::NonZeroU32;
+use std::time::Duration;
 
 use anyhow::Result;
 use futures::StreamExt;
 use libp2p::core::Multiaddr;
 use libp2p::core::multiaddr::Protocol;
+use libp2p::core::upgrade::Version;
 use libp2p::identity::Keypair;
+use libp2p::relay::RateLimiter;
 use libp2p::request_response::{self, ProtocolSupport};
 use libp2p::swarm::{NetworkBehaviour, SwarmEvent};
-use libp2p::{PeerId, StreamProtocol, Swarm, identify, noise, ping, relay, tcp, yamux};
+use libp2p::{
+    PeerId, StreamProtocol, Swarm, Transport, identify, noise, ping, relay, tcp, websocket, yamux,
+};
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus};
 use subtle::ConstantTimeEq;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::config::Config;
 use crate::stun;
@@ -119,6 +125,55 @@ impl Rooms {
     }
 }
 
+/// How often a peer may reserve a circuit, or open one, as libp2p has it:
+/// after 30 at once, one in 2 minutes; and from one address, after 60 at
+/// once, one a minute. Behind the server in front, every browser comes from
+/// its address, which would share that among all of them: a browser is
+/// limited per peer alone here, and by its own address by that server.
+fn limits() -> relay::Config {
+    let (burst, every) = (NonZeroU32::new(30), Duration::from_secs(2 * 60));
+    let (address_burst, address_every) = (NonZeroU32::new(60), Duration::from_secs(60));
+    let (Some(burst), Some(address_burst)) = (burst, address_burst) else {
+        unreachable!("neither is zero")
+    };
+    let by_address = relay::Config {
+        reservation_rate_limiters: Vec::new(),
+        circuit_src_rate_limiters: Vec::new(),
+        ..Default::default()
+    }
+    .reservation_rate_per_ip(address_burst, address_every)
+    .circuit_src_per_ip(address_burst, address_every);
+    let but_browsers = |limiters: Vec<Box<dyn RateLimiter>>| {
+        limiters
+            .into_iter()
+            .map(|mut limiter| -> Box<dyn RateLimiter> {
+                Box::new(move |peer, addr: &Multiaddr, now| {
+                    is_browser(addr) || limiter.try_next(peer, addr, now)
+                })
+            })
+    };
+    let mut config = relay::Config {
+        reservation_rate_limiters: Vec::new(),
+        circuit_src_rate_limiters: Vec::new(),
+        ..Default::default()
+    }
+    .reservation_rate_per_peer(burst, every)
+    .circuit_src_per_peer(burst, every);
+    config
+        .reservation_rate_limiters
+        .extend(but_browsers(by_address.reservation_rate_limiters));
+    config
+        .circuit_src_rate_limiters
+        .extend(but_browsers(by_address.circuit_src_rate_limiters));
+    config
+}
+
+/// Whether a peer came over a WebSocket, which only a browser uses.
+fn is_browser(addr: &Multiaddr) -> bool {
+    addr.iter()
+        .any(|p| matches!(p, Protocol::Ws(_) | Protocol::Wss(_)))
+}
+
 pub struct Relay {
     swarm: Swarm<Behaviour>,
     rooms: Rooms,
@@ -127,8 +182,9 @@ pub struct Relay {
 
 impl Relay {
     /// A relay that listens on the ports of `config` on every interface:
-    /// TCP and QUIC on its port, STUN on its own. Without STUN, as its port
-    /// may be taken, it runs on, and tells no peer of it.
+    /// TCP and QUIC on its port, STUN and WebSockets on their own. Without
+    /// either, as their port may be taken, it runs on, and tells no peer of
+    /// STUN.
     pub fn new(keypair: Keypair, config: &Config) -> Result<Self> {
         let port = config.port;
         let mut quic_config = libp2p::quic::Config::new(&keypair.clone());
@@ -143,6 +199,12 @@ impl Relay {
                 yamux::Config::default,
             )?
             .with_quic_config(|_| quic_config)
+            .with_other_transport(|key| {
+                Ok(websocket::Config::new(tcp::tokio::Transport::default())
+                    .upgrade(Version::V1Lazy)
+                    .authenticate(noise::Config::new(key)?)
+                    .multiplex(yamux::Config::default()))
+            })?
             .with_behaviour(|key| {
                 let mut relay = relay::Behaviour::new(
                     key.public().to_peer_id(),
@@ -158,7 +220,7 @@ impl Relay {
                         max_circuits_per_peer: 4,
                         max_circuit_duration: CIRCUIT_DURATION,
                         max_circuit_bytes: 128 * 1024,
-                        ..Default::default()
+                        ..limits()
                     },
                 );
                 // A relay serves from the start. On its own it would only once
@@ -191,7 +253,13 @@ impl Relay {
         ] {
             let ip = Multiaddr::from(ip);
             swarm.listen_on(ip.clone().with(Protocol::Tcp(port)))?;
-            swarm.listen_on(ip.with(Protocol::Udp(port)).with(Protocol::QuicV1))?;
+            swarm.listen_on(ip.clone().with(Protocol::Udp(port)).with(Protocol::QuicV1))?;
+            let websocket = ip
+                .with(Protocol::Tcp(config.websocket_port))
+                .with(Protocol::Ws("/".into()));
+            if let Err(error) = swarm.listen_on(websocket.clone()) {
+                warn!(%websocket, %error, "Not taking WebSockets");
+            }
         }
 
         let stun = stun::Server::bind(config.stun_port);
@@ -310,6 +378,34 @@ mod tests {
             granted(Some(alice))
         );
         assert_eq!(rooms.answer(alice, ask("room", "secret")), granted(None));
+    }
+
+    #[test]
+    fn browsers_share_no_limit_of_their_address() {
+        let now = std::time::Instant::now();
+        // how many of `n` a peer is let through, each a peer of its own, or
+        // all the same
+        let through = |limiters: &mut Vec<Box<dyn RateLimiter>>, addr: &str, one: bool| {
+            let addr: Multiaddr = addr.parse().unwrap();
+            let same = PeerId::random();
+            (0..100)
+                .filter(|_| {
+                    let peer = if one { same } else { PeerId::random() };
+                    limiters.iter_mut().all(|l| l.try_next(peer, &addr, now))
+                })
+                .count()
+        };
+        let desktop = "/ip4/192.0.2.1/udp/4000/quic-v1";
+        let browser = "/ip4/127.0.0.1/tcp/4000/ws";
+        let config = limits();
+        for mut limiters in [
+            config.reservation_rate_limiters,
+            config.circuit_src_rate_limiters,
+        ] {
+            assert_eq!(through(&mut limiters, desktop, false), 60);
+            assert_eq!(through(&mut limiters, browser, false), 100);
+            assert_eq!(through(&mut limiters, browser, true), 30);
+        }
     }
 
     #[test]
