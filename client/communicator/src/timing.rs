@@ -58,6 +58,7 @@ pub(crate) const HOST_RESERVATION_DURATION: Duration = Duration::from_secs(3600)
 pub(crate) const MESSAGE_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How long a QUIC handshake may take.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const QUIC_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long a QUIC connection may stay silent before it is dropped.

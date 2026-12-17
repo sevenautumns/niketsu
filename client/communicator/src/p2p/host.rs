@@ -3,9 +3,8 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use libp2p::core::ConnectedPoint;
 use libp2p::core::transport::ListenerId;
-use libp2p::multiaddr::Protocol;
 use libp2p::swarm::{ConnectionError, ConnectionId, SwarmEvent};
-use libp2p::{Multiaddr, PeerId, Swarm, mdns, ping};
+use libp2p::{Multiaddr, PeerId, Swarm, ping};
 use niketsu_core::communicator::{
     ConnectedMsg, IncomingMessage, OutgoingMessage, PeerDisconnectedMsg, PeerIntentMsg,
 };
@@ -16,7 +15,7 @@ use super::member::Membership;
 use super::stream::StreamEvent;
 use super::{
     Behaviour, BehaviourEvent, ChunkRoutes, FileShareBehaviourEvent, HostLink, Role, Session, Stop,
-    TransportBehaviourEvent,
+    TransportBehaviourEvent, platform,
 };
 use crate::messages::NiketsuMessage;
 
@@ -29,7 +28,7 @@ pub(crate) struct HostRole {
     /// The listener on the relay's circuit, which lives as long as the
     /// reservation there does. Peers reach the host through it.
     reservation: ListenerId,
-    /// Where mDNS found a peer on the local network.
+    /// Where a peer was found on the local network.
     lan_addrs: HashMap<PeerId, Multiaddr>,
 }
 
@@ -65,7 +64,7 @@ impl HostRole {
     }
 
     /// Dials a peer that waits on its circuit for a direct connection, if
-    /// mDNS found it on the local network: no hole to punch there.
+    /// it was found on the local network: no hole to punch there.
     fn dial_on_lan(&mut self, peer_id: PeerId) {
         if !self.session.links.awaits_direct(&peer_id) {
             return;
@@ -79,34 +78,17 @@ impl HostRole {
         }
     }
 
-    fn on_mdns(&mut self, event: mdns::Event) {
-        match event {
-            mdns::Event::Discovered(nodes) => {
-                debug!(?nodes, "mDNS discovered some nodes");
-                // mDNS reports every local address of a peer; one dial is
-                // enough.
-                let mut preferred: HashMap<PeerId, Multiaddr> = HashMap::new();
-                for (peer, addr) in nodes {
-                    match preferred.get(&peer) {
-                        Some(known) if lan_rank(known) <= lan_rank(&addr) => {}
-                        _ => {
-                            preferred.insert(peer, addr);
-                        }
-                    }
-                }
-                for (peer, addr) in preferred {
-                    // A peer that has not dialed the host's circuit yet is
-                    // dialed from on_opened.
-                    self.lan_addrs.insert(peer, addr);
-                    self.dial_on_lan(peer);
-                }
-            }
-            mdns::Event::Expired(nodes) => {
-                for (peer, _) in nodes {
-                    debug!(%peer, "mDNS node expired");
-                    self.lan_addrs.remove(&peer);
-                }
-            }
+    fn on_local_network(&mut self, seen: (HashMap<PeerId, Multiaddr>, Vec<PeerId>)) {
+        let (there, gone) = seen;
+        for (peer, addr) in there {
+            // A peer that has not dialed the host's circuit yet is
+            // dialed from on_opened.
+            self.lan_addrs.insert(peer, addr);
+            self.dial_on_lan(peer);
+        }
+        for peer in gone {
+            debug!(%peer, "Peer left the local network");
+            self.lan_addrs.remove(&peer);
         }
     }
 
@@ -125,17 +107,6 @@ impl HostRole {
                 self.session.net.swarm.close_connection(event.connection);
             }
         }
-    }
-}
-
-/// Which of a peer's local addresses to dial first: TCP, then QUIC.
-fn lan_rank(addr: &Multiaddr) -> u8 {
-    if addr.iter().any(|p| matches!(p, Protocol::Tcp(_))) {
-        0
-    } else if addr.iter().any(|p| matches!(p, Protocol::QuicV1)) {
-        1
-    } else {
-        2
     }
 }
 
@@ -204,7 +175,11 @@ impl Role for HostRole {
         use FileShareBehaviourEvent as F;
         use TransportBehaviourEvent as T;
         match event {
-            SwarmEvent::Behaviour(FileShare(F::Mdns(e))) => self.on_mdns(e),
+            // a browser has no such event
+            #[cfg_attr(target_arch = "wasm32", expect(unreachable_code))]
+            SwarmEvent::Behaviour(FileShare(F::LocalNetwork(e))) => {
+                self.on_local_network(platform::seen(e))
+            }
             SwarmEvent::Behaviour(Transport(T::Ping(e))) => self.on_ping(e),
             // Without the reservation nobody can join the room, also when
             // the connection to the relay is still up.
@@ -273,6 +248,7 @@ mod tests {
     use libp2p::core::muxing::StreamMuxerBox;
     use libp2p::core::transport::{Boxed, MemoryTransport};
     use libp2p::core::upgrade::Version;
+    use libp2p::multiaddr::Protocol;
     use libp2p::request_response::{self, Event, Message, ProtocolSupport};
     use libp2p::{StreamProtocol, Transport, noise, yamux};
     use libp2p_stream::Control;

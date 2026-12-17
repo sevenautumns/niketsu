@@ -19,10 +19,16 @@ async-trait.workspace = true
 cbor4ii = { version = "1.2", features = [ "serde1", "use_std" ] }
 either = "1"
 futures = "0.3"
-libp2p = { workspace = true, features = [ "dcutr", "dns", "identify", "noise", "ping", "relay", "tcp", "yamux", "quic", "macros", "tokio", "request-response", "cbor", "serde", "autonat", "mdns" ] }
+libp2p = { workspace = true, features = [ "dcutr", "identify", "noise", "ping", "relay", "yamux", "macros", "request-response", "cbor", "serde" ] }
 libp2p-stream = "0.5.0-alpha"
 sha256 = { version = "1.6", default-features = false }
 subtle = "2.6"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+libp2p = { workspace = true, features = [ "dns", "mdns", "quic", "tcp", "tokio" ] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+libp2p = { workspace = true, features = [ "websocket-websys" ] }
 
 [dev-dependencies]
 niketsu-core.path = "../core"

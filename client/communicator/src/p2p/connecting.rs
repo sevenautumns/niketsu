@@ -5,7 +5,7 @@ use futures::StreamExt;
 use libp2p::core::transport::ListenerId;
 use libp2p::multiaddr::Protocol;
 use libp2p::swarm::{Swarm, SwarmEvent};
-use libp2p::{Multiaddr, PeerId, identify};
+use libp2p::{PeerId, identify};
 use niketsu_core::communicator::{IncomingMessage, OutgoingMessage, Relay};
 use niketsu_core::room::RoomName;
 use tracing::{debug, info, warn};
@@ -16,6 +16,7 @@ use super::host::HostRole;
 use super::member::Membership;
 use super::{
     Behaviour, BehaviourEvent, ChunkRoutes, Role, SwarmExt, TransportBehaviourEvent, host_relay,
+    platform,
 };
 use crate::timing::LISTENER_PATIENCE;
 
@@ -42,18 +43,6 @@ impl std::fmt::Display for RelayUnreachable {
 }
 
 impl std::error::Error for RelayUnreachable {}
-
-/// Where `relay` is dialed: it speaks QUIC at its port.
-fn relay_addr(relay: &Relay) -> Multiaddr {
-    let addr = Multiaddr::empty()
-        .with(Protocol::Dns(relay.name.as_str().into()))
-        .with(Protocol::Udp(relay.port))
-        .with(Protocol::QuicV1);
-    match relay.peer {
-        Some(peer) => addr.with(Protocol::P2p(peer)),
-        None => addr,
-    }
-}
 
 struct PeerInfo {
     relay: PeerId,
@@ -94,18 +83,16 @@ impl Setup {
     }
 
     pub(crate) async fn run(mut self) -> Result<Box<dyn Role>> {
-        let listeners = [
-            "/ip4/0.0.0.0/udp/0/quic-v1",
-            "/ip4/0.0.0.0/tcp/0",
-            "/ip6/::/udp/0/quic-v1",
-            "/ip6/::/tcp/0",
-        ]
-        .into_iter()
-        .map(|addr| Ok(self.swarm.listen_on(addr.parse()?)?))
-        .collect::<Result<HashSet<ListenerId>>>()?;
+        let listeners = platform::LISTEN_ON
+            .iter()
+            .map(|addr| Ok(self.swarm.listen_on(addr.parse()?)?))
+            .collect::<Result<HashSet<ListenerId>>>()?;
         self.await_listeners(listeners).await;
 
-        let relay_addr = relay_addr(&self.relay);
+        let mut relay_addr = platform::relay_addr(&self.relay);
+        if let Some(peer) = self.relay.peer {
+            relay_addr.push(Protocol::P2p(peer));
+        }
         info!(%relay_addr, "Dialing relay");
         self.swarm
             .dial(relay_addr.clone())
@@ -128,7 +115,7 @@ impl Setup {
                     .with(Protocol::P2p(host_peer_id));
                 self.swarm.dial(peer_addr)?;
                 let file_share = self.swarm.behaviour_mut().file_share.inner_mut();
-                let local_network = file_share.mdns.is_enabled();
+                let local_network = file_share.local_network.is_enabled();
                 Box::new(ClientRole::new(
                     self.swarm,
                     membership,

@@ -15,9 +15,7 @@ use libp2p::swarm::{
     ConnectionError, ConnectionId, FromSwarm, NetworkBehaviour, NewExternalAddrCandidate, Swarm,
     SwarmEvent,
 };
-use libp2p::{
-    Multiaddr, PeerId, StreamProtocol, dcutr, identify, mdns, noise, ping, relay, tcp, yamux,
-};
+use libp2p::{Multiaddr, PeerId, StreamProtocol, dcutr, identify, ping, relay};
 use links::{Closed, Links, Opened};
 use n0_future::task::spawn;
 use niketsu_core::chunk::{ChunkFetch, ProvideRoute};
@@ -28,10 +26,7 @@ use stream::{StreamEvent, Streams};
 use tracing::{debug, warn};
 
 use crate::Node;
-use crate::timing::{
-    DIRECT_CONNECT_TIMEOUT, FILE_REQUEST_TIMEOUT, IDLE_CONNECTION_TIMEOUT, PING_INTERVAL,
-    PING_TIMEOUT, QUIC_HANDSHAKE_TIMEOUT, QUIC_IDLE_TIMEOUT,
-};
+use crate::timing::{DIRECT_CONNECT_TIMEOUT, FILE_REQUEST_TIMEOUT, PING_INTERVAL, PING_TIMEOUT};
 
 mod auth;
 mod connecting;
@@ -45,6 +40,7 @@ mod file_share;
 mod host;
 mod links;
 mod member;
+mod platform;
 mod stream;
 
 pub(crate) use auth::AuthDenied;
@@ -160,13 +156,13 @@ mod derived {
         pub(super) auth: auth::AuthBehaviour,
     }
 
-    /// P2P file sharing: chunk transfer, and mDNS for the addresses of peers on
+    /// P2P file sharing: chunk transfer, and what finds the addresses of peers on
     /// the local network. Who offers a video is in the room's state.
     #[derive(NetworkBehaviour)]
     pub(crate) struct FileShareBehaviour {
         pub(super) request_response:
             request_response::cbor::Behaviour<Tagged<FileShareRequest>, FileShareResponseResult>,
-        pub(super) mdns: Toggle<mdns::tokio::Behaviour>,
+        pub(super) local_network: platform::LocalNetwork,
     }
 
     #[derive(NetworkBehaviour)]
@@ -182,7 +178,11 @@ pub(crate) use derived::{
 };
 
 impl Behaviour {
-    fn new(key: &Keypair, relay_client: relay::client::Behaviour, mdns: bool) -> Result<Self> {
+    fn new(
+        key: &Keypair,
+        relay_client: relay::client::Behaviour,
+        local_network: bool,
+    ) -> Result<Self> {
         let peer_id = key.public().to_peer_id();
         Ok(Behaviour {
             transport: TransportBehaviour {
@@ -206,10 +206,7 @@ impl Behaviour {
                     [(StreamProtocol::new("/fileshare/1"), ProtocolSupport::Full)],
                     request_response::Config::default().with_request_timeout(FILE_REQUEST_TIMEOUT),
                 ),
-                mdns: mdns
-                    .then(|| mdns::tokio::Behaviour::new(mdns::Config::default(), peer_id))
-                    .transpose()?
-                    .into(),
+                local_network: platform::local_network(local_network, peer_id)?,
             }),
         })
     }
@@ -403,23 +400,7 @@ impl SessionHandle {
             mdns,
             chunk_routes,
         } = node;
-        let mut quic_config = libp2p::quic::Config::new(&keypair.clone());
-        quic_config.handshake_timeout = QUIC_HANDSHAKE_TIMEOUT;
-        quic_config.max_idle_timeout = QUIC_IDLE_TIMEOUT.as_millis() as u32;
-
-        let swarm = libp2p::SwarmBuilder::with_existing_identity(keypair.clone())
-            .with_tokio()
-            .with_tcp(
-                tcp::Config::default(),
-                libp2p::noise::Config::new,
-                yamux::Config::default,
-            )?
-            .with_quic_config(|_| quic_config)
-            .with_dns()?
-            .with_relay_client(noise::Config::new, yamux::Config::default)?
-            .with_behaviour(|key, relay_client| Ok(Behaviour::new(key, relay_client, mdns)?))?
-            .with_swarm_config(|c| c.with_idle_connection_timeout(IDLE_CONNECTION_TIMEOUT))
-            .build();
+        let swarm = platform::swarm(keypair, mdns)?;
 
         let (core_sender, core_receiver) = tokio::sync::mpsc::unbounded_channel();
         let (message_sender, message_receiver) = tokio::sync::mpsc::unbounded_channel();
