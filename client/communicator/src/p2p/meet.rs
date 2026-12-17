@@ -161,10 +161,16 @@ impl Session {
         }
     }
 
-    pub(super) fn meet_on_dial_error(&mut self, connection: ConnectionId) {
-        if let Some(peer) = self.meetings.dials.remove(&connection) {
-            self.meetings.under_way.remove(&peer);
-        }
+    /// A dial over WebRTC that failed is a meeting missed, although the
+    /// circuit is still there: it is not what the room goes over.
+    pub(super) fn meet_on_dial_error(&mut self, connection: ConnectionId) -> Option<Missed> {
+        let peer = self.meetings.dials.remove(&connection)?;
+        warn!(%peer, "Failed to meet over WebRTC");
+        self.meetings.under_way.remove(&peer);
+        Some(Missed {
+            peer,
+            outdated: false,
+        })
     }
 
     fn offer(&mut self, peer: PeerId) {

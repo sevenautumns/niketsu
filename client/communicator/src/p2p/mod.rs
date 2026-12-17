@@ -337,7 +337,9 @@ pub(crate) trait Role: Send {
                 session.meet_on_identify(*peer_id, *connection_id, info);
             }
             SwarmEvent::OutgoingConnectionError { connection_id, .. } => {
-                self.session().meet_on_dial_error(*connection_id);
+                if let Some(missed) = self.session().meet_on_dial_error(*connection_id) {
+                    self.on_missed(missed);
+                }
             }
             _ => {}
         }

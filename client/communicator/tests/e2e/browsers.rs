@@ -6,12 +6,20 @@ use std::time::Duration;
 
 use niketsu_core::playlist::Video;
 
-use crate::harness::{OlderHost, Peer, Relay, by_name, eventually, within};
+use crate::harness::{MisleadingHost, OlderHost, Peer, Relay, by_name, eventually, within};
 use crate::scenarios::{Episode, everyone_shows_once, select};
 
 /// A circuit nobody needs closes after 10 s by itself, one a peer closes
 /// at once.
 const CLOSED_AT_ONCE: Duration = Duration::from_secs(5);
+
+/// What a client is told that reaches no host.
+const UNREACHABLE: &str = "Could not establish a direct connection to the host";
+
+/// Whether `peer` was told `what`.
+fn told(peer: &Peer, what: &str) -> bool {
+    peer.ui.state().messages.iter().any(|m| m == what)
+}
 
 /// Each of `peers` sees the users of `names`, and the first as their host.
 async fn all_see(peers: &[&Peer], names: &[&str]) {
@@ -150,4 +158,15 @@ async fn a_browser_is_told_that_an_older_host_needs_a_newer_niketsu() {
             .any(|m| m == "The host needs a newer version of niketsu.")
     })
     .await;
+}
+
+/// A browser that fails to meet its host over WebRTC is told so once the
+/// dial fails, not once the circuit to the host idles out.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_is_told_at_once_that_it_cannot_reach_the_host() {
+    let relay = Relay::start();
+    let alice = MisleadingHost::open(&relay).await;
+    let bob = Peer::browser(&relay, "bob", vec![]);
+    eventually("bob offers", || alice.offers() == 1).await;
+    within(CLOSED_AT_ONCE, "bob is told", || told(&bob, UNREACHABLE)).await;
 }
