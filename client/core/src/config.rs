@@ -69,8 +69,14 @@ fn bootstrap_relay() -> String {
     "autumnal.de".to_string()
 }
 
+/// A page reaches the relay over `wss`, through the server's TLS on 443.
+const BOOTSTRAP_PORT: u16 = match cfg!(target_arch = "wasm32") {
+    true => 443,
+    false => 7766,
+};
+
 fn bootstrap_port() -> u16 {
-    7766
+    BOOTSTRAP_PORT
 }
 
 fn is_default_port(value: &u16) -> bool {
