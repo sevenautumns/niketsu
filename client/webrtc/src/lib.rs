@@ -31,6 +31,7 @@
 //! data channel of its own: no other libp2p speaks this one.
 
 mod sdp;
+mod stream;
 mod transport;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -41,6 +42,11 @@ use std::time::Duration;
 use libp2p::Multiaddr;
 #[cfg(not(target_arch = "wasm32"))]
 use native as platform;
+
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+use browser as platform;
 pub use platform::Connection;
 pub use transport::Transport;
 

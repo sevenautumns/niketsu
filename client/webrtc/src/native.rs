@@ -1,7 +1,6 @@
 //! On a desktop or a phone: str0m, which does no I/O of its own, over a UDP
 //! socket on every address of every interface, driven by a task of its own.
 
-use std::collections::VecDeque;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
@@ -23,6 +22,7 @@ use tracing::debug;
 
 mod stun;
 
+use crate::stream::{Ended, Received};
 use crate::transport::Opening;
 use crate::{Config, Error, LABEL, MAX_UNSENT, MESSAGE, OPEN_TIMEOUT, StunServer};
 
@@ -350,31 +350,10 @@ impl Shared {
 struct Link {
     rtc: Rtc,
     channel: Option<ChannelId>,
-    /// What arrived and was not read yet, and how much of the first was.
-    /// Not bounded here: a browser cannot hold a sender back, so neither
-    /// does this side. Yamux's windows bound it.
-    inbound: VecDeque<Vec<u8>>,
-    read: usize,
-    ended: Option<Ended>,
+    received: Received,
     /// When this side closed it.
     closing: Option<Instant>,
-    reader: Option<Waker>,
     writer: Option<Waker>,
-}
-
-#[derive(Clone)]
-enum Ended {
-    Closed,
-    Failed(String),
-}
-
-impl From<Ended> for io::Error {
-    fn from(ended: Ended) -> Self {
-        match ended {
-            Ended::Closed => io::ErrorKind::BrokenPipe.into(),
-            Ended::Failed(why) => io::Error::other(why),
-        }
-    }
 }
 
 struct Drained {
@@ -390,11 +369,8 @@ impl Link {
         Self {
             rtc,
             channel: None,
-            inbound: VecDeque::new(),
-            read: 0,
-            ended: None,
+            received: Received::default(),
             closing: None,
-            reader: None,
             writer: None,
         }
     }
@@ -413,8 +389,8 @@ impl Link {
                 }
             }
         };
-        if self.writer.is_some() && (self.ended.is_some() || self.room(MESSAGE)) {
-            wake(&mut self.writer);
+        if self.writer.is_some() && (self.received.ended().is_some() || self.room(MESSAGE)) {
+            wake(self.writer.take());
         }
         Ok(Drained {
             transmits,
@@ -429,9 +405,8 @@ impl Link {
         match event {
             // the offerer opens one; any other is not ours
             Event::ChannelOpen(id, _) if self.channel.is_none() => self.channel = Some(id),
-            Event::ChannelData(data) if Some(data.id) == self.channel && !data.data.is_empty() => {
-                self.inbound.push_back(data.data);
-                wake(&mut self.reader);
+            Event::ChannelData(data) if Some(data.id) == self.channel => {
+                wake(self.received.push(data.data));
             }
             Event::ChannelClose(id) if Some(id) == self.channel => self.end(Ended::Closed),
             Event::Closed => self.end(Ended::Closed),
@@ -461,9 +436,8 @@ impl Link {
     }
 
     fn end(&mut self, why: Ended) {
-        self.ended.get_or_insert(why);
-        wake(&mut self.reader);
-        wake(&mut self.writer);
+        wake(self.received.end(why));
+        wake(self.writer.take());
     }
 
     fn close(&mut self) {
@@ -483,8 +457,8 @@ impl Link {
     }
 }
 
-fn wake(waker: &mut Option<Waker>) {
-    if let Some(waker) = waker.take() {
+fn wake(waker: Option<Waker>) {
+    if let Some(waker) = waker {
         waker.wake();
     }
 }
@@ -500,26 +474,7 @@ impl AsyncRead for Connection {
         cx: &mut Context<'_>,
         buf: &mut [u8],
     ) -> Poll<io::Result<usize>> {
-        let mut link = self.shared.link();
-        let link = &mut *link;
-        if let Some(front) = link.inbound.front() {
-            let n = buf.len().min(front.len() - link.read);
-            buf[..n].copy_from_slice(&front[link.read..link.read + n]);
-            link.read += n;
-            if link.read == front.len() {
-                link.inbound.pop_front();
-                link.read = 0;
-            }
-            return Poll::Ready(Ok(n));
-        }
-        match link.ended.clone() {
-            Some(Ended::Closed) => Poll::Ready(Ok(0)),
-            Some(failed) => Poll::Ready(Err(failed.into())),
-            None => {
-                link.reader = Some(cx.waker().clone());
-                Poll::Pending
-            }
-        }
+        self.shared.link().received.poll_read(cx, buf)
     }
 }
 
@@ -530,8 +485,8 @@ impl AsyncWrite for Connection {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         let mut link = self.shared.link();
-        if let Some(ended) = link.ended.clone() {
-            return Poll::Ready(Err(ended.into()));
+        if let Some(ended) = link.received.ended() {
+            return Poll::Ready(Err(ended.clone().into()));
         }
         let n = buf.len().min(MESSAGE);
         if n == 0 {

@@ -1,7 +1,10 @@
 //! Peers with a real swarm each, noise and yamux on top of the transport,
 //! and a link between two of them that can be slowed.
 
-#![allow(dead_code)]
+// each test uses a part of it
+#![allow(dead_code, unused_imports)]
+
+mod bytes;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -158,21 +161,29 @@ pub async fn connect(a: &mut Peer, b: &mut Peer) {
     connect_with(a, b, |o| o, |a| a).await
 }
 
-/// Bytes that differ from place to place, the same for the same seed.
-pub fn bytes(seed: u64, n: usize) -> Vec<u8> {
-    let mut x = seed | 1;
-    (0..n)
-        .map(|_| {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            x as u8
-        })
-        .collect()
-}
+pub use bytes::bytes;
 
 pub fn protocol(name: &'static str) -> StreamProtocol {
     StreamProtocol::new(name)
+}
+
+/// Answers every stream of `name` with what `serve` makes of it.
+pub fn serve<F, Fut>(peer: &Peer, name: &'static str, serve: F)
+where
+    F: Fn(libp2p::Stream) -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send + 'static,
+{
+    let mut incoming = peer.streams.clone().accept(protocol(name)).unwrap();
+    tokio::spawn(async move {
+        while let Some((_, stream)) = incoming.next().await {
+            tokio::spawn(serve(stream));
+        }
+    });
+}
+
+pub async fn open(peer: &Peer, to: PeerId, name: &'static str) -> libp2p::Stream {
+    let mut streams = peer.streams.clone();
+    streams.open_stream(to, protocol(name)).await.unwrap()
 }
 
 /// The addresses a description names, IPv4 on loopback.

@@ -6,9 +6,8 @@ mod harness;
 
 use std::time::Duration;
 
-use futures::{AsyncReadExt, AsyncWriteExt, StreamExt};
-use harness::{Link, PATIENCE, Peer, Seen, Shape, bytes, connect, protocol};
-use libp2p::PeerId;
+use futures::{AsyncReadExt, AsyncWriteExt};
+use harness::{Link, PATIENCE, Peer, Seen, Shape, bytes, connect, open, serve};
 use tokio::net::UdpSocket;
 use tokio::time::{Instant, timeout};
 
@@ -16,25 +15,6 @@ const TEN_MB: usize = 10_000_000;
 
 /// What `niketsu_core` reads of a video at a time.
 const CHUNK: usize = 512_000;
-
-/// Answers every stream of `name` with what `serve` makes of it.
-fn serve<F, Fut>(peer: &Peer, name: &'static str, serve: F)
-where
-    F: Fn(libp2p::Stream) -> Fut + Send + 'static,
-    Fut: Future<Output = ()> + Send + 'static,
-{
-    let mut incoming = peer.streams.clone().accept(protocol(name)).unwrap();
-    tokio::spawn(async move {
-        while let Some((_, stream)) = incoming.next().await {
-            tokio::spawn(serve(stream));
-        }
-    });
-}
-
-async fn open(peer: &Peer, to: PeerId, name: &'static str) -> libp2p::Stream {
-    let mut streams = peer.streams.clone();
-    streams.open_stream(to, protocol(name)).await.unwrap()
-}
 
 #[tokio::test]
 async fn ten_megabytes_arrive_whole_both_ways() {
