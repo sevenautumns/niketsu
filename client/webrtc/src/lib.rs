@@ -63,22 +63,42 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// The label of the one data channel.
 const LABEL: &str = "niketsu";
 
+/// What the transport is made with.
+#[derive(Clone, Debug, Default)]
+pub struct Config {
+    /// Asked for the address a peer behind a NAT is seen at from outside.
+    /// Without it, such a peer is found in its own network alone.
+    pub stun: Option<StunServer>,
+}
+
+/// A STUN server: a name or an IP address, and its UDP port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StunServer {
+    pub name: String,
+    pub port: u16,
+}
+
 /// Makes the transport, and what starts its connections.
-pub fn new() -> (Transport, Control) {
+pub fn new(config: Config) -> (Transport, Control) {
     let shared = Arc::new(transport::Shared::default());
-    (Transport::new(shared.clone()), Control { shared })
+    let control = Control {
+        shared: shared.clone(),
+        config: Arc::new(config),
+    };
+    (Transport::new(shared), control)
 }
 
 /// Makes offers and answers for the [`Transport`] it was made with.
 #[derive(Clone)]
 pub struct Control {
     shared: Arc<transport::Shared>,
+    config: Arc<Config>,
 }
 
 impl Control {
     /// An offer, and what takes the answer to it.
     pub async fn offer(&self) -> Result<(String, PendingOffer), Error> {
-        let (offer, offering) = platform::offer().await?;
+        let (offer, offering) = platform::offer(&self.config).await?;
         let pending = PendingOffer {
             offering,
             shared: self.shared.clone(),
@@ -90,7 +110,7 @@ impl Control {
     /// transport as an incoming one, and fails there if it does not open.
     pub async fn answer(&self, offer: &str) -> Result<String, Error> {
         let remote = sdp::check(offer)?;
-        let (answer, opening) = platform::answer(offer).await?;
+        let (answer, opening) = platform::answer(&self.config, offer).await?;
         let local = sdp::check(&answer)?;
         self.shared.incoming(opening, local, remote)?;
         Ok(answer)

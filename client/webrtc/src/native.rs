@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use futures::channel::oneshot;
 use futures::{AsyncRead, AsyncWrite};
+use n0_future::time::timeout;
 use str0m::change::{SdpAnswer, SdpOffer, SdpPendingOffer};
 use str0m::channel::{ChannelConfig, ChannelId, Reliability};
 use str0m::net::{Protocol, Receive, Transmit};
@@ -20,8 +21,10 @@ use tokio::net::UdpSocket;
 use tokio::sync::Notify;
 use tracing::debug;
 
+mod stun;
+
 use crate::transport::Opening;
-use crate::{Error, LABEL, MAX_UNSENT, MESSAGE, OPEN_TIMEOUT};
+use crate::{Config, Error, LABEL, MAX_UNSENT, MESSAGE, OPEN_TIMEOUT, StunServer};
 
 /// With the system's usual 208 KiB the kernel drops datagrams once about
 /// 112 KiB are under way, and SCTP waits a second for each one lost.
@@ -30,6 +33,10 @@ const RECEIVE_BUFFER: usize = 4 * 1024 * 1024;
 /// How long a connection that is closed locally may take to tell the other
 /// end.
 const LINGER: Duration = Duration::from_secs(1);
+
+/// How long the STUN server has to answer. Each offer and each answer waits
+/// for it, and goes on without.
+const STUN_WAIT: Duration = Duration::from_millis(500);
 
 /// Larger than any datagram of WebRTC.
 const DATAGRAM: usize = 2048;
@@ -46,8 +53,8 @@ pub(crate) struct Offering {
     pending: SdpPendingOffer,
 }
 
-pub(crate) async fn offer() -> Result<(String, Offering), Error> {
-    let (mut rtc, sockets) = start().await?;
+pub(crate) async fn offer(config: &Config) -> Result<(String, Offering), Error> {
+    let (mut rtc, sockets) = start(config).await?;
     let mut changes = rtc.sdp_api();
     changes.add_channel_with_config(ChannelConfig {
         label: LABEL.into(),
@@ -75,9 +82,9 @@ impl Offering {
     }
 }
 
-pub(crate) async fn answer(offer: &str) -> Result<(String, Opening), Error> {
+pub(crate) async fn answer(config: &Config, offer: &str) -> Result<(String, Opening), Error> {
     let offer = SdpOffer::from_sdp_string(offer).map_err(description)?;
-    let (mut rtc, sockets) = start().await?;
+    let (mut rtc, sockets) = start(config).await?;
     let answer = rtc.sdp_api().accept_offer(offer)?;
     Ok((answer.to_sdp_string(), spawn(rtc, sockets)))
 }
@@ -86,7 +93,7 @@ fn description(e: impl ToString) -> Error {
     Error::Description(e.to_string())
 }
 
-async fn start() -> Result<(Rtc, Sockets), Error> {
+async fn start(config: &Config) -> Result<(Rtc, Sockets), Error> {
     let sockets = Sockets::bind().await?;
     // set here, not for the process: the app's crypto is not ours to choose
     let crypto = Arc::new(str0m::crypto::from_feature_flags());
@@ -96,6 +103,13 @@ async fn start() -> Result<(Rtc, Sockets), Error> {
     for (_, addr) in &sockets.0 {
         if let Ok(candidate) = Candidate::host(*addr, "udp") {
             rtc.add_local_candidate(candidate);
+        }
+    }
+    if let Some(server) = &config.stun {
+        for (base, seen) in sockets.reflexive(server).await {
+            if let Ok(candidate) = Candidate::server_reflexive(seen, base, "udp") {
+                rtc.add_local_candidate(candidate);
+            }
         }
     }
     Ok((rtc, sockets))
@@ -134,6 +148,53 @@ impl Sockets {
             true => Err(Error::NoAddress),
             false => Ok(Self(sockets)),
         }
+    }
+
+    /// Where a STUN server sees each socket that it answers for, by the
+    /// socket's address. The socket is the one the connection uses, so that
+    /// a NAT keeps the same way open for it.
+    async fn reflexive(&self, server: &StunServer) -> Vec<(SocketAddr, SocketAddr)> {
+        let deadline = Instant::now() + STUN_WAIT;
+        let left = || deadline.saturating_duration_since(Instant::now());
+        let lookup = tokio::net::lookup_host((server.name.as_str(), server.port));
+        let servers: Vec<SocketAddr> = match timeout(left(), lookup).await {
+            Ok(Ok(addrs)) => addrs.collect(),
+            Ok(Err(e)) => {
+                debug!(name = server.name, %e, "no STUN server");
+                return Vec::new();
+            }
+            Err(_) => return Vec::new(),
+        };
+        let mut asked = Vec::new();
+        for (socket, addr) in &self.0 {
+            let Some(&server) = servers.iter().find(|s| s.is_ipv4() == addr.is_ipv4()) else {
+                continue;
+            };
+            let mut id = stun::Id::default();
+            if getrandom::fill(&mut id).is_err() {
+                return Vec::new();
+            }
+            if socket.send_to(&stun::request(&id), server).await.is_ok() {
+                asked.push((*addr, server, id));
+            }
+        }
+        let mut seen = Vec::new();
+        let mut buf = vec![0; DATAGRAM];
+        while !asked.is_empty() {
+            let Ok((n, from, to)) = timeout(left(), self.recv(&mut buf)).await else {
+                break;
+            };
+            let Some(i) = asked.iter().position(|&(a, s, _)| a == to && s == from) else {
+                continue;
+            };
+            if let Some(addr) = stun::mapped(&buf[..n], &asked[i].2) {
+                asked.swap_remove(i);
+                if addr != to {
+                    seen.push((to, addr));
+                }
+            }
+        }
+        seen
     }
 
     async fn send(&self, transmit: &Transmit) {

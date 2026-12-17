@@ -48,9 +48,13 @@ impl Drop for Peer {
 
 impl Peer {
     pub fn new() -> Self {
+        Self::with(niketsu_webrtc::Config::default())
+    }
+
+    pub fn with(config: niketsu_webrtc::Config) -> Self {
         let key = Keypair::generate_ed25519();
         let id = key.public().to_peer_id();
-        let (transport, control) = niketsu_webrtc::new();
+        let (transport, control) = niketsu_webrtc::new(config);
         let mut swarm = SwarmBuilder::with_existing_identity(key)
             .with_tokio()
             .with_other_transport(|key| {
