@@ -130,8 +130,9 @@ impl Rooms {
 /// How often a peer may reserve a circuit, or open one, as libp2p has it:
 /// after 30 at once, one in 2 minutes; and from one address, after 60 at
 /// once, one a minute. Behind the server in front, every browser comes from
-/// its address, which would share that among all of them: a browser is
-/// limited per peer alone here, and by its own address by that server.
+/// its address, which would share that among all of them: a browser that
+/// comes through it is limited per peer alone here, and by its own address
+/// by that server.
 fn limits() -> relay::Config {
     let (burst, every) = (NonZeroU32::new(30), Duration::from_secs(2 * 60));
     let (address_burst, address_every) = (NonZeroU32::new(60), Duration::from_secs(60));
@@ -150,7 +151,7 @@ fn limits() -> relay::Config {
             .into_iter()
             .map(|mut limiter| -> Box<dyn RateLimiter> {
                 Box::new(move |peer, addr: &Multiaddr, now| {
-                    is_browser(addr) || limiter.try_next(peer, addr, now)
+                    through_server(addr) || limiter.try_next(peer, addr, now)
                 })
             })
     };
@@ -170,10 +171,23 @@ fn limits() -> relay::Config {
     config
 }
 
-/// Whether a peer came over a WebSocket, which only a browser uses.
-fn is_browser(addr: &Multiaddr) -> bool {
-    addr.iter()
-        .any(|p| matches!(p, Protocol::Ws(_) | Protocol::Wss(_)))
+/// Whether a peer came over a WebSocket from this machine or its network,
+/// where the server in front is. One from anywhere else reached the plain
+/// port directly, and is limited by its address as any other.
+fn through_server(addr: &Multiaddr) -> bool {
+    let near = |ip: Ipv4Addr| ip.is_loopback() || ip.is_private();
+    let websocket = addr
+        .iter()
+        .any(|p| matches!(p, Protocol::Ws(_) | Protocol::Wss(_)));
+    let from_near = addr.iter().any(|p| match p {
+        Protocol::Ip4(ip) => near(ip),
+        Protocol::Ip6(ip) => match ip.to_ipv4_mapped() {
+            Some(ip) => near(ip),
+            None => ip.is_loopback() || ip.is_unique_local(),
+        },
+        _ => false,
+    });
+    websocket && from_near
 }
 
 pub struct Relay {
@@ -412,7 +426,7 @@ mod tests {
     }
 
     #[test]
-    fn browsers_share_no_limit_of_their_address() {
+    fn browsers_through_the_server_in_front_share_no_limit_of_its_address() {
         let now = std::time::Instant::now();
         // how many of `n` a peer is let through, each a peer of its own, or
         // all the same
@@ -427,15 +441,35 @@ mod tests {
                 .count()
         };
         let desktop = "/ip4/192.0.2.1/udp/4000/quic-v1";
-        let browser = "/ip4/127.0.0.1/tcp/4000/ws";
+        let through_server = [
+            "/ip4/127.0.0.1/tcp/4000/ws",
+            "/ip4/10.1.2.3/tcp/4000/ws",
+            "/ip4/172.16.0.1/tcp/4000/ws",
+            "/ip4/192.168.1.2/tcp/4000/ws",
+            "/ip6/::1/tcp/4000/ws",
+            "/ip6/fd00::1/tcp/4000/ws",
+            "/ip6/::ffff:127.0.0.1/tcp/4000/ws",
+        ];
+        // the plain port, reached directly
+        let directly = [
+            "/ip4/192.0.2.2/tcp/4000/ws",
+            "/ip4/172.32.0.1/tcp/4000/ws",
+            "/ip6/2001:db8::1/tcp/4000/ws",
+            "/ip6/::ffff:192.0.2.3/tcp/4000/ws",
+        ];
         let config = limits();
         for mut limiters in [
             config.reservation_rate_limiters,
             config.circuit_src_rate_limiters,
         ] {
             assert_eq!(through(&mut limiters, desktop, false), 60);
-            assert_eq!(through(&mut limiters, browser, false), 100);
-            assert_eq!(through(&mut limiters, browser, true), 30);
+            for browser in through_server {
+                assert_eq!(through(&mut limiters, browser, false), 100, "{browser}");
+                assert_eq!(through(&mut limiters, browser, true), 30, "{browser}");
+            }
+            for browser in directly {
+                assert_eq!(through(&mut limiters, browser, false), 60, "{browser}");
+            }
         }
     }
 
