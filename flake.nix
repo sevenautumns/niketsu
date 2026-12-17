@@ -28,20 +28,19 @@
         };
         static-rust-target = pkgs.pkgsStatic.stdenv.targetPlatform.rust.rustcTarget;
         windows-rust = pkgs.pkgsCross.mingwW64.stdenv.targetPlatform.rust;
-        rust-toolchain =
-          with fenix.packages.${system};
-          combine [
-            stable.rustc
-            stable.cargo
-            stable.clippy
-            stable.rust-analyzer
-            stable.rust-src
-            latest.rustfmt
-            targets.${windows-rust.rustcTarget}.stable.rust-std
-            targets.${static-rust-target}.stable.rust-std
-            targets.aarch64-linux-android.stable.rust-std
-            targets.x86_64-linux-android.stable.rust-std
-          ];
+        rust-parts = with fenix.packages.${system}; [
+          stable.rustc
+          stable.cargo
+          stable.clippy
+          stable.rust-analyzer
+          stable.rust-src
+          latest.rustfmt
+          targets.${windows-rust.rustcTarget}.stable.rust-std
+          targets.${static-rust-target}.stable.rust-std
+          targets.aarch64-linux-android.stable.rust-std
+          targets.x86_64-linux-android.stable.rust-std
+        ];
+        rust-toolchain = fenix.packages.${system}.combine rust-parts;
         # Google's SDK is under its own licence, which is accepted here, for
         # the Android shells alone: https://developer.android.com/studio/terms
         android =
@@ -259,6 +258,23 @@
         # it is in no other shell
         devShells.emulator = pkgs.mkShellNoCC {
           ANDROID_HOME = android.emulatorHome;
+        };
+        # the default shell, and what builds niketsu for a browser. A shell of its
+        # own, so that no other build downloads more
+        devShells.web = pkgs.mkShell {
+          inputsFrom = [ devShells.default ];
+          # first, and so ahead of the toolchain of the default shell
+          nativeBuildInputs = [
+            (fenix.packages.${system}.combine (
+              rust-parts ++ [ fenix.packages.${system}.targets.wasm32-unknown-unknown.stable.rust-std ]
+            ))
+            # of the version of the crate in Cargo.lock, which it has to match
+            pkgs.wasm-bindgen-cli_0_2_108
+          ];
+          # what compiles the C of our dependencies for a browser: a wrapped
+          # compiler brings the flags of this machine
+          CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
+          AR_wasm32_unknown_unknown = "${pkgs.llvmPackages.bintools-unwrapped}/bin/llvm-ar";
         };
         checks = {
           cargo-clippy = naersk-lib.buildPackage {
