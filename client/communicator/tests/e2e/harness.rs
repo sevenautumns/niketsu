@@ -93,7 +93,13 @@ impl Relay {
                     .local_addr()
                     .ok()?
                     .port();
-                let relay = niketsu_relay::relay::Relay::new(keypair.clone(), port).ok()?;
+                let config = niketsu_relay::config::Config {
+                    port,
+                    // what is free
+                    stun_port: 0,
+                    ..Default::default()
+                };
+                let relay = niketsu_relay::relay::Relay::new(keypair.clone(), &config).ok()?;
                 Some((port, relay))
             })
             .expect("relay failed to start");

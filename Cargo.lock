@@ -5094,6 +5094,7 @@ dependencies = [
 name = "niketsu-protocol"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "libp2p",
  "serde",
 ]
@@ -5135,8 +5136,10 @@ dependencies = [
  "futures",
  "libp2p",
  "niketsu-protocol",
+ "niketsu-webrtc",
  "once_cell",
  "serde",
+ "socket2",
  "strum",
  "subtle",
  "tokio",

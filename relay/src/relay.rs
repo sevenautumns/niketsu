@@ -13,6 +13,8 @@ use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus};
 use subtle::ConstantTimeEq;
 use tracing::debug;
 
+use crate::config::Config;
+use crate::stun;
 use crate::timing::{
     CIRCUIT_DURATION, IDLE_CONNECTION_TIMEOUT, PING_INTERVAL, PING_TIMEOUT, QUIC_HANDSHAKE_TIMEOUT,
     QUIC_IDLE_TIMEOUT,
@@ -47,17 +49,11 @@ impl PasswordDigest {
     }
 }
 
-fn granted(host: Option<PeerId>) -> AuthResponse {
-    AuthResponse {
-        status: AuthStatus::Ok,
-        peer_id: host,
-    }
-}
-
 fn denied() -> AuthResponse {
     AuthResponse {
         status: AuthStatus::Err,
         peer_id: None,
+        stun_port: None,
     }
 }
 
@@ -74,9 +70,19 @@ struct Room {
 struct Rooms {
     rooms: HashMap<RoomName, Room>,
     hosts: HashMap<PeerId, RoomName>,
+    /// Where STUN is answered, which only who is let in is told.
+    stun_port: Option<u16>,
 }
 
 impl Rooms {
+    fn granted(&self, host: Option<PeerId>) -> AuthResponse {
+        AuthResponse {
+            status: AuthStatus::Ok,
+            peer_id: host,
+            stun_port: self.stun_port,
+        }
+    }
+
     /// Answers `peer` asking for a room: it joins the room with its
     /// password and learns who hosts it, or opens it when nobody does.
     fn answer(&mut self, peer: PeerId, request: AuthRequest) -> AuthResponse {
@@ -85,7 +91,7 @@ impl Rooms {
         let Some(open) = self.get(&room) else {
             debug!(%peer, %room, "Opened room");
             self.open(room, peer, PasswordDigest(password));
-            return granted(None);
+            return self.granted(None);
         };
         if !open.password.matches(&password) {
             debug!(%peer, %room, "Refused to join room: wrong password");
@@ -93,7 +99,7 @@ impl Rooms {
         }
         debug!(%peer, %room, host = %open.host, "Joined room");
         // A host asking for its own room is told of no other host.
-        granted(Some(open.host).filter(|host| *host != peer))
+        self.granted(Some(open.host).filter(|host| *host != peer))
     }
 
     fn get(&self, name: &str) -> Option<&Room> {
@@ -116,11 +122,15 @@ impl Rooms {
 pub struct Relay {
     swarm: Swarm<Behaviour>,
     rooms: Rooms,
+    stun: Option<stun::Server>,
 }
 
 impl Relay {
-    /// A relay that listens on `port` on every interface, over TCP and QUIC.
-    pub fn new(keypair: Keypair, port: u16) -> Result<Self> {
+    /// A relay that listens on the ports of `config` on every interface:
+    /// TCP and QUIC on its port, STUN on its own. Without STUN, as its port
+    /// may be taken, it runs on, and tells no peer of it.
+    pub fn new(keypair: Keypair, config: &Config) -> Result<Self> {
+        let port = config.port;
         let mut quic_config = libp2p::quic::Config::new(&keypair.clone());
         quic_config.handshake_timeout = QUIC_HANDSHAKE_TIMEOUT;
         quic_config.max_idle_timeout = QUIC_IDLE_TIMEOUT.as_millis() as u32;
@@ -184,17 +194,38 @@ impl Relay {
             swarm.listen_on(ip.with(Protocol::Udp(port)).with(Protocol::QuicV1))?;
         }
 
-        Ok(Self {
-            swarm,
-            rooms: Rooms::default(),
-        })
+        let stun = stun::Server::bind(config.stun_port);
+        let rooms = Rooms {
+            stun_port: stun.as_ref().and_then(stun::Server::port),
+            ..Rooms::default()
+        };
+        Ok(Self { swarm, rooms, stun })
     }
 
     pub fn peer_id(&self) -> &PeerId {
         self.swarm.local_peer_id()
     }
 
+    /// Where STUN is answered, if it is.
+    pub fn stun_port(&self) -> Option<u16> {
+        self.rooms.stun_port
+    }
+
     pub async fn run(&mut self) {
+        let stun = self.stun.take();
+        let answering = async {
+            match &stun {
+                Some(stun) => stun.serve().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = answering => {}
+            () = self.relay() => {}
+        }
+    }
+
+    async fn relay(&mut self) {
         loop {
             match self.swarm.next().await.expect("Infinite Stream.") {
                 SwarmEvent::Behaviour(BehaviourEvent::Identify(identify::Event::Received {
@@ -264,6 +295,10 @@ mod tests {
         }
     }
 
+    fn granted(host: Option<PeerId>) -> AuthResponse {
+        Rooms::default().granted(host)
+    }
+
     #[test]
     fn a_room_names_its_host_to_those_with_its_password() {
         let (alice, bob) = (PeerId::random(), PeerId::random());
@@ -275,6 +310,19 @@ mod tests {
             granted(Some(alice))
         );
         assert_eq!(rooms.answer(alice, ask("room", "secret")), granted(None));
+    }
+
+    #[test]
+    fn who_is_let_in_learns_where_stun_is_answered() {
+        let (alice, bob) = (PeerId::random(), PeerId::random());
+        let mut rooms = Rooms {
+            stun_port: Some(3478),
+            ..Rooms::default()
+        };
+        let told = |response: AuthResponse| response.stun_port;
+        assert_eq!(told(rooms.answer(alice, ask("room", "secret"))), Some(3478));
+        assert_eq!(told(rooms.answer(bob, ask("room", "secret"))), Some(3478));
+        assert_eq!(told(rooms.answer(bob, ask("room", "guess"))), None);
     }
 
     #[test]

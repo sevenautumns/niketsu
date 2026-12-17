@@ -12,7 +12,10 @@ use crate::cli::PROJECT_DIRS;
 pub struct Config {
     /// The relay's identity in its protobuf encoding.
     pub keypair: Option<Vec<u8>>,
+    /// TCP and UDP, for QUIC.
     pub port: u16,
+    /// UDP, where peers ask where they are seen from outside.
+    pub stun_port: u16,
 }
 
 impl Default for Config {
@@ -20,6 +23,7 @@ impl Default for Config {
         Self {
             keypair: None,
             port: 7766,
+            stun_port: 3478,
         }
     }
 }

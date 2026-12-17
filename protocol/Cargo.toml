@@ -11,3 +11,7 @@ release = false
 [dependencies]
 serde.workspace = true
 libp2p = { workspace = true, features = [ "serde" ] }
+
+[dev-dependencies]
+futures = "0.3"
+libp2p = { workspace = true, features = [ "cbor", "request-response", "serde" ] }

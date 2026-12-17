@@ -14,14 +14,18 @@ async fn main() -> Result<()> {
     if let Some(port) = args.port {
         config.port = port;
     }
+    if let Some(port) = args.stun_port {
+        config.stun_port = port;
+    }
     let keypair = config.identity()?;
     if let Err(error) = config.save() {
         warn!(%error, "Failed to save config to file");
     }
 
-    let mut relay = Relay::new(keypair, config.port)?;
+    let mut relay = Relay::new(keypair, &config)?;
     info!(
         peer_id = %relay.peer_id(),
+        stun_port = ?relay.stun_port(),
         "Finished initialization. Now receiving requests for relay"
     );
     relay.run().await;
