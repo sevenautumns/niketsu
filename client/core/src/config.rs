@@ -1,9 +1,9 @@
 use arcstr::ArcStr;
-use multiaddr::{Multiaddr, PeerId, Protocol};
+use multiaddr::PeerId;
 use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 
-use crate::communicator::EndpointInfo;
+use crate::communicator::{EndpointInfo, Relay};
 use crate::room::RoomName;
 
 #[cfg(feature = "files")]
@@ -82,26 +82,14 @@ fn is_default_relay(value: &String) -> bool {
 }
 
 impl Config {
-    pub fn addr(&self) -> Multiaddr {
-        if let Some(peer_id) = self.peer_id {
-            Multiaddr::empty()
-                .with(Protocol::Dns(self.relay.as_str().into()))
-                .with(Protocol::Udp(self.port))
-                .with(Protocol::QuicV1)
-                .with_p2p(peer_id)
-                .unwrap_or_else(|a| a)
-        } else {
-            Multiaddr::empty()
-                .with(Protocol::Dns(self.relay.as_str().into()))
-                .with(Protocol::Udp(self.port))
-                .with(Protocol::QuicV1)
-        }
-    }
-
     /// Where the configured room is reached.
     pub fn endpoint(&self) -> EndpointInfo {
         EndpointInfo {
-            addr: self.addr(),
+            relay: Relay {
+                name: self.relay.clone(),
+                port: self.port,
+                peer: self.peer_id,
+            },
             room: self.room.clone(),
             password: self.password.clone(),
         }

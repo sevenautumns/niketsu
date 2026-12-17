@@ -387,15 +387,13 @@ impl CoreModel {
 
 #[cfg(test)]
 mod tests {
-    use std::borrow::Cow;
     use std::cell::RefCell;
 
     use mockall::predicate::eq;
-    use multiaddr::{Multiaddr, Protocol};
 
     use super::*;
     use crate::builder::CoreBuilder;
-    use crate::communicator::{EndpointInfo, MockCommunicatorTrait, OutgoingMessage};
+    use crate::communicator::{EndpointInfo, MockCommunicatorTrait, OutgoingMessage, Relay};
     use crate::file_database::MockFileDatabaseTrait;
     use crate::player::MockMediaPlayerTrait;
     use crate::room::Role;
@@ -528,16 +526,11 @@ mod tests {
 
     #[test]
     fn joining_a_room_saves_the_room_and_its_password() {
-        let addr: Cow<_> = "duckduckgo.com".into();
-        let multi_addr = Multiaddr::empty()
-            .with(Protocol::Dns(addr.clone()))
-            .with(Protocol::Udp(7766))
-            .with(Protocol::QuicV1);
         let password = String::from("passwd");
         let room = arcstr::literal!("room1");
         let config = Config {
             username: arcstr::literal!("max"),
-            relay: addr.to_string(),
+            relay: "relay.example".to_string(),
             ..Default::default()
         };
         let joined = Config {
@@ -546,7 +539,11 @@ mod tests {
             ..config.clone()
         };
         let endpoint = EndpointInfo {
-            addr: multi_addr,
+            relay: Relay {
+                name: "relay.example".to_string(),
+                port: 7766,
+                peer: None,
+            },
             password: password.clone(),
             room: room.clone(),
         };

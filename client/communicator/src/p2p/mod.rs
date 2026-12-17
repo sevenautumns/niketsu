@@ -21,7 +21,7 @@ use libp2p::{
 use links::{Closed, Links, Opened};
 use n0_future::task::spawn;
 use niketsu_core::chunk::{ChunkFetch, ProvideRoute};
-use niketsu_core::communicator::{IncomingMessage, OutgoingMessage};
+use niketsu_core::communicator::{IncomingMessage, OutgoingMessage, Relay};
 use niketsu_core::log_err_msg;
 use niketsu_core::room::RoomName;
 use stream::{StreamEvent, Streams};
@@ -394,7 +394,7 @@ pub(crate) struct SessionHandle {
 impl SessionHandle {
     pub(crate) async fn new(
         node: Node,
-        relay_addr: Multiaddr,
+        relay: Relay,
         room: RoomName,
         password: String,
     ) -> Result<SessionHandle> {
@@ -421,14 +421,12 @@ impl SessionHandle {
             .with_swarm_config(|c| c.with_idle_connection_timeout(IDLE_CONNECTION_TIMEOUT))
             .build();
 
-        debug!(%relay_addr, "Attempting to connect to relay");
-
         let (core_sender, core_receiver) = tokio::sync::mpsc::unbounded_channel();
         let (message_sender, message_receiver) = tokio::sync::mpsc::unbounded_channel();
 
         let mut role = connecting::Setup::new(
             swarm,
-            relay_addr,
+            relay,
             room,
             password,
             core_receiver,

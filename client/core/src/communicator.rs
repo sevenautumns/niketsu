@@ -5,7 +5,6 @@
 
 use async_trait::async_trait;
 use enum_dispatch::enum_dispatch;
-use multiaddr::Multiaddr;
 pub use multiaddr::PeerId;
 
 use crate::room::RoomName;
@@ -41,9 +40,19 @@ impl MockCommunicatorTrait {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EndpointInfo {
-    pub addr: Multiaddr,
+    pub relay: Relay,
     pub room: RoomName,
     pub password: String,
+}
+
+/// The relay, as the user knows it. Over what it is reached there is the
+/// communicator's to say, and differs from platform to platform.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relay {
+    pub name: String,
+    pub port: u16,
+    /// Who the relay has to be, if the user says so.
+    pub peer: Option<PeerId>,
 }
 
 /// What the core asks the communicator to deliver. Whether and what to

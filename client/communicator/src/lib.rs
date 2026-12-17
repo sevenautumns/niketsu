@@ -101,11 +101,11 @@ pub struct Connecting {
 
 impl Connecting {
     fn new(endpoint: EndpointInfo, node: Node, backoff: Backoff) -> Self {
-        let unreachable = RelayUnreachable::at(&endpoint.addr);
+        let unreachable = RelayUnreachable::at(&endpoint.relay);
         let connect_task = n0_future::task::spawn(async move {
             n0_future::time::timeout(
                 CONNECT_TIMEOUT,
-                SessionHandle::new(node, endpoint.addr, endpoint.room, endpoint.password),
+                SessionHandle::new(node, endpoint.relay, endpoint.room, endpoint.password),
             )
             .await
             .context(unreachable)?
@@ -251,7 +251,11 @@ mod test {
     fn communicator() -> P2PCommunicator {
         let mut communicator = P2PCommunicator::new(FetchRoute::default(), ProvideRoute::default());
         communicator.endpoint = Some(EndpointInfo {
-            addr: "/ip4/127.0.0.1/udp/1/quic-v1".parse().unwrap(),
+            relay: Relay {
+                name: "127.0.0.1".into(),
+                port: 1,
+                peer: None,
+            },
             room: "room".into(),
             password: String::new(),
         });
@@ -291,12 +295,14 @@ mod test {
     /// set, whether its name leads nowhere or nobody answers there.
     #[test]
     fn a_relay_that_cannot_be_reached_is_named() {
-        let said = |addr: &str| RelayUnreachable::at(&addr.parse().unwrap()).to_string();
-        let start = |relay| format!("The relay {relay} cannot be reached. ");
-        let by_name = said("/dns/autumnal.de/udp/7799/quic-v1");
-        assert!(by_name.starts_with(&start("autumnal.de:7799")), "{by_name}");
-        let by_ip = said("/ip4/127.0.0.1/udp/1/quic-v1");
-        assert!(by_ip.starts_with(&start("127.0.0.1:1")), "{by_ip}");
+        let relay = Relay {
+            name: "autumnal.de".into(),
+            port: 7799,
+            peer: None,
+        };
+        let said = RelayUnreachable::at(&relay).to_string();
+        let start = "The relay autumnal.de:7799 cannot be reached. ";
+        assert!(said.starts_with(start), "{said}");
     }
 
     /// Connecting again leaves the denial behind.

@@ -6,7 +6,7 @@ use libp2p::core::transport::ListenerId;
 use libp2p::multiaddr::Protocol;
 use libp2p::swarm::{Swarm, SwarmEvent};
 use libp2p::{Multiaddr, PeerId, identify};
-use niketsu_core::communicator::{IncomingMessage, OutgoingMessage};
+use niketsu_core::communicator::{IncomingMessage, OutgoingMessage, Relay};
 use niketsu_core::room::RoomName;
 use tracing::{debug, info, warn};
 
@@ -25,18 +25,8 @@ use crate::timing::LISTENER_PATIENCE;
 pub(crate) struct RelayUnreachable(String);
 
 impl RelayUnreachable {
-    pub(crate) fn at(addr: &Multiaddr) -> Self {
-        let part = |part| match part {
-            Protocol::Dns(name) | Protocol::Dns4(name) | Protocol::Dns6(name) => {
-                Some(name.into_owned())
-            }
-            Protocol::Ip4(ip) => Some(ip.to_string()),
-            Protocol::Ip6(ip) => Some(format!("[{ip}]")),
-            Protocol::Udp(port) | Protocol::Tcp(port) => Some(port.to_string()),
-            _ => None,
-        };
-        let parts: Vec<String> = addr.iter().filter_map(part).collect();
-        Self(parts.join(":"))
+    pub(crate) fn at(relay: &Relay) -> Self {
+        Self(format!("{}:{}", relay.name, relay.port))
     }
 }
 
@@ -53,6 +43,18 @@ impl std::fmt::Display for RelayUnreachable {
 
 impl std::error::Error for RelayUnreachable {}
 
+/// Where `relay` is dialed: it speaks QUIC at its port.
+fn relay_addr(relay: &Relay) -> Multiaddr {
+    let addr = Multiaddr::empty()
+        .with(Protocol::Dns(relay.name.as_str().into()))
+        .with(Protocol::Udp(relay.port))
+        .with(Protocol::QuicV1);
+    match relay.peer {
+        Some(peer) => addr.with(Protocol::P2p(peer)),
+        None => addr,
+    }
+}
+
 struct PeerInfo {
     relay: PeerId,
     host: Option<PeerId>,
@@ -62,7 +64,7 @@ struct PeerInfo {
 /// relay, and learns from it which role this peer has there.
 pub(crate) struct Setup {
     swarm: Swarm<Behaviour>,
-    relay_addr: Multiaddr,
+    relay: Relay,
     room: RoomName,
     password: String,
     core_receiver: tokio::sync::mpsc::UnboundedReceiver<OutgoingMessage>,
@@ -73,7 +75,7 @@ pub(crate) struct Setup {
 impl Setup {
     pub(crate) fn new(
         swarm: Swarm<Behaviour>,
-        relay_addr: Multiaddr,
+        relay: Relay,
         room: RoomName,
         password: String,
         core_receiver: tokio::sync::mpsc::UnboundedReceiver<OutgoingMessage>,
@@ -82,7 +84,7 @@ impl Setup {
     ) -> Self {
         Self {
             swarm,
-            relay_addr,
+            relay,
             room,
             password,
             core_receiver,
@@ -103,17 +105,16 @@ impl Setup {
         .collect::<Result<HashSet<ListenerId>>>()?;
         self.await_listeners(listeners).await;
 
-        info!("Dialing relay");
+        let relay_addr = relay_addr(&self.relay);
+        info!(%relay_addr, "Dialing relay");
         self.swarm
-            .dial(self.relay_addr.clone())
-            .with_context(|| RelayUnreachable::at(&self.relay_addr))?;
+            .dial(relay_addr.clone())
+            .with_context(|| RelayUnreachable::at(&self.relay))?;
 
         let peer_info = self.connect().await?;
         let local_peer_id = *self.swarm.local_peer_id();
 
-        let relay_with_peer = self
-            .relay_addr
-            .clone()
+        let relay_with_peer = relay_addr
             .with_p2p(peer_info.relay)
             .map_err(|e| anyhow::anyhow!("{e:?}"))?;
 
@@ -225,7 +226,7 @@ impl Setup {
                     TransportBehaviourEvent::Auth(AuthEvent::Failed(err)),
                 )) => return Err(err),
                 SwarmEvent::OutgoingConnectionError { error, .. } => {
-                    return Err(error).context(RelayUnreachable::at(&self.relay_addr));
+                    return Err(error).context(RelayUnreachable::at(&self.relay));
                 }
                 event => debug!(?event, "Event during connection setup"),
             }
