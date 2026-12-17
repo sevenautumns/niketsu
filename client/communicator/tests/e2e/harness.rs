@@ -13,7 +13,7 @@ use niketsu_core::builder::CoreBuilder;
 use niketsu_core::chunk::{ChunkRoute, FetchRoute};
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{
-    FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore, Location,
+    FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore, Location, OpeningFile, open_path,
 };
 use niketsu_core::player::{
     MediaPlayerEvent, MediaPlayerTrait, PlayerFailed, PlayerLoaded, PlayerPause,
@@ -468,6 +468,13 @@ impl FileDatabaseTrait for FakeDatabase {
 
     fn all_files(&self) -> &FileStore {
         &self.store
+    }
+
+    fn open(&self, file: &FileEntry) -> OpeningFile {
+        match file.location().clone() {
+            Location::Path(path) => open_path(path),
+            Location::Uri(uri) => panic!("no scenario has a file at {uri}"),
+        }
     }
 
     async fn event(&mut self) -> Option<FileDatabaseEvent> {

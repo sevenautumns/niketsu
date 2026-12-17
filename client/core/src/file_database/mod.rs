@@ -16,6 +16,7 @@ use n0_future::task::JoinHandle;
 use n0_future::time::Instant;
 use rayon::prelude::IntoParallelRefIterator;
 use tokio::fs::File;
+use tokio::io::{AsyncRead, AsyncSeek};
 use tracing::{trace, warn};
 
 use self::updater::FileDatabaseUpdater;
@@ -59,22 +60,27 @@ pub trait FileDatabaseTrait: std::fmt::Debug + Send {
     fn stop_update(&mut self);
     fn find_file(&self, filename: &str) -> Option<FileEntry>;
     fn all_files(&self) -> &FileStore;
-    /// Opens `file`, to share it with the other users. A library that has
-    /// files by a [`Location::Uri`] opens them itself.
-    fn open(&self, file: &FileEntry) -> OpeningFile {
-        match file.location().clone() {
-            Location::Path(path) => Box::pin(File::open(path)),
-            Location::Uri(uri) => {
-                let error = std::io::Error::new(ErrorKind::Unsupported, uri.to_string());
-                Box::pin(std::future::ready(Err(error)))
-            }
-        }
-    }
+    /// Opens `file`, to share it with the other users.
+    fn open(&self, file: &FileEntry) -> OpeningFile;
     async fn event(&mut self) -> Option<FileDatabaseEvent>;
 }
 
 /// A file of the library on its way to be open.
-pub type OpeningFile = BoxFuture<'static, std::io::Result<File>>;
+pub type OpeningFile = BoxFuture<'static, std::io::Result<Box<dyn OpenFile>>>;
+
+/// A file that is open, wherever the platform has it: what it takes to
+/// share it.
+pub trait OpenFile: AsyncRead + AsyncSeek + Send + Unpin {}
+
+impl<T: AsyncRead + AsyncSeek + Send + Unpin> OpenFile for T {}
+
+/// Opens the file at `path`.
+pub fn open_path(path: PathBuf) -> OpeningFile {
+    Box::pin(async {
+        let file: Box<dyn OpenFile> = Box::new(File::open(path).await?);
+        Ok(file)
+    })
+}
 
 /// Where a library has a file, for its player to play it from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -356,6 +362,17 @@ impl FileDatabaseTrait for FileDatabase {
 
     fn all_files(&self) -> &FileStore {
         &self.store
+    }
+
+    fn open(&self, file: &FileEntry) -> OpeningFile {
+        match file.location().clone() {
+            Location::Path(path) => open_path(path),
+            // a library of folders finds none
+            Location::Uri(uri) => {
+                let error = std::io::Error::new(ErrorKind::Unsupported, uri.to_string());
+                Box::pin(std::future::ready(Err(error)))
+            }
+        }
     }
 
     async fn event(&mut self) -> Option<FileDatabaseEvent> {

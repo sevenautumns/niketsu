@@ -405,6 +405,11 @@ impl FileDatabaseTrait for FakeDatabase {
         &self.store
     }
 
+    /// The fake provider opens nothing.
+    fn open(&self, _: &FileEntry) -> OpeningFile {
+        Box::pin(std::future::pending())
+    }
+
     async fn event(&mut self) -> Option<FileDatabaseEvent> {
         std::future::pending().await
     }

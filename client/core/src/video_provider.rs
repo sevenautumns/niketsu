@@ -3,13 +3,12 @@ use std::io::{ErrorKind, SeekFrom};
 use arcstr::ArcStr;
 use async_trait::async_trait;
 use enum_dispatch::enum_dispatch;
-use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, BufReader};
 use tokio::sync::mpsc::{self, Receiver, Sender};
 use tracing::{trace, warn};
 
 use crate::chunk::{CHUNK_SIZE, ChunkRequest, ProvideRoute, SharedFile};
-use crate::file_database::OpeningFile;
+use crate::file_database::{OpenFile, OpeningFile};
 use crate::ui::PlayerMessage;
 use crate::{CoreModel, EventHandler};
 
@@ -145,18 +144,17 @@ impl FileServer {
         // On any I/O error the task returns, which closes the size channel
         // and surfaces as a `SharingStopped` event in `VideoProvider::event`.
         n0_future::task::spawn(async move {
-            let file = match file.await {
-                Ok(file) => file,
+            let mut reader = match file.await {
+                Ok(file) => BufReader::new(file),
                 Err(error) => return warn!(%error, %name, "failed to open shared file"),
             };
-            let file_size = match file.metadata().await {
-                Ok(metadata) => metadata.len(),
-                Err(error) => return warn!(%error, %name, "failed to read shared file metadata"),
+            let file_size = match reader.seek(SeekFrom::End(0)).await {
+                Ok(size) => size,
+                Err(error) => return warn!(%error, %name, "failed to find the shared file's end"),
             };
             if file_tx.send(file_size).await.is_err() {
                 return;
             }
-            let mut reader = BufReader::new(file);
             while let Some(request) = queue.recv().await {
                 match Self::read_chunk(request.start, request.len, &mut reader).await {
                     Ok(bytes) => {
@@ -176,7 +174,7 @@ impl FileServer {
     async fn read_chunk(
         start: u64,
         len: u64,
-        reader: &mut BufReader<File>,
+        reader: &mut BufReader<impl OpenFile>,
     ) -> std::io::Result<Vec<u8>> {
         let len = CHUNK_SIZE.min(len) as usize;
         let mut bytes = vec![0; len];
@@ -209,22 +207,20 @@ struct FileHandle {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use tokio::sync::oneshot;
 
     use super::*;
+    use crate::file_database::open_path;
 
     #[tokio::test]
     async fn test_chunk_request_past_eof_returns_file_tail() {
-        let path = std::env::temp_dir().join(format!("niketsu-eof-test-{}", uuid::Uuid::new_v4()));
         let content: Vec<u8> = (0..1000u32).flat_map(u32::to_le_bytes).collect();
-        tokio::fs::write(&path, &content).await.unwrap();
-
-        let file = File::open(&path).await.unwrap();
-        let mut reader = BufReader::new(file);
+        let mut reader = BufReader::new(Cursor::new(content.clone()));
         let bytes = FileServer::read_chunk(3000, 2000, &mut reader)
             .await
             .unwrap();
-        tokio::fs::remove_file(&path).await.ok();
 
         assert_eq!(bytes, content[3000..]);
     }
@@ -258,7 +254,7 @@ mod tests {
 
         let route = ProvideRoute::default();
         let mut provider = VideoProvider::new(route.clone());
-        provider.start_providing("shared.mkv".into(), Box::pin(File::open(path.clone())));
+        provider.start_providing("shared.mkv".into(), open_path(path.clone()));
         assert!(provider.sharing());
         assert!(route.server().is_none(), "offered before the file is open");
         assert_eq!(provider.offered(), None);
@@ -288,8 +284,8 @@ mod tests {
     async fn test_missing_file_stops_sharing() {
         let route = ProvideRoute::default();
         let mut provider = VideoProvider::new(route.clone());
-        let missing = File::open("/nonexistent/missing.mkv");
-        provider.start_providing("missing.mkv".into(), Box::pin(missing));
+        let missing = open_path("/nonexistent/missing.mkv".into());
+        provider.start_providing("missing.mkv".into(), missing);
         assert!(provider.sharing());
 
         let event = provider.event().await;

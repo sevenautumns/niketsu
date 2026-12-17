@@ -9,8 +9,8 @@ use std::time::SystemTime;
 
 use async_trait::async_trait;
 use niketsu::file_database::{
-    FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore, Location, OpeningFile,
-    UpdateComplete, UpdateProgress,
+    FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore, Location, OpenFile, OpeningFile,
+    UpdateComplete, UpdateProgress, open_path,
 };
 use niketsu::playlist::Video;
 use tokio::fs::File;
@@ -153,12 +153,13 @@ impl FileDatabaseTrait for AppVideos {
         let library = self.library.clone();
         let uri = match file.location() {
             Location::Uri(uri) => uri.to_string(),
-            Location::Path(path) => return Box::pin(File::open(path.clone())),
+            Location::Path(path) => return open_path(path.clone()),
         };
         Box::pin(async move {
             let open = move || library.open(uri).ok_or(Error::from(ErrorKind::NotFound));
             let descriptor = tokio::task::spawn_blocking(open).await??;
-            owned(descriptor)
+            let file: Box<dyn OpenFile> = Box::new(owned(descriptor)?);
+            Ok(file)
         })
     }
 
