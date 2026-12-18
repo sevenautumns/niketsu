@@ -284,6 +284,10 @@ async fn drive_link(
 ) -> Result<(), Error> {
     let deadline = Instant::now() + OPEN_TIMEOUT;
     let mut buf = vec![0; DATAGRAM];
+    // str0m's ICE names no time to wake it until it was told one. The
+    // answerer would wait for the other's checks, which its own NAT keeps
+    // out until it sends some itself
+    shared.link().input(Input::Timeout(Instant::now()))?;
     loop {
         let Drained {
             transmits,
