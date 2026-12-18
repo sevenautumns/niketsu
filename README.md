@@ -23,7 +23,7 @@ Video synchronization between multiple clients of mpv using peer-to-peer (and so
 
 ### Precompiled binaries
 
-Precompiled binaries for released versions are available in the [*releases* section](https://github.com/sevenautumns/niketsu/releases). Using the latest production release binary is the recommended way of installing niketsu. Since the releases are still not stable, updates may not be backward compatible.
+Precompiled binaries for released versions are available in the [*releases* section](https://github.com/sevenautumns/niketsu/releases). Using the latest production release binary is the recommended way of installing niketsu. From 1.0.0 on, an update that may not be backward compatible is a new major version.
 Make sure to install the respective up-to-date client and relay versions (if self-hosting).
 
 ### From source

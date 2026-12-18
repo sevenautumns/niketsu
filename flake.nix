@@ -208,6 +208,20 @@
         };
         devShells.default = pkgs.mkShell {
           inputsFrom = [ packages.niketsu-desktop ];
+          # Names the shells, as each holds only what its own work needs. The
+          # shells built on this one run it too, and say which they are with
+          # NIKETSU_SHELL. To stderr: what a command run with -c prints stays
+          # its own.
+          shellHook = ''
+            {
+              echo "niketsu: this is the dev shell ''${NIKETSU_SHELL:-default}, one of four:"
+              echo "  default   the desktop client, the relay, the tests, the book"
+              echo "  android   default, and the app for Android and the Kotlin bindings (Google's SDK)"
+              echo "  web       default, and wasm32 with wasm-bindgen, for a browser"
+              echo "  emulator  an Android on this machine, several GB"
+              echo "Enter another with: nix develop .#<name>"
+            } >&2
+          '';
           LD_LIBRARY_PATH = lib.optionalString isLinux (lib.makeLibraryPath libraries);
           # the tests of the iced window lay it out in software, whatever
           # graphics the machine has
@@ -244,6 +258,7 @@
           shellHook = ''
             export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)aapt2"
           '';
+          NIKETSU_SHELL = "android";
           ANDROID_HOME = android.home;
           ANDROID_NDK_HOME = "${android.home}/ndk-bundle";
           ANDROID_PLATFORM = android.platform;
@@ -271,6 +286,7 @@
             # of the version of the crate in Cargo.lock, which it has to match
             pkgs.wasm-bindgen-cli_0_2_108
           ];
+          NIKETSU_SHELL = "web";
           # what compiles the C of our dependencies for a browser: a wrapped
           # compiler brings the flags of this machine
           CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
