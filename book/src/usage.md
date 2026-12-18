@@ -276,16 +276,66 @@ unless you set another. To run your own, [build](./building.md) or
 niketsu-relay
 ```
 
-It listens on port `7766`; `--port` sets another. Everyone who wants to meet
-through your relay then sets **Relay** and **Port** in their settings to its
-address.
+It listens on port `7766`, TCP and UDP; `--port` sets another. Everyone who
+wants to meet through your relay then sets **Relay** and **Port** in their
+settings to its address.
+
+It also answers on UDP port `3478` (`--stun-port`), where a user's niketsu
+asks at which address the rest of the internet sees it. A browser needs that
+answer to reach users at home.
+
+A browser reaches the relay over a WebSocket with TLS on port `443`. The relay
+takes WebSockets without TLS on TCP port `7767` (`--websocket-port`), and
+nginx in front of it brings TLS. Open these to the outside:
+
+| Port | For |
+|---|---|
+| `7766`, TCP and UDP | niketsu on a computer or a phone |
+| `3478`, UDP | the address a user is seen at |
+| `443`, TCP | browsers, through nginx |
+
+Keep `7767` closed to the outside. In nginx, inside `http`:
+
+```nginx
+# what the relay limits by address it cannot see behind nginx
+limit_req_zone $binary_remote_addr zone=niketsu_new:10m rate=1r/m;
+limit_conn_zone $binary_remote_addr zone=niketsu_open:10m;
+
+server {
+    listen 443 ssl;
+    server_name relay.example.org;
+    ssl_certificate     /etc/letsencrypt/live/relay.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/relay.example.org/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:7767;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        # a WebSocket stays open as long as its browser is in a room
+        proxy_read_timeout 1d;
+        proxy_send_timeout 1d;
+        limit_req zone=niketsu_new burst=60 nodelay;
+        limit_conn niketsu_open 20;
+    }
+}
+```
+
+Every browser comes in from nginx's own address, so the relay limits each of
+them by its user alone, and nginx limits them by address: 60 new WebSockets
+at once, then one a minute, as the relay does for everyone else, and 20 open
+at a time. A WebSocket that reaches port `7767` from outside this machine and
+its local network is limited by its address, as any other.
 
 The relay keeps its configuration in `~/.config/niketsu-relay/config.toml`:
 
 ```toml
 keypair = [] # the relay's identity, written on its first start
 port = 7766
+stun_port = 3478
+websocket_port = 7767
 ```
 
 Leave `keypair` to the relay. It is made on the first start and saved, so the
-relay keeps its identity when it restarts.
+relay keeps its identity when it restarts. If the port for STUN or for
+WebSockets is taken, the relay says so and runs on without it.
