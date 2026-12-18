@@ -1,6 +1,6 @@
 [package]
 name = "niketsu-webrtc"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "A libp2p transport over one WebRTC data channel, for a browser and the peers it meets"

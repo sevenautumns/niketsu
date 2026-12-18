@@ -99,7 +99,7 @@
           fontconfig
         ];
         libraries = commonLibraries ++ linuxLibraries;
-        VERSION = (with builtins; (fromTOML (readFile ./client/Cargo.toml))).package.version;
+        VERSION = (with builtins; (fromTOML (readFile ./Cargo.toml))).workspace.package.version;
         # libmpv for Android with the FFmpeg it uses, under the GPL 3 or later:
         # https://github.com/jarnedemeulemeester/libmpv-android. Its archive is
         # without mpv's headers, which are the ones of the same version here.

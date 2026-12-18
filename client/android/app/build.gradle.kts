@@ -10,9 +10,9 @@ plugins {
 val abis = (findProperty("abis") as String? ?: "arm64-v8a,x86_64").split(",")
 val kotlinOfTheBindings = rootDir.resolve("../ffi/kotlin")
 
-// niketsu has one version, the desktop client's
+// niketsu has one version, the workspace's
 val version = Regex("""(?m)^version = "(\d+)\.(\d+)\.(\d+)"""")
-    .find(rootDir.resolve("../Cargo.toml").readText())!!
+    .find(rootDir.resolve("../../Cargo.toml").readText())!!
     .destructured.toList()
 
 // What a release is signed with. Without it the APK is unsigned, and no phone
