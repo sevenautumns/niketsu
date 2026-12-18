@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use niketsu_core::playlist::Video;
 
-use crate::harness::{MisleadingHost, OlderHost, Peer, Relay, by_name, eventually, within};
+use crate::harness::{
+    MisleadingHost, OlderHost, Peer, Relay, by_name, eventually, offers_to, within,
+};
 use crate::scenarios::{Episode, everyone_shows_once, select};
 
 /// A circuit nobody needs closes after 10 s by itself, one a peer closes
@@ -65,6 +67,21 @@ async fn two_browsers_meet() {
     let alice = Peer::browser(&relay, "alice", vec![]).hosting().await;
     let bob = Peer::browser(&relay, "bob", vec![]);
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
+}
+
+/// Two desktops punch holes as they always did: neither offers to the
+/// other. The browser that joins them offers to its host, which shows that
+/// an offer is seen.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_desktops_make_each_other_no_offer() {
+    let relay = Relay::start();
+    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
+    let bob = Peer::join(&relay, "bob", &[]);
+    all_see(&[&alice, &bob], &["alice", "bob"]).await;
+    let carol = Peer::browser(&relay, "carol", vec![]);
+    all_see(&[&alice, &bob, &carol], &["alice", "bob", "carol"]).await;
+    assert_eq!(offers_to(&alice), 1, "offers to alice, the browser's alone");
+    assert_eq!(offers_to(&bob), 0, "offers to bob");
 }
 
 /// Without STUN a browser offers the addresses of its own network, which

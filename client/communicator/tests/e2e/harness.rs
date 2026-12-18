@@ -15,6 +15,7 @@ use libp2p::swarm::SwarmEvent;
 use niketsu_communicator::P2PCommunicator;
 use niketsu_core::builder::CoreBuilder;
 use niketsu_core::chunk::{ChunkRoute, FetchRoute};
+use niketsu_core::communicator::CommunicatorTrait;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{
     FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore, Location, OpeningFile, open_path,
@@ -61,23 +62,64 @@ pub async fn within(patience: Duration, what: &str, holds: impl Fn() -> bool) {
     }
 }
 
-/// With `E2E_LOG` set, every peer of the scenario logs to stderr, which the
+/// Counts the offers to meet over WebRTC by what the communicator logs, and
+/// with `E2E_LOG` set, every peer of the scenario logs to stderr, which the
 /// test runner shows for a failing scenario.
-fn log_to_stderr() {
-    if std::env::var_os("E2E_LOG").is_none() {
-        return;
-    }
-    let filter = Targets::new()
-        .with_target("niketsu", Level::DEBUG)
-        .with_target("libp2p_swarm", Level::DEBUG);
+fn log() {
+    let stderr = std::env::var_os("E2E_LOG").is_some().then(|| {
+        let filter = Targets::new()
+            .with_target("niketsu", Level::DEBUG)
+            .with_target("libp2p_swarm", Level::DEBUG);
+        tracing_subscriber::fmt::layer()
+            .with_writer(std::io::stderr)
+            .with_filter(filter)
+    });
+    let offers = Offers.with_filter(Targets::new().with_target(MEET, Level::INFO));
     tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::fmt::layer()
-                .with_writer(std::io::stderr)
-                .with_filter(filter),
-        )
+        .with(stderr)
+        .with(offers)
         .try_init()
         .ok();
+}
+
+/// Where the communicator meets peers over WebRTC, and what it logs as it
+/// makes an offer.
+const MEET: &str = "niketsu_communicator::p2p::meet";
+const OFFERING: &str = "Offering to meet over WebRTC";
+
+/// The peers offers were made to, by every peer of the process.
+static OFFERED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// How many offers to meet over WebRTC `peer` was made.
+pub fn offers_to(peer: &Peer) -> usize {
+    let offered = OFFERED.lock().unwrap();
+    offered.iter().filter(|to| **to == peer.id).count()
+}
+
+struct Offers;
+
+impl<S: tracing::Subscriber> Layer<S> for Offers {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        #[derive(Default)]
+        struct Fields {
+            message: String,
+            peer: String,
+        }
+        impl tracing::field::Visit for Fields {
+            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                match field.name() {
+                    "message" => self.message = format!("{value:?}"),
+                    "peer" => self.peer = format!("{value:?}"),
+                    _ => {}
+                }
+            }
+        }
+        let mut fields = Fields::default();
+        event.record(&mut fields);
+        if fields.message == OFFERING {
+            OFFERED.lock().unwrap().push(fields.peer);
+        }
+    }
 }
 
 // ------------------------------------------------------------------
@@ -101,7 +143,7 @@ impl Relay {
     }
 
     fn answering_stun(stun: bool) -> Self {
-        log_to_stderr();
+        log();
         // a port of IPv4 and IPv6 alike, as Linux has it, which the relay
         // finds taken
         let taken = UdpSocket::bind("[::]:0").unwrap();
@@ -751,6 +793,8 @@ pub struct Peer {
     pub player: PlayerHandle,
     pub ui: UiHandle,
     name: String,
+    /// Its peer id, as the communicator logs it.
+    id: String,
     /// Where a player of this peer gets the chunks of a stream from.
     fetch: FetchRoute,
     core: JoinHandle<()>,
@@ -793,6 +837,7 @@ impl Peer {
         if browser {
             communicator = communicator.as_browser();
         }
+        let id = communicator.peer().to_string();
         let (player, player_handle) = FakePlayer::new();
         let config = Config {
             username: ArcStr::from(name),
@@ -815,6 +860,7 @@ impl Peer {
             player: player_handle,
             ui: UiHandle(ui),
             name: name.to_string(),
+            id,
             fetch,
             core: tokio::spawn(core.run()),
         }
