@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+# one run at a time, so that an older run never publishes over a newer one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version of the workspace
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag $GITHUB_REF_NAME is not v$version, the version in Cargo.toml"
+            exit 1
+          fi
+
+  check:
+    name: Check
+    needs: version
+    uses: ./.github/workflows/check.yaml
+    secrets: inherit
+
+  client:
+    name: Client
+    needs: version
+    uses: ./.github/workflows/build-client.yml
+    secrets: inherit
+
+  android:
+    name: Android
+    needs: version
+    uses: ./.github/workflows/build-android.yml
+    secrets: inherit
+
+  relay:
+    name: Relay
+    needs: version
+    uses: ./.github/workflows/build-relay.yml
+    secrets: inherit
+
+  publish:
+    name: Publish release
+    needs: [check, client, android, relay]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nightly-*
+          path: out
+          merge-multiple: true
+      - name: Release
+        uses: softprops/action-gh-release@v3
+        with:
+          prerelease: false
+          tag_name: ${{ github.ref_name }}
+          name: niketsu ${{ github.ref_name }}
+          body_path: .github/release-notes.md
+          files: out/*
+          fail_on_unmatched_files: true
