@@ -217,6 +217,10 @@ async function probe() {
     /notOffered=\[ShareVideo, RescanLibrary, StopScan, SetKeepSharing\]/.test(await shown()));
   await until('the player counts as the screens show it', async () => / 1:02:05$/.test(await probed('playing')));
 
+  await until('a library without folders holds no videos, and is not being scanned', async () => {
+    const now = await shown();
+    return /folders=\[\]/.test(now) && /library=0 videos/.test(now) && /scanning=false/.test(now);
+  });
   await probed('folder');
   await answerFolderDialog().catch(error => log('     ', error.message));
   await until('the folder picked is in the library, without what is no video', async () => {

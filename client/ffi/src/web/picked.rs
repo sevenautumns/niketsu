@@ -41,6 +41,8 @@ pub(crate) struct Library {
     folders: BTreeMap<String, Vec<FileEntry>>,
     found: FileStore,
     changes: UnboundedReceiver<FolderChange>,
+    /// Whether core has heard that there is nothing to look through.
+    told: bool,
 }
 
 impl Library {
@@ -49,6 +51,7 @@ impl Library {
             folders: BTreeMap::new(),
             found: FileStore::default(),
             changes,
+            told: false,
         }
     }
 
@@ -111,6 +114,11 @@ impl FileDatabaseTrait for Library {
     }
 
     async fn event(&mut self) -> Option<FileDatabaseEvent> {
+        // core takes a library for one that is being scanned until it hears
+        // otherwise, which a page without a folder would never say
+        if !std::mem::replace(&mut self.told, true) {
+            return Some(UpdateComplete { scanned: false }.into());
+        }
         let Some(change) = self.changes.recv().await else {
             return pending().await;
         };
