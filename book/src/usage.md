@@ -260,6 +260,28 @@ A web page with a video, like one of YouTube, does not play on Android; the
 address of a video file does. Over mobile data some networks let no other user
 reach your phone, and you cannot join a room there. Use a Wi-Fi then.
 
+## In a browser
+
+niketsu also runs as a page in Firefox or Chromium on a computer, where
+someone who runs a relay serves it (see below). Open its address, join a room
+with your name, the room and its password, and choose **Library folders** in
+the menu, the three dots at the top. **Add folder** opens the browser's
+dialog: pick the folder with the videos of the playlist. The page looks and
+works as the app on Android does, with a click for a touch; `Esc` and the
+browser's **Back** go back.
+
+The browser keeps your name, the room, the relay and the theme, and the
+playlists of your rooms. It keeps neither the password nor the folders: pick
+them again each time you open the page.
+
+What a page cannot do yet:
+
+- share a video, or stream one from another user: everyone needs the video
+  in their own library
+- scan a folder again: pick it again to take in what is new
+- choose an audio or subtitle track
+- run in Safari or in the browser of a phone
+
 ## When something does not work
 
 What niketsu could not do, it says in the chat. For more detail start it with
@@ -320,6 +342,30 @@ server {
     }
 }
 ```
+
+The page itself is `niketsu-web.zip` from the [downloads](./downloads.md).
+Unpack it, here into `/srv/niketsu-web`, and serve it from the same `server`
+block, next to the `location /` above. The browser needs the right type for
+each file, and the files are a few megabytes smaller compressed:
+
+```nginx
+    location /web/ {
+        alias /srv/niketsu-web/;
+        types {
+            text/html html;
+            text/javascript js mjs;
+            application/wasm wasm;
+            font/ttf ttf;
+            font/collection ttc;
+        }
+        gzip on;
+        gzip_types text/javascript application/wasm font/ttf font/collection;
+    }
+```
+
+The page is then at `https://relay.example.org/web/`. It joins rooms through
+`autumnal.de` until a user sets **Relay** and **Port** in its settings, here
+to `relay.example.org` and `443`.
 
 Every browser comes in from nginx's own address, so the relay limits each of
 them by its user alone, and nginx limits them by address: 60 new WebSockets

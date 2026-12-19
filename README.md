@@ -18,6 +18,7 @@ Refer to https://sevenautumns.github.io/niketsu for news and documentation.
 </div>
 
 Video synchronization between multiple clients of mpv using peer-to-peer (and some other features).
+Besides the desktop client there are an app for Android and a page for browsers, which share their screens.
 
 ## Install
 

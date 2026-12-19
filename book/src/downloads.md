@@ -10,6 +10,8 @@ Available for Linux and even on your Raspberry Pi! **We're inclusive, just like 
 - Windows
 - Android 9 or later (ARM64), as an APK. It comes with [mpv](https://mpv.io/) and FFmpeg
   from [libmpv-android](https://github.com/jarnedemeulemeester/libmpv-android) 1.1.0, whose sources are there
+- A page for a browser, as a zip to put on a web server ([how](./usage.md#in-a-browser)). It comes with the fonts
+  WenQuanYi Micro Hei and Noto Emoji
 - Builds for iOS or static builds for Linux are not yet available
 
 ### Relay-Server Builds

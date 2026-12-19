@@ -57,7 +57,7 @@ nix develop .#web -c cargo check -p niketsu --target wasm32-unknown-unknown --no
 nix develop .#web -c cargo check -p niketsu-ffi --target wasm32-unknown-unknown   # the bindings' face for a page
 ```
 
-CI checks neither: run the first after a change of core or communicator, the second after a change of `client/ffi` as well. `.#web` also holds the `wasm-bindgen` of the version in `Cargo.lock`; the two change together.
+CI checks the first (`.github/workflows/build-web.yml`), and not the second: run both after a change of core or communicator, the second after a change of `client/ffi` as well. `.#web` also holds the `wasm-bindgen` of the version in `Cargo.lock`; the two change together.
 
 `client/webrtc` has a half for each side; nextest tests the native one. Its browser half is tested by a page in a headless Firefox against a native peer, which neither nextest nor CI does: run it after a change of the crate.
 
@@ -69,6 +69,13 @@ The face of `client/ffi` for a page is tested the same way: a page with a `<vide
 
 ```bash
 nix develop .#web -c client/ffi/browser.sh   # needs firefox and node (22 or later) on the PATH
+```
+
+The page is the app's screens in a browser, on niketsu's own WebAssembly (`client/android/web`). `.#web` has what builds it, without Google's SDK, and the fonts it fetches for Japanese and emoji (`NIKETSU_FONTS`); CI builds it as `niketsu-web.zip`. A room in a browser is checked by `check.sh` beside it: without drawing always, through a probe that is never shipped and asks through the Kotlin the screens ask through; drawn where Firefox has WebGL (not in a sandbox), walking the page by clicks at the places it tells of, with pictures in `client/android/web/build/check/shots`. It says which it did. Neither nextest nor CI runs it: run it after a change of the screens, of `client/android/web`, or of `client/ffi`.
+
+```bash
+nix develop .#web -c gradle -p client/android :web:page   # web/build/page, to serve as it is; :web:zip packs it
+nix develop .#web -c client/android/web/check.sh          # needs firefox on the PATH; WINDOW=1 shows it
 ```
 
 Runtime: the client requires `mpv` to be reachable, which the nix shell provides on macOS.
@@ -87,7 +94,7 @@ This is a **jj-colocated** repo: `.jj` and `.git` exist side by side. Either too
 client/                       niketsu-desktop (the binary `niketsu`: mpv, a UI and the user's files on the library; entry: src/main.rs)
 client/niketsu/               niketsu (the library: core + communicator behind `Niketsu::builder()`, re-exports what a platform needs)
 client/ffi/                   niketsu-ffi: the library for Kotlin and Swift, through UniFFI (traits an app implements, `State`/`Watch`), and for a page, through wasm-bindgen (src/web/); Kotlin that goes with it in kotlin/
-client/android/               the app for Android: ui/ are the Compose screens, which know nothing of Android, app/ fills them from client/ffi
+client/android/               the app for Android: ui/ are the Compose screens, which know nothing of Android, app/ fills them from client/ffi; web/ puts them in a page, on client/ffi's face for a browser
 client/core/                  niketsu-core: traits, CoreModel, the event loop
 client/communicator/          niketsu-communicator: libp2p (one ordered stream per member to the host, request-response for file chunks, relay, QUIC/TCP)
 client/webrtc/                niketsu-webrtc: a libp2p transport over one WebRTC data channel, str0m natively and the browser's own in a page
@@ -126,7 +133,7 @@ Workspace `Cargo.toml` pins shared dep versions — check there before assuming 
 
 ## UI design — read before touching `client/ui` or `client/core/src/ui`
 
-**`client/ui/DESIGN.md` is the standard for all three front ends. Consistency between them outranks any local improvement.** Read it before adding or changing anything a user can see. All of them meet it.
+**`client/ui/DESIGN.md` is the standard for all three front ends. Consistency between them outranks any local improvement.** Read it before adding or changing anything a user can see. All of them meet it. The app's screens (`client/android/ui`) are one for Android, the page and iOS later: a platform draws nothing of its own but the picture of the video, and where it needs them to differ, core says what it does not offer, or the shared screens change for every platform.
 
 The rules that most often get broken:
 

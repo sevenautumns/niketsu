@@ -1,7 +1,8 @@
 # UI design rules
 
-niketsu has three front ends, `iced`, `ratatui` and the app for Android
-(`client/android`). They are one product. This file is the standard they are
+niketsu has three front ends, `iced`, `ratatui` and the screens of the app
+(`client/android/ui`), which are the app for Android and the page in a
+browser (`client/android/web`), and iOS's later. They are one product. This file is the standard they are
 held to, and all of them meet it. Where the code and this file disagree, the
 code is wrong.
 
@@ -78,40 +79,40 @@ A capability is *what* the user can do. Every UI offers every capability in the
 core set, with the same words and the same result. *How* it is triggered
 (mouse, keys, drag, command line) is the UI's own business.
 
-| Capability | iced | ratatui | Android |
-|---|---|---|---|
-| Join a room (username, room, password); asked for on start unless joining automatically | yes | yes | yes |
-| See whether you are in a room, and which | yes | yes | yes |
-| Settings: relay, port, join on start, keep sharing | yes | yes | yes |
-| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes | yes |
-| Library: file count, scan progress, rescan, stop | yes | yes | yes |
-| Search the library, matches marked | yes | yes | yes |
-| Add from search: several at once | yes | yes | yes |
-| Chat: read, scroll, send | yes | yes | yes |
-| Users: name, ready or not, which one is you, who hosts, how many | yes | yes | yes |
-| Set yourself ready / not ready | yes | yes | yes |
-| Playlist: play, remove, reorder | yes | yes | yes |
-| Playlist: which video plays, which are not in your library | yes | yes | yes |
-| Playlist: add by pasting a name or URL | yes | yes | yes |
-| Playlist: select several, act on all | yes | yes | yes |
-| Playlist: search and go to a found video, jump to the playing video | yes | yes | yes |
-| Playlist: undo and redo its changes, for the whole room | yes | yes | yes |
-| Share the playing video, stop sharing | yes | yes | yes |
-| See who shares the playing video; stream it from them | yes | yes | yes |
-| Recently added videos | yes | yes | yes |
-| Saved playlists: browse, load | yes | yes | yes |
-| A name a list cuts: show it in full | yes | yes | yes |
-| Choose a theme | yes | yes | yes |
-| Help: every action and how to trigger it, filtered by what is typed | yes | yes | yes |
+| Capability | iced | ratatui | Android | Page |
+|---|---|---|---|---|
+| Join a room (username, room, password); asked for on start unless joining automatically | yes | yes | yes | yes |
+| See whether you are in a room, and which | yes | yes | yes | yes |
+| Settings: relay, port, join on start, keep sharing | yes | yes | yes | no keep sharing |
+| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes | yes | yes |
+| Library: file count, scan progress, rescan, stop | yes | yes | yes | count and progress; no rescan, no stop |
+| Search the library, matches marked | yes | yes | yes | yes |
+| Add from search: several at once | yes | yes | yes | yes |
+| Chat: read, scroll, send | yes | yes | yes | yes |
+| Users: name, ready or not, which one is you, who hosts, how many | yes | yes | yes | yes |
+| Set yourself ready / not ready | yes | yes | yes | yes |
+| Playlist: play, remove, reorder | yes | yes | yes | yes |
+| Playlist: which video plays, which are not in your library | yes | yes | yes | yes |
+| Playlist: add by pasting a name or URL | yes | yes | yes | yes |
+| Playlist: select several, act on all | yes | yes | yes | yes |
+| Playlist: search and go to a found video, jump to the playing video | yes | yes | yes | yes |
+| Playlist: undo and redo its changes, for the whole room | yes | yes | yes | yes |
+| Share the playing video, stop sharing | yes | yes | yes | no |
+| See who shares the playing video; stream it from them | yes | yes | yes | who shares; no stream |
+| Recently added videos | yes | yes | yes | yes |
+| Saved playlists: browse, load | yes | yes | yes | yes |
+| A name a list cuts: show it in full | yes | yes | yes | yes |
+| Choose a theme | yes | yes | yes | yes |
+| Help: every action and how to trigger it, filtered by what is typed | yes | yes | yes | yes |
 
 Not in the core set, and free to exist in one UI only: drag and drop, dropping
 files from the desktop, resizing panes, the context menu (iced); the command
 line, yank/paste registers, reversing a selection, copying a name (ratatui).
 These still use core's words and commands.
 
-Two rows mean something else on a phone: a folder is picked in the system's
-picker, not typed, and every action is a control, so that its help has no
-keys to list.
+Two rows mean something else on a phone and in a page: a folder is picked in
+the system's picker or the browser's dialog, not typed, and every action is a
+control, so that its help has no keys to list.
 
 A capability enters the core set by adding a row here. A row that is "no"
 for one UI is a known gap to be closed, not a licence.
@@ -123,7 +124,10 @@ reads them (`UiState::offered`). Core does nothing such an action asks for,
 says there is nothing to share or to stream (`can_share_video`,
 `can_stream_from_user`), and the help of the bindings leaves them out. The
 table records such a capability as "no" for that platform, a gap like any
-other.
+other. The page's (`client/android/web`): it shares no video and streams
+none from another user, so that "Keep sharing" is not among its settings; it
+does not scan its folders again and stops no scan, as a folder picked in a
+browser is what the browser handed over then.
 
 ## 4. Vocabulary
 
@@ -461,6 +465,16 @@ says it once it has answered, not while it looks.
 - The screens (`client/android/ui`) know nothing of Android: they are handed
   what they show and the words, and what they can ask for. Turning the screen
   and hiding the system's bars is asked of a `Display`.
+- **The screens are one for Android, the page and iOS.** The layout is theirs
+  alone: a platform draws nothing but the picture of the video
+  (`Player.Picture`), no size, colour, word, screen or control of its own.
+  Where a platform needs them to differ, core says so (what it does not
+  offer, §3) or the shared screens change, for every platform; no `if` on the
+  platform in them and no `expect`/`actual` for a look. What is the browser's
+  own stays outside them: the name while the page loads, its file dialog.
+- In a page a mouse is a finger: a click is a touch, a held click holds, the
+  wheel scrolls. A narrow window is laid out as a phone, one as wide as a
+  screen as a tablet held sideways.
 - **What is done to a thing stands on that thing**: to the video on its
   picture, to the playlist above it, to a video on its row. The three dots at
   the top right hold only what changes nothing of these, a page for each
