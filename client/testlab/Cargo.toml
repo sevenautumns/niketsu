@@ -42,3 +42,8 @@ patchbay = { version = "=0.8.0", default-features = false }
 # the lab's test binary enters a user namespace before any thread exists
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 ctor = "1.0"
+
+# cargo-tarpaulin compiles with `--cfg tarpaulin`; the lab's tests are not
+# compiled then (tests/lab/main.rs)
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(tarpaulin)'] }

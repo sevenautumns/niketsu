@@ -2,9 +2,11 @@
 //! NATs, over links that are slow or lose packets, in Linux network
 //! namespaces with the kernel's NAT (`Net::lab`). No root: the binary
 //! enters a user namespace as it starts. `client/testlab/lab.sh` runs them,
-//! one at a time; the default profile of nextest leaves them out.
+//! one at a time; the default profile of nextest leaves them out, and so
+//! does the coverage (tarpaulin's `--cfg tarpaulin`), which runs without
+//! the lab's machine.
 
-#![cfg(target_os = "linux")]
+#![cfg(all(target_os = "linux", not(tarpaulin)))]
 
 use std::time::Duration;
 
