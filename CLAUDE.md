@@ -26,7 +26,15 @@ nix build .#niketsu-relay
 nix flake check                            # what CI runs (clippy lives here)
 ```
 
-`client/testlab` (`niketsu-testlab`) is what the tests that need all of niketsu are made of: users, each a whole core with a fake player, library and storage, read through what its UI is shown; a real relay; and the network between them. It is nobody's dependency and is never published. A scenario says what must eventually hold (`eventually`), never sleeps for a fixed time, and places its peers through `Net` and a `Home`, so that a network of routers can later take loopback's place without a change to it: `let net = Net::loopback().await; let alice = net.home().desktop("alice", &[]).await.hosting().await;`. A scenario over libp2p on loopback goes in its `tests/wire`. A rule of the room is tested as a value beside its code, and the protocol between cores in memory in `client/core/tests/dance`; the testlab is for what needs the real network.
+`client/testlab` (`niketsu-testlab`) is what the tests that need all of niketsu are made of: users, each a whole core with a fake player, library and storage, read through what its UI is shown; a real relay; and the network between them. It is nobody's dependency and is never published. A scenario says what must eventually hold (`eventually`), never sleeps for a fixed time, and places its peers through `Net` and a `Home`, so that the lab's network of routers takes loopback's place without a change to it: `let net = Net::loopback().await; let alice = net.home().desktop("alice", &[]).await.hosting().await;`. A scenario over libp2p on loopback goes in its `tests/wire`. A rule of the room is tested as a value beside its code, and the protocol between cores in memory in `client/core/tests/dance`; the testlab is for what needs the real network.
+
+The lab (`Net::lab()`, Linux only) puts the same homes behind routers of their own, in Linux network namespaces with the kernel's NAT (`patchbay`, behind the testlab's own `Nat` and `Link`): `net.home().behind(Nat::Symmetric).over(Link::phone_on_a_train())`. A home there stands behind `Nat::Home` unless it says otherwise; on loopback a NAT or a link is a mistake of the scenario and panics. A scenario that needs a NAT, a link that is slow or loses packets, or a second router goes in `tests/lab`; one written for both networks is a function of the testlab's `src/scenario.rs` that takes a `&Net`. A failing lab test shows each peer's log, each line with the peer's name, and what each home was set to (`TESTLAB_LOG=1` logs on loopback too). The lab's tests run with one command, one at a time:
+
+```bash
+client/testlab/lab.sh                 # nextest's profile `lab`; a test's name after it runs that one
+```
+
+It needs user namespaces, the kernel's modules for bridges, veths, netem, tbf and nftables, and `nft` and `tc` (in the dev shell), and says in one line what is missing; `Net::lab()` panics with the same line. Neither a session's sandbox, which denies user namespaces, nor CI runs it, and nextest's default profile leaves it out (`.config/nextest.toml`): run it after a change of how peers reach each other.
 
 `nix develop .#android -c client/ffi/kotlin/smoke.sh` tries the Kotlin bindings on the JVM: users meet at a real relay and stream a video from each other, with a player of the app's and with mpv. Run it after a change of `client/ffi`; neither nextest nor CI does. `client/ffi/kotlin/android.sh` in the same shell runs the same on the Android that adb reaches, where mpv also draws into a surface, and with `--build` only links the library for it.
 
@@ -101,7 +109,7 @@ client/core/                  niketsu-core: traits, CoreModel, the event loop
 client/communicator/          niketsu-communicator: libp2p (one ordered stream per member to the host, request-response for file chunks, relay, QUIC/TCP)
 client/webrtc/                niketsu-webrtc: a libp2p transport over one WebRTC data channel, str0m natively and the browser's own in a page
 client/player/mpv/            niketsu-mpv: libmpv FFI; reads other peers' files through mpv's stream callbacks
-client/testlab/               niketsu-testlab: users, a relay and the network between them, for tests; its scenarios in tests/wire; nobody's dependency
+client/testlab/               niketsu-testlab: users, a relay and the network between them, for tests; its scenarios in tests/wire (loopback) and tests/lab (behind NATs, lab.sh); nobody's dependency
 client/ui/iced/               niketsu-iced (feature-gated GUI)
 client/ui/ratatui/            niketsu-ratatui (feature-gated TUI)
 relay/                        niketsu-relay (libp2p relay + room/auth server)
