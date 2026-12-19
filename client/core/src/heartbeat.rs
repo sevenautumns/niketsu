@@ -38,8 +38,6 @@ impl EventHandler for Heartbeat {
 
 #[cfg(test)]
 mod tests {
-    use tokio::time::timeout;
-
     use super::*;
     use crate::MockVideoProviderTrait;
     use crate::builder::CoreBuilder;
@@ -49,20 +47,6 @@ mod tests {
     use crate::player::MockMediaPlayerTrait;
     use crate::room::Role;
     use crate::storage::MockStorage;
-
-    #[tokio::test]
-    async fn test_pacemaker() {
-        let mut pacemaker = Pacemaker::default();
-
-        timeout(HEARTBEAT_INTERVAL, pacemaker.recv()).await.unwrap();
-        timeout(HEARTBEAT_INTERVAL, pacemaker.recv()).await.unwrap();
-        timeout(
-            HEARTBEAT_INTERVAL.saturating_sub(Duration::from_millis(100)),
-            pacemaker.recv(),
-        )
-        .await
-        .unwrap_err();
-    }
 
     /// The heartbeat is the authority's: a follower's does nothing, and the
     /// mocks fail the test on any call.

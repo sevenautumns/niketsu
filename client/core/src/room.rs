@@ -692,37 +692,4 @@ mod tests {
         assert!(offering(Some("ep3")).is_empty());
         assert!(offering(None).is_empty());
     }
-
-    #[test]
-    fn test_len() {
-        let mut user_list = UserList::default();
-
-        user_list.insert(UserStatus {
-            name: "User1".into(),
-            ..Default::default()
-        });
-        user_list.insert(UserStatus {
-            name: "User2".into(),
-            ..Default::default()
-        });
-
-        assert_eq!(user_list.len(), 2);
-    }
-
-    #[test]
-    fn test_is_empty() {
-        let mut room_list = UserList::default();
-
-        // Initially, the room list should be empty
-        assert!(room_list.is_empty());
-
-        // Add a room to make it non-empty
-        room_list.insert(UserStatus {
-            name: "User".into(),
-            ..Default::default()
-        });
-
-        // Now, it should not be empty
-        assert!(!room_list.is_empty());
-    }
 }

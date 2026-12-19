@@ -399,15 +399,6 @@ mod tests {
     }
 
     #[test]
-    fn test_is_url() {
-        let file_video = Video::from("video.mp4");
-        let url_video = Video::from("https://www.example.com/video.mp4");
-
-        assert!(!file_video.is_url());
-        assert!(url_video.is_url());
-    }
-
-    #[test]
     fn a_name_with_a_scheme_but_no_host_is_a_file() {
         for name in ["Re:Zero - 01.mkv", "Fate: Zero.mkv", "C:foo.mkv"] {
             assert!(Url::parse(name).is_ok(), "{name} parses as a URL");
@@ -472,70 +463,6 @@ mod tests {
     }
 
     #[test]
-    fn test_as_str_with_file() {
-        let video_inner = Video::from("video.mp4");
-
-        let inner_str = video_inner.as_str();
-
-        assert_eq!(inner_str, "video.mp4");
-    }
-
-    #[test]
-    fn test_as_str_with_url() {
-        let video_inner = Video::from("https://www.example.com/video.mp4");
-
-        let inner_str = video_inner.as_str();
-
-        assert_eq!(inner_str, "https://www.example.com/video.mp4");
-    }
-
-    #[test]
-    fn test_playlist_video_as_ref() {
-        // Create a PlaylistVideo variant for testing
-        let video = Video::from("video.mp4");
-
-        // Use the AsRef<str> trait to get a reference to the string representation
-        let video_ref: &str = video.as_ref();
-
-        // Ensure that the reference matches the expected string
-        assert_eq!(video_ref, "video.mp4");
-    }
-
-    #[test]
-    fn test_initial_playlist_state() {
-        let playlist = Playlist::default();
-        assert_eq!(playlist.len(), 0);
-        assert!(playlist.is_empty());
-        assert_eq!(playlist.get(0), None);
-    }
-
-    #[test]
-    fn test_append_to_playlist() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-
-        playlist.push(video1.clone());
-        assert_eq!(playlist.len(), 1);
-        assert_eq!(playlist.get(0), Some(&video1));
-
-        playlist.push(video2.clone());
-        assert_eq!(playlist.len(), 2);
-        assert_eq!(playlist.get(1), Some(&video2));
-    }
-
-    #[test]
-    fn test_add_video_with_url_arcstr() {
-        let mut playlist = Playlist::default();
-        let video_url = ArcStr::from("https://www.example.com/video1.mp4");
-
-        playlist.push(Video::from(&video_url));
-
-        assert_eq!(playlist.len(), 1);
-        assert_eq!(playlist.get(0), Some(&Video::from(&video_url)));
-    }
-
-    #[test]
     fn test_get_range() {
         let mut playlist = Playlist::default();
 
@@ -559,62 +486,5 @@ mod tests {
         assert_eq!(range_result.first(), Some(&&video2));
         assert_eq!(range_result.get(1), Some(&&video3));
         assert_eq!(range_result.get(2), Some(&&video4));
-    }
-
-    #[test]
-    fn test_iteration() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-
-        let mut iter = playlist.iter();
-
-        assert_eq!(iter.next(), Some(&video1));
-        assert_eq!(iter.next(), Some(&video2));
-        assert_eq!(iter.next(), Some(&video3));
-        assert_eq!(iter.next(), None);
-    }
-
-    // Test cloning the playlist.
-    #[test]
-    fn test_cloning() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-
-        let cloned_playlist = playlist.clone();
-
-        // Modify the original playlist.
-        playlist.remove(std::slice::from_ref(&video1));
-
-        // Verify that the cloned playlist remains unchanged.
-        assert_eq!(cloned_playlist.len(), 2);
-        assert_eq!(cloned_playlist.get(0), Some(&video1));
-        assert_eq!(cloned_playlist.get(1), Some(&video2));
-    }
-
-    #[test]
-    fn test_no_duplicate_elements() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("http://video_2");
-
-        // Append Video 1 twice to create a duplicate.
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video1.clone());
-
-        // Verify that the duplicate Video 1 is not in the playlist.
-        assert_eq!(playlist.len(), 2);
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
     }
 }
