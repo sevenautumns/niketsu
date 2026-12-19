@@ -535,7 +535,11 @@ says it once it has answered, not while it looks.
   the order they were picked, below the playing video, which stands in for the
   selected one here, or at the end while there is none, and the page goes back
   to the playlist. A clipboard that names no video says so there
-  (`LineError::NotAVideo`).
+  (`LineError::NotAVideo`). While the library has no folders there is nothing
+  to search: in place of the search and the recently added videos the page
+  says so (`LibraryStatus::NO_FOLDERS`) and has "Add folder" below it, which
+  is the one of the library folders; the clipboard and the saved playlists
+  stay.
 - The library folders are a page of the menu, which says how many videos there
   are or how far the scan is. A folder shows its name and, where the system
   knows it, the folder it lies in; its URI is never shown. It is a card with a

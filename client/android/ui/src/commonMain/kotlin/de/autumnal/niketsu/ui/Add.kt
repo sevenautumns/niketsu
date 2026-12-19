@@ -3,6 +3,7 @@ package de.autumnal.niketsu.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -32,6 +33,7 @@ import kotlinx.coroutines.launch
  * while nothing is, the ones that came into it lately and then all of it. A
  * touch picks a video, which stays picked while others are searched for. What
  * the clipboard holds and the saved playlists are added from here as well.
+ * While the library has no folders, a folder is added from here in its place.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -61,7 +63,9 @@ internal fun Add(
 
     Column(Modifier.safeDrawingPadding()) {
         PageBar(words.addToPlaylist, words, back)
-        Pill(
+        // a library without folders holds nothing to search for: the way to a folder stands there
+        val bare = shown.folders.isEmpty() && !shown.scanning
+        if (!bare) Pill(
             query,
             { query = it },
             words.librarySearch.placeholder,
@@ -84,7 +88,12 @@ internal fun Add(
         }
         refused?.let { Note(it) }
         if (shown.scanning) Note(Said(shown.library, Tone.Muted))
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        if (bare) {
+            Heading(words.library)
+            Note(Said(words.noFolders, Tone.Muted))
+            Plain(words.addFolder, glyph = Glyphs.Add, press = asks::addFolder)
+            Spacer(Modifier.weight(1f))
+        } else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             val rows = { videos: List<Found>? ->
                 items(videos.orEmpty()) { video ->
                     val name = video.name

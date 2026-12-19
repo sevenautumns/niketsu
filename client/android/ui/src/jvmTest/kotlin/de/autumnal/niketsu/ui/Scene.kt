@@ -93,6 +93,7 @@ internal val words = Words(
     playlist = "Playlist",
     users = "Users",
     library = "Library",
+    noFolders = "The library has no folders yet",
     username = Field("Username", "Your name in the room"),
     room = Field("Room", "Room name"),
     password = Field("Password", "Room password, if it has one"),

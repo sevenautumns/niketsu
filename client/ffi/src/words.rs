@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
-use niketsu::ui::{Offered, Scope, Theme as CoreTheme, cut_off_note, help_fits, nothing_listed};
+use niketsu::ui::{
+    LibraryStatus, Offered, Scope, Theme as CoreTheme, cut_off_note, help_fits, nothing_listed,
+};
 use serde::Serialize;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -283,6 +285,12 @@ pub fn pane_title(pane: Pane) -> String {
     pane.title().to_string()
 }
 
+/// What stands where the library would be searched while it has no folders.
+#[cfg_attr(uniffi, uniffi::export)]
+pub fn no_library_folders() -> String {
+    LibraryStatus::NO_FOLDERS.to_string()
+}
+
 /// The name of a control that shows a glyph, for who does not see that.
 #[cfg_attr(uniffi, uniffi::export)]
 pub fn player_control_label(control: PlayerControl) -> String {
@@ -386,6 +394,7 @@ mod tests {
             PlayerControl::NO_SUBTITLES,
             nothing_listed(Listed::Found).0,
             nothing_listed(Listed::RecentlyAdded).0,
+            LibraryStatus::NO_FOLDERS,
         ];
         said.extend(niketsu::ui::port_note("").map(|(note, _)| note));
         let actions = Action::ALL.iter();

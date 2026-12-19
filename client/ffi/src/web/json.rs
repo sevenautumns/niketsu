@@ -11,8 +11,9 @@ use serde_json::Value;
 use crate::state::{ChatLine, PlaylistVideo, Said, State, User};
 use crate::words::{
     action_description, action_label, action_title, field_label, field_placeholder, for_the_room,
-    no_subtitles, only_for_you, pane_title, player_control_label, playing_mark, program_name,
-    same_as_system, skip, speed_name, speeds, system_theme, themes, timespan_label, usual_timespan,
+    no_library_folders, no_subtitles, only_for_you, pane_title, player_control_label, playing_mark,
+    program_name, same_as_system, skip, speed_name, speeds, system_theme, themes, timespan_label,
+    usual_timespan,
 };
 
 /// What niketsu shows at one moment.
@@ -200,6 +201,7 @@ pub(crate) fn words() -> Value {
         ("playlist", pane(Pane::Playlist)),
         ("users", pane(Pane::Users)),
         ("library", pane(Pane::Library)),
+        ("noFolders", value(no_library_folders())),
         ("username", field(TextField::Username)),
         ("room", field(TextField::Room)),
         ("password", field(TextField::Password)),

@@ -61,6 +61,7 @@ class Pictures {
             draw("saved", inRoom, listOf(playlist, add, Offset(540f, 240f), Offset(200f, 350f)))
             draw("search", inRoom, listOf(playlist, search))
             draw("add", inRoom, listOf(playlist, add, Offset(300f, 500f), Offset(300f, 660f)))
+            draw("add-no-folders", inRoom.copy(folders = emptyList(), library = "0 videos"), listOf(playlist, add))
             val shares = inRoom.copy(sharing = true, sharingNote = Said("Sharing", Tone.Good))
             draw("sharing", shares)
             draw("small", inRoom, window = Window(720, 1100))

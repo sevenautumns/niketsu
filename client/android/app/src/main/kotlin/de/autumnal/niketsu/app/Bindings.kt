@@ -17,6 +17,7 @@ import de.autumnal.niketsu.fieldPlaceholder
 import de.autumnal.niketsu.forTheRoom
 import de.autumnal.niketsu.help
 import de.autumnal.niketsu.listNote
+import de.autumnal.niketsu.noLibraryFolders
 import de.autumnal.niketsu.noSubtitles
 import de.autumnal.niketsu.onlyForYou
 import de.autumnal.niketsu.paneTitle
@@ -118,6 +119,7 @@ internal fun words() = Words(
     playlist = paneTitle(Pane.PLAYLIST),
     users = paneTitle(Pane.USERS),
     library = paneTitle(Pane.LIBRARY),
+    noFolders = noLibraryFolders(),
     username = field(TextField.USERNAME),
     room = field(TextField.ROOM),
     password = field(TextField.PASSWORD),

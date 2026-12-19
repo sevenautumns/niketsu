@@ -358,6 +358,25 @@ class ScreensTest {
     }
 
     @Test
+    fun `a library without folders is not searched, and a folder is added where its videos would be`() {
+        shown.value = inRoom.copy(folders = emptyList(), library = "0 videos")
+        screens {
+            openPlaylist()
+            press(words.addToPlaylist)
+            onNodeWithText(words.noFolders).assertIsDisplayed()
+            onNode(hasSetTextAction()).assertDoesNotExist()
+            gone(words.recentlyAdded)
+            onNodeWithText(words.savedPlaylists).assertIsDisplayed()
+            onNodeWithText(words.addFolder).performClick()
+            assertEquals(listOf("add a folder"), asks.asked)
+            // with a folder there is something to search
+            shown.value = inRoom
+            onNode(hasSetTextAction()).assertIsDisplayed()
+            gone(words.noFolders)
+        }
+    }
+
+    @Test
     fun `what the clipboard holds is added, or it is said why not`() = screens {
         openPlaylist()
         press(words.addToPlaylist)

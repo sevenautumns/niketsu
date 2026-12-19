@@ -332,6 +332,8 @@ data class Words(
     val playlist: String,
     val users: String,
     val library: String,
+    /** What stands where the library would be searched while it has no folders. */
+    val noFolders: String,
     val username: Field,
     val room: Field,
     val password: Field,

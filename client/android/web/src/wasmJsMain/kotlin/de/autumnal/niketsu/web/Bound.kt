@@ -203,6 +203,7 @@ internal fun words(): Words {
         playlist = word("playlist"),
         users = word("users"),
         library = word("library"),
+        noFolders = word("noFolders"),
         username = field("username"),
         room = field("room"),
         password = field("password"),

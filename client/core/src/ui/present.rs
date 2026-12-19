@@ -555,6 +555,10 @@ pub enum LibraryStatus {
 }
 
 impl LibraryStatus {
+    /// What a front end says where the library would be searched, while
+    /// it has no folders and so nothing to find.
+    pub const NO_FOLDERS: &'static str = "The library has no folders yet";
+
     /// The status of a library that holds `videos` videos, with `progress`
     /// of a scan done: a ratio, 1 once the scan has finished.
     pub fn new(progress: f32, videos: usize) -> Self {
