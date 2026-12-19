@@ -435,6 +435,27 @@ impl Home {
         eprintln!("lab: {} is back", built.name);
     }
 
+    /// Carries every device of this home to the router of `other`, as a
+    /// laptop taken to a friend's: each gets an address there, and the way
+    /// back to the one it had is gone.
+    pub async fn moves_to(&self, other: &Home) {
+        let (to, name) = {
+            let other = other.in_lab("a move").built().await;
+            (other.router.id(), other.name.clone())
+        };
+        let built = self.in_lab("a move").built().await;
+        for device in built.devices.iter() {
+            let line = device.default_iface().unwrap();
+            let moved = line.replug(to).await;
+            moved.unwrap_or_else(|error| panic!("{}'s move: {error:#}", device.name()));
+            let (from, at) = (&built.name, device.ip().unwrap());
+            eprintln!(
+                "lab: {} moves from {from} to {name}, at {at}",
+                device.name()
+            );
+        }
+    }
+
     /// Whether what a device of this home sends reaches the relay.
     pub async fn reaches_the_relay(&self) -> bool {
         let lab = &self.in_lab("the relay's address").lab;

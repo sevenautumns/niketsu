@@ -263,6 +263,45 @@ async fn a_client_hosts_when_the_hosts_line_goes_silent_and_the_host_joins_it_ba
     .await;
 }
 
+/// A client's laptop is carried to another home: it gets an address
+/// behind another router, and what it had open leads nowhere, as QUIC here
+/// does not follow a peer to a new address. Bob is told the room is lost
+/// and is back in it by himself, from where he is now, and follows it
+/// again. Takes about 6 s: the pings give up after 3 s.
+#[tokio::test]
+async fn a_client_carried_to_another_home_is_back_in_the_room_by_itself() {
+    let net = Net::lab().await;
+    let alice = net.home().desktop("alice", &["ep1"]).await.hosting().await;
+    let (bobs, friends) = (net.home(), net.home());
+    let bob = bobs.desktop("bob", &["ep1"]).await;
+    all_see(&[&alice, &bob], &["alice", "bob"]).await;
+    select(&alice, &["ep1"], "ep1");
+    eventually("bob loads alice's selection", || {
+        bob.player.state().video == Some(Video::from("ep1"))
+    })
+    .await;
+
+    bobs.moves_to(&friends).await;
+    assert!(
+        bobs.is_seen_at_the_router_of(&friends).await,
+        "a device that moved is seen at its new router's address"
+    );
+    eventually("bob is told the room is lost", || {
+        bob.ui.state().told(HOST_LOST)
+    })
+    .await;
+    eventually("bob is back in the room", || {
+        bob.ui.state().hosts() == Some(false)
+    })
+    .await;
+    all_see(&[&alice, &bob], &["alice", "bob"]).await;
+    alice.player.seek(Duration::from_secs(600));
+    eventually("bob follows alice's seek", || {
+        bob.player.state().position == Duration::from_secs(600)
+    })
+    .await;
+}
+
 /// What discovery in a local network needs of the lab: two devices of one
 /// home hear each other's multicast, as mDNS sends it.
 #[tokio::test]
