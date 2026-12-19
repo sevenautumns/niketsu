@@ -133,7 +133,7 @@ test is in the last section.
 | N12 | Two desktops, each behind a home NAT, meet in a room | lab | `lab` a_desktop_joins_a_desktops_room_across_two_home_nats |
 | N13 | A browser joins a desktop's room across two home NATs: STUN's address, ICE through both | lab | `lab` a_browser_joins_a_desktops_room_across_two_home_nats |
 | N14 | A browser joins over a slow link that loses packets, as a phone's on a train | lab | `lab` a_browser_joins_over_a_slow_link_that_loses_packets |
-| N15 | Behind a symmetric NAT no direct connection to the host comes about: once the punch's 30 s are up the user is told so and is in no room, and the host never sees them | lab | `lab` a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about |
+| N15 | Behind a symmetric NAT no direct connection to the host comes about: after 20 s, when the circuit the punch waits on closes for being idle (10 s before the punch's own 30 s are up), the user is told so and is in no room, and the host never sees them | lab | `lab` a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about |
 | N16 | Two NATs in a row before each of two desktops: they meet in a room | lab | `lab` a_desktop_joins_a_desktops_room_across_two_nats_in_a_row_on_each_side |
 | N17 | A room is joined and kept in step, a selection, a seek and a pause both ways, over a line that loses 5 % and jitters or loses 20 %, and through a relay 150 ms away | lab | `lab` a_room_is_joined_and_kept_in_step_over_a_line_that_loses_5_percent_and_jitters, a_room_is_joined_and_kept_in_step_over_a_line_that_loses_20_percent, a_room_is_joined_and_kept_in_step_through_a_far_relay |
 | N18 | A client's line goes silent and comes back: the host sees them leave, they are told the room is lost, and are back in it by themselves, where the room went meanwhile | lab | `lab` a_client_whose_line_went_silent_is_back_in_the_room_once_it_returns |
@@ -142,9 +142,11 @@ test is in the last section.
 | N21 | Two desktops in one home meet when they look for others by mDNS, and when only the client does, at the address the host listens on, learned through the relay; without mDNS on either (as an iPhone without the right to) no direct connection comes about and the client is told so | lab | `lab` two_desktops_with_mdns_meet_in_one_home, a_client_with_mdns_meets_a_host_without_it_where_the_host_listens, two_desktops_without_mdns_in_one_home_are_told_that_no_direct_connection_came_about |
 | N22 | A peer without the video plays it from another over a line of 4 Mbit/s and 40 ms that loses 1 %, byte for byte, while the room keeps in step and nobody loses it | lab | `lab` a_video_streams_byte_for_byte_over_a_slow_line_and_the_room_keeps_in_step |
 
-The lab proves itself in two tests: `lab` homes_reach_the_relay_and_not_each_other
-(what joins two homes got through their NATs by itself) and
-multicast_crosses_a_home (what discovery in a local network needs). A
+The lab proves itself in three tests: `lab` homes_reach_the_relay_and_not_each_other
+(what joins two homes got through their NATs by itself),
+multicast_crosses_a_home (what discovery in a local network needs) and
+what_is_made_later_leaves_a_home_its_way_to_the_relay (a home or a device
+made later cuts nobody off: the lab's bridges keep their addresses). A
 scenario that relies on more of it shows that first, such as that a
 symmetric NAT gives each destination another port.
 

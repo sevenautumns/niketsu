@@ -16,9 +16,10 @@ use niketsu_testlab::{
     playback_control_reaches_the_other_peer, select, two_peers_meet_in_a_room, within,
 };
 
-/// A client gives up on a direct connection to its host after 30 s (the
-/// communicator's `DIRECT_CONNECT_TIMEOUT`) and tells its user half a
-/// second later, as its next attempt begins.
+/// A client gives up on a direct connection to its host after 30 s at the
+/// latest (the communicator's `DIRECT_CONNECT_TIMEOUT`). In the lab its
+/// user is told after 20 s: the circuit it waits on closes for being idle
+/// before that time is up, and the client begins again.
 const PUNCH_GIVEN_UP: Duration = Duration::from_secs(40);
 
 /// Before the test runner starts its threads: a user namespace is entered
@@ -129,8 +130,8 @@ async fn a_browser_joins_over_a_slow_link_that_loses_packets() {
 /// destination sees another port, so a hole punched to where the relay saw
 /// bob leads nowhere, and his punch to alice comes from a port her router
 /// was not sent to. Bob never gets a direct connection to alice, the host:
-/// once the punch's time is up he is told so and is in no room, and alice
-/// never sees him. Takes 32 s.
+/// once the circuit he waits on has closed he is told so and is in no room,
+/// and alice never sees him. Takes 21 s.
 #[tokio::test]
 async fn a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about() {
     let net = Net::lab().await;
@@ -366,7 +367,7 @@ async fn a_client_with_mdns_meets_a_host_without_it_where_the_host_listens() {
 /// look for others nearby: the client then does not dial where the host
 /// listens either, and a punch to the router's address does not turn back
 /// in. Bob never gets a direct connection to alice and is told so once the
-/// punch's time is up. Takes 32 s.
+/// circuit he waits on has closed. Takes 21 s.
 #[tokio::test]
 async fn two_desktops_without_mdns_in_one_home_are_told_that_no_direct_connection_came_about() {
     let net = Net::lab().await;
