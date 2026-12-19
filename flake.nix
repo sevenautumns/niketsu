@@ -217,7 +217,7 @@
               echo "niketsu: this is the dev shell ''${NIKETSU_SHELL:-default}, one of four:"
               echo "  default   the desktop client, the relay, the tests, the book"
               echo "  android   default, and the app for Android and the Kotlin bindings (Google's SDK)"
-              echo "  web       default, and wasm32 with wasm-bindgen, for a browser"
+              echo "  web       default, and niketsu for a browser: wasm32, the page and its fonts"
               echo "  emulator  an Android on this machine, several GB"
               echo "Enter another with: nix develop .#<name>"
             } >&2
@@ -274,8 +274,9 @@
         devShells.emulator = pkgs.mkShellNoCC {
           ANDROID_HOME = android.emulatorHome;
         };
-        # the default shell, and what builds niketsu for a browser. A shell of its
-        # own, so that no other build downloads more
+        # the default shell, and what builds niketsu for a browser, the page
+        # among it (client/android/web). A shell of its own, so that no other
+        # build downloads more; without Google's SDK
         devShells.web = pkgs.mkShell {
           inputsFrom = [ devShells.default ];
           # first, and so ahead of the toolchain of the default shell
@@ -285,8 +286,25 @@
             ))
             # of the version of the crate in Cargo.lock, which it has to match
             pkgs.wasm-bindgen-cli_0_2_108
+            # the screens of the app, built by Gradle, which takes Node and
+            # Binaryen from here and fetches neither
+            pkgs.jdk_headless
+            pkgs.gradle_8
+            pkgs.nodejs
+            pkgs.binaryen
           ];
           NIKETSU_SHELL = "web";
+          # the fonts the page fetches for Japanese and emoji, which Skia in a
+          # browser has none of: they are in no git, and `:web:page` copies
+          # them from here
+          NIKETSU_FONTS = pkgs.runCommand "niketsu-web-fonts" { } ''
+            mkdir -p $out
+            japanese=$(find ${pkgs.wqy_microhei} -name 'wqy-microhei.ttc' | head -n 1)
+            emoji=$(find ${pkgs.noto-fonts-monochrome-emoji} \( -name 'NotoEmoji\[wght\].ttf' -o -name 'NotoEmoji-Regular.ttf' \) | head -n 1)
+            test -n "$japanese" && test -n "$emoji"
+            cp "$japanese" $out/japanese.ttc
+            cp "$emoji" $out/emoji.ttf
+          '';
           # what compiles the C of our dependencies for a browser: a wrapped
           # compiler brings the flags of this machine
           CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";

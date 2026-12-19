@@ -6,8 +6,6 @@
 @file:OptIn(ExperimentalWasmDsl::class)
 
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
-import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenEnvSpec
-import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenPlugin
 
 plugins {
     kotlin("multiplatform")
@@ -30,11 +28,6 @@ kotlin {
         // what Esc and the browser's Back are handed to
         implementation("org.jetbrains.compose.ui:ui-backhandler:1.9.3")
     }
-}
-
-// Binaryen is the shell's: Kotlin fetches none
-plugins.withType<BinaryenPlugin> {
-    the<BinaryenEnvSpec>().download = false
 }
 
 // niketsu's own WebAssembly, built for size. Cargo knows what is up to date,

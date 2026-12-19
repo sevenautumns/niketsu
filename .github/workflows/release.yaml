@@ -44,6 +44,12 @@ jobs:
     uses: ./.github/workflows/build-android.yml
     secrets: inherit
 
+  web:
+    name: Web
+    needs: version
+    uses: ./.github/workflows/build-web.yml
+    secrets: inherit
+
   relay:
     name: Relay
     needs: version
@@ -52,7 +58,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [check, client, android, relay]
+    needs: [check, client, android, web, relay]
     runs-on: ubuntu-latest
     permissions:
       contents: write
