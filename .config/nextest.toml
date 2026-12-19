@@ -1,0 +1,11 @@
+# The lab's scenarios (client/testlab/tests/lab) need user namespaces and
+# the kernel's NAT: client/testlab/lab.sh runs them, in the profile `lab`.
+# Every other run leaves them out.
+[profile.default]
+default-filter = "not binary_id(niketsu-testlab::lab)"
+
+# One at a time: a scenario that waits for an outage waits in real time, and
+# several labs at once would share the machine's kernel and its cores.
+[profile.lab]
+default-filter = "binary_id(niketsu-testlab::lab)"
+test-threads = 1

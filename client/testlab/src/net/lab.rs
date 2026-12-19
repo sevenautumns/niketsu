@@ -37,7 +37,7 @@ pub enum Nat {
 
 impl Nat {
     /// What `patchbay` calls it: `Moderate` keeps the port for every
-    /// destination (`plans/netlab.md`, decision 5), `Strict` does not.
+    /// destination, as a home's router does; `Strict` does not.
     fn of_patchbay(self) -> Option<patchbay::Nat> {
         match self {
             Nat::Open => None,

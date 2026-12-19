@@ -40,3 +40,6 @@ tempfile = "3.24"
 [target.'cfg(target_os = "linux")'.dependencies]
 patchbay = { version = "=0.8.0", default-features = false }
 
+# the lab's test binary enters a user namespace before any thread exists
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+ctor = "1.0"
