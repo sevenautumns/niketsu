@@ -73,6 +73,14 @@ impl Relay {
         }
     }
 
+    /// The same relay, which peers reach at `ip`, where it stands in the
+    /// lab, and not on loopback.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn at(mut self, ip: std::net::Ipv4Addr) -> Self {
+        self.addr.set_ip(ip.into());
+        self
+    }
+
     /// How many circuits through the relay are open.
     pub fn circuits(&self) -> usize {
         self.circuits.load(Ordering::Relaxed)

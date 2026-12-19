@@ -1,0 +1,479 @@
+//! The lab: a network of Linux namespaces with the kernel's NAT, made by
+//! `patchbay`, behind the names of [`Net`] and [`Home`]. The relay stands in
+//! the open; a home is a router of its own with a device for each peer, and
+//! a peer's core runs on its device's thread. Nothing of it touches the
+//! machine's own network: the test binary is in a user namespace of its own.
+
+use std::fmt;
+use std::future::Future;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
+
+use patchbay::{Device, LinkCondition, LinkDirection, Router};
+use tokio::net::UdpSocket;
+use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
+use tokio::time::timeout;
+
+use super::{Home, Net};
+use crate::relay::Relay;
+
+/// What a home's router does to what goes through it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nat {
+    /// No NAT: the home's devices have addresses of the internet and
+    /// anyone reaches them, as a server in a data centre.
+    Open,
+    /// A home's router as most are: what goes out leaves from one port,
+    /// whoever it goes to, and only those it was sent to get in. A hole is
+    /// punched through two of them.
+    Home,
+    /// A router of a company or of a phone's carrier: each destination sees
+    /// another port, so no hole is punched through two of them.
+    Symmetric,
+}
+
+impl Nat {
+    /// What `patchbay` calls it: `Moderate` keeps the port for every
+    /// destination (`plans/netlab.md`, decision 5), `Strict` does not.
+    fn of_patchbay(self) -> Option<patchbay::Nat> {
+        match self {
+            Nat::Open => None,
+            Nat::Home => Some(patchbay::Nat::Moderate),
+            Nat::Symmetric => Some(patchbay::Nat::Strict),
+        }
+    }
+}
+
+/// The line between a device and its home's router, the same both ways.
+/// The default is a clean one.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Link {
+    /// How long a packet takes, one way.
+    pub delay: Duration,
+    /// How much `delay` varies, either way.
+    pub jitter: Duration,
+    /// How many of a hundred packets are lost, each by itself.
+    pub loss: f32,
+    /// How many kilobits a second get through; `None` for as many as the
+    /// machine carries.
+    pub rate: Option<u32>,
+}
+
+impl Link {
+    /// A phone's 3G on a train.
+    pub fn phone_on_a_train() -> Self {
+        Self {
+            delay: Duration::from_millis(80),
+            jitter: Duration::from_millis(25),
+            loss: 0.5,
+            rate: Some(3_000),
+        }
+    }
+
+    fn condition(self) -> LinkCondition {
+        let ms = |time: Duration| u32::try_from(time.as_millis()).unwrap_or(u32::MAX);
+        let condition = LinkCondition::new()
+            .latency_ms(ms(self.delay))
+            .jitter_ms(ms(self.jitter))
+            .random_loss(self.loss);
+        match self.rate {
+            Some(kbit) => condition.rate_kbit(kbit),
+            None => condition,
+        }
+    }
+}
+
+impl fmt::Display for Link {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if *self == Link::default() {
+            return write!(f, "clean");
+        }
+        write!(
+            f,
+            "{:?} ± {:?}, {} % lost",
+            self.delay, self.jitter, self.loss
+        )?;
+        match self.rate {
+            Some(kbit) => write!(f, ", {kbit} kbit/s"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Whether the test binary asked for its user namespace before any thread
+/// existed.
+static ENTERED: AtomicBool = AtomicBool::new(false);
+
+/// Enters a user namespace of its own, in which the lab is made without
+/// root. The lab's test binary calls it from a `#[ctor::ctor(unsafe)]`
+/// function, before the test runner starts a thread: a process with threads
+/// cannot enter one. Where it fails, [`Net::lab`] says why.
+pub fn enter_user_namespace() {
+    ENTERED.store(true, Ordering::Relaxed);
+    patchbay::init_userns().ok();
+}
+
+/// What the lab asks of the kernel: built in, loaded, or there to be loaded.
+const MODULES: [&str; 5] = ["bridge", "veth", "sch_netem", "sch_tbf", "nf_tables"];
+
+/// Why this machine cannot make the lab, in one line; `None` where it can.
+fn cannot() -> Option<String> {
+    if !ENTERED.load(Ordering::Relaxed) {
+        return Some(
+            "the lab's test binary enters a user namespace before any thread exists: \
+             call niketsu_testlab::enter_user_namespace() from a #[ctor::ctor(unsafe)] function"
+                .into(),
+        );
+    }
+    if let Err(error) = patchbay::init_userns() {
+        return Some(format!(
+            "no user namespace for the lab ({error:#}): look at the sysctls \
+             user.max_user_namespaces, kernel.unprivileged_userns_clone and \
+             kernel.apparmor_restrict_unprivileged_userns"
+        ));
+    }
+    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let release = release.trim();
+    let missing: Vec<_> = MODULES
+        .into_iter()
+        .filter(|module| !loadable(module, release))
+        .collect();
+    if !missing.is_empty() {
+        let gone = match Path::new("/lib/modules").join(release).exists() {
+            true => String::new(),
+            false => format!(
+                ": /lib/modules/{release} is gone, as after an update of the kernel; reboot"
+            ),
+        };
+        return Some(format!(
+            "the kernel cannot load {} for the lab{gone}",
+            missing.join(", ")
+        ));
+    }
+    let tools: Vec<_> = ["nft", "tc"]
+        .into_iter()
+        .filter(|tool| !on_path(tool))
+        .collect();
+    if !tools.is_empty() {
+        return Some(format!(
+            "the lab needs {} on the PATH, of nftables and iproute2, which the dev shell has",
+            tools.join(" and ")
+        ));
+    }
+    None
+}
+
+/// Whether the kernel has `module` or can load it, as `modinfo` finds it.
+fn loadable(module: &str, release: &str) -> bool {
+    let is_it = |line: &str| {
+        let path = line.split(':').next().unwrap_or_default();
+        let file = path.rsplit('/').next().unwrap_or_default();
+        file.split('.').next().unwrap_or_default().replace('-', "_") == module
+    };
+    // NixOS keeps them where its booted system is
+    let roots = [
+        "/lib/modules",
+        "/run/booted-system/kernel-modules/lib/modules",
+    ];
+    let listed = |list: &str| {
+        roots.iter().any(|root| {
+            let text = std::fs::read_to_string(Path::new(root).join(release).join(list));
+            text.is_ok_and(|text| text.lines().any(is_it))
+        })
+    };
+    Path::new("/sys/module").join(module).exists()
+        || listed("modules.builtin")
+        || listed("modules.dep")
+}
+
+fn on_path(tool: &str) -> bool {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path).any(|dir| dir.join(tool).is_file())
+}
+
+/// The lab of a scenario: the relay's device in the open, and how many
+/// homes there are.
+pub(super) struct Lab {
+    lab: patchbay::Lab,
+    relay: Device,
+    homes: AtomicUsize,
+}
+
+impl Lab {
+    /// A home that is not built until something stands in it.
+    pub(super) fn home(self: &Arc<Self>) -> Place {
+        Place {
+            lab: self.clone(),
+            nat: Nat::Home,
+            link: Link::default(),
+            built: Arc::default(),
+        }
+    }
+}
+
+impl Net {
+    /// A network of routers. The relay stands in the open, and each home
+    /// behind a router of its own, [`Nat::Home`] with a clean link unless
+    /// [`Home::behind`] and [`Home::over`] say otherwise. Each home says
+    /// what it is as it is made.
+    ///
+    /// Only in a test binary that called [`enter_user_namespace`]. Where
+    /// the machine cannot make the lab, it panics with one line that says
+    /// why: a test of the lab never passes without having run.
+    pub async fn lab() -> Self {
+        if let Some(why) = cannot() {
+            panic!("{why}");
+        }
+        let lab = patchbay::Lab::new()
+            .await
+            .unwrap_or_else(|error| panic!("the lab could not be made: {error:#}"));
+        let internet = lab.add_router("internet").build().await.unwrap();
+        let device = lab.add_device("relay").uplink(internet.id()).build();
+        let device = device.await.unwrap();
+        let ip = device.ip().unwrap();
+        let start = move |_| async move { Relay::start().at(ip) };
+        let relay = device.spawn(start).unwrap().await.unwrap();
+        eprintln!("lab: the relay in the open at {}", relay.addr);
+        let lab = Lab {
+            lab,
+            relay: device,
+            homes: AtomicUsize::new(0),
+        };
+        Self {
+            relay,
+            lab: Some(Arc::new(lab)),
+        }
+    }
+}
+
+/// A home in the lab: its router, made with the first device that stands
+/// in it, and a device for each peer.
+#[derive(Clone)]
+pub(super) struct Place {
+    lab: Arc<Lab>,
+    nat: Nat,
+    link: Link,
+    built: Arc<Mutex<Option<Built>>>,
+}
+
+struct Built {
+    name: String,
+    router: Router,
+    devices: Vec<Device>,
+    /// How many peers stand in it: the next takes the device of that number.
+    peers: usize,
+}
+
+impl Place {
+    async fn built(&self) -> MappedMutexGuard<'_, Built> {
+        let mut built = self.built.lock().await;
+        if built.is_none() {
+            *built = Some(self.build().await);
+        }
+        MutexGuard::map(built, |built| built.as_mut().unwrap())
+    }
+
+    async fn build(&self) -> Built {
+        let lab = &self.lab;
+        let name = format!("home{}", lab.homes.fetch_add(1, Ordering::Relaxed) + 1);
+        let mut router = lab.lab.add_router(&name);
+        if let Some(nat) = self.nat.of_patchbay() {
+            router = router.nat(nat);
+        }
+        let router = router.build().await;
+        let router = router.unwrap_or_else(|error| panic!("{name}'s router: {error:#}"));
+        let outside = router.uplink_ip().unwrap();
+        let (nat, link) = (self.nat, self.link);
+        eprintln!("lab: {name} behind Nat::{nat:?} at {outside}, its link {link}");
+        Built {
+            name,
+            router,
+            devices: Vec::new(),
+            peers: 0,
+        }
+    }
+
+    /// The `n`th device of the home, made with those before it.
+    async fn device(&self, n: usize) -> Device {
+        let mut built = self.built().await;
+        while built.devices.len() <= n {
+            let name = format!("{}-{}", built.name, built.devices.len() + 1);
+            let device = self.lab.lab.add_device(&name).uplink(built.router.id());
+            let device = device.build().await;
+            let device = device.unwrap_or_else(|error| panic!("{name}: {error:#}"));
+            if self.link != Link::default() {
+                let line = device.default_iface().unwrap();
+                let set = line.set_condition(self.link.condition(), LinkDirection::Both);
+                set.await
+                    .unwrap_or_else(|error| panic!("{name}'s link: {error:#}"));
+            }
+            built.devices.push(device);
+        }
+        built.devices[n].clone()
+    }
+
+    /// Runs `start` on the device of the next peer that stands in the home.
+    pub(super) async fn run<T, F>(
+        &self,
+        name: &str,
+        start: impl FnOnce() -> F + Send + 'static,
+    ) -> T
+    where
+        F: Future<Output = T> + Send + 'static,
+        T: Send + 'static,
+    {
+        let next = {
+            let mut built = self.built().await;
+            built.peers += 1;
+            built.peers - 1
+        };
+        let device = self.device(next).await;
+        let ip = device.ip().unwrap();
+        eprintln!("lab: {name} stands in {} at {ip}", self.built().await.name);
+        let run = move |_| start();
+        let started = device.spawn(run).expect("the device has no thread").await;
+        started.unwrap_or_else(|error| match error.try_into_panic() {
+            Ok(panic) => std::panic::resume_unwind(panic),
+            Err(error) => panic!("{name} never started: {error}"),
+        })
+    }
+}
+
+/// How long a datagram that is let through takes at most.
+const ARRIVES: Duration = Duration::from_millis(500);
+
+impl Home {
+    /// The same home behind a router that does what `nat` says. Only the
+    /// lab has routers: on loopback this is a mistake of the scenario and
+    /// panics, as do the other ways of the lab below.
+    pub fn behind(mut self, nat: Nat) -> Self {
+        let place = self.in_lab_mut("a NAT");
+        place.nat = nat;
+        self
+    }
+
+    /// The same home, whose devices each reach its router over `link`.
+    pub fn over(mut self, link: Link) -> Self {
+        let place = self.in_lab_mut("a link");
+        place.link = link;
+        self
+    }
+
+    /// Cuts every device of the home off its router, as when a laptop
+    /// drops off its Wi-Fi: its line goes down, and with it its routes.
+    pub async fn cut(&self) {
+        for device in self.in_lab("a cut").built().await.devices.iter() {
+            let line = device.default_iface().unwrap();
+            line.link_down().await.unwrap();
+        }
+    }
+
+    /// Puts back what [`Home::cut`] cut.
+    pub async fn mend(&self) {
+        for device in self.in_lab("a mended link").built().await.devices.iter() {
+            let line = device.default_iface().unwrap();
+            line.link_up().await.unwrap();
+        }
+    }
+
+    /// Whether what a device of this home sends reaches the relay.
+    pub async fn reaches_the_relay(&self) -> bool {
+        let lab = &self.in_lab("the relay's address").lab;
+        let from = self.in_lab("a datagram").device(0).await;
+        reaches(&from, &lab.relay, lab.relay.ip().unwrap()).await
+    }
+
+    /// Whether what a device of this home sends to a device of `other`, at
+    /// that device's own address, reaches it.
+    pub async fn reaches(&self, other: &Home) -> bool {
+        let from = self.in_lab("a datagram").device(0).await;
+        let to = other.in_lab("a datagram").device(0).await;
+        reaches(&from, &to, to.ip().unwrap()).await
+    }
+
+    /// Whether what a device of this home sends to the address that the
+    /// router of `other` has on the internet reaches a device behind it.
+    pub async fn reaches_the_router_of(&self, other: &Home) -> bool {
+        let from = self.in_lab("a datagram").device(0).await;
+        let place = other.in_lab("a datagram");
+        let to = place.device(0).await;
+        let outside = place.built().await.router.uplink_ip().unwrap();
+        reaches(&from, &to, outside).await
+    }
+
+    /// Whether what one device of this home sends to the group of mDNS
+    /// reaches another device of it, from the first's address: what
+    /// discovery in a local network needs.
+    pub async fn hears_its_own_multicast(&self) -> bool {
+        const MDNS: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
+        let place = self.in_lab("multicast");
+        let (first, second) = (place.device(0).await, place.device(1).await);
+        let join = |_| async {
+            let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 5353))
+                .await
+                .unwrap();
+            socket
+                .join_multicast_v4(MDNS, Ipv4Addr::UNSPECIFIED)
+                .unwrap();
+            socket
+        };
+        let listening = first.spawn(join).unwrap().await.unwrap();
+        let ask = |_| async {
+            let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap();
+            socket.send_to(b"anyone?", (MDNS, 5353)).await.unwrap();
+        };
+        second.spawn(ask).unwrap().await.unwrap();
+        let mut buf = [0; 16];
+        match timeout(ARRIVES, listening.recv_from(&mut buf)).await {
+            Ok(Ok((_, from))) => Some(from.ip()) == second.ip().map(Into::into),
+            _ => false,
+        }
+    }
+
+    fn in_lab(&self, asked: &str) -> &Place {
+        self.lab.as_ref().unwrap_or_else(|| on_loopback(asked))
+    }
+
+    fn in_lab_mut(&mut self, asked: &str) -> &mut Place {
+        let place = self.lab.as_mut().unwrap_or_else(|| on_loopback(asked));
+        let unbuilt = place.built.try_lock().is_ok_and(|built| built.is_none());
+        assert!(
+            unbuilt,
+            "{asked} is chosen before anyone stands in the home"
+        );
+        place
+    }
+}
+
+fn on_loopback(asked: &str) -> ! {
+    panic!(
+        "{asked} is the lab's, and this home is on loopback, where every peer reaches every other: \
+         place it in Net::lab()"
+    )
+}
+
+/// Whether a datagram that `from` sends to `at` arrives at a socket of
+/// `to`, on the port that socket has.
+async fn reaches(from: &Device, to: &Device, at: Ipv4Addr) -> bool {
+    let bind = |_| async { UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap() };
+    let listening = to.spawn(bind).unwrap().await.unwrap();
+    let port = listening.local_addr().unwrap().port();
+    let knock = move |_| async move {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap();
+        for _ in 0..3 {
+            // refused where there is no way at all
+            socket
+                .send_to(b"knock", SocketAddr::from((at, port)))
+                .await
+                .ok();
+        }
+    };
+    from.spawn(knock).unwrap().await.unwrap();
+    let mut buf = [0; 16];
+    timeout(ARRIVES, listening.recv_from(&mut buf))
+        .await
+        .is_ok()
+}

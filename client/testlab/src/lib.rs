@@ -19,6 +19,8 @@ mod stand_in;
 mod wait;
 
 pub use net::{Forwarder, Home, Net};
+#[cfg(target_os = "linux")]
+pub use net::{Link, Nat, enter_user_namespace};
 pub use peer::{Peer, PlayerHandle, PlayerState, Shown, UiHandle, by_name};
 pub use relay::Relay;
 pub use scenario::{Joiner, all_see, two_peers_meet_in_a_room};

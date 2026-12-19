@@ -34,3 +34,9 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 tempfile = "3.24"
+
+# the lab: a network of Linux namespaces with the kernel's NAT, which Linux
+# alone has. Pinned, as it changes much between versions
+[target.'cfg(target_os = "linux")'.dependencies]
+patchbay = { version = "=0.8.0", default-features = false }
+
