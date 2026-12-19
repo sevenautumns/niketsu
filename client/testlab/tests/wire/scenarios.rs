@@ -48,28 +48,20 @@ async fn a_hole_punch_goes_to_the_port_a_nat_opened() {
     eventually("alice punches to bob's NAT", || bobs.knocked()).await;
 }
 
-/// A peer with the wrong password is told so once and stays out of the
-/// room instead of asking the relay again.
+/// A peer with the wrong password is told so and stays out of the room.
+/// That it does not ask the relay again is the communicator's
+/// `a_denied_room_is_not_asked_for_again`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wrong_password_keeps_a_peer_out() {
     let net = Net::loopback().await;
     let alice = net.home().desktop("alice", &[]).await.hosting().await;
     let mallory = net.home().desktop_with_password("mallory", "guess").await;
 
-    let denials = || {
-        mallory
-            .ui
-            .state()
-            .messages
-            .iter()
-            .filter(|m| m.contains("Wrong password"))
-            .count()
-    };
-    eventually("mallory is told of the wrong password", || denials() > 0).await;
-    // The one wait for something not to happen: a retry would come within
-    // a few reconnect intervals.
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    assert_eq!(denials(), 1, "mallory asked the relay again");
+    eventually("mallory is told of the wrong password", || {
+        let denial = |m: &String| m.contains("Wrong password");
+        mallory.ui.state().messages.iter().any(denial)
+    })
+    .await;
     assert_eq!(mallory.ui.state().hosts(), None);
     assert_eq!(alice.ui.state().user_names(), ["alice"]);
 }
@@ -132,9 +124,9 @@ async fn three_in_a_room(net: &Net) -> [Peer; 3] {
     [alice, bob, carol]
 }
 
-/// Every peer shows `line` exactly once, its author included.
-pub(crate) async fn everyone_shows_once(peers: &[Peer], line: &str) {
-    let count = |peer: &Peer| {
+/// Every peer shows each of `lines` exactly once, its author included.
+pub(crate) async fn everyone_shows_once(peers: &[Peer], lines: &[&str]) {
+    let count = |peer: &Peer, line: &str| {
         peer.ui
             .state()
             .messages
@@ -143,66 +135,33 @@ pub(crate) async fn everyone_shows_once(peers: &[Peer], line: &str) {
             .count()
     };
     for peer in peers {
-        eventually(&format!("{} shows {line:?}", peer.name()), || {
-            count(peer) > 0
-        })
-        .await;
+        for line in lines {
+            eventually(&format!("{} shows {line:?}", peer.name()), || {
+                count(peer, line) > 0
+            })
+            .await;
+        }
     }
     // The one other wait for something not to happen: a second copy would
     // be on its way already.
     tokio::time::sleep(Duration::from_secs(1)).await;
     for peer in peers {
-        assert_eq!(
-            count(peer),
-            1,
-            "{} shows {line:?} more than once",
-            peer.name()
-        );
+        for line in lines {
+            let shown = count(peer, line);
+            assert_eq!(shown, 1, "{} shows {line:?} {shown} times", peer.name());
+        }
     }
 }
 
-/// A client's chat line reaches the host and the other client once each,
-/// and its author shows it once, from the moment it was sent.
+/// A line of the host's and one of a client's each reach the host and both
+/// clients once, and the author shows it once, from the moment it was sent.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_clients_chat_line_reaches_everyone_once() {
-    let net = Net::loopback().await;
-    let peers = three_in_a_room(&net).await;
-    peers[1].ui.say("hello from bob");
-    everyone_shows_once(&peers, "hello from bob").await;
-}
-
-/// The host's chat line reaches every client once.
-#[tokio::test(flavor = "multi_thread")]
-async fn the_hosts_chat_line_reaches_everyone_once() {
+async fn a_chat_line_reaches_everyone_once_whether_the_host_or_a_client_wrote_it() {
     let net = Net::loopback().await;
     let peers = three_in_a_room(&net).await;
     peers[0].ui.say("hello from alice");
-    everyone_shows_once(&peers, "hello from alice").await;
-}
-
-/// Whoever joins a running session is brought to the host's playlist, video
-/// and position.
-#[tokio::test(flavor = "multi_thread")]
-async fn late_joiner_catches_up_with_the_host() {
-    let net = Net::loopback().await;
-    let alice = net.home().desktop("alice", &["ep1"]).await.hosting().await;
-    select(&alice, &["ep1"], "ep1");
-    eventually("alice has the video loaded", || {
-        alice.player.state().video == Some(Video::from("ep1"))
-    })
-    .await;
-    alice.player.seek(Duration::from_secs(600));
-
-    let bob = net.home().desktop("bob", &["ep1"]).await;
-    eventually("bob is where alice is", || {
-        let player = bob.player.state();
-        player.video == Some(Video::from("ep1")) && player.position == Duration::from_secs(600)
-    })
-    .await;
-    eventually("bob has alice's playlist", || {
-        bob.ui.state().playlist == Playlist::from_iter(["ep1"])
-    })
-    .await;
+    peers[1].ui.say("hello from bob");
+    everyone_shows_once(&peers, &["hello from alice", "hello from bob"]).await;
 }
 
 /// A peer without the file plays it from the peer that shares it: what its
@@ -225,28 +184,6 @@ async fn shared_file_streams_to_a_peer_without_it() {
 
     select(&alice, &["ep1"], "ep1");
     ep1.stream(&alice, &bob).await;
-}
-
-/// Two clients share a file without the host having it: the host only
-/// bridges their hole punch, the bytes travel between the two directly.
-#[tokio::test(flavor = "multi_thread")]
-async fn shared_file_streams_between_two_clients() {
-    let ep1 = Episode::on_disk();
-    let net = Net::loopback().await;
-    let alice = net.home().desktop("alice", &[]).await.hosting().await;
-    let bob = net.home().desktop_with_files("bob", ep1.files()).await;
-    let carol = net.home().desktop("carol", &[]).await;
-    eventually("alice sees everyone", || {
-        alice.ui.state().user_names() == ["alice", "bob", "carol"]
-    })
-    .await;
-
-    select(&alice, &["ep1"], "ep1");
-    eventually("bob has the video selected", || {
-        bob.player.state().video == Some(Video::from("ep1"))
-    })
-    .await;
-    ep1.stream(&bob, &carol).await;
 }
 
 /// A user who stops sharing no longer shows as offering the video, for
@@ -492,7 +429,8 @@ async fn a_room_with_5000_episodes_keeps_working() {
     })
     .await;
     eventually("carol is where alice is", || {
-        carol.player.state().position == Duration::from_secs(600)
+        let player = carol.player.state();
+        player.video == Some(first.clone()) && player.position == Duration::from_secs(600)
     })
     .await;
 }

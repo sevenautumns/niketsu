@@ -90,9 +90,9 @@ async fn a_browser_and_two_desktops_share_a_room() {
 
     let peers = [alice, bob, carol];
     peers[1].ui.say("hello from bob");
-    everyone_shows_once(&peers, "hello from bob").await;
+    everyone_shows_once(&peers, &["hello from bob"]).await;
     peers[2].ui.say("hello from carol");
-    everyone_shows_once(&peers, "hello from carol").await;
+    everyone_shows_once(&peers, &["hello from carol"]).await;
 
     let [alice, bob, carol] = &peers;
     select(alice, &["ep1"], "ep1");
