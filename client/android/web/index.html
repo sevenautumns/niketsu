@@ -12,11 +12,14 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
   #film { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; background: #000; object-fit: contain; }
   #screens { position: fixed; inset: 0; }
+  /* until the screens have drawn: the name, on the dark ground */
+  #name { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #888; font: 2rem sans-serif; }
 </style>
 </head>
 <body>
 <video id="film" preload="auto" playsinline></video>
 <div id="screens"></div>
+<div id="name">niketsu</div>
 <script type="module">
 import init, * as niketsu from './niketsu_ffi.js';
 import * as skiko from './skiko.mjs';

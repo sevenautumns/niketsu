@@ -6,9 +6,11 @@
 package de.autumnal.niketsu.web
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.backhandler.LocalBackGestureDispatcher
 import androidx.compose.ui.geometry.Rect
@@ -29,6 +31,9 @@ private fun fullScreen(on: Boolean): Unit = js(
         if (!on && document.fullscreenElement) document.exitFullscreen();
     }""",
 )
+
+/** The screens have drawn: the name the page showed before them goes. */
+private fun drawn(): Unit = js("document.getElementById('name')?.remove()")
 
 private fun whenFullScreenLeft(left: () -> Unit): Unit =
     js("document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) left() })")
@@ -114,6 +119,10 @@ fun main() {
     val back = Back()
     val window = Window(back::back)
     ComposeViewport("screens") {
+        LaunchedEffect(Unit) {
+            withFrameNanos {}
+            drawn()
+        }
         CompositionLocalProvider(LocalBackGestureDispatcher provides back) {
             WithFonts { NiketsuTheme(words, look) { Niketsu(bound.shown, words, bound, player, window, look) } }
         }
