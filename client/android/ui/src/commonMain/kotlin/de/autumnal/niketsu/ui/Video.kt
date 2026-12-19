@@ -39,8 +39,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +58,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** How often the player is asked how far it is. */
 private val LOOK = 250.milliseconds
@@ -66,6 +70,13 @@ private val CONTROLS_STAY = 3.seconds
 /** How long a line is said over the video, and one of something that went wrong. */
 private val LINE_STAYS = 5.seconds
 private val PROBLEM_STAYS = 10.seconds
+
+/**
+ * How near the player has to be to where the handle was let go, for the handle
+ * to show the player's position again, and how long that is waited for.
+ */
+private val THERE = 1.seconds
+private val SEEK_WAITS = 3.seconds
 
 /** How many lines are said over the video at once. */
 private const val LINES_OVER = 3
@@ -225,7 +236,19 @@ private fun Position(
     val time = MaterialTheme.typography.labelMedium
     // where the finger is, while it drags
     var dragged by remember { mutableStateOf<Duration?>(null) }
-    val position = dragged ?: playing.position
+    // where it let go, until the player is there: it is asked only now and then
+    var sent by remember { mutableStateOf<Duration?>(null) }
+    val now by rememberUpdatedState(playing.position)
+    LaunchedEffect(sent) {
+        val target = sent ?: return@LaunchedEffect
+        launch {
+            delay(SEEK_WAITS)
+            sent = null
+        }
+        snapshotFlow { now }.first { (it - target).absoluteValue < THERE }
+        sent = null
+    }
+    val position = dragged ?: sent ?: playing.position
     Text(player.clock(position), style = time)
     val length = playing.length
     if (length != null && length.isPositive()) {
@@ -238,7 +261,10 @@ private fun Position(
             },
             Modifier.weight(1f).semantics { contentDescription = words.position },
             onValueChangeFinished = {
-                dragged?.let(player::seek)
+                dragged?.let {
+                    player.seek(it)
+                    sent = it
+                }
                 dragged = null
             },
             thumb = {

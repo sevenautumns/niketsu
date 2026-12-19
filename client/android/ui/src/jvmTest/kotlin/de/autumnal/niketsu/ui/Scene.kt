@@ -294,7 +294,7 @@ internal class Asked : Asks {
 }
 
 /** A player that tells of no track where it has [tracks] none, as a page's. */
-internal class StillPlayer(loaded: Boolean, tracks: Boolean = true) : Player {
+internal class StillPlayer(loaded: Boolean, tracks: Boolean = true, private val arrives: Boolean = true) : Player {
     /** How many pictures there were: on a phone each has a surface of its own. */
     var pictures = 0
     var now by mutableStateOf(if (loaded) Playing(12.minutes, 24.minutes, paused = true, 1.0) else null)
@@ -315,8 +315,12 @@ internal class StillPlayer(loaded: Boolean, tracks: Boolean = true) : Player {
         now = now?.copy(paused = true)
     }
 
+    /** Where it was sent last; it is there at once, unless it [arrives] later, when a test moves it. */
+    var sought: Duration? = null
+
     override fun seek(position: Duration) {
-        now = now?.copy(position = position)
+        sought = position
+        if (arrives) now = now?.copy(position = position)
     }
 
     override fun setSpeed(speed: Double) {

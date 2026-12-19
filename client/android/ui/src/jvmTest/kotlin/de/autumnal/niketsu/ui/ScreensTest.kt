@@ -268,6 +268,33 @@ class ScreensTest {
     }
 
     @Test
+    fun `the handle stays where it was let go until the player is there`() {
+        val player = StillPlayer(loaded = true, arrives = false)
+        screens(player) {
+            touchPicture()
+            onNodeWithContentDescription(words.position)
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
+            assertEquals(6.minutes, player.sought)
+            mainClock.advanceTimeBy(1_000)
+            onNodeWithText("6:00").assertIsDisplayed()
+            gone("12:00")
+            // there, and on from there
+            player.now = player.now?.copy(position = 6.minutes)
+            mainClock.advanceTimeBy(1_000)
+            player.now = player.now?.copy(position = 6.minutes + 3.seconds)
+            mainClock.advanceTimeBy(1_000)
+            onNodeWithText("6:03").assertIsDisplayed()
+            // a player that never gets there is shown where it is, after a while
+            onNodeWithContentDescription(words.position)
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+            mainClock.advanceTimeBy(1_000)
+            onNodeWithText("12:00").assertIsDisplayed()
+            mainClock.advanceTimeBy(5_000)
+            onNodeWithText("6:03").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun `the controls go by themselves while the video plays`() {
         val player = StillPlayer(loaded = true)
         screens(player) {
