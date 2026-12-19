@@ -115,7 +115,7 @@ fun main() {
     val window = Window(back::back)
     ComposeViewport("screens") {
         CompositionLocalProvider(LocalBackGestureDispatcher provides back) {
-            NiketsuTheme(words, look) { Niketsu(bound.shown, words, bound, player, window, look) }
+            WithFonts { NiketsuTheme(words, look) { Niketsu(bound.shown, words, bound, player, window, look) } }
         }
     }
 }

@@ -1,7 +1,8 @@
 // The page: the screens in a browser, on niketsu's own WebAssembly
 // (`client/ffi` for wasm32). `gradle -p client/android :web:page` builds it
 // into build/page, and `:web:zip` packs that as niketsu-web.zip. In the shell
-// `nix develop .#web`, which has Binaryen and the toolchain for wasm32.
+// `nix develop .#web`, which has Binaryen, the toolchain for wasm32 and the
+// fonts.
 @file:OptIn(ExperimentalWasmDsl::class)
 
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
@@ -48,6 +49,10 @@ val page = tasks.register<Sync>("page") {
         include("screens.uninstantiated.mjs", "screens.wasm", "skiko.mjs", "skiko.wasm")
     }
     from("index.html")
+    // Japanese and emoji, which the page fetches as `fonts/japanese.ttc` and
+    // `fonts/emoji.ttf`: the shell names where they are. Without them the
+    // page draws with the fonts Compose brings.
+    System.getenv("NIKETSU_FONTS")?.let { fonts -> from(fonts) { into("fonts") } }
 }
 
 tasks.register<Zip>("zip") {
