@@ -202,9 +202,10 @@ symmetric NAT gives each destination another port.
 
 | Id | Behaviour | The level that would prove it |
 |---|---|---|
-| G10 | IPv6, and an IPv6 guest with an IPv4 host | lab |
+| G10 | IPv6, and an IPv6 guest with an IPv4 host | lab: patchbay 0.8 makes homes of IPv6 or both, but the lab's relay is reached at an IPv4 address only |
 | G13 | A page reaches the relay through nginx's TLS at 443 (`wss`) | none planned; a check of the deployment |
 | G14 | A real Firefox across a NAT | none: a browser of the testlab is native str0m |
 | G15 | The desktop binary with real mpv in a room (`main.rs`, macOS threading) | none; by hand |
 | G16 | A relay that restarts while a room is open | wire |
 | G17 | An older client in a newer host's room, over the wire | rule only (R17); wire with a stand-in, if wanted |
+| G18 | Routers that remember a packet that came before their own peer sent anything there, and then give that peer another port | lab: patchbay 0.8 has no such router; it would take rules of our own in a router's namespace |
