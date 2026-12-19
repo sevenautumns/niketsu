@@ -241,6 +241,11 @@
             yt-dlp
             jujutsu
           ];
+          # what the testlab's lab makes its network with (client/testlab/lab.sh)
+          packages = lib.optionals isLinux [
+            pkgs.nftables
+            pkgs.iproute2
+          ];
         };
         # the default shell, and what the Kotlin bindings are tried with and the
         # app for Android is built with
