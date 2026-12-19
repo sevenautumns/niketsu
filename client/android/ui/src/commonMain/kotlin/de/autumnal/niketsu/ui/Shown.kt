@@ -182,8 +182,8 @@ interface Asks {
 
     fun add(videos: List<String>)
 
-    /** Adds the video the clipboard names, or says why not. */
-    fun addFromClipboard(): Said?
+    /** Adds the video the clipboard names, or says why not. A browser hands the clipboard over later. */
+    suspend fun addFromClipboard(): Said?
 
     /** Has the user pick a folder for the library, in a dialog of the system. */
     fun addFolder()

@@ -271,7 +271,7 @@ internal class Asked : Asks {
 
     override fun add(videos: List<String>) = ask("add $videos")
 
-    override fun addFromClipboard(): Said? {
+    override suspend fun addFromClipboard(): Said? {
         ask("add from clipboard")
         return refused
     }

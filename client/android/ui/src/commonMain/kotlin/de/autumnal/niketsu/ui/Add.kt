@@ -18,12 +18,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.launch
 
 /**
  * Videos for the playlist: those of the library that fit what is typed, and
@@ -45,6 +47,7 @@ internal fun Add(
     var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var saved by rememberSaveable { mutableStateOf(false) }
     var refused by remember { mutableStateOf<Said?>(null) }
+    val scope = rememberCoroutineScope()
     // nothing until the first search has answered
     var found by remember { mutableStateOf<List<Found>?>(null) }
     var recent by remember { mutableStateOf<List<Found>?>(null) }
@@ -72,8 +75,10 @@ internal fun Add(
         ) {
             val half = Modifier.weight(1f)
             Plain(words.addFromClipboard, modifier = half, glyph = Glyphs.Clipboard) {
-                refused = asks.addFromClipboard()
-                if (refused == null) back()
+                scope.launch {
+                    refused = asks.addFromClipboard()
+                    if (refused == null) back()
+                }
             }
             Plain(words.savedPlaylists, modifier = half, glyph = Glyphs.List) { saved = true }
         }

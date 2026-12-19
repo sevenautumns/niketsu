@@ -263,7 +263,7 @@ internal class Asked(
 
     override fun add(videos: List<String>) = niketsu.addVideos(videos, after = playing())
 
-    override fun addFromClipboard(): Said? {
+    override suspend fun addFromClipboard(): Said? {
         val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
         return niketsu.addFromClipboard(text?.toString().orEmpty(), after = playing())?.shown()
     }
