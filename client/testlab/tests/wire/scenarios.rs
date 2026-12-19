@@ -6,21 +6,10 @@ use niketsu_core::file_database::FileEntry;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::stream::ReadError;
 use niketsu_core::ui;
-use niketsu_testlab::{Forwarder, Joiner, Net, Peer, eventually};
+use niketsu_testlab::{Forwarder, Joiner, Net, Peer, eventually, select};
 
 /// What a viewer is told when the stream its player reads fails.
 const STREAM_FAILED: &str = "The stream of the video failed";
-
-/// The user of `peer` adds `videos` to the playlist and plays `video`.
-pub(crate) fn select(peer: &Peer, videos: &[&str], video: &str) {
-    peer.ui.act(ui::PlaylistChange::Add {
-        videos: videos.iter().copied().map(Video::from).collect(),
-        after: None,
-    });
-    peer.ui.act(ui::VideoChange {
-        video: Video::from(video),
-    });
-}
 
 /// The first peer at the relay hosts the room, the second one joins it, and
 /// both end up with the same user list, in which the first is the host. The
@@ -67,47 +56,11 @@ async fn a_wrong_password_keeps_a_peer_out() {
 }
 
 /// A selection, a seek and a pause by one peer reach the other, in both
-/// directions: the host's travel in its states, the client's as requests
-/// to the host.
+/// directions. The lab runs the same over links that lose packets.
 #[tokio::test(flavor = "multi_thread")]
 async fn playback_control_reaches_the_other_peer() {
     let net = Net::loopback().await;
-    let alice = net
-        .home()
-        .desktop("alice", &["ep1", "ep2"])
-        .await
-        .hosting()
-        .await;
-    let bob = net.home().desktop("bob", &["ep1", "ep2"]).await;
-    eventually("alice sees bob", || {
-        alice.ui.state().user_names() == ["alice", "bob"]
-    })
-    .await;
-
-    select(&alice, &["ep1", "ep2"], "ep1");
-    eventually("bob loads alice's selection", || {
-        bob.player.state().video == Some(Video::from("ep1"))
-    })
-    .await;
-    eventually("bob has alice's playlist", || {
-        bob.ui.state().playlist == Playlist::from_iter(["ep1", "ep2"])
-    })
-    .await;
-
-    alice.player.start();
-    eventually("bob plays", || !bob.player.state().paused).await;
-
-    // the room plays on from the seek, and the players here stand still:
-    // alice is put where the room is, at the seek or shortly after it
-    bob.player.seek(Duration::from_secs(300));
-    eventually("alice follows bob's seek", || {
-        let position = alice.player.state().position;
-        (Duration::from_secs(300)..Duration::from_secs(360)).contains(&position)
-    })
-    .await;
-
-    bob.player.pause();
-    eventually("alice pauses with bob", || alice.player.state().paused).await;
+    niketsu_testlab::playback_control_reaches_the_other_peer(&net.home(), &net.home()).await;
 }
 
 /// Alice hosts, bob and carol are her clients, each seeing all three.

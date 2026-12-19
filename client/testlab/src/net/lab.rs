@@ -226,6 +226,12 @@ impl Net {
     /// the machine cannot make the lab, it panics with one line that says
     /// why: a test of the lab never passes without having run.
     pub async fn lab() -> Self {
+        Self::lab_with_the_relay_over(Link::default()).await
+    }
+
+    /// Like [`Net::lab`], with the relay over `link` to every home: a
+    /// relay far away, as one on another continent.
+    pub async fn lab_with_the_relay_over(link: Link) -> Self {
         if let Some(why) = cannot() {
             panic!("{why}");
         }
@@ -236,13 +242,22 @@ impl Net {
         let internet = lab.add_router("internet").build().await.unwrap();
         let device = lab.add_device("relay").uplink(internet.id()).build();
         let device = device.await.unwrap();
+        if link != Link::default() {
+            let line = device.default_iface().unwrap();
+            let set = line.set_condition(link.condition(), LinkDirection::Both);
+            set.await
+                .unwrap_or_else(|error| panic!("the relay's link: {error:#}"));
+        }
         let ip = device.ip().unwrap();
         let start = move |_| async move {
             named("relay");
             Relay::start().at(ip)
         };
         let relay = device.spawn(start).unwrap().await.unwrap();
-        eprintln!("lab: the relay in the open at {}", relay.addr);
+        eprintln!(
+            "lab: the relay in the open at {}, its link {link}",
+            relay.addr
+        );
         let lab = Lab {
             lab,
             relay: device,

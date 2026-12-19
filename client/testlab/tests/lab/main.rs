@@ -9,7 +9,8 @@
 use std::time::Duration;
 
 use niketsu_testlab::{
-    Joiner, Link, Nat, Net, UNREACHABLE, all_see, two_peers_meet_in_a_room, within,
+    Joiner, Link, Nat, Net, UNREACHABLE, all_see, playback_control_reaches_the_other_peer,
+    two_peers_meet_in_a_room, within,
 };
 
 /// A client gives up on a direct connection to its host after 30 s (the
@@ -120,6 +121,47 @@ async fn a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_ab
     .await;
     assert_eq!(bob.ui.state().hosts(), None, "bob is shown a room");
     assert_eq!(alice.ui.state().user_names(), ["alice"]);
+}
+
+/// A room is joined and kept in step from a home whose line loses one
+/// packet in twenty and varies its delay, as a busy café's Wi-Fi does:
+/// QUIC sends again what was lost. Takes about 3 s.
+#[tokio::test]
+async fn a_room_is_joined_and_kept_in_step_over_a_line_that_loses_5_percent_and_jitters() {
+    let net = Net::lab().await;
+    let wifi = Link {
+        delay: Duration::from_millis(20),
+        jitter: Duration::from_millis(15),
+        loss: 5.0,
+        rate: None,
+    };
+    playback_control_reaches_the_other_peer(&net.home(), &net.home().over(wifi)).await;
+}
+
+/// The same over a line that loses one packet in five, either way. Takes
+/// about 5 s, some seconds more where a handshake loses its packets twice
+/// and waits to send them again.
+#[tokio::test]
+async fn a_room_is_joined_and_kept_in_step_over_a_line_that_loses_20_percent() {
+    let net = Net::lab().await;
+    let bad = Link {
+        loss: 20.0,
+        ..Link::default()
+    };
+    playback_control_reaches_the_other_peer(&net.home(), &net.home().over(bad)).await;
+}
+
+/// The same through a relay 150 ms away each way, as one on another
+/// continent, while the peers are near each other: the relay only
+/// introduces them. Takes about 4 s.
+#[tokio::test]
+async fn a_room_is_joined_and_kept_in_step_through_a_far_relay() {
+    let far = Link {
+        delay: Duration::from_millis(150),
+        ..Link::default()
+    };
+    let net = Net::lab_with_the_relay_over(far).await;
+    playback_control_reaches_the_other_peer(&net.home(), &net.home()).await;
 }
 
 /// What discovery in a local network needs of the lab: two devices of one

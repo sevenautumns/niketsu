@@ -135,6 +135,7 @@ test is in the last section.
 | N14 | A browser joins over a slow link that loses packets, as a phone's on a train | lab | `lab` a_browser_joins_over_a_slow_link_that_loses_packets |
 | N15 | Behind a symmetric NAT no direct connection to the host comes about: once the punch's 30 s are up the user is told so and is in no room, and the host never sees them | lab | `lab` a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about |
 | N16 | Two NATs in a row before each of two desktops: they meet in a room | lab | `lab` a_desktop_joins_a_desktops_room_across_two_nats_in_a_row_on_each_side |
+| N17 | A room is joined and kept in step, a selection, a seek and a pause both ways, over a line that loses 5 % and jitters or loses 20 %, and through a relay 150 ms away | lab | `lab` a_room_is_joined_and_kept_in_step_over_a_line_that_loses_5_percent_and_jitters, a_room_is_joined_and_kept_in_step_over_a_line_that_loses_20_percent, a_room_is_joined_and_kept_in_step_through_a_far_relay |
 
 The lab proves itself in two tests: `lab` homes_reach_the_relay_and_not_each_other
 (what joins two homes got through their NATs by itself) and
@@ -196,7 +197,6 @@ symmetric NAT gives each destination another port.
 
 | Id | Behaviour | The level that would prove it |
 |---|---|---|
-| G5 | Joining and staying in sync with 5% and 20% loss, jitter, a far relay | lab (N14 joins over one lossy link) |
 | G6 | A link cut for seconds and back: the session ends, niketsu waits, joins again, the room goes on | lab (the core's side is R14) |
 | G7 | A user who moves to another router | lab |
 | G8 | Two users in one home find each other by mDNS (every peer of the testlab is without mDNS) | lab |

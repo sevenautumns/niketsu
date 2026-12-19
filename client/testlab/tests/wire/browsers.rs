@@ -5,9 +5,11 @@
 use std::time::Duration;
 
 use niketsu_core::playlist::Video;
-use niketsu_testlab::{Net, Relay, UNREACHABLE, all_see, by_name, eventually, offers_to, within};
+use niketsu_testlab::{
+    Net, Relay, UNREACHABLE, all_see, by_name, eventually, offers_to, select, within,
+};
 
-use crate::scenarios::{Episode, everyone_shows_once, select};
+use crate::scenarios::{Episode, everyone_shows_once};
 
 /// A circuit nobody needs closes after 10 s by itself, one a peer closes
 /// at once.
