@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::convert::Infallible;
+use std::net::IpAddr;
 
 use anyhow::Result;
 use libp2p::core::Transport;
@@ -19,12 +20,20 @@ use crate::timing::IDLE_CONNECTION_TIMEOUT;
 
 pub(crate) const LISTEN_ON: &[&str] = &[];
 
-/// Encrypted, as a page that came over `https` may open no other one.
+/// Encrypted, as a page that came over `https` may open no other one. A
+/// relay on the page's own machine, which only a test has, has no
+/// certificate, and a browser lets a page reach that one unencrypted.
 pub(crate) fn relay_addr(relay: &Relay) -> Multiaddr {
+    let name = relay.name.as_str();
+    let here = name == "localhost" || name.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    let websocket = match here {
+        true => Protocol::Ws("/".into()),
+        false => Protocol::Wss("/".into()),
+    };
     Multiaddr::empty()
-        .with(Protocol::Dns(relay.name.as_str().into()))
+        .with(Protocol::Dns(name.into()))
         .with(Protocol::Tcp(relay.port))
-        .with(Protocol::Wss("/".into()))
+        .with(websocket)
 }
 
 pub(crate) fn swarm(

@@ -134,15 +134,22 @@ pub struct Relay {
 
 impl Relay {
     pub fn start() -> Self {
-        Self::answering_stun(true)
+        Self::started(true, 0)
     }
 
     /// A relay as an older one is, which tells no STUN server.
     pub fn without_stun() -> Self {
-        Self::answering_stun(false)
+        Self::started(false, 0)
     }
 
-    fn answering_stun(stun: bool) -> Self {
+    /// A relay that a page reaches with a WebSocket at `port`.
+    #[cfg_attr(test, expect(dead_code, reason = "for the example desk"))]
+    pub fn taking_websockets(port: u16) -> Self {
+        Self::started(true, port)
+    }
+
+    /// Without a `websocket_port`, at one that is free.
+    fn started(stun: bool, websocket_port: u16) -> Self {
         log();
         // a port of IPv4 and IPv6 alike, as Linux has it, which the relay
         // finds taken
@@ -166,7 +173,7 @@ impl Relay {
                 let config = niketsu_relay::config::Config {
                     port,
                     stun_port,
-                    websocket_port: 0,
+                    websocket_port,
                     ..Default::default()
                 };
                 let relay = niketsu_relay::relay::Relay::new(keypair.clone(), &config).ok()?;
