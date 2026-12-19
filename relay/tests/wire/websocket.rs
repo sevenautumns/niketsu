@@ -6,12 +6,20 @@ use libp2p::core::upgrade::Version;
 use libp2p::multiaddr::Protocol;
 use libp2p::request_response::{self, ProtocolSupport};
 use libp2p::swarm::SwarmEvent;
-use libp2p::{Multiaddr, StreamProtocol, Transport, noise, tcp, websocket, yamux};
+use libp2p::{Multiaddr, StreamProtocol, Transport, identify, noise, tcp, websocket, yamux};
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus};
 use niketsu_relay::config::Config;
 use niketsu_relay::relay::Relay;
 
 type Auth = request_response::cbor::Behaviour<AuthRequest, AuthResponse>;
+
+/// A peer that identifies, as every niketsu does: the relay answers only
+/// once a peer told it where it is.
+#[derive(libp2p::swarm::NetworkBehaviour)]
+struct Peer {
+    identify: identify::Behaviour,
+    auth: Auth,
+}
 
 /// A port of TCP that was free a moment ago.
 fn free_port() -> u16 {
@@ -45,11 +53,15 @@ async fn a_peer_over_a_websocket_is_let_into_a_room() {
                 .multiplex(yamux::Config::default()))
         })
         .unwrap()
-        .with_behaviour(|_| {
-            Auth::new(
+        .with_behaviour(|key| Peer {
+            identify: identify::Behaviour::new(identify::Config::new(
+                "/niketsu-identify/1".into(),
+                key.public(),
+            )),
+            auth: Auth::new(
                 [(StreamProtocol::new(AUTH_PROTOCOL), ProtocolSupport::Full)],
                 request_response::Config::default(),
-            )
+            ),
         })
         .unwrap()
         .build();
@@ -61,16 +73,17 @@ async fn a_peer_over_a_websocket_is_let_into_a_room() {
         room: "room".into(),
         password: "digest".into(),
     };
-    swarm.behaviour_mut().send_request(&id, request);
+    swarm.behaviour_mut().auth.send_request(&id, request);
     let response = loop {
         match swarm.select_next_some().await {
-            SwarmEvent::Behaviour(request_response::Event::Message {
+            SwarmEvent::Behaviour(PeerEvent::Auth(request_response::Event::Message {
                 message: request_response::Message::Response { response, .. },
                 ..
-            }) => break response,
-            SwarmEvent::Behaviour(request_response::Event::OutboundFailure { error, .. }) => {
-                panic!("{error}")
-            }
+            })) => break response,
+            SwarmEvent::Behaviour(PeerEvent::Auth(request_response::Event::OutboundFailure {
+                error,
+                ..
+            })) => panic!("{error}"),
             _ => {}
         }
     };

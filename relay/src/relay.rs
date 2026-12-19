@@ -12,7 +12,7 @@ use libp2p::core::multiaddr::Protocol;
 use libp2p::core::upgrade::Version;
 use libp2p::identity::Keypair;
 use libp2p::relay::RateLimiter;
-use libp2p::request_response::{self, ProtocolSupport};
+use libp2p::request_response::{self, ProtocolSupport, ResponseChannel};
 use libp2p::swarm::{NetworkBehaviour, SwarmEvent};
 use libp2p::{
     PeerId, StreamProtocol, Swarm, Transport, identify, noise, ping, relay, tcp, websocket, yamux,
@@ -193,6 +193,9 @@ fn through_server(addr: &Multiaddr) -> bool {
 pub struct Relay {
     swarm: Swarm<Behaviour>,
     rooms: Rooms,
+    /// Who asked for a room before the relay knew an address of its own, in
+    /// the order they asked.
+    waiting: Vec<(PeerId, AuthRequest, ResponseChannel<AuthResponse>)>,
     stun: Option<stun::Server>,
     circuits: Arc<AtomicUsize>,
 }
@@ -287,6 +290,7 @@ impl Relay {
         Ok(Self {
             swarm,
             rooms,
+            waiting: Vec::new(),
             stun,
             circuits: Arc::default(),
         })
@@ -346,7 +350,12 @@ impl Relay {
                     ..
                 })) => {
                     debug!(%observed_addr, "Added external address");
+                    // reaches the relay's behaviour at once, so the
+                    // reservations of those answered now carry it
                     self.swarm.add_external_address(observed_addr);
+                    for (peer, request, channel) in std::mem::take(&mut self.waiting) {
+                        self.answer(peer, request, channel);
+                    }
                 }
                 // A host is gone with its last connection; a peer may hold
                 // several, e.g. over TCP and QUIC.
@@ -377,10 +386,19 @@ impl Relay {
                     request_response::Message::Request {
                         request, channel, ..
                     } => {
-                        let response = self.rooms.answer(peer, request);
-                        let auth = &mut self.swarm.behaviour_mut().auth;
-                        if auth.send_response(channel, response).is_err() {
-                            debug!(%peer, "Peer left before its auth request was answered");
+                        // A host asks for its reservation once it is
+                        // answered, and refuses one without an address of
+                        // the relay's. The relay learns its address from a
+                        // peer's identify, which may come after the request:
+                        // until then it waits. A peer that never identifies
+                        // waits for another's, or until its request times
+                        // out; every niketsu identifies.
+                        if self.swarm.external_addresses().next().is_none() {
+                            debug!(%peer, "Auth request waits for an address of the relay's");
+                            self.waiting.retain(|(_, _, channel)| channel.is_open());
+                            self.waiting.push((peer, request, channel));
+                        } else {
+                            self.answer(peer, request, channel);
                         }
                     }
                     request_response::Message::Response { .. } => {
@@ -389,6 +407,24 @@ impl Relay {
                 },
                 _ => {}
             }
+        }
+    }
+
+    fn answer(
+        &mut self,
+        peer: PeerId,
+        request: AuthRequest,
+        channel: ResponseChannel<AuthResponse>,
+    ) {
+        // one who left, or gave up, opens no room
+        if !channel.is_open() {
+            debug!(%peer, "Peer left before its auth request was answered");
+            return;
+        }
+        let response = self.rooms.answer(peer, request);
+        let auth = &mut self.swarm.behaviour_mut().auth;
+        if auth.send_response(channel, response).is_err() {
+            debug!(%peer, "Peer left before its auth request was answered");
         }
     }
 }

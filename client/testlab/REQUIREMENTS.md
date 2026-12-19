@@ -46,6 +46,7 @@ test is in the last section.
 | J10 | A user in no room selects, plays and seeks on their own; nothing is published | dance, rule | `dance` a_core_in_no_room_selects_plays_and_seeks_locally; `core` heartbeat::a_core_in_no_room_publishes_nothing |
 | J11 | A user is shown the room they are in, and no host while in none | dance | `dance` a_user_is_shown_the_room_they_are_in, a_user_in_no_room_is_shown_no_host |
 | J12 | The password is kept by the platform's password store, not in the config file; one in the file moves there once | rule, script | `core` config::file::* (7); `smoke.sh` ("secret" not in config.toml) |
+| J13 | The first user at a relay that has just started hosts without being thrown out: the relay answers who asks for a room only once it knows an address of its own, which a host's reservation must carry | wire | `relay::wire` reservation::the_first_host_is_answered_once_the_relay_has_an_address_to_hand_out |
 
 ## R. The room's state: the host decides, everyone follows
 
