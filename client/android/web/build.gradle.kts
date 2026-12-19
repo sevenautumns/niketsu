@@ -20,7 +20,11 @@ kotlin {
         browser()
         binaries.executable()
     }
-    sourceSets.wasmJsMain.dependencies { implementation(project(":ui")) }
+    sourceSets.wasmJsMain.dependencies {
+        implementation(project(":ui"))
+        // what Esc and the browser's Back are handed to
+        implementation("org.jetbrains.compose.ui:ui-backhandler:1.9.3")
+    }
 }
 
 // Binaryen is the shell's: Kotlin fetches none

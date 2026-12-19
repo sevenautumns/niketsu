@@ -5,10 +5,12 @@
 
 package de.autumnal.niketsu.web
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.LocalBackGestureDispatcher
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.window.ComposeViewport
 import de.autumnal.niketsu.ui.Display
@@ -27,6 +29,9 @@ private fun fullScreen(on: Boolean): Unit = js(
         if (!on && document.fullscreenElement) document.exitFullscreen();
     }""",
 )
+
+private fun whenFullScreenLeft(left: () -> Unit): Unit =
+    js("document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) left() })")
 
 /**
  * Has the user pick a folder, whose videos come into the library under the
@@ -67,13 +72,31 @@ private class KeptLook(themes: List<Theme>) : Look {
     }
 }
 
-/** The window of a browser: nothing of it is turned, and it has no small one. Its full screen is the bars hidden. */
-private object Window : Display {
+/**
+ * The window of a browser: nothing of it is turned, and it has no small one.
+ * Its full screen is the bars hidden, and the browser leaving it, on Esc, is
+ * going [back] from the video alone.
+ */
+private class Window(back: () -> Unit) : Display {
+    private var hidden = false
+
+    init {
+        whenFullScreenLeft {
+            if (hidden) {
+                hidden = false
+                back()
+            }
+        }
+    }
+
     override val small = false
 
     override fun turn(sideways: Boolean) = Unit
 
-    override fun bars(shown: Boolean) = fullScreen(!shown)
+    override fun bars(shown: Boolean) {
+        hidden = !shown
+        fullScreen(!shown)
+    }
 
     override fun picture(place: Rect) = Unit
 
@@ -88,7 +111,11 @@ fun main() {
     val words = words()
     val look = KeptLook(words.themes)
     val player = Film(niketsu)
+    val back = Back()
+    val window = Window(back::back)
     ComposeViewport("screens") {
-        NiketsuTheme(words, look) { Niketsu(bound.shown, words, bound, player, Window, look) }
+        CompositionLocalProvider(LocalBackGestureDispatcher provides back) {
+            NiketsuTheme(words, look) { Niketsu(bound.shown, words, bound, player, window, look) }
+        }
     }
 }

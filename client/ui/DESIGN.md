@@ -540,6 +540,8 @@ says it once it has answered, not while it looks.
   drawn as well: a phone's font makes a coloured picture of `▶`.
 - Rows of a list are 40 high with text of 14, less than Material's 48: they
   lie together. A button that shows a glyph is 44.
+- In a page, Esc and the browser's Back go back where a phone's back does,
+  and the browser leaving its full screen leaves the video's.
 
 ### ratatui
 
