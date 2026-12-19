@@ -6,7 +6,7 @@
 
 use std::fmt;
 use std::future::Future;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -209,6 +209,7 @@ impl Lab {
             lab: self.clone(),
             nat: Nat::Home,
             link: Link::default(),
+            outer: None,
             built: Arc::default(),
         }
     }
@@ -266,6 +267,9 @@ pub(super) struct Place {
     lab: Arc<Lab>,
     nat: Nat,
     link: Link,
+    /// The home whose router this one's stands behind; the internet's
+    /// router if none.
+    outer: Option<Box<Place>>,
     built: Arc<Mutex<Option<Built>>>,
 }
 
@@ -293,11 +297,18 @@ impl Place {
         if let Some(nat) = self.nat.of_patchbay() {
             router = router.nat(nat);
         }
+        let mut within = String::new();
+        if let Some(outer) = &self.outer {
+            // the outer router first, which has to be there to stand in
+            let outer = Box::pin(outer.built()).await;
+            router = router.upstream(outer.router.id());
+            within = format!(" within {}", outer.name);
+        }
         let router = router.build().await;
         let router = router.unwrap_or_else(|error| panic!("{name}'s router: {error:#}"));
         let outside = router.uplink_ip().unwrap();
         let (nat, link) = (self.nat, self.link);
-        eprintln!("lab: {name} behind Nat::{nat:?} at {outside}, its link {link}");
+        eprintln!("lab: {name} behind Nat::{nat:?} at {outside}{within}, its link {link}");
         Built {
             name,
             router,
@@ -376,6 +387,16 @@ impl Home {
         self
     }
 
+    /// The same home, whose router stands in `outer`, behind its router:
+    /// two NATs in a row, as a flat's router behind the building's or a
+    /// phone carrier's.
+    pub fn within(mut self, outer: &Home) -> Self {
+        let outer = outer.in_lab("a home around another").clone();
+        let place = self.in_lab_mut("a home around another");
+        place.outer = Some(Box::new(outer));
+        self
+    }
+
     /// Cuts every device of the home off its router, as when a laptop
     /// drops off its Wi-Fi: its line goes down, and with it its routes.
     pub async fn cut(&self) {
@@ -414,6 +435,19 @@ impl Home {
             (Some(first), Some(second)) => first.port() == second.port(),
             _ => panic!("the relay did not hear the home"),
         }
+    }
+
+    /// Whether the relay sees what a device of this home sends come from
+    /// the address of `other`'s router: the last on its way out.
+    pub async fn is_seen_at_the_router_of(&self, other: &Home) -> bool {
+        let place = self.in_lab("an address");
+        let (listening, at) = socket_on(&place.lab.relay).await;
+        let (from, _) = socket_on(&place.device(0).await).await;
+        knock(&from, &[at]).await;
+        let seen = heard(&listening).await;
+        let seen = seen.unwrap_or_else(|| panic!("the relay did not hear the home"));
+        let router = other.in_lab("an address").built().await.router.uplink_ip();
+        seen.ip() == IpAddr::from(router.unwrap())
     }
 
     /// Whether what a device of this home sends to a device of `other`, at

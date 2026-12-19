@@ -49,7 +49,30 @@ async fn homes_reach_the_relay_and_not_each_other() {
 #[tokio::test]
 async fn a_desktop_joins_a_desktops_room_across_two_home_nats() {
     let net = Net::lab().await;
-    two_peers_meet_in_a_room(&net, Joiner::Desktop).await;
+    two_peers_meet_in_a_room(&net.home(), &net.home(), Joiner::Desktop).await;
+}
+
+/// Two NATs in a row before each of them, as a flat's router behind the
+/// building's or a phone carrier's: each peer is seen from outside at the
+/// outer router's address, at one port, and a hole punched there goes
+/// through both. Takes about 2 s.
+#[tokio::test]
+async fn a_desktop_joins_a_desktops_room_across_two_nats_in_a_row_on_each_side() {
+    let net = Net::lab().await;
+    let (alices_building, bobs_building) = (net.home(), net.home());
+    let alices = net.home().within(&alices_building);
+    let bobs = net.home().within(&bobs_building);
+    for (home, building) in [(&alices, &alices_building), (&bobs, &bobs_building)] {
+        assert!(
+            home.is_seen_at_the_router_of(building).await,
+            "a home within another is seen at the outer router's address"
+        );
+        assert!(
+            home.is_seen_at_one_port().await,
+            "two home routers in a row give one port for every destination"
+        );
+    }
+    two_peers_meet_in_a_room(&alices, &bobs, Joiner::Desktop).await;
 }
 
 /// The bug loopback hid (`57260c0`): the desktop that answers sent no
@@ -57,7 +80,7 @@ async fn a_desktop_joins_a_desktops_room_across_two_home_nats() {
 #[tokio::test]
 async fn a_browser_joins_a_desktops_room_across_two_home_nats() {
     let net = Net::lab().await;
-    two_peers_meet_in_a_room(&net, Joiner::Browser).await;
+    two_peers_meet_in_a_room(&net.home(), &net.home(), Joiner::Browser).await;
 }
 
 #[tokio::test]

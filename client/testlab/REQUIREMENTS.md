@@ -20,7 +20,7 @@ rule through a second door is not written.
 | *script* | a real browser, the JVM, a phone: a script that `CLAUDE.md` names, with when it is due | the script |
 
 A scenario that is to run on loopback and in the lab is a function of
-`client/testlab/src/scenario.rs` that takes a `&Net`.
+`client/testlab/src/scenario.rs` that takes the homes its peers stand in.
 
 **Proven by** names the test binary and the test, module paths cut to what
 tells them apart. Binaries: `core` (niketsu-core's unit tests), `dance`,
@@ -134,6 +134,7 @@ test is in the last section.
 | N13 | A browser joins a desktop's room across two home NATs: STUN's address, ICE through both | lab | `lab` a_browser_joins_a_desktops_room_across_two_home_nats |
 | N14 | A browser joins over a slow link that loses packets, as a phone's on a train | lab | `lab` a_browser_joins_over_a_slow_link_that_loses_packets |
 | N15 | Behind a symmetric NAT no direct connection to the host comes about: once the punch's 30 s are up the user is told so and is in no room, and the host never sees them | lab | `lab` a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about |
+| N16 | Two NATs in a row before each of two desktops: they meet in a room | lab | `lab` a_desktop_joins_a_desktops_room_across_two_nats_in_a_row_on_each_side |
 
 The lab proves itself in two tests: `lab` homes_reach_the_relay_and_not_each_other
 (what joins two homes got through their NATs by itself) and
@@ -195,7 +196,6 @@ symmetric NAT gives each destination another port.
 
 | Id | Behaviour | The level that would prove it |
 |---|---|---|
-| G4 | Two NATs in a row, before the guest or the host | lab |
 | G5 | Joining and staying in sync with 5% and 20% loss, jitter, a far relay | lab (N14 joins over one lossy link) |
 | G6 | A link cut for seconds and back: the session ends, niketsu waits, joins again, the room goes on | lab (the core's side is R14) |
 | G7 | A user who moves to another router | lab |

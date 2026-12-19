@@ -28,7 +28,7 @@ pub(crate) fn select(peer: &Peer, videos: &[&str], video: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn two_peers_meet_in_a_room() {
     let net = Net::loopback().await;
-    niketsu_testlab::two_peers_meet_in_a_room(&net, Joiner::Desktop).await;
+    niketsu_testlab::two_peers_meet_in_a_room(&net.home(), &net.home(), Joiner::Desktop).await;
 }
 
 /// Between two NATs a hole punch only gets through to the port the relay saw
