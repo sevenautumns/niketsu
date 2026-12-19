@@ -312,7 +312,6 @@ class ScreensTest {
     fun `the speed is the room's, the tracks are the user's`() {
         val player = StillPlayer(loaded = true)
         screens(player) {
-            touchPicture()
             press(words.playback)
             onNodeWithText("1.5×").performClick()
             assertEquals(1.5, player.now?.speed)
@@ -323,7 +322,17 @@ class ScreensTest {
             onNodeWithText("English").assertIsSelected()
             val chosen = player.tracks().filter { it.chosen }.map { it.name }
             assertEquals(listOf("English"), chosen)
+            // the button that opened them closes them
+            press(words.playback)
+            onNodeWithText(words.message.placeholder).assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun `where the video is alone its options open from the picture`() = screens(window = Sideways) {
+        touchPicture()
+        press(words.playback)
+        onNodeWithText(words.speed).assertIsDisplayed()
     }
 
     @Test
@@ -480,7 +489,6 @@ class ScreensTest {
 
     @Test
     fun `the playing video is shared where the user has it, and that can always be stopped`() = screens {
-        touchPicture()
         press(words.playback)
         val share = onNodeWithText(words.shareVideo)
         share.assertIsNotEnabled()
@@ -497,7 +505,6 @@ class ScreensTest {
     fun `what a page cannot do is offered nowhere`() {
         shown.value = inPage
         screens(StillPlayer(loaded = true, tracks = false)) {
-            touchPicture()
             press(words.playback)
             onNodeWithText(words.speed).assertIsDisplayed()
             gone(words.shareVideo)

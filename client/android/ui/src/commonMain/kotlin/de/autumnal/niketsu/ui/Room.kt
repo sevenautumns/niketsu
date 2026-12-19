@@ -80,6 +80,8 @@ internal fun Room(
     val first = if (wide) Pane.Playlist else Pane.Chat
     val lies = if (pane == Pane.Chat) first else pane
     BackHandler(lies != first) { show(Pane.Chat) }
+    // the same button opens the options of the playback and closes them
+    val playback = { show(if (pane == Pane.Playback) Pane.Chat else Pane.Playback) }
     val below = @Composable { modifier: Modifier, opened: Pane ->
         when (opened) {
             Pane.Chat -> Chat(shown.chat, words, asks, modifier)
@@ -108,7 +110,6 @@ internal fun Room(
                 Column(Modifier.weight(if (wide) Size.VIDEO_SIDE else 1f)) {
                     if (shown.playing != null) {
                         val placed = Modifier.onGloballyPositioned { display.picture(it.boundsInWindow()) }
-                        val playback = { show(if (pane == Pane.Playback) Pane.Chat else Pane.Playback) }
                         // alone and not filled by the user: the window is low, and the menu is reached from here
                         val menuHere = menu.takeIf { alone && !filled }
                         Video(shown, words, asks, player, alone, display.small, fill, playback, menuHere, size.then(placed))
@@ -116,7 +117,9 @@ internal fun Room(
                     if (!alone) {
                         if (!typing) {
                             NowPlaying(shown.playing) { Tabs(words, chat = !wide, lies, show) }
-                            RoomRow(shown, words, asks) { if (shown.inRoom) show(Pane.Users) else joinRoom() }
+                            RoomRow(shown, words, asks, playback.takeIf { shown.playing != null }) {
+                                if (shown.inRoom) show(Pane.Users) else joinRoom()
+                            }
                         }
                         below(Modifier.weight(1f), lies)
                     }
@@ -181,9 +184,12 @@ private fun Tabs(words: Words, chat: Boolean, chosen: Pane, choose: (Pane) -> Un
         }
     }
 
-/** The room, who it waits for, and whether the user is ready. */
+/**
+ * The room, who it waits for, and whether the user is ready; before that the
+ * way to the options of the [playback], while a video plays.
+ */
 @Composable
-private fun RoomRow(shown: Shown, words: Words, asks: Asks, open: () -> Unit) = Column {
+private fun RoomRow(shown: Shown, words: Words, asks: Asks, playback: (() -> Unit)?, open: () -> Unit) = Column {
     Row(
         Modifier.padding(end = Size.M),
         Arrangement.spacedBy(Size.M),
@@ -205,6 +211,7 @@ private fun RoomRow(shown: Shown, words: Words, asks: Asks, open: () -> Unit) = 
             val note = if (shown.inRoom) shown.roomNote else shown.roomFailure
             note?.let { Toned(it, style = MaterialTheme.typography.labelMedium, lines = 3) }
         }
+        playback?.let { GlyphButton(Glyphs.Tune, words.playback, it) }
         ReadySwitch(shown.ready, words, asks)
     }
     HorizontalDivider()

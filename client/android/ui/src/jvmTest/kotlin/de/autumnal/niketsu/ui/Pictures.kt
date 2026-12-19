@@ -47,7 +47,8 @@ class Pictures {
             draw("playlist-picked", inRoom, listOf(playlist, null, Offset(300f, 800f), Offset(300f, 960f)))
             draw("users", inRoom, listOf(users))
             draw("controls", inRoom, listOf(picture))
-            draw("playback", inRoom, listOf(picture, Offset(676f, 132f)))
+            // beside Ready
+            draw("playback", inRoom, listOf(Offset(458f, 625f)))
             draw("stream", inRoom, loaded = false)
             draw("no-room", keptOut)
             draw("joining", joins)

@@ -494,7 +494,10 @@ says it once it has answered, not while it looks.
   not the normal one.
 - The options of the playback are in two parts, what is "For the whole room"
   and what is "Only for you", the tracks, which are not there where the
-  player tells of none, as a page's does not.
+  player tells of none, as a page's does not. They lie below the video, and
+  their button is in the room's row, before Ready, while a video plays: it
+  opens them and closes them again, and no glyph is marked meanwhile. Where
+  the video is alone the button is on the picture, and they lie beside it.
 - **Full screen is the video alone.** A phone held sideways shows that, and
   the button turns the screen for it. A window that is too low for more (a
   phone held sideways, a short browser window, an app beside another) shows

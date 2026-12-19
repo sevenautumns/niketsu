@@ -176,7 +176,8 @@ private fun BoxScope.Controls(
             if (playing.speed != 1.0 && speed != null) {
                 Toned(Said(speed.name, Tone.Accent), style = MaterialTheme.typography.labelLarge)
             }
-            GlyphButton(Glyphs.Tune, words.playback, openPlayback)
+            // with things around the video, the room's row has it
+            if (alone) GlyphButton(Glyphs.Tune, words.playback, openPlayback)
         }
         menu?.let { GlyphButton(Glyphs.More, words.menu, it) }
     }
