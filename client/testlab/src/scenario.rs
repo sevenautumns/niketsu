@@ -4,6 +4,9 @@
 
 use crate::{Net, Peer, eventually};
 
+/// What a client is told that reaches no host directly.
+pub const UNREACHABLE: &str = "Could not establish a direct connection to the host";
+
 /// Each of `peers` sees the users of `names`, and the first as their host.
 pub async fn all_see(peers: &[&Peer], names: &[&str]) {
     for peer in peers {

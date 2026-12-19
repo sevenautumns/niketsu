@@ -400,6 +400,22 @@ impl Home {
         reaches(&from, &lab.relay, lab.relay.ip().unwrap()).await
     }
 
+    /// Whether what one socket of a device of this home sends to two
+    /// ports of the relay leaves its router from one port: a hole is punched
+    /// to the port the relay saw only then.
+    pub async fn is_seen_at_one_port(&self) -> bool {
+        let place = self.in_lab("a port");
+        let relay = &place.lab.relay;
+        let (first, at_first) = socket_on(relay).await;
+        let (second, at_second) = socket_on(relay).await;
+        let (from, _) = socket_on(&place.device(0).await).await;
+        knock(&from, &[at_first, at_second]).await;
+        match (heard(&first).await, heard(&second).await) {
+            (Some(first), Some(second)) => first.port() == second.port(),
+            _ => panic!("the relay did not hear the home"),
+        }
+    }
+
     /// Whether what a device of this home sends to a device of `other`, at
     /// that device's own address, reaches it.
     pub async fn reaches(&self, other: &Home) -> bool {
@@ -472,22 +488,36 @@ fn on_loopback(asked: &str) -> ! {
 /// Whether a datagram that `from` sends to `at` arrives at a socket of
 /// `to`, on the port that socket has.
 async fn reaches(from: &Device, to: &Device, at: Ipv4Addr) -> bool {
+    let (listening, own) = socket_on(to).await;
+    let (socket, _) = socket_on(from).await;
+    knock(&socket, &[SocketAddr::from((at, own.port()))]).await;
+    heard(&listening).await.is_some()
+}
+
+/// A socket in `device`'s network, and where it is at its device's own
+/// address. It is used from any thread: it stays in that network.
+async fn socket_on(device: &Device) -> (UdpSocket, SocketAddr) {
     let bind = |_| async { UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap() };
-    let listening = to.spawn(bind).unwrap().await.unwrap();
-    let port = listening.local_addr().unwrap().port();
-    let knock = move |_| async move {
-        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap();
+    let socket = device.spawn(bind).unwrap().await.unwrap();
+    let port = socket.local_addr().unwrap().port();
+    (socket, SocketAddr::from((device.ip().unwrap(), port)))
+}
+
+/// Sends a few datagrams from `socket` to each of `to`.
+async fn knock(socket: &UdpSocket, to: &[SocketAddr]) {
+    for to in to {
         for _ in 0..3 {
             // refused where there is no way at all
-            socket
-                .send_to(b"knock", SocketAddr::from((at, port)))
-                .await
-                .ok();
+            socket.send_to(b"knock", to).await.ok();
         }
-    };
-    from.spawn(knock).unwrap().await.unwrap();
+    }
+}
+
+/// Where the first datagram that `socket` heard came from, if one came.
+async fn heard(socket: &UdpSocket) -> Option<SocketAddr> {
     let mut buf = [0; 16];
-    timeout(ARRIVES, listening.recv_from(&mut buf))
-        .await
-        .is_ok()
+    match timeout(ARRIVES, socket.recv_from(&mut buf)).await {
+        Ok(Ok((_, from))) => Some(from),
+        _ => None,
+    }
 }

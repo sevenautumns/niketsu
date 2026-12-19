@@ -6,7 +6,16 @@
 
 #![cfg(target_os = "linux")]
 
-use niketsu_testlab::{Joiner, Link, Nat, Net, all_see, two_peers_meet_in_a_room};
+use std::time::Duration;
+
+use niketsu_testlab::{
+    Joiner, Link, Nat, Net, UNREACHABLE, all_see, two_peers_meet_in_a_room, within,
+};
+
+/// A client gives up on a direct connection to its host after 30 s (the
+/// communicator's `DIRECT_CONNECT_TIMEOUT`) and tells its user half a
+/// second later, as its next attempt begins.
+const PUNCH_GIVEN_UP: Duration = Duration::from_secs(40);
 
 /// Before the test runner starts its threads: a user namespace is entered
 /// by a process of one thread only.
@@ -58,6 +67,36 @@ async fn a_browser_joins_over_a_slow_link_that_loses_packets() {
     let bobs = net.home().over(Link::phone_on_a_train());
     let bob = bobs.browser("bob", vec![]).await;
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
+}
+
+/// Behind a symmetric NAT, as a company's or a phone carrier's, each
+/// destination sees another port, so a hole punched to where the relay saw
+/// bob leads nowhere, and his punch to alice comes from a port her router
+/// was not sent to. Bob never gets a direct connection to alice, the host:
+/// once the punch's time is up he is told so and is in no room, and alice
+/// never sees him. Takes 32 s.
+#[tokio::test]
+async fn a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about() {
+    let net = Net::lab().await;
+    let (alices, bobs) = (net.home(), net.home().behind(Nat::Symmetric));
+    assert!(
+        alices.is_seen_at_one_port().await,
+        "a home's router gives one port for every destination"
+    );
+    assert!(
+        !bobs.is_seen_at_one_port().await,
+        "a symmetric NAT gives one port for every destination"
+    );
+    let alice = alices.desktop("alice", &[]).await.hosting().await;
+    let bob = bobs.desktop("bob", &[]).await;
+    within(
+        PUNCH_GIVEN_UP,
+        "bob is told that no direct connection came about",
+        || bob.ui.state().told(UNREACHABLE),
+    )
+    .await;
+    assert_eq!(bob.ui.state().hosts(), None, "bob is shown a room");
+    assert_eq!(alice.ui.state().user_names(), ["alice"]);
 }
 
 /// What discovery in a local network needs of the lab: two devices of one

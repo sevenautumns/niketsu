@@ -133,10 +133,13 @@ test is in the last section.
 | N12 | Two desktops, each behind a home NAT, meet in a room | lab | `lab` a_desktop_joins_a_desktops_room_across_two_home_nats |
 | N13 | A browser joins a desktop's room across two home NATs: STUN's address, ICE through both | lab | `lab` a_browser_joins_a_desktops_room_across_two_home_nats |
 | N14 | A browser joins over a slow link that loses packets, as a phone's on a train | lab | `lab` a_browser_joins_over_a_slow_link_that_loses_packets |
+| N15 | Behind a symmetric NAT no direct connection to the host comes about: once the punch's 30 s are up the user is told so and is in no room, and the host never sees them | lab | `lab` a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about |
 
 The lab proves itself in two tests: `lab` homes_reach_the_relay_and_not_each_other
 (what joins two homes got through their NATs by itself) and
-multicast_crosses_a_home (what discovery in a local network needs).
+multicast_crosses_a_home (what discovery in a local network needs). A
+scenario that relies on more of it shows that first, such as that a
+symmetric NAT gives each destination another port.
 
 ## B. A browser in the room
 
@@ -192,7 +195,6 @@ multicast_crosses_a_home (what discovery in a local network needs).
 
 | Id | Behaviour | The level that would prove it |
 |---|---|---|
-| G3 | Behind a symmetric NAT the user is told that no direct connection came about | lab |
 | G4 | Two NATs in a row, before the guest or the host | lab |
 | G5 | Joining and staying in sync with 5% and 20% loss, jitter, a far relay | lab (N14 joins over one lossy link) |
 | G6 | A link cut for seconds and back: the session ends, niketsu waits, joins again, the room goes on | lab (the core's side is R14) |

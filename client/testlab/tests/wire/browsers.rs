@@ -5,21 +5,13 @@
 use std::time::Duration;
 
 use niketsu_core::playlist::Video;
-use niketsu_testlab::{Net, Peer, Relay, all_see, by_name, eventually, offers_to, within};
+use niketsu_testlab::{Net, Relay, UNREACHABLE, all_see, by_name, eventually, offers_to, within};
 
 use crate::scenarios::{Episode, everyone_shows_once, select};
 
 /// A circuit nobody needs closes after 10 s by itself, one a peer closes
 /// at once.
 const CLOSED_AT_ONCE: Duration = Duration::from_secs(5);
-
-/// What a client is told that reaches no host.
-const UNREACHABLE: &str = "Could not establish a direct connection to the host";
-
-/// Whether `peer` was told `what`.
-fn told(peer: &Peer, what: &str) -> bool {
-    peer.ui.state().messages.iter().any(|m| m == what)
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_browser_joins_a_desktops_room_and_no_circuit_stays() {
@@ -172,5 +164,8 @@ async fn a_browser_is_told_at_once_that_it_cannot_reach_the_host() {
     let alice = net.home().misleading_host().await;
     let bob = net.home().browser("bob", vec![]).await;
     eventually("bob offers", || alice.offers() == 1).await;
-    within(CLOSED_AT_ONCE, "bob is told", || told(&bob, UNREACHABLE)).await;
+    within(CLOSED_AT_ONCE, "bob is told", || {
+        bob.ui.state().told(UNREACHABLE)
+    })
+    .await;
 }

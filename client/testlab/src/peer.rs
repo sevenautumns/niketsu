@@ -239,6 +239,12 @@ impl Shown {
         }
     }
 
+    /// Whether `line` is in the chat, as niketsu tells its user what
+    /// became of the room.
+    pub fn told(&self, line: &str) -> bool {
+        self.messages.iter().any(|m| m == line)
+    }
+
     /// The names of the users shown as the room's host.
     pub fn host_names(&self) -> Vec<String> {
         let hosts = self.users.iter().filter(|u| u.hosts);
