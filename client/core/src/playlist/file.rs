@@ -17,6 +17,13 @@ pub(crate) const STAMP: &str = "%Y-%m-%d_%H%M%S";
 
 pub(crate) const EXTENSION: &str = "yaml";
 
+/// What a run names the playlists it saves, one for each room: when it
+/// saved the first. A storage without files names them so as well, and
+/// [`NamedPlaylist::title`] reads it.
+pub fn run_name() -> String {
+    format!("{}.{EXTENSION}", chrono::Local::now().format(STAMP))
+}
+
 /// The saved playlists of every room.
 #[derive(Default, Debug, Clone)]
 pub struct PlaylistBrowser {

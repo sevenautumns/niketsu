@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use anyhow::Result;
-use chrono::Local;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use serde::de::DeserializeOwned;
@@ -15,7 +14,7 @@ use tracing::{error, warn};
 
 use super::Storage;
 use crate::config::{Config, PasswordStore};
-use crate::playlist::file::{EXTENSION, NamedPlaylist, PlaylistBrowser, STAMP};
+use crate::playlist::file::{EXTENSION, NamedPlaylist, PlaylistBrowser, run_name};
 use crate::playlist::handler::PlaylistHandler;
 use crate::room::RoomName;
 
@@ -65,11 +64,8 @@ impl Storage for Files {
             Ok(playlist) => playlist,
             Err(error) => return error!(%error, "failed to serialize the playlist"),
         };
-        let run = || Local::now().format(STAMP).to_string();
         let folder = self.playlists.join(room.as_str());
-        let file = folder
-            .join(self.run.get_or_init(run))
-            .with_extension(EXTENSION);
+        let file = folder.join(self.run.get_or_init(run_name));
         n0_future::task::spawn(async move {
             let _permit = WRITING.acquire().await;
             if let Err(error) = tokio::fs::create_dir_all(folder).await {

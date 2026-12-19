@@ -1328,6 +1328,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "console_error_panic_hook"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a06aeb73f470f66dcdbf7223caeebb85984942f22f1adb2a088cf9668146bbbc"
+dependencies = [
+ "cfg-if",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5061,12 +5071,14 @@ version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "console_error_panic_hook",
  "jni",
  "js-sys",
  "n0-future",
  "ndk-context",
  "niketsu",
  "niketsu-mpv",
+ "send_wrapper 0.6.0",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -5076,6 +5088,7 @@ dependencies = [
  "uniffi",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

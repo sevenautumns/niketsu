@@ -43,7 +43,6 @@ mod logcat;
 mod native;
 #[cfg(uniffi)]
 mod passwords;
-#[cfg(uniffi)]
 mod player;
 #[cfg(uniffi)]
 mod screen;
@@ -99,6 +98,9 @@ pub struct Niketsu {
     /// What only an app has.
     #[cfg(uniffi)]
     native: native::Running,
+    /// What only a page has.
+    #[cfg(target_arch = "wasm32")]
+    page: web::Page,
     ui: UiModel,
 }
 

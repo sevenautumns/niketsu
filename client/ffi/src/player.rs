@@ -19,7 +19,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 /// to be, on a thread of its own and one call after the other; a player that
 /// lives on the main thread passes the call on there and answers from what
 /// it last knew. No call may throw.
-#[uniffi::export(with_foreign)]
+#[cfg_attr(uniffi, uniffi::export(with_foreign))]
 pub trait Player: Send + Sync {
     /// Called once, before anything else: where to tell what the player's
     /// user did in it, and what became of a load. What niketsu itself asked
@@ -41,7 +41,11 @@ pub trait Player: Send + Sync {
 }
 
 /// What a player plays a video from.
-#[derive(uniffi::Enum)]
+#[cfg_attr(uniffi, derive(uniffi::Enum))]
+#[cfg_attr(
+    not(uniffi),
+    expect(dead_code, reason = "a page plays no file and no stream")
+)]
 pub enum Source {
     /// A file, by its path.
     File { path: String },
@@ -52,7 +56,8 @@ pub enum Source {
 }
 
 /// Why a stream gave no bytes.
-#[derive(Debug, thiserror::Error, uniffi::Error)]
+#[derive(Debug, thiserror::Error)]
+#[cfg_attr(uniffi, derive(uniffi::Error))]
 pub enum StreamError {
     #[error("the read was cancelled")]
     Cancelled,
@@ -62,14 +67,16 @@ pub enum StreamError {
 }
 
 /// A file another user shares, read over the network.
-#[derive(uniffi::Object)]
+#[cfg_attr(uniffi, derive(uniffi::Object))]
+#[cfg_attr(not(uniffi), expect(dead_code, reason = "a page streams nothing"))]
 pub struct Stream {
     size: u64,
     reader: Mutex<Reader>,
     cancel: Arc<Cancel>,
 }
 
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
+#[cfg_attr(not(uniffi), expect(dead_code, reason = "a page streams nothing"))]
 impl Stream {
     /// How many bytes the file has.
     pub fn size(&self) -> u64 {
@@ -101,7 +108,7 @@ impl Stream {
 
 /// Where a player tells what happened in it. What it tells of a video it no
 /// longer holds is its own to leave out.
-#[derive(uniffi::Object)]
+#[cfg_attr(uniffi, derive(uniffi::Object))]
 pub struct PlayerReports(UnboundedSender<MediaPlayerEvent>);
 
 impl PlayerReports {
@@ -111,7 +118,7 @@ impl PlayerReports {
     }
 }
 
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 impl PlayerReports {
     /// The user paused.
     pub fn paused(&self) {
@@ -124,6 +131,7 @@ impl PlayerReports {
     }
 
     /// The player waits for more to play, and the room is to wait with it.
+    #[cfg_attr(not(uniffi), expect(dead_code, reason = "a page does not tell it yet"))]
     pub fn buffering(&self) {
         self.tell(PlayerCachePause);
     }
