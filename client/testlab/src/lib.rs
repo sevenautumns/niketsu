@@ -40,10 +40,30 @@ pub use wait::{eventually, within};
 /// With `to_stderr`, as in the lab, every peer of the scenario logs to
 /// stderr what niketsu says at INFO, which the test runner shows for a
 /// failing scenario: enough to read where it stopped. With `TESTLAB_LOG`
-/// set, on either network, it logs everything, libp2p's swarm too. The
-/// first call decides, for the whole process.
+/// set, on either network, it logs everything, libp2p's swarm too. With
+/// `TESTLAB_LOG=late` everything is kept in memory and written only when
+/// the scenario fails: a failure that comes of how peers happen to be timed
+/// may not come while each line is written as it is logged. The first call
+/// decides, for the whole process.
 fn log(to_stderr: bool) {
-    let everything = std::env::var_os("TESTLAB_LOG").is_some();
+    let asked = std::env::var_os("TESTLAB_LOG");
+    let late = asked.as_deref().is_some_and(|asked| asked == "late");
+    let everything = asked.is_some() && !late;
+    let kept = late.then(|| {
+        let before = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |panic| {
+            let kept = std::mem::take(&mut *KEPT.lock().unwrap());
+            std::io::Write::write_all(&mut std::io::stderr(), &kept).ok();
+            before(panic);
+        }));
+        let filter = Targets::new()
+            .with_target("niketsu", Level::DEBUG)
+            .with_target("libp2p_swarm", Level::DEBUG);
+        tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(|| Kept)
+            .with_filter(filter)
+    });
     let stderr = (to_stderr || everything).then(|| {
         let filter = match everything {
             true => Targets::new()
@@ -59,9 +79,26 @@ fn log(to_stderr: bool) {
     let offers = Offers.with_filter(Targets::new().with_target(MEET, Level::INFO));
     tracing_subscriber::registry()
         .with(stderr)
+        .with(kept)
         .with(offers)
         .try_init()
         .ok();
+}
+
+/// What was logged and is written only if the scenario fails.
+static KEPT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+struct Kept;
+
+impl std::io::Write for Kept {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        KEPT.lock().unwrap().extend_from_slice(line);
+        Ok(line.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 thread_local! {
