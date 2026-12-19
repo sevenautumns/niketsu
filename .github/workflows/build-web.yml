@@ -39,9 +39,10 @@ jobs:
           cmd-format: nix develop .#web -c {0}
           # build outputs refer to nix store paths, which change with the flake
           key: ${{ hashFiles('flake.nix', 'flake.lock') }}
-      - name: Check the library for a browser
-        run: $WEB cargo check -p niketsu --target wasm32-unknown-unknown --no-default-features
-      # the page and its zip: niketsu's own WebAssembly, the screens of the app and the fonts
+      # the page and its zip: niketsu's own WebAssembly, the screens of the app
+      # and the fonts. Its build of niketsu-ffi for wasm32 builds the library
+      # with its default features off, as `cargo check -p niketsu --target
+      # wasm32-unknown-unknown --no-default-features` would check it
       - name: Build the page
         run: $WEB gradle -p client/android --console=plain :web:zip
       - uses: actions/upload-artifact@v7
