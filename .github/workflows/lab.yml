@@ -1,0 +1,65 @@
+name: Lab Action
+
+# The testlab's lab (client/testlab/tests/lab): peers in homes behind routers
+# with the kernel's NAT, in Linux network namespaces. For a change of how
+# peers reach each other.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/lab.yml'
+      - '.config/nextest.toml'
+      - 'client/communicator/**'
+      - 'client/core/**'
+      - 'client/niketsu/**'
+      - 'client/testlab/**'
+      - 'client/webrtc/**'
+      - 'relay/**'
+      - 'protocol/**'
+      - 'Cargo.*'
+      - 'flake.*'
+  workflow_call:
+
+jobs:
+  lab:
+    name: Check the Lab
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    # the lab takes under two minutes; a scenario that never ends should not
+    # hold a runner for six hours
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: cachix/cachix-action@v17
+        with:
+          name: niketsu
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cmd-format: nix develop -c {0}
+          cache-on-failure: true
+          # build outputs refer to nix store paths, which change with the flake
+          key: ${{ hashFiles('flake.nix', 'flake.lock') }}
+      # Ubuntu 24.04 lets no unprivileged user make a user namespace, through
+      # AppArmor; the lab makes its network in one
+      - name: Let a user make namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Loaded here, as root: inside a user namespace the kernel may refuse to
+      # load a module. Not known yet: whether this runner's kernel has
+      # sch_netem, which Ubuntu ships in linux-modules-extra-$(uname -r), not
+      # always installed. If not, this step fails and says so; the lab never
+      # passes without having run.
+      - name: Load the kernel's modules for the lab
+        run: |
+          if ! sudo modprobe -a bridge veth sch_netem sch_tbf nf_tables; then
+            echo "::error::the kernel $(uname -r) cannot load what the lab needs (bridge, veth, sch_netem, sch_tbf, nf_tables); sch_netem may be only in linux-modules-extra-$(uname -r)"
+            exit 1
+          fi
+      # one test at a time; what failed is said again at the end, with each
+      # peer's log (nextest's profile `lab`)
+      - name: Run the lab
+        run: nix develop --fallback --command client/testlab/lab.sh

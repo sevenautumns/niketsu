@@ -39,6 +39,13 @@ jobs:
     uses: ./.github/workflows/build-relay.yml
     secrets: inherit
 
+  # not among what the nightly waits for, until the lab has run on GitHub's
+  # runner often enough to be known
+  lab:
+    name: Lab
+    uses: ./.github/workflows/lab.yml
+    secrets: inherit
+
   publish:
     name: Publish nightly
     needs: [check, client, android, web, relay]
