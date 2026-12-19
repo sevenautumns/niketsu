@@ -384,6 +384,12 @@ async function walk() {
     await ask('browsingContext.traverseHistory', { context, delta: -1 });
   }, inRoom);
 
+  // the page keeps no folder: the playlist lies below the film of a wide window, with its way to more videos
+  await step('a library without folders says so where videos are added', () => click(words.addToPlaylist),
+    () => seen(words.noFolders));
+  await shot('no-folders');
+  await step('and Esc leads back to the room', () => type(Key.escape), inRoom);
+
   await step('a folder picked by the dialog is in the library', async () => {
     await click(words.menu);
     await click(words.libraryFolders);
@@ -462,6 +468,18 @@ async function walk() {
   await resize(390, 780);
   await sleep(1000);
   await shot('narrow-390x780');
+  await step('the glyphs in the row of the film choose what lies below it', async () => {
+    await click(words.playlist);
+    await until('the playlist lies below the film', () => seen(words.searchPlaylist));
+    await shot('narrow-playlist');
+    await click(words.chat);
+  }, inRoom);
+  await step('the button beside Ready opens the options of the playback, and closes them', async () => {
+    await click(words.playback);
+    await until('the options lie below the film', () => seen(words.speed));
+    await shot('narrow-playback');
+    await click(words.playback);
+  }, async () => !(await seen(words.speed)) && await inRoom());
   await resize(1280, 800);
   await sleep(1000);
   await shot('wide-1280x800');
