@@ -343,7 +343,7 @@ async function walk() {
   await until('the film offers no window of its own', () => page('film.disablePictureInPicture'));
   const fonts = fs.existsSync(path.join(build, 'page', 'fonts'));
   if (fonts) await until('the fonts for Japanese and emoji are fetched', () =>
-    page(`['fonts/japanese.ttc', 'fonts/emoji.ttf'].every(font => performance.getEntriesByType('resource').some(entry => entry.name.endsWith(font)))`));
+    page(`['fonts/ipaexg.ttf', 'fonts/emoji.ttf'].every(font => performance.getEntriesByType('resource').some(entry => entry.name.endsWith(font)))`));
   else log('     the page was built without fonts: none checked');
   await shot('form');
 

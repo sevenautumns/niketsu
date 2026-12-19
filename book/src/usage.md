@@ -356,10 +356,10 @@ each file, and the files are a few megabytes smaller compressed:
             text/javascript js mjs;
             application/wasm wasm;
             font/ttf ttf;
-            font/collection ttc;
+            text/plain txt;
         }
         gzip on;
-        gzip_types text/javascript application/wasm font/ttf font/collection;
+        gzip_types text/javascript application/wasm font/ttf;
     }
 ```
 

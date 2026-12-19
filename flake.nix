@@ -296,14 +296,21 @@
           NIKETSU_SHELL = "web";
           # the fonts the page fetches for Japanese and emoji, which Skia in a
           # browser has none of: they are in no git, and `:web:page` copies
-          # them from here
+          # them from here. Each goes with the licence it is passed on under,
+          # which its package leaves out and the source of the package has;
+          # IPA's asks that its font keeps its name, the file's too
           NIKETSU_FONTS = pkgs.runCommand "niketsu-web-fonts" { } ''
             mkdir -p $out
-            japanese=$(find ${pkgs.wqy_microhei} -name 'wqy-microhei.ttc' | head -n 1)
+            japanese=$(find ${pkgs.ipaexfont} -name 'ipaexg.ttf' | head -n 1)
             emoji=$(find ${pkgs.noto-fonts-monochrome-emoji} -name 'NotoEmoji*.ttf' | head -n 1)
+            japanese_licence=$(find ${pkgs.ipaexfont.src} -name 'IPA_Font_License_Agreement*.txt' | head -n 1)
+            emoji_licence=$(find ${pkgs.noto-fonts-monochrome-emoji.src} -name 'OFL.txt' | head -n 1)
             test -n "$japanese" && test -n "$emoji"
-            cp "$japanese" $out/japanese.ttc
+            test -n "$japanese_licence" && test -n "$emoji_licence"
+            cp "$japanese" $out/ipaexg.ttf
             cp "$emoji" $out/emoji.ttf
+            cp "$japanese_licence" $out/LICENSE-ipaexg.txt
+            cp "$emoji_licence" $out/LICENSE-emoji.txt
           '';
           # what compiles the C of our dependencies for a browser: a wrapped
           # compiler brings the flags of this machine

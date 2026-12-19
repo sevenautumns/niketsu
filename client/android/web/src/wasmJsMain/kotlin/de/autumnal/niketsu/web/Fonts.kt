@@ -25,7 +25,7 @@ import kotlin.wasm.unsafe.withScopedMemoryAllocator
 import kotlinx.coroutines.await
 
 /** Where they lie, beside the page: written there as it is built. */
-private val FONTS = listOf("fonts/japanese.ttc", "fonts/emoji.ttf")
+private val FONTS = listOf("fonts/ipaexg.ttf", "fonts/emoji.ttf")
 
 /** What is at [address], or nothing where it cannot be had. */
 private fun fetched(address: String): Promise<JsAny?> =
