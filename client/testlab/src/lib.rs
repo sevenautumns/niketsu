@@ -15,6 +15,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
+mod episode;
 mod net;
 mod peer;
 mod relay;
@@ -22,6 +23,7 @@ mod scenario;
 mod stand_in;
 mod wait;
 
+pub use episode::Episode;
 pub use net::{Forwarder, Home, Net};
 #[cfg(target_os = "linux")]
 pub use net::{Link, Nat, enter_user_namespace};

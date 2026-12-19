@@ -2,11 +2,10 @@
 
 use std::time::Duration;
 
-use niketsu_core::file_database::FileEntry;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::stream::ReadError;
 use niketsu_core::ui;
-use niketsu_testlab::{Forwarder, Joiner, Net, Peer, eventually, select};
+use niketsu_testlab::{Episode, Forwarder, Joiner, Net, Peer, eventually, select};
 
 /// What a viewer is told when the stream its player reads fails.
 const STREAM_FAILED: &str = "The stream of the video failed";
@@ -386,58 +385,4 @@ async fn a_room_with_5000_episodes_keeps_working() {
         player.video == Some(first.clone()) && player.position == Duration::from_secs(600)
     })
     .await;
-}
-
-/// The video "ep1" as a file on disk: several chunks long, the last of them
-/// not a full one.
-pub(crate) struct Episode {
-    dir: tempfile::TempDir,
-    content: Vec<u8>,
-}
-
-impl Episode {
-    pub(crate) fn on_disk() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let content: Vec<u8> = (0..1_300_000u32).map(|i| (i % 251) as u8).collect();
-        std::fs::write(dir.path().join("ep1"), &content).unwrap();
-        Self { dir, content }
-    }
-
-    /// The file database of a peer that has the episode.
-    pub(crate) fn files(&self) -> Vec<FileEntry> {
-        vec![FileEntry::new(
-            "ep1".into(),
-            self.dir.path().join("ep1"),
-            None,
-        )]
-    }
-
-    /// `provider` shares the selected episode, `viewer` requests it and
-    /// reads it like its player would.
-    pub(crate) async fn stream(&self, provider: &Peer, viewer: &Peer) {
-        provider.ui.act(ui::FileShareChange {});
-        self.request(provider, viewer).await;
-        let received = viewer.read_stream().await.unwrap();
-        assert_eq!(received.len(), self.content.len());
-        assert!(received == self.content, "the stream differs from the file");
-    }
-
-    /// `viewer` sees `provider` offering the selected episode and requests
-    /// it, which gives its player the stream.
-    async fn request(&self, provider: &Peer, viewer: &Peer) {
-        eventually(
-            "the viewer sees the provider offering its selection",
-            || {
-                viewer.ui.state().playing_video == Some(Video::from("ep1"))
-                    && viewer.ui.state().offering() == [provider.name()]
-            },
-        )
-        .await;
-
-        viewer.ui.act(ui::FileRequest {});
-        eventually("the viewer's player is given the stream", || {
-            viewer.player.state().source.is_some()
-        })
-        .await;
-    }
 }

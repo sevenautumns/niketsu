@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use niketsu_core::playlist::Video;
 use niketsu_testlab::{
-    HOST_LOST, Joiner, Link, Nat, Net, RELAY_LOST, UNREACHABLE, all_see, eventually,
+    Episode, HOST_LOST, Joiner, Link, Nat, Net, RELAY_LOST, UNREACHABLE, all_see, eventually,
     playback_control_reaches_the_other_peer, select, two_peers_meet_in_a_room, within,
 };
 
@@ -349,6 +349,48 @@ async fn two_desktops_without_mdns_in_one_home_are_told_that_no_direct_connectio
     .await;
     assert_eq!(bob.ui.state().hosts(), None, "bob is shown a room");
     assert_eq!(alice.ui.state().user_names(), ["alice"]);
+}
+
+/// Bob, who has not the video, plays it from alice over a line of 4 Mbit/s
+/// and 40 ms each way that loses one packet in a hundred, as a slow DSL:
+/// what his player reads is alice's file byte for byte. Meanwhile the
+/// room's own messages get through beside the chunks: alice's seek reaches
+/// him, and nobody is told the room is lost. Takes about 8 s, most of it
+/// the 1.3 MB through the line, which the losses slow below its rate.
+#[tokio::test]
+async fn a_video_streams_byte_for_byte_over_a_slow_line_and_the_room_keeps_in_step() {
+    let ep1 = Episode::on_disk();
+    let net = Net::lab().await;
+    let slow = Link {
+        delay: Duration::from_millis(40),
+        jitter: Duration::ZERO,
+        loss: 1.0,
+        rate: Some(4_000),
+    };
+    let alice = net
+        .home()
+        .desktop_with_files("alice", ep1.files())
+        .await
+        .hosting()
+        .await;
+    let bob = net.home().over(slow).desktop("bob", &[]).await;
+    all_see(&[&alice, &bob], &["alice", "bob"]).await;
+    select(&alice, &["ep1"], "ep1");
+    alice.ui.act(niketsu_core::ui::FileShareChange {});
+    ep1.request(&alice, &bob).await;
+
+    let (received, ()) = tokio::join!(bob.read_stream(), async {
+        alice.player.seek(Duration::from_secs(600));
+        eventually("bob follows alice's seek while the video streams", || {
+            bob.player.state().position == Duration::from_secs(600)
+        })
+        .await;
+    });
+    let received = received.expect("bob's player reads the stream to its end");
+    assert_eq!(received.len(), ep1.content.len());
+    assert!(received == ep1.content, "the stream differs from the file");
+    assert!(!bob.ui.state().told(HOST_LOST), "bob lost the room");
+    assert_eq!(alice.ui.state().user_names(), ["alice", "bob"]);
 }
 
 /// What discovery in a local network needs of the lab: two devices of one
