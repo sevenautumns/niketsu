@@ -15,7 +15,7 @@ rule through a second door is not written.
 | *dance* | several whole cores, a network in memory, time that the test moves | `client/core/tests/dance` |
 | *wire·mem* | one role of the communicator alone, on libp2p's memory transport | the communicator's unit tests |
 | *wire* | libp2p on loopback: all of niketsu, a real relay and peers (`Net::loopback()`); or one transport alone | `client/testlab/tests/wire`; the transport's own `tests/wire` (`client/webrtc`, `relay`) |
-| *lab* | homes behind NATs and links that are slow or lose packets, in Linux namespaces (`Net::lab()`); run by `client/testlab/lab.sh`, not by the default run | `client/testlab/tests/lab` |
+| *lab* | homes behind NATs and links that are slow or lose packets, in Linux namespaces (`Net::lab()`); run by `client/testlab/lab.sh`, here and in CI's job of its own (`.github/workflows/lab.yml`), not by nextest's default run nor by the coverage | `client/testlab/tests/lab` |
 | *ui* | a front end without a window: iced's `iced_test`, the TUI's snapshots, the Compose screens on the JVM | each front end's tests |
 | *script* | a real browser, the JVM, a phone: a script that `CLAUDE.md` names, with when it is due | the script |
 
