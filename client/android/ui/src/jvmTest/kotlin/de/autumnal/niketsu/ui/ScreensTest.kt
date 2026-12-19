@@ -629,7 +629,8 @@ class ScreensTest {
         val why = keptOut.roomFailure!!
         shown.value = inRoom.copy(inRoom = false, room = keptOut.room, roomFailure = why)
         screens(window = Sideways) {
-            mainClock.advanceTimeBy(60_000)
+            // longer than a line that went wrong stays over the video, 10 s, and fades
+            mainClock.advanceTimeBy(11_000)
             onNodeWithText(why.text).assertIsDisplayed()
             shown.value = inRoom
             waitForIdle()
