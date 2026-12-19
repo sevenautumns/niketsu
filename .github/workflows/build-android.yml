@@ -5,6 +5,12 @@ on:
     paths:
       - '.github/workflows/build-android.yml'
       - 'client/**'
+      # the desktop's binary and front ends, and the testlab: the app holds
+      # none of them (it builds niketsu-ffi)
+      - '!client/ui/**'
+      - '!client/src/**'
+      - '!client/examples/**'
+      - '!client/testlab/**'
       - 'protocol/**'
       - 'Cargo.*'
       - 'flake.*'
