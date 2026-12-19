@@ -544,15 +544,6 @@ pub fn not_in_library_note(rows: &[PlaylistRow]) -> Option<(String, Tone)> {
     (missing > 0).then_some((note, Tone::Warning))
 }
 
-/// Where in its playlist the playing video is, in words, or how many videos
-/// there are while none of them plays.
-pub fn playlist_place(rows: &[PlaylistRow]) -> String {
-    match rows.iter().position(|row| row.playing) {
-        Some(at) => format!("{} of {}", at + 1, rows.len()),
-        None => video_count(rows.len()),
-    }
-}
-
 /// What the library is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LibraryStatus {
@@ -865,18 +856,6 @@ mod tests {
         let waits = [alice, user("carol", false), user("dave", false)];
         let said = "2 of 3 not ready: carol, dave".to_string();
         assert_eq!(note(&waits), (said, Tone::Warning));
-    }
-
-    #[test]
-    fn the_playlist_says_where_the_playing_video_is() {
-        let row = |playing| PlaylistRow {
-            name: "ep".into(),
-            playing,
-            in_library: true,
-        };
-        assert_eq!(playlist_place(&[row(false), row(true)]), "2 of 2");
-        assert_eq!(playlist_place(&[row(false)]), "1 video");
-        assert_eq!(playlist_place(&[]), "0 videos");
     }
 
     #[test]

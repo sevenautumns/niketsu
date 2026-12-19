@@ -72,8 +72,7 @@ class ScreensTest {
     private fun ComposeUiTest.touchPicture() =
         onRoot().performTouchInput { click(Offset(60f, 250f)) }
 
-    private fun ComposeUiTest.openPlaylist() =
-        onNodeWithText(inRoom.playlistPlace).performClick()
+    private fun ComposeUiTest.openPlaylist() = press(words.playlist)
 
     @Test
     fun `in no room there is the form, which joins with what is typed`() {
@@ -132,18 +131,20 @@ class ScreensTest {
     }
 
     @Test
-    fun `below the video is the chat, and the playlist or the users once opened`() = screens {
+    fun `below the video lies what its glyph chooses, the chat at first`() = screens {
         val place = onNodeWithText(words.message.placeholder)
         place.assertIsDisplayed()
+        onNodeWithContentDescription(words.chat).assertIsSelected()
         gone(FIRST)
         openPlaylist()
         onNodeWithText(FIRST).assertIsDisplayed()
         place.assertDoesNotExist()
-        openPlaylist()
-        place.assertIsDisplayed()
+        // the room's row stays, and shows who is in it
         onNodeWithText("Room lounge").performClick()
         onNodeWithText("alice").assertIsDisplayed()
-        place.assertDoesNotExist()
+        onNodeWithContentDescription(words.users).assertIsSelected()
+        press(words.chat)
+        place.assertIsDisplayed()
     }
 
     @Test
@@ -629,10 +630,17 @@ class ScreensTest {
     }
 
     @Test
-    fun `on a tablet the chat stands beside the playlist`() = screens(window = Tablet) {
+    fun `on a tablet the chat stands beside the playlist, or the users`() = screens(window = Tablet) {
         onNodeWithText(FIRST).assertIsDisplayed()
         onNodeWithText(words.message.placeholder).assertIsDisplayed()
         onNodeWithText("Room lounge").assertIsDisplayed()
+        // the chat has its place, and no glyph
+        onAllNodesWithContentDescription(words.chat).assertCountEquals(0)
+        press(words.users)
+        onNodeWithText("alice").assertIsDisplayed()
+        onNodeWithText(words.message.placeholder).assertIsDisplayed()
+        openPlaylist()
+        onNodeWithText(FIRST).assertIsDisplayed()
     }
 
     @Test

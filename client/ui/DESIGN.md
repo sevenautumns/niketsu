@@ -479,11 +479,13 @@ says it once it has answered, not while it looks.
   picture, to the playlist above it, to a video on its row. The three dots at
   the top right hold only what changes nothing of these, a page for each
   topic, and each entry says how it is now.
-- **Upright, one thing lies below the video: the chat**, until something is
-  opened in its place. The row with the name of the playing video opens the
-  playlist, the row with the room the users, and the same row, or going back,
-  closes it. The room's row says who the room waits for (`ui::waiting_note`)
-  and has the switch Ready.
+- **Upright, one thing lies below the video: the chat, the playlist or the
+  users.** Three glyphs at the end of the row with the name of the playing
+  video choose it, each named for who does not see it (`Pane::title`), and
+  the chosen one is marked. It is the chat until another is chosen, and
+  again after going back. Below that row the room's row says who the room
+  waits for (`ui::waiting_note`) and has the switch Ready; a touch on it
+  shows the users.
 - The picture is as wide as the phone. With a keyboard the two rows go, and
   the picture shrinks only as far as the chat needs (`LeastChat`).
 - A touch on the picture shows its controls, another hides them, and while
@@ -539,7 +541,8 @@ says it once it has answered, not while it looks.
   playback, and "Sharing" stands beside the name of the room.
 - "Stream from another user" stands on the empty picture, and only while core
   says there is something to stream and the player has nothing loaded.
-- A wide screen has the chat beside the video, and the playlist below it.
+- A wide screen has the chat beside the video, where it stays, and the
+  playlist below it: the glyphs there are two, the playlist and the users.
 - **Who does not see the video does not play it.** A video that plays goes on
   in a small window when niketsu is left. Once that is closed, or the phone is
   locked, the user has paused. Where nothing plays they are not ready from then

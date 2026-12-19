@@ -25,7 +25,12 @@ class Pictures {
     fun `the screens as pictures`() {
         val folder = File(System.getenv("PICTURES") ?: return).apply { mkdirs() }
         val picture = Offset(60f, 250f)
-        val playlist = Offset(600f, 540f)
+        // the glyphs at the end of the row with the video's name
+        val playlist = Offset(580f, 537f)
+        val users = Offset(668f, 537f)
+        // above the playlist
+        val search = Offset(396f, 716f)
+        val add = Offset(676f, 716f)
         for (dark in listOf(true, false)) {
             fun draw(
                 name: String,
@@ -39,8 +44,8 @@ class Pictures {
             }
             draw("chat", inRoom)
             draw("playlist", inRoom, listOf(playlist))
-            draw("playlist-picked", inRoom, listOf(playlist, null, Offset(300f, 723f), Offset(300f, 883f)))
-            draw("users", inRoom, listOf(Offset(200f, 620f)))
+            draw("playlist-picked", inRoom, listOf(playlist, null, Offset(300f, 800f), Offset(300f, 960f)))
+            draw("users", inRoom, listOf(users))
             draw("controls", inRoom, listOf(picture))
             draw("playback", inRoom, listOf(picture, Offset(676f, 132f)))
             draw("stream", inRoom, loaded = false)
@@ -52,9 +57,9 @@ class Pictures {
             draw("themes", inRoom, listOf(menu, Offset(200f, 350f)))
             draw("settings", inRoom, listOf(menu, Offset(200f, 470f)))
             draw("help", inRoom, listOf(menu, Offset(200f, 590f)))
-            draw("saved", inRoom, listOf(playlist, Offset(676f, 628f), Offset(540f, 240f), Offset(200f, 350f)))
-            draw("search", inRoom, listOf(playlist, Offset(396f, 628f)))
-            draw("add", inRoom, listOf(playlist, Offset(676f, 628f), Offset(300f, 500f), Offset(300f, 660f)))
+            draw("saved", inRoom, listOf(playlist, add, Offset(540f, 240f), Offset(200f, 350f)))
+            draw("search", inRoom, listOf(playlist, search))
+            draw("add", inRoom, listOf(playlist, add, Offset(300f, 500f), Offset(300f, 660f)))
             val shares = inRoom.copy(sharing = true, sharingNote = Said("Sharing", Tone.Good))
             draw("sharing", shares)
             draw("small", inRoom, window = Window(720, 1100))

@@ -116,8 +116,6 @@ data class Shown(
     val users: List<User>,
     val playlist: List<PlaylistVideo>,
     val playlistNote: Said?,
-    /** Where in the playlist the playing video is, or how many there are. */
-    val playlistPlace: String,
     val canUndo: Boolean,
     val canRedo: Boolean,
     /** The name of the playing video. */
@@ -330,6 +328,7 @@ data class Words(
     val audio: String,
     val subtitles: String,
     val noSubtitles: String,
+    val chat: String,
     val playlist: String,
     val users: String,
     val library: String,

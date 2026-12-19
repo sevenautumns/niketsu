@@ -8,8 +8,8 @@ use niketsu::fuzzy::FuzzyEntry;
 use niketsu::playlist::file::NamedPlaylist;
 use niketsu::ui::{
     Action, ChatLine as CoreLine, LibraryStatus, PlayerMessage, PlaylistRow, RoomStatus, UiState,
-    UserRow, can_share_video, can_stream_from_user, not_in_library_note, playlist_place,
-    sharing_note, waiting_note,
+    UserRow, can_share_video, can_stream_from_user, not_in_library_note, sharing_note,
+    waiting_note,
 };
 use niketsu::util::FuzzyResult;
 use serde::{Serialize, Serializer};
@@ -266,12 +266,6 @@ impl State {
     /// are not in the library.
     pub fn playlist_note(&self) -> Option<Said> {
         not_in_library_note(&self.rows()).map(|(note, tone)| Said::new(note, tone))
-    }
-
-    /// Where in the playlist the playing video is, or how many there are, in
-    /// words.
-    pub fn playlist_place(&self) -> String {
-        playlist_place(&self.rows())
     }
 
     /// The name of the playing video.

@@ -25,8 +25,6 @@ internal object Glyphs {
             "M12 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2z" +
             "M12 17.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2z",
     )
-    val Up = drawn("M6 15l6-6 6 6")
-    val Down = drawn("M6 9l6 6 6-6")
     val Next = drawn("M9 6l6 6-6 6")
     val Back = drawn("M19 12H5M11 6l-6 6 6 6")
     val SkipBack = drawn("M4 4v5h5M4.6 9A8.5 8.5 0 1 1 3.5 13")
@@ -50,6 +48,11 @@ internal object Glyphs {
     val Target = drawn("M17.5 12a5.5 5.5 0 1 0-11 0a5.5 5.5 0 1 0 11 0M12 3v4M12 17v4M3 12h4M17 12h4")
     val List = drawn("M4 6h16M4 12h16M4 18h10")
     val Check = drawn("M5 12.5l4.5 4.5L19 7.5")
+    val Chat = drawn("M6 5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7l-5 4v-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z")
+    val Users = drawn(
+        "M12.5 8.5a3.5 3.5 0 1 0-7 0a3.5 3.5 0 1 0 7 0M2.5 20a6.5 6.5 0 0 1 13 0" +
+            "M16 5.2a3.5 3.5 0 0 1 0 6.6M18.5 14.4a6.5 6.5 0 0 1 3 5.6",
+    )
 
     private fun filled(path: String) =
         square { addPath(addPathNodes(path), fill = SolidColor(Color.Black)) }

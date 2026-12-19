@@ -114,6 +114,7 @@ internal fun words() = Words(
     audio = playerControlLabel(PlayerControl.AUDIO),
     subtitles = playerControlLabel(PlayerControl.SUBTITLES),
     noSubtitles = noSubtitles(),
+    chat = paneTitle(Pane.CHAT),
     playlist = paneTitle(Pane.PLAYLIST),
     users = paneTitle(Pane.USERS),
     library = paneTitle(Pane.LIBRARY),
@@ -169,7 +170,6 @@ internal fun State.shown(documents: Documents): Shown {
             PlaylistVideo(it.name, it.playing, it.tone.shown(), it.mark?.shown())
         },
         playlistNote = playlistNote()?.shown(),
-        playlistPlace = playlistPlace(),
         canUndo = canUndo(),
         canRedo = canRedo(),
         playing = playing(),
