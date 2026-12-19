@@ -1,17 +1,14 @@
 //! Where a peer behind a NAT is seen from outside, asked of a STUN server.
 
-#![cfg(not(target_arch = "wasm32"))]
-
-mod harness;
-
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use harness::{Peer, connect};
 use niketsu_webrtc::{Config, StunServer};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
+
+use crate::harness::{self, Peer, connect};
 
 /// Where the server says a peer is seen: an address no one has.
 const SEEN: &str = "192.0.2.7:4242";

@@ -3,8 +3,6 @@
 //! for them waits forever. On one machine, where everything arrives, two
 //! peers connect all the same.
 
-#![cfg(not(target_arch = "wasm32"))]
-
 use std::time::Duration;
 
 use niketsu_webrtc::{Config, new};

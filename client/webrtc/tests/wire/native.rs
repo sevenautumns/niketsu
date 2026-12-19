@@ -1,16 +1,13 @@
 //! Two peers in one process over loopback, each with a swarm of its own.
 
-#![cfg(not(target_arch = "wasm32"))]
-
-mod harness;
-
 use std::time::Duration;
 
 use futures::{AsyncReadExt, AsyncWriteExt};
-use harness::{Link, PATIENCE, Peer, Seen, Shape, bytes, connect, open, serve};
 use niketsu_webrtc::Config;
 use tokio::net::UdpSocket;
 use tokio::time::{Instant, timeout};
+
+use crate::harness::{self, Link, PATIENCE, Peer, Seen, Shape, bytes, connect, open, serve};
 
 const TEN_MB: usize = 10_000_000;
 

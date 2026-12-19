@@ -6,11 +6,11 @@
 //! `firefox <folder of wasm-bindgen's output> <port> [<Mbit/s> <round trip in ms>]`
 //!
 //! With a link's speed and round trip, the two reach each other through a
-//! link slowed to that, as `tests/native.rs` has it, and the page's rates
+//! link slowed to that, as `tests/wire/native.rs` has it, and the page's rates
 //! are the link's.
 
 #[cfg(not(target_arch = "wasm32"))]
-#[path = "../tests/harness/mod.rs"]
+#[path = "../tests/wire/harness/mod.rs"]
 mod harness;
 
 #[cfg(target_arch = "wasm32")]

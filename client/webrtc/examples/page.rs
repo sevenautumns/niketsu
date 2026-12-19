@@ -5,7 +5,7 @@
 
 #![cfg(target_arch = "wasm32")]
 
-#[path = "../tests/harness/bytes.rs"]
+#[path = "../tests/wire/harness/bytes.rs"]
 mod bytes;
 
 use std::cell::Cell;
