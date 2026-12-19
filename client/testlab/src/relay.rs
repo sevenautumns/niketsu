@@ -1,6 +1,6 @@
 //! The real relay server on a free loopback port.
 
-use std::net::UdpSocket;
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -10,9 +10,10 @@ use tokio::task::JoinHandle;
 use crate::log;
 
 pub struct Relay {
-    pub(crate) port: u16,
-    pub(crate) task: JoinHandle<()>,
-    pub(crate) circuits: Arc<AtomicUsize>,
+    /// Where peers reach it.
+    pub(crate) addr: SocketAddr,
+    task: JoinHandle<()>,
+    circuits: Arc<AtomicUsize>,
 }
 
 impl Relay {
@@ -66,7 +67,7 @@ impl Relay {
         let circuits = relay.circuits();
         let task = tokio::spawn(async move { relay.run().await });
         Self {
-            port,
+            addr: SocketAddr::from(([127, 0, 0, 1], port)),
             task,
             circuits,
         }

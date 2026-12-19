@@ -1,6 +1,7 @@
 //! Fake hosts: the room's host as niketsu was before it met browsers, and
 //! one whose answers lead nowhere.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -12,7 +13,6 @@ use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinHandle;
 
-use crate::relay::Relay;
 use crate::wait::PATIENCE;
 
 /// An offer to meet over WebRTC as it goes over the circuit.
@@ -48,7 +48,7 @@ use older::{OlderBehaviour, OlderBehaviourEvent};
 pub struct OlderHost(JoinHandle<()>);
 
 impl OlderHost {
-    pub async fn open(relay: &Relay) -> Self {
+    pub(crate) async fn open(relay: SocketAddr) -> Self {
         Self(fake_host(relay, None).await)
     }
 }
@@ -61,7 +61,7 @@ pub struct MisleadingHost {
 }
 
 impl MisleadingHost {
-    pub async fn open(relay: &Relay) -> Self {
+    pub(crate) async fn open(relay: SocketAddr) -> Self {
         let offers = Arc::new(AtomicUsize::new(0));
         let task = fake_host(relay, Some(offers.clone())).await;
         Self { task, offers }
@@ -92,7 +92,7 @@ fn mislead(answer: &str) -> String {
 }
 
 /// With `offers`, it counts the offers it answers.
-async fn fake_host(relay: &Relay, offers: Option<Arc<AtomicUsize>>) -> JoinHandle<()> {
+async fn fake_host(relay: SocketAddr, offers: Option<Arc<AtomicUsize>>) -> JoinHandle<()> {
     let (webrtc, control) = niketsu_webrtc::new(niketsu_webrtc::Config::default());
     let mut swarm = libp2p::SwarmBuilder::with_new_identity()
         .with_tokio()
@@ -137,7 +137,7 @@ async fn fake_host(relay: &Relay, offers: Option<Arc<AtomicUsize>>) -> JoinHandl
         .unwrap()
         .with_swarm_config(|c| c.with_idle_connection_timeout(PATIENCE))
         .build();
-    let relay: Multiaddr = format!("/ip4/127.0.0.1/udp/{}/quic-v1", relay.port)
+    let relay: Multiaddr = format!("/ip4/{}/udp/{}/quic-v1", relay.ip(), relay.port())
         .parse()
         .unwrap();
     swarm.dial(relay.clone()).unwrap();

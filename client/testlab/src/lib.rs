@@ -17,7 +17,7 @@ mod relay;
 mod stand_in;
 mod wait;
 
-pub use net::Nat;
+pub use net::{Forwarder, Home, Net};
 pub use peer::{Peer, PlayerHandle, PlayerState, Shown, UiHandle, by_name};
 pub use relay::Relay;
 pub use stand_in::{MisleadingHost, OlderHost};

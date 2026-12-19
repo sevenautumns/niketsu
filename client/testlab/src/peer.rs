@@ -1,5 +1,6 @@
 //! A user: one running core, and the handles of the person using it.
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -31,7 +32,6 @@ use niketsu_core::video_provider::VideoProvider;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 
-use crate::relay::Relay;
 use crate::wait::{PATIENCE, eventually};
 
 // ------------------------------------------------------------------
@@ -384,31 +384,10 @@ pub struct Peer {
 }
 
 impl Peer {
-    /// Starts a core that connects to the scenario's room through `relay`.
-    /// The first to arrive becomes the host, see [`Peer::hosting`]. The
-    /// peer knows `files` by name only; nothing is on disk.
-    pub fn join(relay: &Relay, name: &str, files: &[&str]) -> Self {
-        Self::join_with_files(relay, name, by_name(files))
-    }
-
-    /// Like [`Peer::join`], for a peer whose files exist on disk.
-    pub fn join_with_files(relay: &Relay, name: &str, files: Vec<FileEntry>) -> Self {
-        Self::start(relay, name, files, "secret", false)
-    }
-
-    /// Like [`Peer::join`], for a peer that knows the room by `password`.
-    pub fn join_with_password(relay: &Relay, name: &str, password: &str) -> Self {
-        Self::start(relay, name, vec![], password, false)
-    }
-
-    /// Like [`Peer::join`], for a peer in a browser's place: it listens
-    /// nowhere, punches no holes, and meets others over WebRTC.
-    pub fn browser(relay: &Relay, name: &str, files: Vec<FileEntry>) -> Self {
-        Self::start(relay, name, files, "secret", true)
-    }
-
-    fn start(
-        relay: &Relay,
+    /// Starts a core that joins the scenario's room at `relay`; a peer is
+    /// placed through a [`Home`](crate::Home).
+    pub(crate) fn start(
+        relay: SocketAddr,
         name: &str,
         files: Vec<FileEntry>,
         password: &str,
@@ -424,8 +403,8 @@ impl Peer {
         let (player, player_handle) = FakePlayer::new();
         let config = Config {
             username: ArcStr::from(name),
-            relay: "127.0.0.1".to_string(),
-            port: relay.port,
+            relay: relay.ip().to_string(),
+            port: relay.port(),
             room: ArcStr::from("e2e"),
             password: password.to_string(),
             auto_connect: true,

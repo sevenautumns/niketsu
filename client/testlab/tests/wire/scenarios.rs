@@ -6,7 +6,7 @@ use niketsu_core::file_database::FileEntry;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::stream::ReadError;
 use niketsu_core::ui;
-use niketsu_testlab::{Nat, Peer, Relay, eventually};
+use niketsu_testlab::{Forwarder, Net, Peer, eventually};
 
 /// What a viewer is told when the stream its player reads fails.
 const STREAM_FAILED: &str = "The stream of the video failed";
@@ -26,9 +26,9 @@ pub(crate) fn select(peer: &Peer, videos: &[&str], video: &str) {
 /// both end up with the same user list, in which the first is the host.
 #[tokio::test(flavor = "multi_thread")]
 async fn two_peers_meet_in_a_room() {
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::join(&relay, "bob", &[]);
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().desktop("bob", &[]).await;
 
     eventually("bob joins as a client", || {
         bob.ui.state().hosts() == Some(false)
@@ -51,10 +51,13 @@ async fn two_peers_meet_in_a_room() {
 /// scenario asks whether the punch went there, in both directions.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hole_punch_goes_to_the_port_a_nat_opened() {
-    let relay = Relay::start();
-    let (alices, bobs) = (Nat::before(&relay).await, Nat::before(&relay).await);
-    let _alice = Peer::join(&alices.relay, "alice", &[]).hosting().await;
-    let _bob = Peer::join(&bobs.relay, "bob", &[]);
+    let net = Net::loopback().await;
+    let (alices, bobs) = (
+        Forwarder::before(net.relay()).await,
+        Forwarder::before(net.relay()).await,
+    );
+    let _alice = alices.home().desktop("alice", &[]).await.hosting().await;
+    let _bob = bobs.home().desktop("bob", &[]).await;
 
     eventually("bob punches to alice's NAT", || alices.knocked()).await;
     eventually("alice punches to bob's NAT", || bobs.knocked()).await;
@@ -64,9 +67,9 @@ async fn a_hole_punch_goes_to_the_port_a_nat_opened() {
 /// room instead of asking the relay again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wrong_password_keeps_a_peer_out() {
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let mallory = Peer::join_with_password(&relay, "mallory", "guess");
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let mallory = net.home().desktop_with_password("mallory", "guess").await;
 
     let denials = || {
         mallory
@@ -91,9 +94,14 @@ async fn a_wrong_password_keeps_a_peer_out() {
 /// to the host.
 #[tokio::test(flavor = "multi_thread")]
 async fn playback_control_reaches_the_other_peer() {
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &["ep1", "ep2"]).hosting().await;
-    let bob = Peer::join(&relay, "bob", &["ep1", "ep2"]);
+    let net = Net::loopback().await;
+    let alice = net
+        .home()
+        .desktop("alice", &["ep1", "ep2"])
+        .await
+        .hosting()
+        .await;
+    let bob = net.home().desktop("bob", &["ep1", "ep2"]).await;
     eventually("alice sees bob", || {
         alice.ui.state().user_names() == ["alice", "bob"]
     })
@@ -126,10 +134,10 @@ async fn playback_control_reaches_the_other_peer() {
 }
 
 /// Alice hosts, bob and carol are her clients, each seeing all three.
-async fn three_in_a_room(relay: &Relay) -> [Peer; 3] {
-    let alice = Peer::join(relay, "alice", &[]).hosting().await;
-    let bob = Peer::join(relay, "bob", &[]);
-    let carol = Peer::join(relay, "carol", &[]);
+async fn three_in_a_room(net: &Net) -> [Peer; 3] {
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().desktop("bob", &[]).await;
+    let carol = net.home().desktop("carol", &[]).await;
     for peer in [&alice, &bob, &carol] {
         eventually(&format!("{} sees everyone", peer.name()), || {
             peer.ui.state().user_names() == ["alice", "bob", "carol"]
@@ -172,8 +180,8 @@ pub(crate) async fn everyone_shows_once(peers: &[Peer], line: &str) {
 /// and its author shows it once, from the moment it was sent.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_clients_chat_line_reaches_everyone_once() {
-    let relay = Relay::start();
-    let peers = three_in_a_room(&relay).await;
+    let net = Net::loopback().await;
+    let peers = three_in_a_room(&net).await;
     peers[1].ui.say("hello from bob");
     everyone_shows_once(&peers, "hello from bob").await;
 }
@@ -181,8 +189,8 @@ async fn a_clients_chat_line_reaches_everyone_once() {
 /// The host's chat line reaches every client once.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_hosts_chat_line_reaches_everyone_once() {
-    let relay = Relay::start();
-    let peers = three_in_a_room(&relay).await;
+    let net = Net::loopback().await;
+    let peers = three_in_a_room(&net).await;
     peers[0].ui.say("hello from alice");
     everyone_shows_once(&peers, "hello from alice").await;
 }
@@ -191,8 +199,8 @@ async fn the_hosts_chat_line_reaches_everyone_once() {
 /// and position.
 #[tokio::test(flavor = "multi_thread")]
 async fn late_joiner_catches_up_with_the_host() {
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &["ep1"]).hosting().await;
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &["ep1"]).await.hosting().await;
     select(&alice, &["ep1"], "ep1");
     eventually("alice has the video loaded", || {
         alice.player.state().video == Some(Video::from("ep1"))
@@ -200,7 +208,7 @@ async fn late_joiner_catches_up_with_the_host() {
     .await;
     alice.player.seek(Duration::from_secs(600));
 
-    let bob = Peer::join(&relay, "bob", &["ep1"]);
+    let bob = net.home().desktop("bob", &["ep1"]).await;
     eventually("bob is where alice is", || {
         let player = bob.player.state();
         player.video == Some(Video::from("ep1")) && player.position == Duration::from_secs(600)
@@ -217,11 +225,14 @@ async fn late_joiner_catches_up_with_the_host() {
 #[tokio::test(flavor = "multi_thread")]
 async fn shared_file_streams_to_a_peer_without_it() {
     let ep1 = Episode::on_disk();
-    let relay = Relay::start();
-    let alice = Peer::join_with_files(&relay, "alice", ep1.files())
+    let net = Net::loopback().await;
+    let alice = net
+        .home()
+        .desktop_with_files("alice", ep1.files())
+        .await
         .hosting()
         .await;
-    let bob = Peer::join(&relay, "bob", &[]);
+    let bob = net.home().desktop("bob", &[]).await;
     eventually("alice sees bob", || {
         alice.ui.state().user_names() == ["alice", "bob"]
     })
@@ -236,10 +247,10 @@ async fn shared_file_streams_to_a_peer_without_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn shared_file_streams_between_two_clients() {
     let ep1 = Episode::on_disk();
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::join_with_files(&relay, "bob", ep1.files());
-    let carol = Peer::join(&relay, "carol", &[]);
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().desktop_with_files("bob", ep1.files()).await;
+    let carol = net.home().desktop("carol", &[]).await;
     eventually("alice sees everyone", || {
         alice.ui.state().user_names() == ["alice", "bob", "carol"]
     })
@@ -258,10 +269,10 @@ async fn shared_file_streams_between_two_clients() {
 #[tokio::test(flavor = "multi_thread")]
 async fn stopping_the_share_withdraws_the_offer_for_everyone() {
     let ep1 = Episode::on_disk();
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::join_with_files(&relay, "bob", ep1.files());
-    let carol = Peer::join(&relay, "carol", &[]);
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().desktop_with_files("bob", ep1.files()).await;
+    let carol = net.home().desktop("carol", &[]).await;
     eventually("alice sees everyone", || {
         alice.ui.state().user_names() == ["alice", "bob", "carol"]
     })
@@ -303,10 +314,10 @@ async fn stopping_the_share_withdraws_the_offer_for_everyone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_selection_ends_the_stream_quietly() {
     let ep1 = Episode::on_disk();
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::join_with_files(&relay, "bob", ep1.files());
-    let carol = Peer::join(&relay, "carol", &[]);
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().desktop_with_files("bob", ep1.files()).await;
+    let carol = net.home().desktop("carol", &[]).await;
     eventually("alice sees everyone", || {
         alice.ui.state().user_names() == ["alice", "bob", "carol"]
     })
@@ -351,9 +362,9 @@ async fn a_new_selection_ends_the_stream_quietly() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_late_joiner_streams_from_the_client_that_offers_the_video() {
     let ep1 = Episode::on_disk();
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::join_with_files(&relay, "bob", ep1.files());
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().desktop_with_files("bob", ep1.files()).await;
     eventually("alice sees bob", || {
         alice.ui.state().user_names() == ["alice", "bob"]
     })
@@ -369,7 +380,7 @@ async fn a_late_joiner_streams_from_the_client_that_offers_the_video() {
     })
     .await;
 
-    let carol = Peer::join(&relay, "carol", &[]);
+    let carol = net.home().desktop("carol", &[]).await;
     ep1.request(&bob, &carol).await;
     let received = carol.read_stream().await.unwrap();
     assert!(received == ep1.content, "the stream differs from the file");
@@ -381,10 +392,10 @@ async fn a_late_joiner_streams_from_the_client_that_offers_the_video() {
 #[tokio::test(flavor = "multi_thread")]
 async fn stream_ends_when_its_provider_leaves() {
     let ep1 = Episode::on_disk();
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::join_with_files(&relay, "bob", ep1.files());
-    let carol = Peer::join(&relay, "carol", &[]);
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().desktop_with_files("bob", ep1.files()).await;
+    let carol = net.home().desktop("carol", &[]).await;
     eventually("alice sees everyone", || {
         alice.ui.state().user_names() == ["alice", "bob", "carol"]
     })
@@ -436,11 +447,14 @@ fn long_playlist(len: usize) -> Playlist {
 async fn a_room_with_5000_episodes_keeps_working() {
     let playlist = long_playlist(5_000);
     let first = playlist.get(0).unwrap().clone();
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[first.as_str()])
+    let net = Net::loopback().await;
+    let alice = net
+        .home()
+        .desktop("alice", &[first.as_str()])
+        .await
         .hosting()
         .await;
-    let bob = Peer::join(&relay, "bob", &[first.as_str()]);
+    let bob = net.home().desktop("bob", &[first.as_str()]).await;
     eventually("alice sees bob", || {
         alice.ui.state().user_names() == ["alice", "bob"]
     })
@@ -487,7 +501,7 @@ async fn a_room_with_5000_episodes_keeps_working() {
     })
     .await;
 
-    let carol = Peer::join(&relay, "carol", &[first.as_str()]);
+    let carol = net.home().desktop("carol", &[first.as_str()]).await;
     eventually("carol is greeted with the playlist", || {
         carol.ui.state().playlist == edited
     })

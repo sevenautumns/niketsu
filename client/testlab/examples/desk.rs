@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use niketsu_core::playlist::Video;
 use niketsu_core::ui::{PlaylistChange, VideoChange};
-use niketsu_testlab::{Peer, Relay};
+use niketsu_testlab::{Net, Peer, Relay};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 const VIDEOS: [&str; 2] = ["ep1.webm", "ep2.webm"];
@@ -37,9 +37,10 @@ fn shown(peer: &Peer) -> String {
 #[tokio::main]
 async fn main() {
     let websocket = std::env::args().nth(1).and_then(|port| port.parse().ok());
-    let relay = Relay::taking_websockets(websocket.expect("desk <websocket port>"));
-    let alice = Peer::join(&relay, "alice", &VIDEOS).hosting().await;
-    let bob = Peer::join(&relay, "bob", &VIDEOS);
+    let websocket = websocket.expect("desk <websocket port>");
+    let net = Net::loopback_with(move || Relay::taking_websockets(websocket)).await;
+    let alice = net.home().desktop("alice", &VIDEOS).await.hosting().await;
+    let bob = net.home().desktop("bob", &VIDEOS).await;
     println!("READY");
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(line)) = lines.next_line().await {

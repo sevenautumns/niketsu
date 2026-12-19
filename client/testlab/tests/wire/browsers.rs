@@ -5,9 +5,7 @@
 use std::time::Duration;
 
 use niketsu_core::playlist::Video;
-use niketsu_testlab::{
-    MisleadingHost, OlderHost, Peer, Relay, by_name, eventually, offers_to, within,
-};
+use niketsu_testlab::{Net, Peer, Relay, by_name, eventually, offers_to, within};
 
 use crate::scenarios::{Episode, everyone_shows_once, select};
 
@@ -39,33 +37,33 @@ async fn all_see(peers: &[&Peer], names: &[&str]) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_browser_joins_a_desktops_room_and_no_circuit_stays() {
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::browser(&relay, "bob", vec![]);
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().browser("bob", vec![]).await;
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
     within(CLOSED_AT_ONCE, "the circuit closes", || {
-        relay.circuits() == 0
+        net.relay().circuits() == 0
     })
     .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_desktop_joins_a_browsers_room_and_no_circuit_stays() {
-    let relay = Relay::start();
-    let alice = Peer::browser(&relay, "alice", vec![]).hosting().await;
-    let bob = Peer::join(&relay, "bob", &[]);
+    let net = Net::loopback().await;
+    let alice = net.home().browser("alice", vec![]).await.hosting().await;
+    let bob = net.home().desktop("bob", &[]).await;
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
     within(CLOSED_AT_ONCE, "the circuit closes", || {
-        relay.circuits() == 0
+        net.relay().circuits() == 0
     })
     .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn two_browsers_meet() {
-    let relay = Relay::start();
-    let alice = Peer::browser(&relay, "alice", vec![]).hosting().await;
-    let bob = Peer::browser(&relay, "bob", vec![]);
+    let net = Net::loopback().await;
+    let alice = net.home().browser("alice", vec![]).await.hosting().await;
+    let bob = net.home().browser("bob", vec![]).await;
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
 }
 
@@ -74,11 +72,11 @@ async fn two_browsers_meet() {
 /// an offer is seen.
 #[tokio::test(flavor = "multi_thread")]
 async fn two_desktops_make_each_other_no_offer() {
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::join(&relay, "bob", &[]);
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().desktop("bob", &[]).await;
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
-    let carol = Peer::browser(&relay, "carol", vec![]);
+    let carol = net.home().browser("carol", vec![]).await;
     all_see(&[&alice, &bob, &carol], &["alice", "bob", "carol"]).await;
     assert_eq!(offers_to(&alice), 1, "offers to alice, the browser's alone");
     assert_eq!(offers_to(&bob), 0, "offers to bob");
@@ -88,9 +86,9 @@ async fn two_desktops_make_each_other_no_offer() {
 /// is all two peers on one machine need.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_relay_that_tells_no_stun_server_leaves_a_browser_its_network() {
-    let relay = Relay::without_stun();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::browser(&relay, "bob", vec![]);
+    let net = Net::loopback_with(Relay::without_stun).await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().browser("bob", vec![]).await;
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
 }
 
@@ -98,10 +96,10 @@ async fn a_relay_that_tells_no_stun_server_leaves_a_browser_its_network() {
 /// room, whoever hosts it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_browser_and_two_desktops_share_a_room() {
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &["ep1"]).hosting().await;
-    let bob = Peer::browser(&relay, "bob", by_name(&["ep1"]));
-    let carol = Peer::join(&relay, "carol", &["ep1"]);
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &["ep1"]).await.hosting().await;
+    let bob = net.home().browser("bob", by_name(&["ep1"])).await;
+    let carol = net.home().desktop("carol", &["ep1"]).await;
     all_see(&[&alice, &bob, &carol], &["alice", "bob", "carol"]).await;
 
     let peers = [alice, bob, carol];
@@ -128,12 +126,15 @@ async fn a_browser_and_two_desktops_share_a_room() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_browser_streams_a_desktops_file() {
     let ep1 = Episode::on_disk();
-    let relay = Relay::start();
-    let alice = Peer::join_with_files(&relay, "alice", ep1.files())
+    let net = Net::loopback().await;
+    let alice = net
+        .home()
+        .desktop_with_files("alice", ep1.files())
+        .await
         .hosting()
         .await;
-    let bob = Peer::browser(&relay, "bob", vec![]);
-    let carol = Peer::join_with_files(&relay, "carol", ep1.files());
+    let bob = net.home().browser("bob", vec![]).await;
+    let carol = net.home().desktop_with_files("carol", ep1.files()).await;
     all_see(&[&alice, &bob, &carol], &["alice", "bob", "carol"]).await;
 
     select(&alice, &["ep1"], "ep1");
@@ -148,10 +149,10 @@ async fn a_browser_streams_a_desktops_file() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_desktop_streams_a_browsers_file() {
     let ep1 = Episode::on_disk();
-    let relay = Relay::start();
-    let alice = Peer::join(&relay, "alice", &[]).hosting().await;
-    let bob = Peer::browser(&relay, "bob", ep1.files());
-    let carol = Peer::join(&relay, "carol", &[]);
+    let net = Net::loopback().await;
+    let alice = net.home().desktop("alice", &[]).await.hosting().await;
+    let bob = net.home().browser("bob", ep1.files()).await;
+    let carol = net.home().desktop("carol", &[]).await;
     all_see(&[&alice, &bob, &carol], &["alice", "bob", "carol"]).await;
 
     select(&alice, &["ep1"], "ep1");
@@ -166,9 +167,9 @@ async fn a_desktop_streams_a_browsers_file() {
 /// says why.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_browser_is_told_that_an_older_host_needs_a_newer_niketsu() {
-    let relay = Relay::start();
-    let _alice = OlderHost::open(&relay).await;
-    let bob = Peer::browser(&relay, "bob", vec![]);
+    let net = Net::loopback().await;
+    let _alice = net.home().older_host().await;
+    let bob = net.home().browser("bob", vec![]).await;
     eventually("bob is told", || {
         let told = bob.ui.state().messages;
         told.iter()
@@ -181,9 +182,9 @@ async fn a_browser_is_told_that_an_older_host_needs_a_newer_niketsu() {
 /// dial fails, not once the circuit to the host idles out.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_browser_is_told_at_once_that_it_cannot_reach_the_host() {
-    let relay = Relay::start();
-    let alice = MisleadingHost::open(&relay).await;
-    let bob = Peer::browser(&relay, "bob", vec![]);
+    let net = Net::loopback().await;
+    let alice = net.home().misleading_host().await;
+    let bob = net.home().browser("bob", vec![]).await;
     eventually("bob offers", || alice.offers() == 1).await;
     within(CLOSED_AT_ONCE, "bob is told", || told(&bob, UNREACHABLE)).await;
 }
