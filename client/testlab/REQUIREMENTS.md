@@ -139,6 +139,7 @@ test is in the last section.
 | N18 | A client's line goes silent and comes back: the host sees them leave, they are told the room is lost, and are back in it by themselves, where the room went meanwhile | lab | `lab` a_client_whose_line_went_silent_is_back_in_the_room_once_it_returns |
 | N19 | The host's line goes silent: the client is told the room is lost and hosts it with the video where it was, the host is told it lost the relay, and once back joins the client's room by itself | lab | `lab` a_client_hosts_when_the_hosts_line_goes_silent_and_the_host_joins_it_back |
 | N20 | A client carried to another router, with a new address there, is told the room is lost and is back in it by itself, following it | lab | `lab` a_client_carried_to_another_home_is_back_in_the_room_by_itself |
+| N21 | Two desktops in one home meet when they look for others by mDNS, and when only the client does, at the address the host listens on, learned through the relay; without mDNS on either (as an iPhone without the right to) no direct connection comes about and the client is told so | lab | `lab` two_desktops_with_mdns_meet_in_one_home, a_client_with_mdns_meets_a_host_without_it_where_the_host_listens, two_desktops_without_mdns_in_one_home_are_told_that_no_direct_connection_came_about |
 
 The lab proves itself in two tests: `lab` homes_reach_the_relay_and_not_each_other
 (what joins two homes got through their NATs by itself) and
@@ -200,8 +201,6 @@ symmetric NAT gives each destination another port.
 
 | Id | Behaviour | The level that would prove it |
 |---|---|---|
-| G8 | Two users in one home find each other by mDNS (every peer of the testlab is without mDNS) | lab |
-| G9 | Two users behind one router without mDNS meet at the host's own address | lab (J5 holds the rule on the memory transport) |
 | G10 | IPv6, and an IPv6 guest with an IPv4 host | lab |
 | G12 | A video streamed over a slow or lossy link through the core's reader | lab (N6 holds the WebRTC channel alone) |
 | G13 | A page reaches the relay through nginx's TLS at 443 (`wss`) | none planned; a check of the deployment |

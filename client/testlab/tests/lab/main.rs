@@ -302,6 +302,55 @@ async fn a_client_carried_to_another_home_is_back_in_the_room_by_itself() {
     .await;
 }
 
+/// Two desktops in one home, each looking for others nearby by mDNS, as
+/// desktops do: they meet. Takes about 2 s.
+#[tokio::test]
+async fn two_desktops_with_mdns_meet_in_one_home() {
+    let net = Net::lab().await;
+    let home = net.home().with_mdns();
+    two_peers_meet_in_a_room(&home, &home, Joiner::Desktop).await;
+}
+
+/// In one home a client that looks for others by mDNS meets a host that
+/// does not: mDNS finds nobody, and the router does not turn a punch to
+/// its own address back in, but the client dials the host where the host
+/// says it listens, which it learned through the relay. Takes about 2 s.
+#[tokio::test]
+async fn a_client_with_mdns_meets_a_host_without_it_where_the_host_listens() {
+    let net = Net::lab().await;
+    let home = net.home();
+    assert!(
+        !home.hairpins().await,
+        "a home's router turns back in what its devices send to its own address"
+    );
+    two_peers_meet_in_a_room(&home, &home.clone().with_mdns(), Joiner::Desktop).await;
+}
+
+/// Two desktops in one home without mDNS, as on an iPhone that may not
+/// look for others nearby: the client then does not dial where the host
+/// listens either, and a punch to the router's address does not turn back
+/// in. Bob never gets a direct connection to alice and is told so once the
+/// punch's time is up. Takes 32 s.
+#[tokio::test]
+async fn two_desktops_without_mdns_in_one_home_are_told_that_no_direct_connection_came_about() {
+    let net = Net::lab().await;
+    let home = net.home();
+    assert!(
+        !home.hairpins().await,
+        "a home's router turns back in what its devices send to its own address"
+    );
+    let alice = home.desktop("alice", &[]).await.hosting().await;
+    let bob = home.desktop("bob", &[]).await;
+    within(
+        PUNCH_GIVEN_UP,
+        "bob is told that no direct connection came about",
+        || bob.ui.state().told(UNREACHABLE),
+    )
+    .await;
+    assert_eq!(bob.ui.state().hosts(), None, "bob is shown a room");
+    assert_eq!(alice.ui.state().user_names(), ["alice"]);
+}
+
 /// What discovery in a local network needs of the lab: two devices of one
 /// home hear each other's multicast, as mDNS sends it.
 #[tokio::test]

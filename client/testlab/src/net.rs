@@ -54,6 +54,7 @@ impl Net {
     pub fn home(&self) -> Home {
         Home {
             relay: self.relay.addr,
+            mdns: false,
             #[cfg(target_os = "linux")]
             lab: self.lab.as_ref().map(lab::Lab::home),
         }
@@ -65,6 +66,8 @@ impl Net {
 #[derive(Clone)]
 pub struct Home {
     relay: SocketAddr,
+    /// Whether its peers look for others in it by mDNS.
+    mdns: bool,
     #[cfg(target_os = "linux")]
     lab: Option<lab::Place>,
 }
@@ -109,7 +112,9 @@ impl Home {
 
     async fn peer(&self, name: &str, files: Vec<FileEntry>, password: &str, browser: bool) -> Peer {
         let (relay, owned, password) = (self.relay, name.to_string(), password.to_string());
-        let start = move || async move { Peer::start(relay, &owned, files, &password, browser) };
+        let mdns = self.mdns;
+        let start =
+            move || async move { Peer::start(relay, &owned, files, &password, browser, mdns) };
         self.place(name, start).await
     }
 
@@ -178,6 +183,7 @@ impl Forwarder {
     pub fn home(&self) -> Home {
         Home {
             relay: self.relay,
+            mdns: false,
             #[cfg(target_os = "linux")]
             lab: None,
         }

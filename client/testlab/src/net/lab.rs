@@ -399,6 +399,15 @@ impl Home {
         self
     }
 
+    /// The same home, whose peers placed from here on look for others in
+    /// it by mDNS, as a desktop does. Only in the lab: on loopback they
+    /// would find what else runs on the machine's network.
+    pub fn with_mdns(mut self) -> Self {
+        self.in_lab("mDNS");
+        self.mdns = true;
+        self
+    }
+
     /// The same home, whose router stands in `outer`, behind its router:
     /// two NATs in a row, as a flat's router behind the building's or a
     /// phone carrier's.
@@ -490,6 +499,22 @@ impl Home {
         let seen = seen.unwrap_or_else(|| panic!("the relay did not hear the home"));
         let router = other.in_lab("an address").built().await.router.uplink_ip();
         seen.ip() == IpAddr::from(router.unwrap())
+    }
+
+    /// Whether one device of this home reaches another at the address and
+    /// port their router opened for the other toward the relay, where a
+    /// hole punched between two peers of one home goes.
+    pub async fn hairpins(&self) -> bool {
+        let place = self.in_lab("a hairpin");
+        let (first, second) = (place.device(0).await, place.device(1).await);
+        let (relays, at) = socket_on(&place.lab.relay).await;
+        let (opened, _) = socket_on(&second).await;
+        knock(&opened, &[at]).await;
+        let outside = heard(&relays).await;
+        let outside = outside.unwrap_or_else(|| panic!("the relay did not hear the home"));
+        let (from, _) = socket_on(&first).await;
+        knock(&from, &[outside]).await;
+        heard(&opened).await.is_some()
     }
 
     /// Whether what a device of this home sends to a device of `other`, at

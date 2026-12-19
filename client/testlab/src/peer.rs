@@ -391,17 +391,23 @@ pub struct Peer {
 
 impl Peer {
     /// Starts a core that joins the scenario's room at `relay`; a peer is
-    /// placed through a [`Home`](crate::Home).
+    /// placed through a [`Home`](crate::Home). It looks for others in its
+    /// local network with `mdns` only, so that no scenario on loopback
+    /// meets what else runs on the machine's network.
     pub(crate) fn start(
         relay: SocketAddr,
         name: &str,
         files: Vec<FileEntry>,
         password: &str,
         browser: bool,
+        mdns: bool,
     ) -> Self {
         let fetch = FetchRoute::default();
         let provide = ChunkRoute::default();
-        let mut communicator = P2PCommunicator::new(fetch.clone(), provide.clone()).without_mdns();
+        let mut communicator = P2PCommunicator::new(fetch.clone(), provide.clone());
+        if !mdns {
+            communicator = communicator.without_mdns();
+        }
         if browser {
             communicator = communicator.as_browser();
         }
