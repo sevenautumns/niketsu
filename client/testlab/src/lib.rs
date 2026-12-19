@@ -3,12 +3,16 @@
 //! A scenario places them, has them do what a person does, and reads what
 //! each is shown. The scenarios are in `tests/`.
 
+use std::cell::RefCell;
 use std::sync::Mutex;
 
 use tracing::Level;
 use tracing_subscriber::Layer;
 use tracing_subscriber::filter::Targets;
+use tracing_subscriber::fmt::format::{Format, Writer};
+use tracing_subscriber::fmt::{FmtContext, FormatEvent, FormatFields};
 use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
 mod net;
@@ -27,15 +31,18 @@ pub use scenario::{Joiner, all_see, two_peers_meet_in_a_room};
 pub use stand_in::{MisleadingHost, OlderHost};
 pub use wait::{eventually, within};
 
-/// Counts the offers to meet over WebRTC by what the communicator logs, and
-/// with `E2E_LOG` set, every peer of the scenario logs to stderr, which the
-/// test runner shows for a failing scenario.
-fn log() {
-    let stderr = std::env::var_os("E2E_LOG").is_some().then(|| {
+/// Counts the offers to meet over WebRTC by what the communicator logs.
+/// With `to_stderr`, as in the lab, or with `TESTLAB_LOG` set, every peer
+/// of the scenario logs to stderr, which the test runner shows for a
+/// failing scenario. The first call decides, for the whole process.
+fn log(to_stderr: bool) {
+    let to_stderr = to_stderr || std::env::var_os("TESTLAB_LOG").is_some();
+    let stderr = to_stderr.then(|| {
         let filter = Targets::new()
             .with_target("niketsu", Level::DEBUG)
             .with_target("libp2p_swarm", Level::DEBUG);
         tracing_subscriber::fmt::layer()
+            .event_format(Whose(Format::default()))
             .with_writer(std::io::stderr)
             .with_filter(filter)
     });
@@ -45,6 +52,34 @@ fn log() {
         .with(offers)
         .try_init()
         .ok();
+}
+
+thread_local! {
+    /// Whose thread this is. In the lab every task of a peer runs on the
+    /// one thread of its device, which is named after the peer as it starts.
+    static WHOSE: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Puts the name of whose thread it is before each line, see [`WHOSE`].
+struct Whose(Format);
+
+impl<S, N> FormatEvent<S, N> for Whose
+where
+    S: tracing::Subscriber + for<'a> LookupSpan<'a>,
+    N: for<'a> FormatFields<'a> + 'static,
+{
+    fn format_event(
+        &self,
+        ctx: &FmtContext<'_, S, N>,
+        mut writer: Writer<'_>,
+        event: &tracing::Event<'_>,
+    ) -> std::fmt::Result {
+        WHOSE.with_borrow(|whose| match whose {
+            Some(name) => write!(writer, "{name}: "),
+            None => Ok(()),
+        })?;
+        self.0.format_event(ctx, writer, event)
+    }
 }
 
 /// Where the communicator meets peers over WebRTC, and what it logs as it

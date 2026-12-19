@@ -33,7 +33,7 @@ impl Relay {
 
     /// Without a `websocket_port`, at one that is free.
     fn started(stun: bool, websocket_port: u16) -> Self {
-        log();
+        log(false);
         // a port of IPv4 and IPv6 alike, as Linux has it, which the relay
         // finds taken
         let taken = UdpSocket::bind("[::]:0").unwrap();

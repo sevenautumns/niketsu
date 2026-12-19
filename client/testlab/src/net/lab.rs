@@ -217,8 +217,9 @@ impl Lab {
 impl Net {
     /// A network of routers. The relay stands in the open, and each home
     /// behind a router of its own, [`Nat::Home`] with a clean link unless
-    /// [`Home::behind`] and [`Home::over`] say otherwise. Each home says
-    /// what it is as it is made.
+    /// [`Home::behind`] and [`Home::over`] say otherwise. Every peer logs to
+    /// stderr, each line with its name, and each home says what it is as it
+    /// is made.
     ///
     /// Only in a test binary that called [`enter_user_namespace`]. Where
     /// the machine cannot make the lab, it panics with one line that says
@@ -227,6 +228,7 @@ impl Net {
         if let Some(why) = cannot() {
             panic!("{why}");
         }
+        crate::log(true);
         let lab = patchbay::Lab::new()
             .await
             .unwrap_or_else(|error| panic!("the lab could not be made: {error:#}"));
@@ -234,7 +236,10 @@ impl Net {
         let device = lab.add_device("relay").uplink(internet.id()).build();
         let device = device.await.unwrap();
         let ip = device.ip().unwrap();
-        let start = move |_| async move { Relay::start().at(ip) };
+        let start = move |_| async move {
+            named("relay");
+            Relay::start().at(ip)
+        };
         let relay = device.spawn(start).unwrap().await.unwrap();
         eprintln!("lab: the relay in the open at {}", relay.addr);
         let lab = Lab {
@@ -247,6 +252,11 @@ impl Net {
             lab: Some(Arc::new(lab)),
         }
     }
+}
+
+/// From here on what this thread logs is `name`'s.
+fn named(name: &str) {
+    crate::WHOSE.set(Some(name.to_string()));
 }
 
 /// A home in the lab: its router, made with the first device that stands
@@ -333,7 +343,11 @@ impl Place {
         let device = self.device(next).await;
         let ip = device.ip().unwrap();
         eprintln!("lab: {name} stands in {} at {ip}", self.built().await.name);
-        let run = move |_| start();
+        let owner = name.to_string();
+        let run = move |_| async move {
+            named(&owner);
+            start().await
+        };
         let started = device.spawn(run).expect("the device has no thread").await;
         started.unwrap_or_else(|error| match error.try_into_panic() {
             Ok(panic) => std::panic::resume_unwind(panic),
