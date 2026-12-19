@@ -293,7 +293,8 @@ internal class Asked : Asks {
     }
 }
 
-internal class StillPlayer(loaded: Boolean) : Player {
+/** A player that tells of no track where it has [tracks] none, as a page's. */
+internal class StillPlayer(loaded: Boolean, tracks: Boolean = true) : Player {
     /** How many pictures there were: on a phone each has a surface of its own. */
     var pictures = 0
     var now by mutableStateOf(if (loaded) Playing(12.minutes, 24.minutes, paused = true, 1.0) else null)
@@ -302,7 +303,7 @@ internal class StillPlayer(loaded: Boolean) : Player {
         Track(TrackKind.Audio, 2, "English", chosen = false),
         Track(TrackKind.Subtitle, 1, "English: Signs", chosen = false),
         Track(TrackKind.Subtitle, 2, "German", chosen = true),
-    )
+    ).filter { tracks }
 
     override fun playing() = now
 

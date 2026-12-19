@@ -58,18 +58,21 @@ internal fun Playback(shown: Shown, words: Words, asks: Asks, player: Player, mo
                 enabled = shown.sharing || shown.canShare,
                 toggle = asks::toggleSharing,
             )
-            HorizontalDivider(Modifier.padding(horizontal = Size.L, vertical = Size.M))
-            Heading(words.onlyForYou)
-            val (audio, subtitles) = tracks.partition { it.kind == TrackKind.Audio }
-            if (audio.isNotEmpty()) {
-                Label(words.audio)
-                Choices(audio, player)
+            // a player that tells of no track, as a page's, has nothing to choose
+            if (tracks.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(horizontal = Size.L, vertical = Size.M))
+                Heading(words.onlyForYou)
+                val (audio, subtitles) = tracks.partition { it.kind == TrackKind.Audio }
+                if (audio.isNotEmpty()) {
+                    Label(words.audio)
+                    Choices(audio, player)
+                }
+                Label(words.subtitles)
+                Choice(words.noSubtitles, subtitles.none { it.chosen }) {
+                    player.choose(TrackKind.Subtitle, null)
+                }
+                Choices(subtitles, player)
             }
-            Label(words.subtitles)
-            Choice(words.noSubtitles, subtitles.none { it.chosen }) {
-                player.choose(TrackKind.Subtitle, null)
-            }
-            Choices(subtitles, player)
         }
     }
 

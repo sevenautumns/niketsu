@@ -477,7 +477,8 @@ says it once it has answered, not while it looks.
   as well. The speed is said only where it is
   not the normal one.
 - The options of the playback are in two parts, what is "For the whole room"
-  and what is "Only for you".
+  and what is "Only for you", the tracks, which are not there where the
+  player tells of none, as a page's does not.
 - **Full screen is the video alone.** A phone held sideways shows that, and
   the button turns the screen for it. Over the video stands, for a few
   seconds and at most three at once, what another user did to the playback,

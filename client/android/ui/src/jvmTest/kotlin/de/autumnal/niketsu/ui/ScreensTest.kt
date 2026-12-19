@@ -468,11 +468,12 @@ class ScreensTest {
     @Test
     fun `what a page cannot do is offered nowhere`() {
         shown.value = inPage
-        screens {
+        screens(StillPlayer(loaded = true, tracks = false)) {
             touchPicture()
             press(words.playback)
             onNodeWithText(words.speed).assertIsDisplayed()
             gone(words.shareVideo)
+            gone(words.subtitles)
             press(words.menu)
             onNodeWithText(words.libraryFolders).performClick()
             onNodeWithText("Series").assertIsDisplayed()
