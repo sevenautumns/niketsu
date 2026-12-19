@@ -12,6 +12,13 @@ use crate::{Home, Peer, eventually};
 /// What a client is told that reaches no host directly.
 pub const UNREACHABLE: &str = "Could not establish a direct connection to the host";
 
+/// What a client is told whose connection to its host ended.
+pub const HOST_LOST: &str = "Lost the connection to the host";
+
+/// What a host is told whose connection to the relay ended, and with it
+/// its room there.
+pub const RELAY_LOST: &str = "Lost the connection to the relay";
+
 /// Each of `peers` sees the users of `names`, and the first as their host.
 pub async fn all_see(peers: &[&Peer], names: &[&str]) {
     for peer in peers {

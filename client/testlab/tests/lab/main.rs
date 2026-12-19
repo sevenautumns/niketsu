@@ -8,9 +8,10 @@
 
 use std::time::Duration;
 
+use niketsu_core::playlist::Video;
 use niketsu_testlab::{
-    Joiner, Link, Nat, Net, UNREACHABLE, all_see, playback_control_reaches_the_other_peer,
-    two_peers_meet_in_a_room, within,
+    HOST_LOST, Joiner, Link, Nat, Net, RELAY_LOST, UNREACHABLE, all_see, eventually,
+    playback_control_reaches_the_other_peer, select, two_peers_meet_in_a_room, within,
 };
 
 /// A client gives up on a direct connection to its host after 30 s (the
@@ -162,6 +163,104 @@ async fn a_room_is_joined_and_kept_in_step_through_a_far_relay() {
     };
     let net = Net::lab_with_the_relay_over(far).await;
     playback_control_reaches_the_other_peer(&net.home(), &net.home()).await;
+}
+
+/// A client's line goes silent, as when its home's internet drops, and
+/// comes back. Alice, the host, sees bob leave once her pings to him go
+/// unanswered, and bob is told the room is lost; with his line back he is
+/// in the room again by himself, where alice went meanwhile. Takes about
+/// 7 s: the pings give up after 3 s.
+#[tokio::test]
+async fn a_client_whose_line_went_silent_is_back_in_the_room_once_it_returns() {
+    let net = Net::lab().await;
+    let alice = net.home().desktop("alice", &["ep1"]).await.hosting().await;
+    let bobs = net.home();
+    let bob = bobs.desktop("bob", &["ep1"]).await;
+    all_see(&[&alice, &bob], &["alice", "bob"]).await;
+    select(&alice, &["ep1"], "ep1");
+    eventually("bob loads alice's selection", || {
+        bob.player.state().video == Some(Video::from("ep1"))
+    })
+    .await;
+
+    bobs.cut().await;
+    eventually("alice sees bob leave", || {
+        alice.ui.state().user_names() == ["alice"]
+    })
+    .await;
+    eventually("bob is told the room is lost", || {
+        bob.ui.state().told(HOST_LOST)
+    })
+    .await;
+    assert_eq!(bob.ui.state().hosts(), None, "bob is shown a room");
+    alice.player.seek(Duration::from_secs(600));
+
+    bobs.mend().await;
+    eventually("bob is back in the room", || {
+        bob.ui.state().hosts() == Some(false)
+    })
+    .await;
+    all_see(&[&alice, &bob], &["alice", "bob"]).await;
+    eventually("bob is where alice went meanwhile", || {
+        bob.player.state().position == Duration::from_secs(600)
+    })
+    .await;
+}
+
+/// The host's line goes silent. Bob is told the room is lost and, as the
+/// relay forgets a host it no longer hears, hosts the room himself with
+/// the video where it was; alice is told she lost the relay. With her line
+/// back she joins bob's room by herself and is where bob went meanwhile.
+/// Takes about 10 s.
+#[tokio::test]
+async fn a_client_hosts_when_the_hosts_line_goes_silent_and_the_host_joins_it_back() {
+    let net = Net::lab().await;
+    let alices = net.home();
+    let alice = alices.desktop("alice", &["ep1"]).await.hosting().await;
+    let bob = net.home().desktop("bob", &["ep1"]).await;
+    all_see(&[&alice, &bob], &["alice", "bob"]).await;
+    select(&alice, &["ep1"], "ep1");
+    alice.player.seek(Duration::from_secs(600));
+    eventually("bob is where alice is", || {
+        let player = bob.player.state();
+        player.video == Some(Video::from("ep1")) && player.position == Duration::from_secs(600)
+    })
+    .await;
+
+    alices.cut().await;
+    eventually("bob is told the room is lost", || {
+        bob.ui.state().told(HOST_LOST)
+    })
+    .await;
+    eventually("bob hosts the room", || {
+        bob.ui.state().hosts() == Some(true)
+    })
+    .await;
+    eventually("alice is told she lost the relay", || {
+        alice.ui.state().told(RELAY_LOST)
+    })
+    .await;
+    let player = bob.player.state();
+    assert_eq!(player.video, Some(Video::from("ep1")), "bob plays on");
+    assert_eq!(player.position, Duration::from_secs(600), "bob plays on");
+    bob.player.seek(Duration::from_secs(900));
+
+    alices.mend().await;
+    eventually("alice joins bob's room", || {
+        alice.ui.state().hosts() == Some(false)
+    })
+    .await;
+    for peer in [&alice, &bob] {
+        eventually(&format!("{} sees bob host them both", peer.name()), || {
+            let shown = peer.ui.state();
+            shown.user_names() == ["alice", "bob"] && shown.host_names() == ["bob"]
+        })
+        .await;
+    }
+    eventually("alice is where bob went meanwhile", || {
+        alice.player.state().position == Duration::from_secs(900)
+    })
+    .await;
 }
 
 /// What discovery in a local network needs of the lab: two devices of one

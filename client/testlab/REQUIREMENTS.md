@@ -63,7 +63,7 @@ test is in the last section.
 | R10 | Whatever happens in whatever order, every peer ends with the host's state, and no message echoes for ever | dance | `dance` properties::any_dance_converges (and `Room::pump` in every scenario) |
 | R11 | A user who joins late gets the room's playlist, video and position, also right after a seek or a seek into another video | dance, wire | `dance` late_joiner_gets_playlist_selection_and_position, late_joiner_right_after_a_seek_starts_there, a_seek_into_another_video_is_what_a_late_joiner_is_greeted_with, a_joiner_gets_the_playlist_from_the_greeting; `wire` a_room_with_5000_episodes_keeps_working (carol), a_late_joiner_streams_from_the_client_that_offers_the_video |
 | R12 | The end of a video moves the room on once, also when two players reach it; the end of the last one unselects it | rule, dance | `core` state::a_video_that_ended_for_two_users_moves_the_room_on_once, the_end_of_the_last_video_unselects_it; `dance` file_end_advances_the_playlist_everywhere, two_peers_reaching_the_end_advance_the_playlist_once |
-| R13 | When the host is gone, another user hosts: the room runs on, the new host has the position, knows who offers, and everyone is shown who hosts | dance | `dance` a_new_host_keeps_the_room_running, a_new_host_is_the_position_authority, a_new_host_knows_who_offers_the_video, everyone_is_shown_the_new_host_of_the_room (not over the wire: G11) |
+| R13 | When the host is gone, another user hosts: the room runs on, the new host has the position, knows who offers, and everyone is shown who hosts | dance, lab | `dance` a_new_host_keeps_the_room_running, a_new_host_is_the_position_authority, a_new_host_knows_who_offers_the_video, everyone_is_shown_the_new_host_of_the_room; `lab` a_client_hosts_when_the_hosts_line_goes_silent_and_the_host_joins_it_back (over the real relay, N19) |
 | R14 | A member whose link failed joins again and follows the room with its playlist; a follower without its session plays on and rejoins; the host counts its intents anew | rule, dance, wire·mem | `core` state::a_user_that_joins_again_counts_anew; `dance` a_client_whose_message_failed_rejoins_and_follows_the_room, a_member_whose_message_failed_rejoins_with_the_rooms_playlist, a_follower_without_its_session_keeps_playing_and_rejoins_the_room, a_client_the_host_still_knows_counts_its_intents_anew; `comm` host::a_member_leaves_with_its_stream_and_not_with_one_it_replaced |
 | R15 | A member that reads nothing holds up no one and is dropped | wire·mem | `comm` host::a_member_that_takes_nothing_holds_up_no_one_and_is_dropped |
 | R16 | The host sends each member the room in order and outsiders nothing; a frame over the maximum is neither written nor read; a waiting state gives way to a newer one | wire·mem, rule | `comm` host::the_host_sends_each_member_the_room_in_order_and_outsiders_nothing, stream::* (5) |
@@ -136,6 +136,8 @@ test is in the last section.
 | N15 | Behind a symmetric NAT no direct connection to the host comes about: once the punch's 30 s are up the user is told so and is in no room, and the host never sees them | lab | `lab` a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about |
 | N16 | Two NATs in a row before each of two desktops: they meet in a room | lab | `lab` a_desktop_joins_a_desktops_room_across_two_nats_in_a_row_on_each_side |
 | N17 | A room is joined and kept in step, a selection, a seek and a pause both ways, over a line that loses 5 % and jitters or loses 20 %, and through a relay 150 ms away | lab | `lab` a_room_is_joined_and_kept_in_step_over_a_line_that_loses_5_percent_and_jitters, a_room_is_joined_and_kept_in_step_over_a_line_that_loses_20_percent, a_room_is_joined_and_kept_in_step_through_a_far_relay |
+| N18 | A client's line goes silent and comes back: the host sees them leave, they are told the room is lost, and are back in it by themselves, where the room went meanwhile | lab | `lab` a_client_whose_line_went_silent_is_back_in_the_room_once_it_returns |
+| N19 | The host's line goes silent: the client is told the room is lost and hosts it with the video where it was, the host is told it lost the relay, and once back joins the client's room by itself | lab | `lab` a_client_hosts_when_the_hosts_line_goes_silent_and_the_host_joins_it_back |
 
 The lab proves itself in two tests: `lab` homes_reach_the_relay_and_not_each_other
 (what joins two homes got through their NATs by itself) and
@@ -197,12 +199,10 @@ symmetric NAT gives each destination another port.
 
 | Id | Behaviour | The level that would prove it |
 |---|---|---|
-| G6 | A link cut for seconds and back: the session ends, niketsu waits, joins again, the room goes on | lab (the core's side is R14) |
 | G7 | A user who moves to another router | lab |
 | G8 | Two users in one home find each other by mDNS (every peer of the testlab is without mDNS) | lab |
 | G9 | Two users behind one router without mDNS meet at the host's own address | lab (J5 holds the rule on the memory transport) |
 | G10 | IPv6, and an IPv6 guest with an IPv4 host | lab |
-| G11 | The host leaves and another user hosts, over the real relay | wire: R13 holds it in the dance only |
 | G12 | A video streamed over a slow or lossy link through the core's reader | lab (N6 holds the WebRTC channel alone) |
 | G13 | A page reaches the relay through nginx's TLS at 443 (`wss`) | none planned; a check of the deployment |
 | G14 | A real Firefox across a NAT | none: a browser of the testlab is native str0m |

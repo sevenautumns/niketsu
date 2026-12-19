@@ -28,8 +28,8 @@ pub use net::{Link, Nat, enter_user_namespace};
 pub use peer::{Peer, PlayerHandle, PlayerState, Shown, UiHandle, by_name};
 pub use relay::Relay;
 pub use scenario::{
-    Joiner, UNREACHABLE, all_see, playback_control_reaches_the_other_peer, select,
-    two_peers_meet_in_a_room,
+    HOST_LOST, Joiner, RELAY_LOST, UNREACHABLE, all_see, playback_control_reaches_the_other_peer,
+    select, two_peers_meet_in_a_room,
 };
 pub use stand_in::{MisleadingHost, OlderHost};
 pub use wait::{eventually, within};

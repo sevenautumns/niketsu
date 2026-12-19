@@ -341,10 +341,7 @@ impl Place {
             let device = device.build().await;
             let device = device.unwrap_or_else(|error| panic!("{name}: {error:#}"));
             if self.link != Link::default() {
-                let line = device.default_iface().unwrap();
-                let set = line.set_condition(self.link.condition(), LinkDirection::Both);
-                set.await
-                    .unwrap_or_else(|error| panic!("{name}'s link: {error:#}"));
+                set_link(&device, self.link).await;
             }
             built.devices.push(device);
         }
@@ -412,21 +409,30 @@ impl Home {
         self
     }
 
-    /// Cuts every device of the home off its router, as when a laptop
-    /// drops off its Wi-Fi: its line goes down, and with it its routes.
+    /// Cuts the home off: all that its devices send or are sent is lost,
+    /// as when its line to the internet drops while they stay on their
+    /// Wi-Fi. Nothing on them notices but that no answer comes.
     pub async fn cut(&self) {
-        for device in self.in_lab("a cut").built().await.devices.iter() {
-            let line = device.default_iface().unwrap();
-            line.link_down().await.unwrap();
+        let place = self.in_lab("a cut");
+        let lost = Link {
+            loss: 100.0,
+            ..place.link
+        };
+        let built = place.built().await;
+        for device in built.devices.iter() {
+            set_link(device, lost).await;
         }
+        eprintln!("lab: {} is cut off", built.name);
     }
 
-    /// Puts back what [`Home::cut`] cut.
+    /// Puts back the line that [`Home::cut`] took.
     pub async fn mend(&self) {
-        for device in self.in_lab("a mended link").built().await.devices.iter() {
-            let line = device.default_iface().unwrap();
-            line.link_up().await.unwrap();
+        let place = self.in_lab("a mended line");
+        let built = place.built().await;
+        for device in built.devices.iter() {
+            set_link(device, place.link).await;
         }
+        eprintln!("lab: {} is back", built.name);
     }
 
     /// Whether what a device of this home sends reaches the relay.
@@ -532,6 +538,20 @@ fn on_loopback(asked: &str) -> ! {
         "{asked} is the lab's, and this home is on loopback, where every peer reaches every other: \
          place it in Net::lab()"
     )
+}
+
+/// Puts `link` between `device` and its router, in place of the one
+/// before.
+async fn set_link(device: &Device, link: Link) {
+    let line = device.default_iface().unwrap();
+    let set = match link == Link::default() {
+        true => line.clear_condition(LinkDirection::Both).await,
+        false => {
+            let set = line.set_condition(link.condition(), LinkDirection::Both);
+            set.await
+        }
+    };
+    set.unwrap_or_else(|error| panic!("{}'s link: {error:#}", device.name()));
 }
 
 /// Whether a datagram that `from` sends to `at` arrives at a socket of
