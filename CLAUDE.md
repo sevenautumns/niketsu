@@ -26,6 +26,8 @@ nix build .#niketsu-relay
 nix flake check                            # what CI runs (clippy lives here)
 ```
 
+`client/testlab` (`niketsu-testlab`) is what the tests that need all of niketsu are made of: users, each a whole core with a fake player, library and storage, read through what its UI is shown; a real relay; and the network between them. It is nobody's dependency and is never published. A scenario says what must eventually hold (`eventually`), never sleeps for a fixed time, and places its peers through `Net` and a `Home`, so that a network of routers can later take loopback's place without a change to it: `let net = Net::loopback().await; let alice = net.home().desktop("alice", &[]).await.hosting().await;`. A scenario over libp2p on loopback goes in its `tests/wire`. A rule of the room is tested as a value beside its code, and the protocol between cores in memory in `client/core/tests/dance`; the testlab is for what needs the real network.
+
 `nix develop .#android -c client/ffi/kotlin/smoke.sh` tries the Kotlin bindings on the JVM: users meet at a real relay and stream a video from each other, with a player of the app's and with mpv. Run it after a change of `client/ffi`; neither nextest nor CI does. `client/ffi/kotlin/android.sh` in the same shell runs the same on the Android that adb reaches, where mpv also draws into a surface, and with `--build` only links the library for it.
 
 No phone is needed: `client/ffi/kotlin/emulator.sh` boots an Android on this machine, which wants KVM.
@@ -65,7 +67,7 @@ CI checks the first (`.github/workflows/build-web.yml`), and not the second: run
 nix develop .#web -c client/webrtc/browser.sh   # needs firefox on the PATH, which the shell does not hold
 ```
 
-The face of `client/ffi` for a page is tested the same way: a page with a `<video>` and no screens, in a headless Firefox, joins a room of the two desktops of the communicator's example `desk` and is driven as screens would drive it. Neither nextest nor CI runs it: run it after a change of `client/ffi`, or of how a page reaches the relay and its peers.
+The face of `client/ffi` for a page is tested the same way: a page with a `<video>` and no screens, in a headless Firefox, joins a room of the two desktops of the testlab's example `desk` and is driven as screens would drive it. Neither nextest nor CI runs it: run it after a change of `client/ffi`, or of how a page reaches the relay and its peers.
 
 ```bash
 nix develop .#web -c client/ffi/browser.sh   # needs firefox and node (22 or later) on the PATH
@@ -99,6 +101,7 @@ client/core/                  niketsu-core: traits, CoreModel, the event loop
 client/communicator/          niketsu-communicator: libp2p (one ordered stream per member to the host, request-response for file chunks, relay, QUIC/TCP)
 client/webrtc/                niketsu-webrtc: a libp2p transport over one WebRTC data channel, str0m natively and the browser's own in a page
 client/player/mpv/            niketsu-mpv: libmpv FFI; reads other peers' files through mpv's stream callbacks
+client/testlab/               niketsu-testlab: users, a relay and the network between them, for tests; its scenarios in tests/wire; nobody's dependency
 client/ui/iced/               niketsu-iced (feature-gated GUI)
 client/ui/ratatui/            niketsu-ratatui (feature-gated TUI)
 relay/                        niketsu-relay (libp2p relay + room/auth server)
