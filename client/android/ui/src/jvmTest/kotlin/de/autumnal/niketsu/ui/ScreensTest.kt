@@ -466,6 +466,25 @@ class ScreensTest {
     }
 
     @Test
+    fun `what a page cannot do is offered nowhere`() {
+        shown.value = inPage
+        screens {
+            touchPicture()
+            press(words.playback)
+            onNodeWithText(words.speed).assertIsDisplayed()
+            gone(words.shareVideo)
+            press(words.menu)
+            onNodeWithText(words.libraryFolders).performClick()
+            onNodeWithText("Series").assertIsDisplayed()
+            gone(words.rescanLibrary)
+            press(words.back)
+            onNodeWithText(words.settings).performClick()
+            onNodeWithText(words.joinOnStart).assertIsDisplayed()
+            gone(words.keepSharing)
+        }
+    }
+
+    @Test
     fun `the button fills the screen and turns it, and its other one gives it back`() = screens {
         touchPicture()
         press(words.fullScreen)

@@ -62,6 +62,13 @@ data class SavedPlaylist(
     val videos: List<String>,
 )
 
+/**
+ * What a platform may be unable to do, by the names core gives it: a page in a
+ * browser shares nothing and has no folders to scan again. The screens offer
+ * nothing of it there.
+ */
+enum class Action { ShareVideo, RescanLibrary, StopScan, SetKeepSharing }
+
 /** How far back the recently added videos go. */
 enum class Timespan { Day, Week, Month }
 
@@ -129,7 +136,11 @@ data class Shown(
     /** What the join form starts from. */
     val joinForm: JoinForm,
     val settings: Settings,
+    /** What cannot be done here: nothing, where everything can. */
+    val notOffered: Set<Action>,
 )
+
+fun Shown.offers(action: Action) = action !in notOffered
 
 /** What the user can ask for. The answer is the next [Shown]. */
 interface Asks {

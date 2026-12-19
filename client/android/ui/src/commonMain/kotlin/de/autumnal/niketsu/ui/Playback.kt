@@ -50,7 +50,7 @@ internal fun Playback(shown: Shown, words: Words, asks: Asks, player: Player, mo
                     }
                 }
             }
-            Switched(
+            if (shown.offers(Action.ShareVideo)) Switched(
                 words.shareVideo,
                 shown.sharing,
                 Modifier.fillMaxWidth().padding(start = Size.L, end = Size.M),

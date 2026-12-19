@@ -135,6 +135,7 @@ internal val alone = Shown(
     chat = emptyList(),
     joinForm = JoinForm("", "", ""),
     settings = Settings("relay.example", 7766, joinOnStart = false, keepSharing = false),
+    notOffered = emptySet(),
 )
 
 private fun video(name: String, missing: Boolean = false) = PlaylistVideo(
@@ -190,6 +191,16 @@ internal val inRoom = alone.copy(
         line("Nobody in the room shares this video.", tone = Tone.Error, over = true),
     ),
     settings = alone.settings.copy(joinOnStart = true),
+)
+
+/**
+ * The room in a page in a browser, which shares and streams nothing and scans
+ * no folders again: its library is the folders its user picked.
+ */
+internal val inPage = inRoom.copy(
+    canStream = false,
+    folders = listOf(Folder("Series", "Series", null)),
+    notOffered = Action.entries.toSet(),
 )
 
 /** With a chat that was written just now. */

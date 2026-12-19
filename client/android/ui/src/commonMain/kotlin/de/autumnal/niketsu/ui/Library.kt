@@ -37,8 +37,11 @@ internal fun Library(shown: Shown, words: Words, asks: Asks, back: () -> Unit) =
             HorizontalDivider()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Toned(Said(shown.library, Tone.Normal), Modifier.weight(1f))
-                if (shown.scanning) TextButton(asks::stopScan) { Text(words.stopScan) }
-                else TextButton(asks::rescanLibrary) { Text(words.rescanLibrary) }
+                if (shown.scanning) {
+                    if (shown.offers(Action.StopScan)) TextButton(asks::stopScan) { Text(words.stopScan) }
+                } else if (shown.offers(Action.RescanLibrary)) {
+                    TextButton(asks::rescanLibrary) { Text(words.rescanLibrary) }
+                }
             }
         }
     }

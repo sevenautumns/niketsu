@@ -37,7 +37,7 @@ internal fun Settings(shown: Shown, words: Words, asks: Asks, look: Look, back: 
             Switched(words.joinOnStart, kept.joinOnStart, line) {
                 asks.changeSettings(kept.copy(joinOnStart = !kept.joinOnStart))
             }
-            Switched(words.keepSharing, kept.keepSharing, line) {
+            if (shown.offers(Action.SetKeepSharing)) Switched(words.keepSharing, kept.keepSharing, line) {
                 asks.changeSettings(kept.copy(keepSharing = !kept.keepSharing))
             }
             Column(Modifier.padding(Size.L), Arrangement.spacedBy(Size.M)) {

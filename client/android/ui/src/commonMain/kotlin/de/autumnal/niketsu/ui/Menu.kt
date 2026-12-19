@@ -25,7 +25,12 @@ internal fun Menu(shown: Shown, words: Words, look: Look, open: (Page) -> Unit, 
             Entry(words.joinRoom, shown.room.text) { open(Page.JoinRoom) }
             Entry(words.libraryFolders, shown.library) { open(Page.Library) }
             Entry(words.theme, look.theme?.name ?: words.sameAsSystem) { open(Page.Themes) }
-            val kept = listOf(words.relay.label, words.port.label, words.joinOnStart, words.keepSharing)
+            val kept = listOfNotNull(
+                words.relay.label,
+                words.port.label,
+                words.joinOnStart,
+                words.keepSharing.takeIf { shown.offers(Action.SetKeepSharing) },
+            )
             Entry(words.settings, kept.joinToString()) { open(Page.Settings) }
             Entry(words.help, words.helpDoes) { open(Page.Help) }
         }

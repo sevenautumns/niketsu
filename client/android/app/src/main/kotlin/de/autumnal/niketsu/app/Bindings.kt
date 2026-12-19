@@ -186,7 +186,15 @@ internal fun State.shown(documents: Documents): Shown {
         },
         joinForm = JoinForm(settings.username, settings.room, settings.password),
         settings = settings.run { Settings(relay, port.toInt(), joinOnStart, keepSharing) },
+        notOffered = de.autumnal.niketsu.ui.Action.entries.filterNot { offers(it.asked()) }.toSet(),
     )
+}
+
+private fun de.autumnal.niketsu.ui.Action.asked() = when (this) {
+    de.autumnal.niketsu.ui.Action.ShareVideo -> Action.SHARE_VIDEO
+    de.autumnal.niketsu.ui.Action.RescanLibrary -> Action.RESCAN_LIBRARY
+    de.autumnal.niketsu.ui.Action.StopScan -> Action.STOP_SCAN
+    de.autumnal.niketsu.ui.Action.SetKeepSharing -> Action.SET_KEEP_SHARING
 }
 
 private fun de.autumnal.niketsu.Said.shown() = Said(text, tone.shown())
