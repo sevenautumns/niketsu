@@ -8,8 +8,9 @@ use std::fmt;
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use patchbay::{Device, LinkCondition, LinkDirection, Router};
@@ -153,7 +154,7 @@ fn cannot() -> Option<String> {
             missing.join(", ")
         ));
     }
-    let tools: Vec<_> = ["nft", "tc"]
+    let tools: Vec<_> = ["nft", "tc", "ip"]
         .into_iter()
         .filter(|tool| !on_path(tool))
         .collect();
@@ -239,7 +240,11 @@ impl Net {
         let lab = patchbay::Lab::new()
             .await
             .unwrap_or_else(|error| panic!("the lab could not be made: {error:#}"));
+        keep_the_bridges("the internet", |ip| lab.ix().spawn_command_sync(ip));
         let internet = lab.add_router("internet").build().await.unwrap();
+        keep_the_bridges("the internet's router", |ip| {
+            internet.spawn_command_sync(ip)
+        });
         let device = lab.add_device("relay").uplink(internet.id()).build();
         let device = device.await.unwrap();
         if link != Link::default() {
@@ -267,6 +272,43 @@ impl Net {
             relay,
             lab: Some(Arc::new(lab)),
         }
+    }
+}
+
+/// How many bridges this process gave an address.
+static BRIDGES: AtomicU16 = AtomicU16::new(0);
+
+/// Gives every bridge of one network namespace an address that it keeps,
+/// before anything is plugged into it; `run` starts a command there.
+///
+/// A bridge of Linux that was given none takes the lowest address of its
+/// ports, so it changes its own whenever what is plugged in has a lower
+/// one, and tells nobody. The routers stand at one bridge and send to the
+/// internet through it, and a home's devices to their router through the
+/// home's: with a second home made, the first went on sending to an address
+/// that was no longer there, one time in three, and was cut off from the
+/// relay for longer than a scenario waits.
+fn keep_the_bridges<E: fmt::Display>(of: &str, run: impl Fn(Command) -> Result<Child, E>) {
+    let ip = |args: &[&str]| {
+        let mut ip = Command::new("ip");
+        ip.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let child = run(ip).unwrap_or_else(|error| panic!("{of}: ip did not start: {error:#}"));
+        let output = child.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{of}: ip {args:?}: {said}");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    let bridges = ip(&["-br", "link", "show", "type", "bridge"]);
+    let bridges: Vec<_> = bridges
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    assert!(!bridges.is_empty(), "{of} has no bridge to plug into");
+    for bridge in bridges {
+        let [high, low] = BRIDGES.fetch_add(1, Ordering::Relaxed).to_be_bytes();
+        // an address of nobody's making, as it is this lab's alone
+        let address = format!("02:00:00:00:{high:02x}:{low:02x}");
+        ip(&["link", "set", "dev", bridge, "address", &address]);
     }
 }
 
@@ -321,6 +363,7 @@ impl Place {
         }
         let router = router.build().await;
         let router = router.unwrap_or_else(|error| panic!("{name}'s router: {error:#}"));
+        keep_the_bridges(&name, |ip| router.spawn_command_sync(ip));
         let outside = router.uplink_ip().unwrap();
         let (nat, link) = (self.nat, self.link);
         eprintln!("lab: {name} behind Nat::{nat:?} at {outside}{within}, its link {link}");

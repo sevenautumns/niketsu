@@ -34,7 +34,7 @@ The lab (`Net::lab()`, Linux only) puts the same homes behind routers of their o
 client/testlab/lab.sh                 # nextest's profile `lab`; a test's name after it runs that one
 ```
 
-It needs user namespaces, the kernel's modules for bridges, veths, netem, tbf and nftables, and `nft` and `tc` (in the dev shell), and says in one line what is missing; `Net::lab()` panics with the same line. Neither a session's sandbox, which denies user namespaces, nor CI runs it, and nextest's default profile leaves it out (`.config/nextest.toml`): run it after a change of how peers reach each other.
+It needs user namespaces, the kernel's modules for bridges, veths, netem, tbf and nftables, and `nft`, `tc` and `ip` (in the dev shell), and says in one line what is missing; `Net::lab()` panics with the same line. Neither a session's sandbox, which denies user namespaces, nor CI runs it, and nextest's default profile leaves it out (`.config/nextest.toml`): run it after a change of how peers reach each other.
 
 `nix develop .#android -c client/ffi/kotlin/smoke.sh` tries the Kotlin bindings on the JVM: users meet at a real relay and stream a video from each other, with a player of the app's and with mpv. Run it after a change of `client/ffi`; neither nextest nor CI does. `client/ffi/kotlin/android.sh` in the same shell runs the same on the Android that adb reaches, where mpv also draws into a surface, and with `--build` only links the library for it.
 

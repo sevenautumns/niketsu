@@ -48,6 +48,35 @@ async fn homes_reach_the_relay_and_not_each_other() {
     assert!(alices.reaches(&open).await, "a home in the open is reached");
 }
 
+/// The lab leaves a home its way out whatever is made after it: the home
+/// made first reaches the relay with a dozen more homes there, and the
+/// first device of each with a second beside it. The bridges of the lab
+/// keep their addresses for that; left to the kernel, each new router or
+/// device may change the address the ones before it send to, and this
+/// fails all but one time in a thousand.
+#[tokio::test]
+async fn what_is_made_later_leaves_a_home_its_way_to_the_relay() {
+    let net = Net::lab().await;
+    let first = net.home();
+    assert!(first.reaches_the_relay().await, "a home reaches the relay");
+    for _ in 0..12 {
+        let home = net.home();
+        assert!(home.reaches_the_relay().await, "a home reaches the relay");
+        assert!(
+            home.hears_its_own_multicast().await,
+            "a home's second device hears its first"
+        );
+        assert!(
+            home.reaches_the_relay().await,
+            "a second device cut the home's first off"
+        );
+    }
+    assert!(
+        first.reaches_the_relay().await,
+        "the homes made later cut the first off"
+    );
+}
+
 #[tokio::test]
 async fn a_desktop_joins_a_desktops_room_across_two_home_nats() {
     let net = Net::lab().await;
