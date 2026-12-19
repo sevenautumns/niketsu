@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime};
 use arcstr::ArcStr;
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
+use serde::{Deserialize, Serialize};
 use strum::VariantArray;
 
 use super::{Action, MessageLevel, MessageSource, Offered, PlayerMessage};
@@ -19,8 +20,8 @@ use crate::room::{RoomName, UserList};
 use crate::user::UserStatus;
 
 /// What a colour means. Each front end maps a tone to its theme once, and
-/// never shows a meaning by colour alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// never shows a meaning by colour alone. A page is told it by its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum Tone {
     /// Nothing special: chat messages, list rows.
     Normal,
@@ -204,8 +205,10 @@ pub fn track_name(number: i64, title: Option<&str>, language: Option<&str>) -> S
     }
 }
 
-/// How far back the recently added videos go.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+/// How far back the recently added videos go. A page names it by its name.
+#[derive(
+    Debug, Default, Clone, Copy, PartialEq, Eq, Hash, VariantArray, Serialize, Deserialize,
+)]
 pub enum Timespan {
     Day,
     Week,

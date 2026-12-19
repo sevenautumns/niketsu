@@ -5062,14 +5062,20 @@ dependencies = [
  "anyhow",
  "async-trait",
  "jni",
+ "js-sys",
+ "n0-future",
  "ndk-context",
  "niketsu",
  "niketsu-mpv",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "tracing-subscriber",
  "uniffi",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

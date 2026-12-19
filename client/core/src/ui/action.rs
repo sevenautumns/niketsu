@@ -4,12 +4,13 @@
 //! [`label`](Action::label); it writes no word of its own. The words follow
 //! `client/ui/DESIGN.md` §4 and §8.
 
+use serde::Serialize;
 use strum::VariantArray;
 
 use crate::fuzzy::FuzzyEntry;
 
-/// Something a user can do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+/// Something a user can do. A page is told it by its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray, Serialize)]
 pub enum Action {
     // the room
     JoinRoom,

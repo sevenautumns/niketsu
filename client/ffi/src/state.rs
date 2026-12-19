@@ -1,5 +1,6 @@
 //! What niketsu shows, as an app reads it.
 
+#[cfg(uniffi)]
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -11,11 +12,14 @@ use niketsu::ui::{
     sharing_note, waiting_note,
 };
 use niketsu::util::FuzzyResult;
+use serde::{Serialize, Serializer};
+#[cfg(uniffi)]
 use tokio::sync::{Mutex, watch};
 
 type Tone = niketsu::ui::Tone;
 
 /// What a colour means (`client/ui/DESIGN.md` §5).
+#[cfg(uniffi)]
 #[uniffi::remote(Enum)]
 pub enum Tone {
     Normal,
@@ -27,7 +31,9 @@ pub enum Tone {
 }
 
 /// Words, and the tone to show them in.
-#[derive(uniffi::Record)]
+#[cfg_attr(uniffi, derive(uniffi::Record))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Said {
     pub text: String,
     pub tone: Tone,
@@ -40,7 +46,9 @@ impl Said {
     }
 }
 
-#[derive(uniffi::Record)]
+#[cfg_attr(uniffi, derive(uniffi::Record))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct User {
     pub name: String,
     pub is_me: bool,
@@ -64,7 +72,9 @@ impl From<UserRow> for User {
 }
 
 /// A video of the playlist. Its name is what it is asked for by.
-#[derive(uniffi::Record)]
+#[cfg_attr(uniffi, derive(uniffi::Record))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlaylistVideo {
     pub name: String,
     pub playing: bool,
@@ -84,7 +94,9 @@ impl From<PlaylistRow> for PlaylistVideo {
     }
 }
 
-#[derive(uniffi::Record)]
+#[cfg_attr(uniffi, derive(uniffi::Record))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChatLine {
     pub time: String,
     /// Who wrote it, if a user did.
@@ -96,6 +108,7 @@ pub struct ChatLine {
     /// Whether to say it for a while over a video that is alone on the
     /// screen.
     pub over_video: bool,
+    #[serde(serialize_with = "millis")]
     pub written: SystemTime,
 }
 
@@ -115,7 +128,9 @@ impl ChatLine {
 }
 
 /// What the join form and the settings start from.
-#[derive(uniffi::Record)]
+#[cfg_attr(uniffi, derive(uniffi::Record))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub username: String,
     pub room: String,
@@ -128,7 +143,9 @@ pub struct Settings {
 }
 
 /// A video a search found.
-#[derive(uniffi::Record)]
+#[cfg_attr(uniffi, derive(uniffi::Record))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Found {
     pub name: String,
     /// Which characters of the name the search matched.
@@ -145,7 +162,9 @@ impl<E: FuzzyEntry> From<FuzzyResult<E>> for Found {
 }
 
 /// A saved playlist a search found.
-#[derive(uniffi::Record)]
+#[cfg_attr(uniffi, derive(uniffi::Record))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SavedPlaylist {
     /// The room it is from, and when it was saved.
     pub title: String,
@@ -165,13 +184,21 @@ impl From<FuzzyResult<NamedPlaylist>> for SavedPlaylist {
     }
 }
 
+/// A time, as the milliseconds since 1970 that a page counts in.
+fn millis<S: Serializer>(time: &SystemTime, to: S) -> Result<S::Ok, S::Error> {
+    let since = time
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default();
+    to.serialize_u64(since.as_millis() as u64)
+}
+
 fn places(hits: Vec<usize>) -> Vec<u32> {
     hits.into_iter().map(|hit| hit as u32).collect()
 }
 
 /// What niketsu shows at one moment. It never changes: a [`Watch`] gives the
 /// next one. An app reads the parts it draws, and only those are copied.
-#[derive(uniffi::Object)]
+#[cfg_attr(uniffi, derive(uniffi::Object))]
 pub struct State(UiState);
 
 impl State {
@@ -193,7 +220,7 @@ impl State {
     }
 }
 
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 impl State {
     /// Whether the user is in a room, and in which, in words.
     pub fn room(&self) -> Said {
@@ -320,9 +347,11 @@ impl State {
 }
 
 /// One look at what niketsu shows, which knows what it has seen.
+#[cfg(uniffi)]
 #[derive(uniffi::Object)]
 pub struct Watch(Mutex<watch::Receiver<UiState>>);
 
+#[cfg(uniffi)]
 impl Watch {
     pub(crate) fn new(mut state: watch::Receiver<UiState>) -> Self {
         // what is shown now is the first it gives
@@ -331,6 +360,7 @@ impl Watch {
     }
 }
 
+#[cfg(uniffi)]
 #[uniffi::export]
 impl Watch {
     /// What is shown now, the first time, and then the next state as soon as

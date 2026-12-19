@@ -5,6 +5,9 @@
 use std::time::Duration;
 
 use niketsu::ui::{Offered, Scope, Theme as CoreTheme, cut_off_note, help_fits, nothing_listed};
+use serde::Serialize;
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::state::Said;
 
@@ -16,6 +19,7 @@ type TextField = niketsu::ui::TextField;
 type Timespan = niketsu::ui::Timespan;
 
 /// Something a user can do.
+#[cfg(uniffi)]
 #[uniffi::remote(Enum)]
 pub enum Action {
     JoinRoom,
@@ -81,6 +85,7 @@ pub enum Action {
 }
 
 /// A part of what niketsu shows.
+#[cfg(uniffi)]
 #[uniffi::remote(Enum)]
 pub enum Pane {
     Users,
@@ -91,6 +96,7 @@ pub enum Pane {
 }
 
 /// A control of the player that an app draws itself.
+#[cfg(uniffi)]
 #[uniffi::remote(Enum)]
 pub enum PlayerControl {
     Resume,
@@ -107,6 +113,7 @@ pub enum PlayerControl {
 }
 
 /// A field the user types into.
+#[cfg(uniffi)]
 #[uniffi::remote(Enum)]
 pub enum TextField {
     Username,
@@ -124,6 +131,7 @@ pub enum TextField {
 }
 
 /// A list that can be empty.
+#[cfg(uniffi)]
 #[uniffi::remote(Enum)]
 pub enum Listed {
     Found,
@@ -131,6 +139,7 @@ pub enum Listed {
 }
 
 /// How far back the recently added videos go.
+#[cfg(uniffi)]
 #[uniffi::remote(Enum)]
 pub enum Timespan {
     Day,
@@ -139,7 +148,8 @@ pub enum Timespan {
 }
 
 /// A theme, as the palette it is made of. A colour is `0xRRGGBB`.
-#[derive(uniffi::Record)]
+#[cfg_attr(uniffi, derive(uniffi::Record))]
+#[derive(Serialize)]
 pub struct Theme {
     pub name: String,
     pub background: u32,
@@ -165,13 +175,13 @@ impl From<CoreTheme> for Theme {
 }
 
 /// Every theme, in the order a list offers them.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn themes() -> Vec<Theme> {
     CoreTheme::ALL.iter().copied().map(Theme::from).collect()
 }
 
 /// What a system looks like that is set to light, or to dark.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn system_theme(dark: bool) -> Theme {
     match dark {
         true => CoreTheme::DARK.into(),
@@ -180,31 +190,31 @@ pub fn system_theme(dark: bool) -> Theme {
 }
 
 /// The choice of the [`system_theme`].
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn same_as_system() -> String {
     CoreTheme::SAME_AS_SYSTEM.to_string()
 }
 
 /// What the program is called.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn program_name() -> String {
     niketsu::ui::NAME.to_string()
 }
 
 /// The name of an action, as its control shows it.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn action_label(action: Action) -> String {
     action.label().to_string()
 }
 
 /// What an action that opens something calls what it opened.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn action_title(action: Action) -> String {
     action.title().to_string()
 }
 
 /// What the action does, in a sentence.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn action_description(action: Action) -> String {
     action.description().to_string()
 }
@@ -216,7 +226,7 @@ const NOT_ON_A_PHONE: [Action; 3] = [Action::ExtendDown, Action::ExtendUp, Actio
 /// What the help of an app shows for what was typed into its filter: the
 /// core set, but what the platform cannot do, and that niketsu can be
 /// left. No key triggers any of it here.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn help(typed: String) -> Vec<Action> {
     let here = Offered::all_but(crate::CANNOT);
     let offered = |action: &Action| match action.scope() {
@@ -231,7 +241,7 @@ pub fn help(typed: String) -> Vec<Action> {
 
 /// What is said at a list of `rows` rows: that it is empty, or that it was
 /// cut off.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn list_note(list: Listed, rows: u32) -> Option<Said> {
     let (note, tone) = match rows {
         0 => {
@@ -243,109 +253,113 @@ pub fn list_note(list: Listed, rows: u32) -> Option<Said> {
     Some(Said::new(note, tone))
 }
 
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn timespan_label(timespan: Timespan) -> String {
     timespan.label().to_string()
 }
 
 /// The time span until another is picked.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn usual_timespan() -> Timespan {
     Timespan::default()
 }
 
 /// The port typed into the settings, if it is one.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub fn typed_port(typed: String) -> Option<u16> {
     niketsu::ui::typed_port(&typed)
 }
 
 /// What is said while the port typed is none.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn port_note(typed: String) -> Option<Said> {
     let (note, tone) = niketsu::ui::port_note(&typed)?;
     Some(Said::new(note, tone))
 }
 
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn pane_title(pane: Pane) -> String {
     pane.title().to_string()
 }
 
 /// The name of a control that shows a glyph, for who does not see that.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn player_control_label(control: PlayerControl) -> String {
     control.label().to_string()
 }
 
 /// How far the two controls that skip go.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn skip() -> Duration {
     PlayerControl::SKIP
 }
 
 /// The speeds to choose from, the slowest first.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn speeds() -> Vec<f64> {
     PlayerControl::SPEEDS.to_vec()
 }
 
 /// A speed the way a person reads it: `1.25×`.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn speed_name(speed: f64) -> String {
     niketsu::ui::speed_name(speed)
 }
 
 /// Heads the controls of the player that reach everyone in the room.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn for_the_room() -> String {
     PlayerControl::FOR_THE_ROOM.to_string()
 }
 
 /// Heads the controls of the player that the room does not hear of.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn only_for_you() -> String {
     PlayerControl::ONLY_FOR_YOU.to_string()
 }
 
 /// The choice of no subtitles.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn no_subtitles() -> String {
     PlayerControl::NO_SUBTITLES.to_string()
 }
 
 /// What to call a track. `language` is the name of its language and not the
 /// code the track has, which a platform knows the name for.
+// a page has no tracks yet
+#[cfg(uniffi)]
 #[uniffi::export]
 pub fn track_name(number: i64, title: Option<String>, language: Option<String>) -> String {
     niketsu::ui::track_name(number, title.as_deref(), language.as_deref())
 }
 
 /// How many videos something is about, in words.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub fn video_count(videos: u32) -> String {
     niketsu::ui::video_count(videos as usize)
 }
 
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn field_label(field: TextField) -> String {
     field.label().to_string()
 }
 
 /// What to type into a field, shown while it is empty.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn field_placeholder(field: TextField) -> String {
     field.placeholder().to_string()
 }
 
 /// Marks the playing video.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn playing_mark() -> String {
     niketsu::ui::PlaylistRow::PLAYING.to_string()
 }
 
 /// A position in a video the way a person reads it: `12:34`.
-#[uniffi::export]
+#[cfg_attr(uniffi, uniffi::export)]
 pub fn clock(position: Duration) -> String {
     niketsu::ui::clock(position)
 }
