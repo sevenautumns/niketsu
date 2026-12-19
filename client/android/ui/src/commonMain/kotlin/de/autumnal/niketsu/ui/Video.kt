@@ -83,8 +83,9 @@ private const val LINES_OVER = 3
 
 /**
  * The picture, with the controls on it after a touch. Where it is [alone] on
- * the screen it has those of the room as well, and says what happens there.
- * In a [small] window it is the picture and no more.
+ * the screen it has those of the room as well, and says what happens there;
+ * the [menu] as well, where the window is too low for anything else. In a
+ * [small] window it is the picture and no more.
  */
 @Composable
 internal fun Video(
@@ -96,6 +97,7 @@ internal fun Video(
     small: Boolean,
     fill: (Boolean) -> Unit,
     openPlayback: () -> Unit,
+    menu: (() -> Unit)?,
     modifier: Modifier,
 ) = PictureTheme {
     val playing = player.watched()
@@ -122,7 +124,7 @@ internal fun Video(
                 Box(Modifier.fillMaxSize().background(PictureShade))
                 val place = if (alone) Modifier.clearOfCorners() else Modifier
                 Box(place.fillMaxSize()) {
-                    Controls(shown, words, asks, player, playing, alone, fill, openPlayback) { used++ }
+                    Controls(shown, words, asks, player, playing, alone, fill, openPlayback, menu) { used++ }
                 }
             }
             // once it streams there is nothing left to ask for
@@ -153,11 +155,13 @@ private fun BoxScope.Controls(
     alone: Boolean,
     fill: (Boolean) -> Unit,
     openPlayback: () -> Unit,
+    menu: (() -> Unit)?,
     use: () -> Unit,
 ) {
     Row(Modifier.align(Alignment.TopCenter).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (alone) {
-            GlyphButton(Glyphs.LeaveFull, words.leaveFullScreen, { fill(false) })
+            // a low window stays low: it has the menu, and no way out of a full screen
+            if (menu == null) GlyphButton(Glyphs.LeaveFull, words.leaveFullScreen, { fill(false) })
             Column(Modifier.weight(1f).padding(horizontal = Size.S)) {
                 val style = MaterialTheme.typography.titleSmall
                 Text(shown.playing.orEmpty(), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -174,6 +178,7 @@ private fun BoxScope.Controls(
             }
             GlyphButton(Glyphs.Tune, words.playback, openPlayback)
         }
+        menu?.let { GlyphButton(Glyphs.More, words.menu, it) }
     }
     if (playing != null) {
         Row(

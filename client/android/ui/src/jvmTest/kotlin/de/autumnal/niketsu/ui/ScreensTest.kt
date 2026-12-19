@@ -521,6 +521,7 @@ class ScreensTest {
         assertEquals(false, display.bars)
         gone("Room lounge")
         touchPicture()
+        gone(words.menu)
         press(words.leaveFullScreen)
         waitForIdle()
         assertEquals(false, display.sideways)
@@ -567,6 +568,14 @@ class ScreensTest {
         assertEquals(listOf("ready"), asks.asked)
         touchPicture()
         gone(words.ready)
+    }
+
+    @Test
+    fun `a window too low for more has the menu over its video`() = screens(window = Sideways) {
+        touchPicture()
+        gone(words.leaveFullScreen)
+        press(words.menu)
+        onNodeWithText(words.settings).assertIsDisplayed()
     }
 
     @Test

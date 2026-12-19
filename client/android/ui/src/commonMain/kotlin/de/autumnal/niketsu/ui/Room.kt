@@ -103,7 +103,9 @@ internal fun Room(
                     if (shown.playing != null) {
                         val placed = Modifier.onGloballyPositioned { display.picture(it.boundsInWindow()) }
                         val playback = { open(Pane.Playback) }
-                        Video(shown, words, asks, player, alone, display.small, fill, playback, size.then(placed))
+                        // alone and not filled by the user: the window is low, and the menu is reached from here
+                        val menuHere = menu.takeIf { alone && !filled }
+                        Video(shown, words, asks, player, alone, display.small, fill, playback, menuHere, size.then(placed))
                     }
                     if (wide) {
                         room()

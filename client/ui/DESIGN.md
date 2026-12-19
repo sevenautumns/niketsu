@@ -480,7 +480,10 @@ says it once it has answered, not while it looks.
   and what is "Only for you", the tracks, which are not there where the
   player tells of none, as a page's does not.
 - **Full screen is the video alone.** A phone held sideways shows that, and
-  the button turns the screen for it. Over the video stands, for a few
+  the button turns the screen for it. A window that is too low for more (a
+  phone held sideways, a short browser window, an app beside another) shows
+  it as well, and its controls hold the Menu button; Leave full screen is
+  only where the user filled the screen, as a low window stays low. Over the video stands, for a few
   seconds and at most three at once, what another user did to the playback,
   and longer what went wrong (`ChatLine::over_video`); that the room is lost
   stays until there is one again. The chat does not show there. What stands at
