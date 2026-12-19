@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -160,9 +161,7 @@ private fun BoxScope.Controls(
 ) {
     Row(Modifier.align(Alignment.TopCenter).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (alone) {
-            // a low window stays low: it has the menu, and no way out of a full screen
-            if (menu == null) GlyphButton(Glyphs.LeaveFull, words.leaveFullScreen, { fill(false) })
-            Column(Modifier.weight(1f).padding(horizontal = Size.S)) {
+            Column(Modifier.weight(1f).padding(horizontal = Size.L)) {
                 val style = MaterialTheme.typography.titleSmall
                 Text(shown.playing.orEmpty(), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val waits = shown.roomNote.takeIf { it.tone == Tone.Warning }
@@ -171,13 +170,14 @@ private fun BoxScope.Controls(
         } else {
             Spacer(Modifier.weight(1f))
         }
-        if (playing != null) {
-            val speed = words.speeds.find { it.speed == playing.speed }
-            if (playing.speed != 1.0 && speed != null) {
-                Toned(Said(speed.name, Tone.Accent), style = MaterialTheme.typography.labelLarge)
-            }
-            // with things around the video, the room's row has it
-            if (alone) GlyphButton(Glyphs.Tune, words.playback, openPlayback)
+        val speed = words.speeds.find { it.speed == playing?.speed }
+        if (speed != null && speed.speed != 1.0) {
+            Toned(Said(speed.name, Tone.Accent), style = MaterialTheme.typography.labelLarge)
+        }
+        // what is the room's stands at the top; with things around the video, the room's row has both
+        if (alone) {
+            ReadySwitch(shown.ready, words, asks, Modifier.padding(horizontal = Size.M))
+            if (playing != null) GlyphButton(Glyphs.Tune, words.playback, openPlayback)
         }
         menu?.let { GlyphButton(Glyphs.More, words.menu, it) }
     }
@@ -208,11 +208,10 @@ private fun BoxScope.Controls(
     ) {
         if (playing != null) Position(playing, words, player, Modifier.weight(1f), use)
         else Spacer(Modifier.weight(1f))
-        if (alone) {
-            ReadySwitch(shown.ready, words, asks, Modifier.padding(end = Size.M))
-        } else {
-            GlyphButton(Glyphs.Full, words.fullScreen, { fill(true) })
-        }
+        // the same corner fills the screen and gives it back; a low window stays low, and has the menu
+        if (!alone) GlyphButton(Glyphs.Full, words.fullScreen, { fill(true) })
+        else if (menu == null) GlyphButton(Glyphs.LeaveFull, words.leaveFullScreen, { fill(false) })
+        else Spacer(Modifier.width(Size.M))
     }
 }
 

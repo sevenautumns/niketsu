@@ -70,6 +70,9 @@ class Pictures {
             draw("page-wide", inRoom, window = Window(2560, 1600))
         }
         picture(File(folder, "tokyo.png"), inRoom, true, true, emptyList(), Upright, TokyoNight)
+        // filled by its button, at the bottom right of the picture, and touched again for the controls
+        val fill = listOf(picture, Offset(1556f, 452f), picture)
+        picture(File(folder, "full-screen.png"), inRoom, true, true, fill, Window(1600, 1000))
         picture(File(folder, "alone.png"), inRoom, true, true, emptyList(), Sideways)
         picture(File(folder, "alone-controls.png"), inRoom, true, true, listOf(picture), Sideways)
         val lost = inRoom.copy(inRoom = false, room = keptOut.room, roomFailure = keptOut.roomFailure)

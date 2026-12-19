@@ -530,6 +530,8 @@ class ScreensTest {
         gone("Room lounge")
         touchPicture()
         gone(words.menu)
+        // the room's switch is on the picture meanwhile
+        onNodeWithText(words.ready).assertIsDisplayed()
         press(words.leaveFullScreen)
         waitForIdle()
         assertEquals(false, display.sideways)
