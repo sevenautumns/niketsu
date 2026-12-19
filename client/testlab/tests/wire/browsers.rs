@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use niketsu_core::playlist::Video;
-use niketsu_testlab::{Net, Peer, Relay, by_name, eventually, offers_to, within};
+use niketsu_testlab::{Net, Peer, Relay, all_see, by_name, eventually, offers_to, within};
 
 use crate::scenarios::{Episode, everyone_shows_once, select};
 
@@ -19,20 +19,6 @@ const UNREACHABLE: &str = "Could not establish a direct connection to the host";
 /// Whether `peer` was told `what`.
 fn told(peer: &Peer, what: &str) -> bool {
     peer.ui.state().messages.iter().any(|m| m == what)
-}
-
-/// Each of `peers` sees the users of `names`, and the first as their host.
-async fn all_see(peers: &[&Peer], names: &[&str]) {
-    for peer in peers {
-        eventually(&format!("{} sees everyone", peer.name()), || {
-            peer.ui.state().user_names() == names
-        })
-        .await;
-        eventually(&format!("{} sees who hosts", peer.name()), || {
-            peer.ui.state().host_names() == [names[0]]
-        })
-        .await;
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -14,12 +14,14 @@ use tracing_subscriber::util::SubscriberInitExt;
 mod net;
 mod peer;
 mod relay;
+mod scenario;
 mod stand_in;
 mod wait;
 
 pub use net::{Forwarder, Home, Net};
 pub use peer::{Peer, PlayerHandle, PlayerState, Shown, UiHandle, by_name};
 pub use relay::Relay;
+pub use scenario::{Joiner, all_see, two_peers_meet_in_a_room};
 pub use stand_in::{MisleadingHost, OlderHost};
 pub use wait::{eventually, within};
 

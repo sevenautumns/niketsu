@@ -6,7 +6,7 @@ use niketsu_core::file_database::FileEntry;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::stream::ReadError;
 use niketsu_core::ui;
-use niketsu_testlab::{Forwarder, Net, Peer, eventually};
+use niketsu_testlab::{Forwarder, Joiner, Net, Peer, eventually};
 
 /// What a viewer is told when the stream its player reads fails.
 const STREAM_FAILED: &str = "The stream of the video failed";
@@ -23,27 +23,12 @@ pub(crate) fn select(peer: &Peer, videos: &[&str], video: &str) {
 }
 
 /// The first peer at the relay hosts the room, the second one joins it, and
-/// both end up with the same user list, in which the first is the host.
+/// both end up with the same user list, in which the first is the host. The
+/// lab runs the same behind two routers.
 #[tokio::test(flavor = "multi_thread")]
 async fn two_peers_meet_in_a_room() {
     let net = Net::loopback().await;
-    let alice = net.home().desktop("alice", &[]).await.hosting().await;
-    let bob = net.home().desktop("bob", &[]).await;
-
-    eventually("bob joins as a client", || {
-        bob.ui.state().hosts() == Some(false)
-    })
-    .await;
-    for (name, peer) in [("alice", &alice), ("bob", &bob)] {
-        eventually(&format!("{name} sees both users"), || {
-            peer.ui.state().user_names() == ["alice", "bob"]
-        })
-        .await;
-        eventually(&format!("{name} sees that alice hosts"), || {
-            peer.ui.state().host_names() == ["alice"]
-        })
-        .await;
-    }
+    niketsu_testlab::two_peers_meet_in_a_room(&net, Joiner::Desktop).await;
 }
 
 /// Between two NATs a hole punch only gets through to the port the relay saw
