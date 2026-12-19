@@ -9,3 +9,7 @@ default-filter = "not binary_id(niketsu-testlab::lab)"
 [profile.lab]
 default-filter = "binary_id(niketsu-testlab::lab)"
 test-threads = 1
+# every scenario runs whatever the one before did, and what failed is said
+# once more at the end, below the others
+fail-fast = false
+failure-output = "final"

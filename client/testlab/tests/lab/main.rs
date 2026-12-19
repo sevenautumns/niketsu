@@ -220,6 +220,11 @@ async fn a_client_hosts_when_the_hosts_line_goes_silent_and_the_host_joins_it_ba
     let bob = net.home().desktop("bob", &["ep1"]).await;
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
     select(&alice, &["ep1"], "ep1");
+    // a seek before her player holds the video is a seek in nothing
+    eventually("alice has the video loaded", || {
+        alice.player.state().video == Some(Video::from("ep1"))
+    })
+    .await;
     alice.player.seek(Duration::from_secs(600));
     eventually("bob is where alice is", || {
         let player = bob.player.state();

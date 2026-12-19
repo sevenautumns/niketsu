@@ -37,15 +37,20 @@ pub use stand_in::{MisleadingHost, OlderHost};
 pub use wait::{eventually, within};
 
 /// Counts the offers to meet over WebRTC by what the communicator logs.
-/// With `to_stderr`, as in the lab, or with `TESTLAB_LOG` set, every peer
-/// of the scenario logs to stderr, which the test runner shows for a
-/// failing scenario. The first call decides, for the whole process.
+/// With `to_stderr`, as in the lab, every peer of the scenario logs to
+/// stderr what niketsu says at INFO, which the test runner shows for a
+/// failing scenario: enough to read where it stopped. With `TESTLAB_LOG`
+/// set, on either network, it logs everything, libp2p's swarm too. The
+/// first call decides, for the whole process.
 fn log(to_stderr: bool) {
-    let to_stderr = to_stderr || std::env::var_os("TESTLAB_LOG").is_some();
-    let stderr = to_stderr.then(|| {
-        let filter = Targets::new()
-            .with_target("niketsu", Level::DEBUG)
-            .with_target("libp2p_swarm", Level::DEBUG);
+    let everything = std::env::var_os("TESTLAB_LOG").is_some();
+    let stderr = (to_stderr || everything).then(|| {
+        let filter = match everything {
+            true => Targets::new()
+                .with_target("niketsu", Level::DEBUG)
+                .with_target("libp2p_swarm", Level::DEBUG),
+            false => Targets::new().with_target("niketsu", Level::INFO),
+        };
         tracing_subscriber::fmt::layer()
             .event_format(Whose(Format::default()))
             .with_writer(std::io::stderr)
