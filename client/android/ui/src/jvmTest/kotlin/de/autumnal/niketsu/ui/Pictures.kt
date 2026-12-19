@@ -59,6 +59,9 @@ class Pictures {
             draw("sharing", shares)
             draw("small", inRoom, window = Window(720, 1100))
             draw("tablet", inRoom, window = Window(2360, 1640))
+            // the sizes of the pictures of the page that check.sh takes
+            draw("page-narrow", inRoom, window = Window(780, 1560))
+            draw("page-wide", inRoom, window = Window(2560, 1600))
         }
         picture(File(folder, "tokyo.png"), inRoom, true, true, emptyList(), Upright, TokyoNight)
         picture(File(folder, "alone.png"), inRoom, true, true, emptyList(), Sideways)

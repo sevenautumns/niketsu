@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- A PROBE, for check.mjs where a browser draws nothing: niketsu and the
+     Kotlin the screens ask through, on the <video>, without the screens.
+     Never shipped. ?ws=PORT: the relay on this machine. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>niketsu probe</title></head>
+<body>
+<video id="film" preload="auto" playsinline></video>
+<script type="module">
+import init, * as niketsu from './niketsu_ffi.js';
+import * as skiko from './skiko.mjs';
+import { instantiate } from './screens-probe.uninstantiated.mjs';
+await init();
+await instantiate({ './skiko.mjs': skiko, './niketsu_ffi.js': niketsu, '@js-joda/core': {} });
+</script>
+</body>
+</html>

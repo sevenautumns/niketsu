@@ -23,7 +23,7 @@ import de.autumnal.niketsu.ui.Theme
 import kotlin.js.ExperimentalWasmJsInterop
 
 /** The port of a relay on this machine, which a test names in the address: `?ws=PORT`. */
-private fun testRelay(): Int? = js("+new URLSearchParams(location.search).get('ws') || null")
+internal fun testRelay(): Int? = js("+new URLSearchParams(location.search).get('ws') || null")
 
 private fun fullScreen(on: Boolean): Unit = js(
     """{
@@ -42,7 +42,7 @@ private fun whenFullScreenLeft(left: () -> Unit): Unit =
  * Has the user pick a folder, whose videos come into the library under the
  * name the browser gives it. The library gives the addresses back itself.
  */
-private fun pickFolder(niketsu: Running): Unit = js(
+internal fun pickFolder(niketsu: Running): Unit = js(
     """{
         const pick = document.createElement('input');
         pick.type = 'file';

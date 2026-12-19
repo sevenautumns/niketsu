@@ -20,6 +20,10 @@ kotlin {
         outputModuleName = "screens"
         browser()
         binaries.executable()
+        // a page for a test that draws nothing: check.mjs asks through the Kotlin the screens ask through
+        val main = compilations.getByName("main")
+        val probe = compilations.create("probe") { associateWith(main) }
+        binaries.executable(probe)
     }
     sourceSets.wasmJsMain.dependencies {
         implementation(project(":ui"))
@@ -53,6 +57,16 @@ val page = tasks.register<Sync>("page") {
     // `fonts/emoji.ttf`: the shell names where they are. Without them the
     // page draws with the fonts Compose brings.
     System.getenv("NIKETSU_FONTS")?.let { fonts -> from(fonts) { into("fonts") } }
+}
+
+// The probe that check.mjs asks where a browser draws nothing: never shipped.
+tasks.register<Sync>("probe") {
+    into(layout.buildDirectory.dir("probe"))
+    from(rust)
+    from(tasks.named("wasmJsProbeProbeProductionExecutableCompileSync")) {
+        include("screens-probe.uninstantiated.mjs", "screens-probe.wasm", "skiko.mjs", "skiko.wasm")
+    }
+    from("probe.html") { rename { "index.html" } }
 }
 
 tasks.register<Zip>("zip") {
