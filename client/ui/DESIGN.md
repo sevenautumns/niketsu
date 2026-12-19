@@ -471,7 +471,9 @@ says it once it has answered, not while it looks.
   Where a platform needs them to differ, core says so (what it does not
   offer, §3) or the shared screens change, for every platform; no `if` on the
   platform in them and no `expect`/`actual` for a look. What is the browser's
-  own stays outside them: the name while the page loads, its file dialog.
+  own stays outside them: the name while the page loads, its file dialog,
+  and the fonts it has to fetch to draw what a phone draws, for Japanese,
+  for emoji and for what is bold.
 - In a page a mouse is a finger: a click is a touch, a held click holds, the
   wheel scrolls. A narrow window is laid out as a phone, one as wide as a
   screen as a tablet held sideways.

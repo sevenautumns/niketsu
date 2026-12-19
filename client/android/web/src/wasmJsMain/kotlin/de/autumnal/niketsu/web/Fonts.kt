@@ -1,11 +1,15 @@
 // The fonts of the page. Skia in a browser sees none of the system's, and
-// Compose brings none for Japanese or for emoji: they lie beside the page,
-// and are fetched once the screens have drawn. Until they are there, and
-// where they cannot be had, text is drawn with the fonts Compose brings.
-@file:OptIn(ExperimentalWasmJsInterop::class, UnsafeWasmMemoryApi::class)
+// Compose brings one face, Roboto in its regular weight: none for Japanese
+// or for emoji, and no bold one, in place of which it thickens the regular.
+// They lie beside the page, and are fetched once the screens have drawn.
+// Until they are there, and where they cannot be had, text is drawn with
+// what Compose brings.
+@file:OptIn(ExperimentalWasmJsInterop::class, UnsafeWasmMemoryApi::class, ExperimentalTextApi::class)
 
 package de.autumnal.niketsu.web
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -15,9 +19,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.platform.Font
+import androidx.compose.ui.text.platform.SystemFont
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.Promise
 import kotlin.wasm.unsafe.UnsafeWasmMemoryApi
@@ -26,6 +34,10 @@ import kotlinx.coroutines.await
 
 /** Where they lie, beside the page: written there as it is built. */
 private val FONTS = listOf("fonts/ipaexg.ttf", "fonts/emoji.ttf")
+
+/** The bold face of the font Compose brings, and the name that one has. */
+private const val BOLD = "fonts/roboto-bold.ttf"
+private const val BROUGHT = "Roboto"
 
 /** What is at [address], or nothing where it cannot be had. */
 private fun fetched(address: String): Promise<JsAny?> =
@@ -45,12 +57,22 @@ internal fun JsAny.bytes(): ByteArray {
     }
 }
 
-/** [content] with the fonts of the page to fall back on, once they are there. */
+/**
+ * [content] with the fonts of the page, once they are there: those for
+ * Japanese and emoji to fall back on, and the bold face for what is bold, as a
+ * phone has one. The screens are told of no font: they get the type they ask
+ * Material for, in a family of the face Compose brings and the bold one.
+ */
 @Composable
 internal fun WithFonts(content: @Composable () -> Unit) {
     var fonts by remember { mutableStateOf<FontFamily.Resolver?>(null) }
+    var family by remember { mutableStateOf<FontFamily?>(null) }
     LaunchedEffect(Unit) {
         withFrameNanos {}
+        // the smallest first: it changes what is on the screen already
+        fetched(BOLD).await<JsAny?>()?.let {
+            family = FontFamily(SystemFont(BROUGHT), Font(BOLD, it.bytes(), FontWeight.Bold))
+        }
         val loaded = createFontFamilyResolver()
         var any = false
         for (name in FONTS) {
@@ -61,5 +83,31 @@ internal fun WithFonts(content: @Composable () -> Unit) {
         }
         if (any) fonts = loaded
     }
-    CompositionLocalProvider(LocalFontFamilyResolver provides (fonts ?: LocalFontFamilyResolver.current), content = content)
+    CompositionLocalProvider(LocalFontFamilyResolver provides (fonts ?: LocalFontFamilyResolver.current)) {
+        val usual = MaterialTheme.typography
+        val type = family?.let { remember(it, usual) { usual.of(it) } } ?: usual
+        MaterialTheme(typography = type, content = content)
+    }
+}
+
+/** Material's type, each of its styles in [family]. */
+private fun Typography.of(family: FontFamily): Typography {
+    fun TextStyle.own() = copy(fontFamily = family)
+    return copy(
+        displayLarge = displayLarge.own(),
+        displayMedium = displayMedium.own(),
+        displaySmall = displaySmall.own(),
+        headlineLarge = headlineLarge.own(),
+        headlineMedium = headlineMedium.own(),
+        headlineSmall = headlineSmall.own(),
+        titleLarge = titleLarge.own(),
+        titleMedium = titleMedium.own(),
+        titleSmall = titleSmall.own(),
+        bodyLarge = bodyLarge.own(),
+        bodyMedium = bodyMedium.own(),
+        bodySmall = bodySmall.own(),
+        labelLarge = labelLarge.own(),
+        labelMedium = labelMedium.own(),
+        labelSmall = labelSmall.own(),
+    )
 }

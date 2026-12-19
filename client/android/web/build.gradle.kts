@@ -46,9 +46,10 @@ val page = tasks.register<Sync>("page") {
         include("screens.uninstantiated.mjs", "screens.wasm", "skiko.mjs", "skiko.wasm")
     }
     from("index.html")
-    // Japanese and emoji, which the page fetches as `fonts/ipaexg.ttf` and
-    // `fonts/emoji.ttf`: the shell names where they are, each beside its
-    // licence. Without them the page draws with the fonts Compose brings.
+    // Japanese, emoji and a bold face, which the page fetches as
+    // `fonts/ipaexg.ttf`, `fonts/emoji.ttf` and `fonts/roboto-bold.ttf`: the
+    // shell names where they are, each beside its licence. Without them the
+    // page draws with the one face Compose brings.
     System.getenv("NIKETSU_FONTS")?.let { fonts ->
         from(fonts) {
             into("fonts")
