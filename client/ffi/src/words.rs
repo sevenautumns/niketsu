@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use niketsu::ui::{Scope, Theme as CoreTheme, cut_off_note, help_fits, nothing_listed};
+use niketsu::ui::{Offered, Scope, Theme as CoreTheme, cut_off_note, help_fits, nothing_listed};
 
 use crate::state::Said;
 
@@ -214,11 +214,13 @@ pub fn action_description(action: Action) -> String {
 const NOT_ON_A_PHONE: [Action; 3] = [Action::ExtendDown, Action::ExtendUp, Action::BrowseFolders];
 
 /// What the help of an app shows for what was typed into its filter: the
-/// core set, and that niketsu can be left. No key triggers any of it here.
+/// core set, but what the platform cannot do, and that niketsu can be
+/// left. No key triggers any of it here.
 #[uniffi::export]
 pub fn help(typed: String) -> Vec<Action> {
+    let here = Offered::all_but(crate::CANNOT);
     let offered = |action: &Action| match action.scope() {
-        Scope::CoreSet => !NOT_ON_A_PHONE.contains(action),
+        Scope::CoreSet => !NOT_ON_A_PHONE.contains(action) && here.contains(*action),
         _ => *action == Action::Quit,
     };
     let actions = Action::ALL.iter().copied().filter(offered);

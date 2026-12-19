@@ -18,7 +18,7 @@ pub mod present;
 pub mod selection;
 pub mod themes;
 
-pub use action::{Action, Kind, Parameter, Scope};
+pub use action::{Action, Kind, Offered, Parameter, Scope};
 pub use event::*;
 #[cfg(feature = "files")]
 pub use folders::{

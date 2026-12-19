@@ -6,9 +6,9 @@ use std::time::SystemTime;
 use niketsu::fuzzy::FuzzyEntry;
 use niketsu::playlist::file::NamedPlaylist;
 use niketsu::ui::{
-    ChatLine as CoreLine, LibraryStatus, PlayerMessage, PlaylistRow, RoomStatus, UiState, UserRow,
-    can_share_video, can_stream_from_user, not_in_library_note, playlist_place, sharing_note,
-    waiting_note,
+    Action, ChatLine as CoreLine, LibraryStatus, PlayerMessage, PlaylistRow, RoomStatus, UiState,
+    UserRow, can_share_video, can_stream_from_user, not_in_library_note, playlist_place,
+    sharing_note, waiting_note,
 };
 use niketsu::util::FuzzyResult;
 use tokio::sync::{Mutex, watch};
@@ -289,12 +289,19 @@ impl State {
 
     /// Whether the playing video can be shared.
     pub fn can_share(&self) -> bool {
-        can_share_video(self.0.playing_video.as_ref(), &self.0.file_database)
+        let playing = self.0.playing_video.as_ref();
+        can_share_video(self.0.offered, playing, &self.0.file_database)
     }
 
     /// Whether the playing video can be streamed from another user.
     pub fn can_stream(&self) -> bool {
-        can_stream_from_user(&self.rows(), &self.user_rows())
+        can_stream_from_user(self.0.offered, &self.rows(), &self.user_rows())
+    }
+
+    /// Whether `action` is offered here: what the platform cannot do is
+    /// offered nowhere.
+    pub fn offers(&self, action: Action) -> bool {
+        self.0.offered.contains(action)
     }
 
     pub fn settings(&self) -> Settings {

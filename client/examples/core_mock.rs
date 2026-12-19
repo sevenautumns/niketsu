@@ -10,8 +10,8 @@ use niketsu::file_database::{FileEntry, FileStore};
 use niketsu::playlist::{Playlist, Video};
 use niketsu::room::{History, UserList};
 use niketsu::ui::{
-    MessageLevel, MessageSource, PlayerMessageInner, PlaylistStep, RoomStatus, UiModel, UiState,
-    UserInterfaceEvent, channel,
+    MessageLevel, MessageSource, Offered, PlayerMessageInner, PlaylistStep, RoomStatus, UiModel,
+    UiState, UserInterfaceEvent, channel,
 };
 use niketsu::user::UserStatus;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -30,7 +30,7 @@ pub struct CoreMock {
 
 impl CoreMock {
     pub fn new(config: &Config) -> (Self, UiModel) {
-        let (model, ui, events) = channel(config);
+        let (model, ui, events) = channel(config, Offered::default());
         ui.send_modify(|ui| {
             ui.user.name = "ThisUser".into();
             let me = UserStatus {

@@ -240,12 +240,16 @@ impl EventHandler for FileDatabaseChange {
             }
             FileDatabaseChange::StartUpdate => {
                 trace!("filedatabase start update message");
-                model.database.start_update()
+                if model.offers(Action::RescanLibrary) {
+                    model.database.start_update()
+                }
             }
 
             FileDatabaseChange::StopUpdate => {
                 trace!("filedatabase stop update message");
-                model.database.stop_update()
+                if model.offers(Action::StopScan) {
+                    model.database.stop_update()
+                }
             }
         }
     }
@@ -257,7 +261,15 @@ pub struct FileShareChange {}
 impl EventHandler for FileShareChange {
     fn handle(self, model: &mut CoreModel) {
         trace!("video share change message");
-        if model.video_provider.sharing() {
+        let sharing = model.video_provider.sharing();
+        let action = match sharing {
+            true => Action::StopSharing,
+            false => Action::ShareVideo,
+        };
+        if !model.offers(action) {
+            return;
+        }
+        if sharing {
             return model.stop_sharing();
         }
 
@@ -286,6 +298,9 @@ pub struct FileRequest {}
 impl EventHandler for FileRequest {
     fn handle(self, model: &mut CoreModel) {
         trace!("video file request message");
+        if !model.offers(Action::StreamFromUser) {
+            return;
+        }
         let Some(current_video) = model.state.video.clone() else {
             model.tell(PlayerMessage::error(
                 "No video is playing, so there is nothing to stream.",
@@ -340,11 +355,14 @@ impl From<&Config> for SettingsChange {
 impl EventHandler for SettingsChange {
     fn handle(self, model: &mut CoreModel) {
         trace!("settings change message");
+        let keep_sharing = model.offers(Action::SetKeepSharing);
         model.change_settings(|config| {
             config.relay = self.relay;
             config.port = self.port;
             config.auto_connect = self.auto_connect;
-            config.auto_share = self.auto_share;
+            if keep_sharing {
+                config.auto_share = self.auto_share;
+            }
         });
     }
 }
@@ -373,6 +391,16 @@ impl EventHandler for ReadSavedPlaylists {
 }
 
 impl CoreModel {
+    /// Whether the platform offers `action`. What a user asks for by one it
+    /// does not offer is left undone.
+    fn offers(&self, action: Action) -> bool {
+        let offered = self.ui.borrow().offered.contains(action);
+        if !offered {
+            debug!(?action, "not offered here");
+        }
+        offered
+    }
+
     /// Changes the settings and saves them. The room is joined again
     /// where it is reached another way now, by a core that had joined one.
     fn change_settings(&mut self, change: impl FnOnce(&mut Config)) {

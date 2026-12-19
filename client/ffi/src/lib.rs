@@ -17,7 +17,7 @@ use niketsu::fuzzy::best;
 use niketsu::playlist::Video;
 use niketsu::room::RoomName;
 use niketsu::storage::Files;
-use niketsu::ui::{LineError, SettingsChange, Timespan, Tone, UiModel, recently_added};
+use niketsu::ui::{Action, LineError, SettingsChange, Timespan, Tone, UiModel, recently_added};
 use niketsu_mpv::Mpv;
 use passwords::{AppPasswords, Passwords};
 use player::{AppPlayer, Player};
@@ -38,6 +38,9 @@ mod videos;
 mod words;
 
 uniffi::setup_scaffolding!();
+
+/// What an app cannot do: nothing a desktop can.
+const CANNOT: &[Action] = &[];
 
 /// What an app says of where it runs.
 #[derive(uniffi::Record)]
@@ -139,6 +142,7 @@ impl Niketsu {
             .config(config)
             .storage(Box::new(storage))
             .local_network(platform.local_network)
+            .cannot(CANNOT)
             .build()?;
         runtime.spawn(run);
         drop(_in_runtime);

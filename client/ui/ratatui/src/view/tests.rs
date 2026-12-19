@@ -38,7 +38,7 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, FittingFolder, Join, LISTED_AT_MOST, LineError,
-    Listed, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistStep,
+    Listed, MessageLevel, MessageSource, Offered, PlayerMessage, PlayerMessageInner, PlaylistStep,
     ReadyToggle, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, TextField, Timespan,
     Tone, UiState, UserInterfaceEvent, UserMessage, UserRow, VideoChange, channel, cut_off_note,
     nothing_listed, port_note, sharing_note,
@@ -138,7 +138,7 @@ impl Tui {
     /// The TUI as it starts with `config`: core has published a room of
     /// one.
     fn started(config: Config) -> Self {
-        let (model, ui, events) = channel(&config);
+        let (model, ui, events) = channel(&config, Offered::default());
         let core = Core {
             ui,
             events,

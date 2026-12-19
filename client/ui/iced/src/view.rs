@@ -244,6 +244,7 @@ impl ViewModel {
     /// file for it: core says so, and the button to stream is offered then.
     pub fn can_stream(&self) -> bool {
         can_stream_from_user(
+            self.shown.offered,
             self.playlist_widget_state.rows(),
             self.users_widget_state.rows(),
         )
@@ -253,7 +254,7 @@ impl ViewModel {
     /// and the button to share is offered then.
     pub fn can_share(&self) -> bool {
         let playing = self.shown.playing_video.as_ref();
-        can_share_video(playing, &self.shown.file_database)
+        can_share_video(self.shown.offered, playing, &self.shown.file_database)
     }
 
     /// Whether core says a change of the playlist can be undone, and one

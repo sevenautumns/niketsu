@@ -23,8 +23,8 @@ use niketsu::file_database::{FileEntry, FileStore};
 use niketsu::playlist::{Playlist, Video};
 use niketsu::room::UserList;
 use niketsu::ui::{
-    MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, RoomStatus, UiModel, UiState,
-    UserInterfaceEvent, channel,
+    MessageLevel, MessageSource, Offered, PlayerMessage, PlayerMessageInner, RoomStatus, UiModel,
+    UiState, UserInterfaceEvent, channel,
 };
 use niketsu::user::UserStatus;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -106,7 +106,7 @@ pub fn show(
     watch::Sender<UiState>,
     UnboundedReceiver<UserInterfaceEvent>,
 ) {
-    let (model, shown, asked) = channel(&config(scene));
+    let (model, shown, asked) = channel(&config(scene), Offered::default());
     shown.send_modify(|ui| fill(ui, scene));
     (model, shown, asked)
 }

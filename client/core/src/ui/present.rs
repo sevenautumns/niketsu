@@ -12,7 +12,7 @@ use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
 use strum::VariantArray;
 
-use super::{Action, MessageLevel, MessageSource, PlayerMessage};
+use super::{Action, MessageLevel, MessageSource, Offered, PlayerMessage};
 use crate::file_database::{FileEntry, FileStore};
 use crate::playlist::{Playlist, Video};
 use crate::room::{RoomName, UserList};
@@ -693,20 +693,24 @@ pub fn video_count(videos: usize) -> String {
 }
 
 /// Whether [`Action::StreamFromUser`](super::Action::StreamFromUser) has
-/// anything to do: the playing video is not in this user's library, and
-/// another user shares it. A front end offers the action only then.
-pub fn can_stream_from_user(playlist: &[PlaylistRow], users: &[UserRow]) -> bool {
+/// anything to do: it is `offered`, the playing video is not in this user's
+/// library, and another user shares it. A front end offers the action only
+/// then.
+pub fn can_stream_from_user(offered: Offered, playlist: &[PlaylistRow], users: &[UserRow]) -> bool {
     let missing = |video: &PlaylistRow| video.playing && !video.in_library;
     let shared = |user: &UserRow| user.shares_playing && !user.is_me;
-    playlist.iter().any(missing) && users.iter().any(shared)
+    offered.contains(Action::StreamFromUser)
+        && playlist.iter().any(missing)
+        && users.iter().any(shared)
 }
 
 /// Whether [`Action::ShareVideo`](super::Action::ShareVideo) has anything
-/// to do: a video plays, and this user has a file of it in their library.
-/// A video that is a URL is no file. A front end that offers the action by
-/// a control offers it only then.
-pub fn can_share_video(playing: Option<&Video>, library: &FileStore) -> bool {
-    playing.is_some_and(|video| library.find_file(video.as_str()).is_some())
+/// to do: it is `offered`, a video plays, and this user has a file of it in
+/// their library. A video that is a URL is no file. A front end that offers
+/// the action by a control offers it only then.
+pub fn can_share_video(offered: Offered, playing: Option<&Video>, library: &FileStore) -> bool {
+    let has_file = |video: &Video| library.find_file(video.as_str()).is_some();
+    offered.contains(Action::ShareVideo) && playing.is_some_and(has_file)
 }
 
 /// Whether this user is in a room, and in which.
@@ -1318,20 +1322,28 @@ mod tests {
     fn a_video_can_be_streamed_when_it_plays_is_not_in_the_library_and_is_shared() {
         let playlist = [playlist_row(false, false), playlist_row(true, false)];
         let users = [user_row(true, false), user_row(false, true)];
-        assert!(can_stream_from_user(&playlist, &users));
+        assert!(can_stream_from_user(Offered::default(), &playlist, &users));
     }
 
     #[test]
     fn nothing_can_be_streamed_while_nothing_plays() {
         let users = [user_row(false, true)];
-        assert!(!can_stream_from_user(&[], &users));
-        assert!(!can_stream_from_user(&[playlist_row(false, false)], &users));
+        assert!(!can_stream_from_user(Offered::default(), &[], &users));
+        assert!(!can_stream_from_user(
+            Offered::default(),
+            &[playlist_row(false, false)],
+            &users
+        ));
     }
 
     #[test]
     fn a_video_in_the_library_is_not_streamed() {
         let users = [user_row(false, true)];
-        assert!(!can_stream_from_user(&[playlist_row(true, true)], &users));
+        assert!(!can_stream_from_user(
+            Offered::default(),
+            &[playlist_row(true, true)],
+            &users
+        ));
     }
 
     #[test]
@@ -1340,20 +1352,50 @@ mod tests {
         let library = FileStore::from_iter([file("a.mkv"), file("b.mkv")]);
         let video = |name: &str| Video::from(name);
 
-        assert!(can_share_video(Some(&video("a.mkv")), &library));
+        assert!(can_share_video(
+            Offered::default(),
+            Some(&video("a.mkv")),
+            &library
+        ));
         // nothing plays; no file of what plays; a URL, which is no file
-        assert!(!can_share_video(None, &library));
-        assert!(!can_share_video(Some(&video("c.mkv")), &library));
+        assert!(!can_share_video(Offered::default(), None, &library));
+        assert!(!can_share_video(
+            Offered::default(),
+            Some(&video("c.mkv")),
+            &library
+        ));
         let url = video("https://example.org/watch");
-        assert!(!can_share_video(Some(&url), &library));
+        assert!(!can_share_video(Offered::default(), Some(&url), &library));
+    }
+
+    #[test]
+    fn what_a_platform_cannot_do_is_not_offered() {
+        let file = FileEntry::new("ep1.mkv".to_string(), PathBuf::from("ep1.mkv"), None);
+        let library = FileStore::from_iter([file]);
+        let page = Offered::all_but(&[Action::ShareVideo, Action::StreamFromUser]);
+        assert!(!can_share_video(
+            page,
+            Some(&Video::from("ep1.mkv")),
+            &library
+        ));
+        let (playlist, users) = ([playlist_row(true, false)], [user_row(false, true)]);
+        assert!(!can_stream_from_user(page, &playlist, &users));
     }
 
     #[test]
     fn a_video_nobody_else_shares_cannot_be_streamed() {
         let playlist = [playlist_row(true, false)];
-        assert!(!can_stream_from_user(&playlist, &[]));
-        assert!(!can_stream_from_user(&playlist, &[user_row(false, false)]));
-        assert!(!can_stream_from_user(&playlist, &[user_row(true, true)]));
+        assert!(!can_stream_from_user(Offered::default(), &playlist, &[]));
+        assert!(!can_stream_from_user(
+            Offered::default(),
+            &playlist,
+            &[user_row(false, false)]
+        ));
+        assert!(!can_stream_from_user(
+            Offered::default(),
+            &playlist,
+            &[user_row(true, true)]
+        ));
     }
 
     #[test]

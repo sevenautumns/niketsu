@@ -46,8 +46,8 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::{HistorySteps, UserList};
 use niketsu_core::ui::{
     Action, CUT_NAME_END, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST,
-    Listed, NAME, PlaylistRow, PlaylistStep, ReadyToggle, RestoreDefaults, RoomStatus, Scope,
-    SettingsChange, TextField, Timespan, UiState, UserInterfaceEvent, UserMessage, UserRow,
+    Listed, NAME, Offered, PlaylistRow, PlaylistStep, ReadyToggle, RestoreDefaults, RoomStatus,
+    Scope, SettingsChange, TextField, Timespan, UiState, UserInterfaceEvent, UserMessage, UserRow,
     VideoChange, channel, cut_off_note, not_in_library_note, nothing_listed, port_note,
     sharing_note, video_count,
 };
@@ -320,7 +320,7 @@ impl Window {
     fn started(config: Config) -> Self {
         SAVED.with_borrow_mut(Vec::clear);
         PICKED.take();
-        let (model, ui, events) = channel(&config);
+        let (model, ui, events) = channel(&config, Offered::default());
         let core = Core {
             ui,
             events,

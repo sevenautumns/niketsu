@@ -431,6 +431,27 @@ impl Action {
     }
 }
 
+/// What a platform offers: every action but those it cannot do, which it
+/// says once, as niketsu is built for it. A page cannot share a video, for
+/// one. Nothing is offered of such an action, and core does nothing a user
+/// asks for by it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Offered {
+    cannot: &'static [Action],
+}
+
+impl Offered {
+    /// Every action but those of `cannot`.
+    pub const fn all_but(cannot: &'static [Action]) -> Self {
+        Self { cannot }
+    }
+
+    /// Whether `action` is offered here.
+    pub fn contains(self, action: Action) -> bool {
+        !self.cannot.contains(&action)
+    }
+}
+
 /// An action is searched for by its label.
 impl FuzzyEntry for Action {
     fn key(&self) -> &str {

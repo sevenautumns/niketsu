@@ -31,11 +31,15 @@ pub struct CoreBuilder {
     /// things: the user's files in the program, nowhere in a test. A test
     /// cannot read or write the user's data by leaving it out.
     storage: Box<dyn Storage>,
+    /// The actions the platform cannot do: none, unless it says so.
+    #[builder(default)]
+    cannot: &'static [ui::Action],
 }
 
 impl From<CoreBuilder> for CoreAndUi {
     fn from(builder: CoreBuilder) -> Self {
-        let (front_end, ui, ui_events) = ui::channel(&builder.config);
+        let offered = ui::Offered::all_but(builder.cannot);
+        let (front_end, ui, ui_events) = ui::channel(&builder.config, offered);
         // in no room, the core is the authority over a room of one
         let mut state = RoomState::new(Instant::now());
         let me = User {

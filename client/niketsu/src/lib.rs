@@ -83,6 +83,10 @@ pub struct Niketsu {
     /// iOS allows it only to an app with the entitlement for multicast.
     #[builder(default = true)]
     local_network: bool,
+    /// The actions the platform cannot do, which nothing offers there: a
+    /// page cannot share a video, for one. None, unless it says so.
+    #[builder(default)]
+    cannot: &'static [ui::Action],
 }
 
 impl From<Niketsu> for Built {
@@ -103,6 +107,7 @@ impl From<Niketsu> for Built {
             .chat_logger(platform.chat_logger)
             .config(platform.config)
             .storage(platform.storage)
+            .cannot(platform.cannot)
             .build();
         Ok((ui, core.run().boxed()))
     }

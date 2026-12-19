@@ -48,11 +48,14 @@ pub struct UiState {
     /// The config as core has it and has saved it. A form fills from it;
     /// nothing but core changes or writes it.
     pub config: Arc<Config>,
+    /// What the platform offers. A front end offers no other action.
+    pub offered: Offered,
 }
 
 impl UiState {
-    /// What is shown before anything has happened: who the user is.
-    pub fn new(config: &Config) -> Self {
+    /// What is shown before anything has happened: who the user is, and
+    /// what is `offered` here.
+    pub fn new(config: &Config, offered: Offered) -> Self {
         let user = UserStatus {
             name: config.username.clone(),
             ..Default::default()
@@ -71,6 +74,7 @@ impl UiState {
             room_status: RoomStatus::default(),
             room_failure: None,
             config: Arc::new(config.clone()),
+            offered,
         }
     }
 
@@ -96,12 +100,13 @@ pub(crate) fn set<T: PartialEq>(part: &mut T, value: T) -> bool {
 /// asks of it.
 pub fn channel(
     config: &Config,
+    offered: Offered,
 ) -> (
     UiModel,
     watch::Sender<UiState>,
     mpsc::UnboundedReceiver<UserInterfaceEvent>,
 ) {
-    let (shown, state) = watch::channel(UiState::new(config));
+    let (shown, state) = watch::channel(UiState::new(config, offered));
     let (events, asked) = mpsc::unbounded_channel();
     (UiModel { state, events }, shown, asked)
 }

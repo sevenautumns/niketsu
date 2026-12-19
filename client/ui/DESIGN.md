@@ -116,6 +116,15 @@ keys to list.
 A capability enters the core set by adding a row here. A row that is "no"
 for one UI is a known gap to be closed, not a licence.
 
+A platform that cannot do a capability does not offer it: a page in a
+browser cannot share a video, for one. It names the actions it cannot do
+once, as niketsu is built for it, and core holds them where every front end
+reads them (`UiState::offered`). Core does nothing such an action asks for,
+says there is nothing to share or to stream (`can_share_video`,
+`can_stream_from_user`), and the help of the bindings leaves them out. The
+table records such a capability as "no" for that platform, a gap like any
+other.
+
 ## 4. Vocabulary
 
 One word per thing. The left column is the only word the user ever reads.
