@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- niketsu in a browser: the screens of the app (screens.wasm, Kotlin) are
+     drawn on a canvas that lies over the one <video>, on niketsu's own
+     WebAssembly (niketsu_ffi.wasm, Rust). No bundler: the browser loads the
+     modules as they are written. ?ws=PORT: a relay on this machine, in a test. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>niketsu</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  #film { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; background: #000; object-fit: contain; }
+  #screens { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<video id="film" preload="auto" playsinline></video>
+<div id="screens"></div>
+<script type="module">
+import init, * as niketsu from './niketsu_ffi.js';
+import * as skiko from './skiko.mjs';
+import { instantiate } from './screens.uninstantiated.mjs';
+await init();
+// Kotlin's dates name a module of npm's, which nothing of the screens calls
+await instantiate({ './skiko.mjs': skiko, './niketsu_ffi.js': niketsu, '@js-joda/core': {} });
+</script>
+</body>
+</html>

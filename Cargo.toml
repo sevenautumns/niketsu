@@ -50,3 +50,13 @@ tui-textarea = "0.7.0"
 
 [patch.crates-io]
 tui-textarea = { git = "https://github.com/phsym/tui-textarea.git" }
+
+# niketsu for a page in a browser (client/android/web): what is downloaded,
+# as small as it is made
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

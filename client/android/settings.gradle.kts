@@ -20,5 +20,5 @@ rootProject.name = "niketsu"
 val sdk: String? = System.getenv("ANDROID_HOME")
 gradle.rootProject { extra["sdk"] = sdk }
 
-include(":ui")
+include(":ui", ":web")
 if (sdk != null) include(":app")
