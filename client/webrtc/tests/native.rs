@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use futures::{AsyncReadExt, AsyncWriteExt};
 use harness::{Link, PATIENCE, Peer, Seen, Shape, bytes, connect, open, serve};
+use niketsu_webrtc::Config;
 use tokio::net::UdpSocket;
 use tokio::time::{Instant, timeout};
 
@@ -81,7 +82,13 @@ async fn a_description_that_is_not_ours_is_an_error() {
 
 #[tokio::test]
 async fn an_attempt_nobody_answers_ends_in_time_and_frees_its_sockets() {
-    let (a, mut b) = (Peer::new(), Peer::new());
+    // shorter than the 10 s niketsu waits, so that the test is quick
+    let open_timeout = Duration::from_secs(1);
+    let config = Config {
+        open_timeout,
+        ..Config::default()
+    };
+    let (a, mut b) = (Peer::new(), Peer::with(config));
     // an offer whose maker never takes the answer
     let (offer, pending) = a.control.offer().await.unwrap();
     let start = Instant::now();
@@ -92,7 +99,7 @@ async fn an_attempt_nobody_answers_ends_in_time_and_frees_its_sockets() {
     }
     let took = start.elapsed();
     assert!(
-        took > Duration::from_secs(9) && took < Duration::from_secs(12),
+        took >= open_timeout && took < open_timeout + Duration::from_secs(2),
         "{took:?}"
     );
     let port = harness::loopback_candidate(&answer);

@@ -25,7 +25,7 @@ mod stun;
 use crate::stream::{Ended, Received};
 use crate::transport::Opening;
 use crate::unsent::{self, Unsent};
-use crate::{Config, Error, LABEL, MESSAGE, OPEN_TIMEOUT, StunServer};
+use crate::{Config, Error, LABEL, MESSAGE, StunServer};
 
 /// With the system's usual 208 KiB the kernel drops datagrams once about
 /// 112 KiB are under way, and SCTP waits a second for each one lost.
@@ -52,6 +52,7 @@ pub(crate) struct Offering {
     rtc: Rtc,
     sockets: Sockets,
     pending: SdpPendingOffer,
+    open_timeout: Duration,
 }
 
 pub(crate) async fn offer(config: &Config) -> Result<(String, Offering), Error> {
@@ -71,6 +72,7 @@ pub(crate) async fn offer(config: &Config) -> Result<(String, Offering), Error> 
         rtc,
         sockets,
         pending,
+        open_timeout: config.open_timeout,
     };
     Ok((offer.to_sdp_string(), offering))
 }
@@ -79,7 +81,7 @@ impl Offering {
     pub(crate) async fn accept(mut self, answer: &str) -> Result<Opening, Error> {
         let answer = SdpAnswer::from_sdp_string(answer).map_err(description)?;
         self.rtc.sdp_api().accept_answer(self.pending, answer)?;
-        Ok(spawn(self.rtc, self.sockets))
+        Ok(spawn(self.rtc, self.sockets, self.open_timeout))
     }
 }
 
@@ -87,7 +89,10 @@ pub(crate) async fn answer(config: &Config, offer: &str) -> Result<(String, Open
     let offer = SdpOffer::from_sdp_string(offer).map_err(description)?;
     let (mut rtc, sockets) = start(config).await?;
     let answer = rtc.sdp_api().accept_offer(offer)?;
-    Ok((answer.to_sdp_string(), spawn(rtc, sockets)))
+    Ok((
+        answer.to_sdp_string(),
+        spawn(rtc, sockets, config.open_timeout),
+    ))
 }
 
 fn description(e: impl ToString) -> Error {
@@ -239,15 +244,20 @@ impl Sockets {
     }
 }
 
-fn spawn(rtc: Rtc, sockets: Sockets) -> Opening {
+fn spawn(rtc: Rtc, sockets: Sockets, open_timeout: Duration) -> Opening {
     let (tx, rx) = oneshot::channel();
-    n0_future::task::spawn(run(rtc, sockets, tx));
+    n0_future::task::spawn(run(rtc, sockets, open_timeout, tx));
     rx
 }
 
-async fn run(rtc: Rtc, sockets: Sockets, tx: oneshot::Sender<Result<Connection, Error>>) {
+async fn run(
+    rtc: Rtc,
+    sockets: Sockets,
+    open_timeout: Duration,
+    tx: oneshot::Sender<Result<Connection, Error>>,
+) {
     let mut waiting = Some(tx);
-    let result = drive(rtc, sockets, &mut waiting).await;
+    let result = drive(rtc, sockets, open_timeout, &mut waiting).await;
     // the sockets are closed by now
     match (result, waiting) {
         (Err(e), Some(tx)) => _ = tx.send(Err(e)),
@@ -257,17 +267,19 @@ async fn run(rtc: Rtc, sockets: Sockets, tx: oneshot::Sender<Result<Connection, 
 }
 
 /// Runs the connection until str0m is done, or a local close has had its
-/// time. `waiting` takes the connection once it is open.
+/// time. `waiting` takes the connection once it is open, within
+/// `open_timeout`.
 async fn drive(
     rtc: Rtc,
     sockets: Sockets,
+    open_timeout: Duration,
     waiting: &mut Option<oneshot::Sender<Result<Connection, Error>>>,
 ) -> Result<(), Error> {
     let shared = Arc::new(Shared {
         link: Mutex::new(Link::new(rtc)),
         notify: Notify::new(),
     });
-    let result = drive_link(&shared, sockets, waiting).await;
+    let result = drive_link(&shared, sockets, open_timeout, waiting).await;
     // whatever ends it, the connection hears of it
     let ended = match &result {
         Ok(()) => Ended::Closed,
@@ -280,9 +292,10 @@ async fn drive(
 async fn drive_link(
     shared: &Arc<Shared>,
     sockets: Sockets,
+    open_timeout: Duration,
     waiting: &mut Option<oneshot::Sender<Result<Connection, Error>>>,
 ) -> Result<(), Error> {
-    let deadline = Instant::now() + OPEN_TIMEOUT;
+    let deadline = Instant::now() + open_timeout;
     let mut buf = vec![0; DATAGRAM];
     // str0m's ICE names no time to wake it until it was told one. The
     // answerer would wait for the other's checks, which its own NAT keeps
@@ -312,7 +325,7 @@ async fn drive_link(
         }
         if waiting.is_some() {
             if Instant::now() >= deadline {
-                return Err(Error::Timeout);
+                return Err(Error::Timeout(open_timeout));
             }
             until = until.min(deadline);
         }

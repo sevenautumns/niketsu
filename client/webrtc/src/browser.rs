@@ -34,16 +34,16 @@ use web_sys::{
 use crate::stream::{Ended, Received};
 use crate::transport::Opening;
 use crate::unsent::Unsent;
-use crate::{Config, Error, LABEL, MESSAGE, OPEN_TIMEOUT, StunServer};
+use crate::{Config, Error, LABEL, MESSAGE, StunServer};
 
 /// How long the browser has to gather its addresses, which includes asking
 /// the STUN server. What it has by then is in the description.
 const GATHER_WAIT: Duration = Duration::from_secs(1);
 
-pub(crate) struct Offering(SendWrapper<Link>);
+pub(crate) struct Offering(SendWrapper<Link>, Duration);
 
 pub(crate) async fn offer(config: &Config) -> Result<(String, Offering), Error> {
-    let stun = config.stun.clone();
+    let (stun, open_timeout) = (config.stun.clone(), config.open_timeout);
     SendWrapper::new(async move {
         let link = Link::new(stun.as_ref())?;
         let init = RtcDataChannelInit::new();
@@ -54,18 +54,18 @@ pub(crate) async fn offer(config: &Config) -> Result<(String, Offering), Error> 
         link.adopt(channel);
         let offer = JsFuture::from(link.pc.create_offer()).await.map_err(js)?;
         let offer = link.describe(offer.unchecked_into()).await?;
-        Ok((offer, Offering(SendWrapper::new(link))))
+        Ok((offer, Offering(SendWrapper::new(link), open_timeout)))
     })
     .await
 }
 
 impl Offering {
     pub(crate) async fn accept(self, answer: &str) -> Result<Opening, Error> {
-        let answer = answer.to_owned();
+        let (Offering(link, open_timeout), answer) = (self, answer.to_owned());
         SendWrapper::new(async move {
-            let link = self.0.take();
+            let link = link.take();
             link.take(RtcSdpType::Answer, &answer).await?;
-            Ok(spawn(link))
+            Ok(spawn(link, open_timeout))
         })
         .await
     }
@@ -73,12 +73,13 @@ impl Offering {
 
 pub(crate) async fn answer(config: &Config, offer: &str) -> Result<(String, Opening), Error> {
     let (stun, offer) = (config.stun.clone(), offer.to_owned());
+    let open_timeout = config.open_timeout;
     SendWrapper::new(async move {
         let link = Link::new(stun.as_ref())?;
         link.take(RtcSdpType::Offer, &offer).await?;
         let answer = JsFuture::from(link.pc.create_answer()).await.map_err(js)?;
         let answer = link.describe(answer.unchecked_into()).await?;
-        Ok((answer, spawn(link)))
+        Ok((answer, spawn(link, open_timeout)))
     })
     .await
 }
@@ -98,16 +99,17 @@ fn wake_later(waker: Option<Waker>) {
     }
 }
 
-/// Waits, in a task of its own, for the channel to open.
-fn spawn(link: Link) -> Opening {
+/// Waits, in a task of its own, for the channel to open, `open_timeout` at
+/// most.
+fn spawn(link: Link, open_timeout: Duration) -> Opening {
     let (mut tx, rx) = oneshot::channel();
     spawn_local(async move {
         let opened = {
             let open = pin!(link.opened());
-            let timeout = pin!(n0_future::time::sleep(OPEN_TIMEOUT));
+            let timeout = pin!(n0_future::time::sleep(open_timeout));
             match select(open, select(timeout, tx.cancellation())).await {
                 Either::Left((opened, _)) => opened,
-                Either::Right((Either::Left(_), _)) => Err(Error::Timeout),
+                Either::Right((Either::Left(_), _)) => Err(Error::Timeout(open_timeout)),
                 // whoever waited is gone
                 Either::Right((Either::Right(_), _)) => return,
             }

@@ -56,19 +56,27 @@ pub use transport::Transport;
 /// message is read whole.
 const MESSAGE: usize = 16 * 1024;
 
-/// How long an attempt may take to open, from the description that started
-/// it. ICE usually takes well under a second.
-const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
-
 /// The label of the one data channel.
 const LABEL: &str = "niketsu";
 
 /// What the transport is made with.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Config {
     /// Asked for the address a peer behind a NAT is seen at from outside.
     /// Without it, such a peer is found in its own network alone.
     pub stun: Option<StunServer>,
+    /// How long an attempt may take to open, from the description that
+    /// started it. ICE usually takes well under a second.
+    pub open_timeout: Duration,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            stun: None,
+            open_timeout: Duration::from_secs(10),
+        }
+    }
 }
 
 /// A STUN server: a name or an IP address, and its UDP port.
@@ -149,8 +157,8 @@ pub enum Error {
     WebRtc(String),
     #[error("no address to be reached at")]
     NoAddress,
-    #[error("the connection did not open in {OPEN_TIMEOUT:?}")]
-    Timeout,
+    #[error("the connection did not open in {0:?}")]
+    Timeout(Duration),
     #[error("no attempt waits at this address")]
     NotExpected,
     /// The attempt was given up, or its transport is gone.

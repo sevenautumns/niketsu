@@ -64,7 +64,10 @@ async fn server(answers: bool) -> (StunServer, mpsc::UnboundedReceiver<SocketAdd
 }
 
 fn config(stun: StunServer) -> Config {
-    Config { stun: Some(stun) }
+    Config {
+        stun: Some(stun),
+        ..Config::default()
+    }
 }
 
 /// The address of each reflexive candidate. str0m names no base.

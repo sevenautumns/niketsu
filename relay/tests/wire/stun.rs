@@ -56,7 +56,11 @@ async fn a_peer_learns_from_the_relay_where_it_is_seen() {
         name: to_nat.ip().to_string(),
         port: to_nat.port(),
     };
-    let (_transport, control) = niketsu_webrtc::new(niketsu_webrtc::Config { stun: Some(stun) });
+    let config = niketsu_webrtc::Config {
+        stun: Some(stun),
+        ..niketsu_webrtc::Config::default()
+    };
+    let (_transport, control) = niketsu_webrtc::new(config);
     let (offer, _pending) = control.offer().await.unwrap();
     assert_eq!(reflexive(&offer), [seen.to_string()]);
 }
