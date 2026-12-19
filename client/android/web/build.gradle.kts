@@ -49,7 +49,14 @@ val page = tasks.register<Sync>("page") {
     // Japanese and emoji, which the page fetches as `fonts/japanese.ttc` and
     // `fonts/emoji.ttf`: the shell names where they are. Without them the
     // page draws with the fonts Compose brings.
-    System.getenv("NIKETSU_FONTS")?.let { fonts -> from(fonts) { into("fonts") } }
+    System.getenv("NIKETSU_FONTS")?.let { fonts ->
+        from(fonts) {
+            into("fonts")
+            // as the store has them they cannot be written, and the next
+            // build could not put another in their place
+            filePermissions { unix("rw-r--r--") }
+        }
+    }
 }
 
 // The probe that check.mjs asks where a browser draws nothing: never shipped.
