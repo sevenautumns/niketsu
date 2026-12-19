@@ -15,4 +15,10 @@ dependencyResolutionManagement {
 
 rootProject.name = "niketsu"
 
-include(":ui", ":app")
+// Google's SDK, which the shell .#android alone has. Without it there is no
+// app, and the screens are built for the JVM and for a browser.
+val sdk: String? = System.getenv("ANDROID_HOME")
+gradle.rootProject { extra["sdk"] = sdk }
+
+include(":ui")
+if (sdk != null) include(":app")

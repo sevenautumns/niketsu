@@ -1,5 +1,6 @@
 // niketsu for Android: `gradle assembleDebug` in the shell `nix develop
-// .#android`, which sets every variable that is read here.
+// .#android`, which sets every variable that is read here. Without Google's
+// SDK (`settings.gradle.kts`) the screens alone are built.
 plugins {
     id("com.android.application") version "8.13.2" apply false
     id("com.android.library") version "8.13.2" apply false
@@ -11,6 +12,7 @@ plugins {
 
 // the SDK is the shell's, which Gradle can add nothing to: what is in it is
 // what is used
-val sdk = File(System.getenv("ANDROID_HOME") ?: error("not in the shell .#android"))
-extra["buildTools"] = sdk.resolve("build-tools").list()!!.max()
-extra["platform"] = System.getenv("ANDROID_PLATFORM").toInt()
+(extra["sdk"] as String?)?.let(::File)?.let { sdk ->
+    extra["buildTools"] = sdk.resolve("build-tools").list()!!.max()
+    extra["platform"] = System.getenv("ANDROID_PLATFORM").toInt()
+}
