@@ -300,7 +300,7 @@
           NIKETSU_FONTS = pkgs.runCommand "niketsu-web-fonts" { } ''
             mkdir -p $out
             japanese=$(find ${pkgs.wqy_microhei} -name 'wqy-microhei.ttc' | head -n 1)
-            emoji=$(find ${pkgs.noto-fonts-monochrome-emoji} \( -name 'NotoEmoji\[wght\].ttf' -o -name 'NotoEmoji-Regular.ttf' \) | head -n 1)
+            emoji=$(find ${pkgs.noto-fonts-monochrome-emoji} -name 'NotoEmoji*.ttf' | head -n 1)
             test -n "$japanese" && test -n "$emoji"
             cp "$japanese" $out/japanese.ttc
             cp "$emoji" $out/emoji.ttf
