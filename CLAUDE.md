@@ -34,9 +34,9 @@ The lab (`Net::lab()`, Linux only) puts the same homes behind routers of their o
 client/testlab/lab.sh                 # nextest's profile `lab`; a test's name after it runs that one
 ```
 
-It needs user namespaces, the kernel's modules for bridges, veths, netem, tbf and nftables, and `nft`, `tc` and `ip` (in the dev shell), and says in one line what is missing; `Net::lab()` panics with the same line. Neither a session's sandbox, which denies user namespaces, nor CI runs it, and nextest's default profile leaves it out (`.config/nextest.toml`): run it after a change of how peers reach each other.
+It needs user namespaces, the kernel's modules for bridges, veths, netem, tbf and nftables, and `nft`, `tc` and `ip` (in the dev shell), and says in one line what is missing; `Net::lab()` panics with the same line. A session's sandbox denies user namespaces, so no session runs it. nextest's default profile leaves it out (`.config/nextest.toml`), and so does the coverage, by tarpaulin's `--cfg tarpaulin`. CI runs it in a job of its own (`.github/workflows/lab.yml`), which first lifts Ubuntu's AppArmor rule against user namespaces and loads the modules.
 
-`nix develop .#android -c client/ffi/kotlin/smoke.sh` tries the Kotlin bindings on the JVM: users meet at a real relay and stream a video from each other, with a player of the app's and with mpv. Run it after a change of `client/ffi`; neither nextest nor CI does. `client/ffi/kotlin/android.sh` in the same shell runs the same on the Android that adb reaches, where mpv also draws into a surface, and with `--build` only links the library for it.
+`nix develop .#android -c client/ffi/kotlin/smoke.sh` tries the Kotlin bindings on the JVM: users meet at a real relay and stream a video from each other, with a player of the app's and with mpv. `client/ffi/kotlin/android.sh` in the same shell runs the same on the Android that adb reaches, where mpv also draws into a surface, and with `--build` only links the library for it.
 
 No phone is needed: `client/ffi/kotlin/emulator.sh` boots an Android on this machine, which wants KVM.
 
@@ -67,26 +67,45 @@ nix develop .#web -c cargo check -p niketsu --target wasm32-unknown-unknown --no
 nix develop .#web -c cargo check -p niketsu-ffi --target wasm32-unknown-unknown   # the bindings' face for a page
 ```
 
-CI checks the first (`.github/workflows/build-web.yml`), and not the second: run both after a change of core or communicator, the second after a change of `client/ffi` as well. `.#web` also holds the `wasm-bindgen` of the version in `Cargo.lock`; the two change together.
+CI runs neither as such: the page's build (`.github/workflows/build-web.yml`) builds `niketsu-ffi` for wasm32, and with it the library with its default features off, which is what both check. `.#web` also holds the `wasm-bindgen` of the version in `Cargo.lock`; the two change together.
 
-`client/webrtc` has a half for each side; nextest tests the native one. Its browser half is tested by a page in a headless Firefox against a native peer, which neither nextest nor CI does: run it after a change of the crate.
+`client/webrtc` has a half for each side; nextest tests the native one. Its browser half is tested by a page in a headless Firefox against a native peer.
 
 ```bash
 nix develop .#web -c client/webrtc/browser.sh   # needs firefox on the PATH, which the shell does not hold
 ```
 
-The face of `client/ffi` for a page is tested the same way: a page with a `<video>` and no screens, in a headless Firefox, joins a room of the two desktops of the testlab's example `desk` and is driven as screens would drive it. Neither nextest nor CI runs it: run it after a change of `client/ffi`, or of how a page reaches the relay and its peers.
+The face of `client/ffi` for a page is tested the same way: a page with a `<video>` and no screens, in a headless Firefox, joins a room of the two desktops of the testlab's example `desk` and is driven as screens would drive it.
 
 ```bash
 nix develop .#web -c client/ffi/browser.sh   # needs firefox and node (22 or later) on the PATH
 ```
 
-The page is the app's screens in a browser, on niketsu's own WebAssembly (`client/android/web`). `.#web` has what builds it, without Google's SDK, and the fonts it fetches for Japanese and emoji, and for what is bold (`NIKETSU_FONTS`); CI builds it as `niketsu-web.zip`. A room in a browser is checked by `check.sh` beside it: without drawing always, through a probe that is never shipped and asks through the Kotlin the screens ask through; drawn where Firefox has WebGL (not in a sandbox), walking the page by clicks at the places it tells of, with pictures in `client/android/web/build/check/shots`. It says which it did. The browser's own full screen is checked only in a window (`WINDOW=1`): a headless Firefox is granted none. Neither nextest nor CI runs it: run it after a change of the screens, of `client/android/web`, or of `client/ffi`.
+The page is the app's screens in a browser, on niketsu's own WebAssembly (`client/android/web`). `.#web` has what builds it, without Google's SDK, and the fonts it fetches for Japanese and emoji, and for what is bold (`NIKETSU_FONTS`); CI builds it as `niketsu-web.zip`. A room in a browser is checked by `check.sh` beside it: without drawing always, through a probe that is never shipped and asks through the Kotlin the screens ask through; drawn where Firefox has WebGL (not in a sandbox), walking the page by clicks at the places it tells of, with pictures in `client/android/web/build/check/shots`. It says which it did. The browser's own full screen is checked only in a window (`WINDOW=1`): a headless Firefox is granted none.
 
 ```bash
 nix develop .#web -c gradle -p client/android :web:page   # web/build/page, to serve as it is; :web:zip packs it
 nix develop .#web -c client/android/web/check.sh          # needs firefox on the PATH; WINDOW=1 shows it
 ```
+
+### Which check is due after which change
+
+Run a check after a change of what its row names. The whole commands, with the shell each one enters, are above.
+
+| Check | Command | After a change of | Run by CI | Needs beyond the default shell |
+|---|---|---|---|---|
+| the tests | `cargo nextest run --tests` | any Rust | every pull request and `main`, without `--tests` (`check.yaml`) | — |
+| the TUI's screens | `cargo insta review` | a screen of the TUI, once nextest says a snapshot changed | a snapshot not reviewed fails the tests | — |
+| format | `treefmt` | any file | every pull request and `main` (`check.yaml`) | — |
+| clippy | `nix flake check` | anything, before a pull request | every pull request and `main` (`check.yaml`) | — |
+| the lab | `client/testlab/lab.sh` | how peers reach each other: core, communicator, webrtc, the library, relay, protocol, the testlab | `main`, and a pull request within its paths (`lab.yml`) | Linux with user namespaces (not in a session's sandbox) and the kernel's modules |
+| the library and the bindings for a browser | the two `cargo check`s for wasm32 | core or communicator (both); `client/ffi` (the second) | in effect, by the page's build (`build-web.yml`) | `.#web` |
+| the browser half of WebRTC | `client/webrtc/browser.sh` | `client/webrtc`, `web-sys`, `wasm-bindgen` | no | `.#web`, firefox |
+| the bindings in a page | `client/ffi/browser.sh` | `client/ffi`, how a page reaches the relay and its peers | no | `.#web`, firefox, node 22 or later |
+| the app's screens in a page | `client/android/web/check.sh` | the screens (`client/android/ui`), `client/android/web`, the names `client/ffi/src/web/json.rs` hands over | no; the page is built (`build-web.yml`) | `.#web`, firefox; WebGL to draw |
+| the Kotlin bindings on the JVM | `client/ffi/kotlin/smoke.sh` | `client/ffi`, UniFFI's version, `niketsu-mpv` | no | `.#android` |
+| the same on Android | `client/ffi/kotlin/android.sh`, without a phone inside `emulator.sh` | what is Android's own: `client/ffi/src/android.rs`, `client/ffi/kotlin/android` (`SurfaceScreen`, `AndroidContext`), the NDK, mpv for Android | no | `.#android`; a phone over adb, or `.#emulator` and KVM |
+| the app's screens | `gradle -p client/android :ui:jvmTest` | `client/android/ui` | `main`, and a pull request within its paths (`build-android.yml`) | `.#android` |
 
 Runtime: the client requires `mpv` to be reachable, which the nix shell provides on macOS.
 
