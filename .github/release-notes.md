@@ -1,6 +1,6 @@
 niketsu 1.0.0 is the first release with a version number. It is a major one:
-niketsu is now a library as well, with an app for Android on top of it, and
-the relay is ready for browsers.
+niketsu is now a library as well, with an app for Android and a page for
+browsers on top of it.
 
 ## What is new since the nightly
 
@@ -10,6 +10,14 @@ the relay is ready for browsers.
   comes with, adds and shares the phone's own videos, plays videos of the web,
   keeps the room's password with the Android Keystore, and stays in the room
   when you leave it.
+
+### In a browser
+
+- A page for Firefox and Chromium on a computer, with the screens of the app
+  for Android. It joins rooms, plays the videos of a folder you pick, in sync
+  with the room, and has the chat, the playlist and the saved playlists. It
+  shares no video and streams none from another user yet: everyone needs the
+  video themselves. Whoever runs a relay serves the page.
 
 ### On the desktop
 
@@ -38,7 +46,8 @@ the relay is ready for browsers.
   its player and where things are kept.
 - Bindings for Kotlin and Swift through UniFFI (`client/ffi`). The app for
   Android uses the Kotlin ones; the Swift ones are not tried yet.
-- The crate builds for WebAssembly. Nothing uses it there yet.
+- The crate builds for WebAssembly, and `client/ffi` hands it to a page
+  through wasm-bindgen: the page for browsers is built on that.
 
 ### The relay
 
@@ -48,25 +57,24 @@ the relay is ready for browsers.
   `websocket_port`), for browsers, with nginx and TLS in front of it.
 - If either port is taken, the relay says so and runs on without it.
 
-## Browsers, later
+## Browsers and older versions
 
-There is no page for browsers yet, and no video in a browser. Once there is, a
-browser can be in a room with niketsu 1.0.0 and later; niketsu older than 1.0.0
-will not be able to be in a room with a browser.
+A browser can be in a room with niketsu 1.0.0 and later; niketsu older than
+1.0.0 cannot be in a room with a browser.
 
-Nothing changes for anyone today. A room holds 1.0.0 and the nightly before it
+Nothing else changes for anyone. A room holds 1.0.0 and the nightly before it
 together; with a host of the older one, Undo and Redo are not offered. A relay
 of 1.0.0 lets in the nightly, and 1.0.0 joins through an older relay.
 
 ## Running a relay
 
-Computers and phones need none of this; it is for browsers, once there is a
-page.
+Computers and phones need none of this; it is for browsers.
 
 - Open UDP port 3478, for STUN.
 - Put nginx with TLS on port 443 in front of the WebSocket port 7767, and keep
   7767 closed to the outside. Behind nginx every browser comes from one
   address, so nginx limits them by theirs.
+- Serve the page from the same nginx: `niketsu-web.zip`, unpacked.
 
 What nginx needs, and the relay's settings, are in the book:
 https://sevenautumns.github.io/niketsu/usage.html#run-your-own-relay
@@ -75,6 +83,7 @@ https://sevenautumns.github.io/niketsu/usage.html#run-your-own-relay
 
 - Windows: `x86_64-niketsu-desktop-windows.zip`, with libmpv
 - Android: `arm64-niketsu-android.apk`
+- The page for browsers: `niketsu-web.zip`, for a web server
 - The relay for Linux: `x86_64-linux-niketsu-relay`,
   `aarch64-linux-niketsu-relay`
 

@@ -8,7 +8,7 @@ For nightly updates, check out [GitHub](https://github.com/sevenautumns/niketsu/
 - **niketsu 1.0.0** — our first release with a version number, and it went straight to one
 - An app for Android, so the room fits in your pocket
 - niketsu as a library, with bindings for Kotlin and Swift
-- Relays that are ready for browsers, the moment browsers have a page to come from
+- A page for browsers, and relays that let them in
 - Decentralized peer to peer connections via hole punching
 - Home video sharing between clients
 - Fuzzy search for easily adding videos
@@ -33,7 +33,7 @@ Once a stable release is reached, changelogs will be added. It has been reached.
 - **Your room password moved into the system's keyring**, out of `config.toml`. Settings save themselves as you change them.
 - **The library only holds what mpv plays**. Your spreadsheets will have to watch from the sidelines.
 - **Joining tells you what is going on**, at once, and what to do when it does not work out. Hole punches now aim at the port the NAT actually opened, and a host in your own network is reached right where it is.
-- **Ready for browsers, before browsers are**: niketsu 1.0.0 speaks WebRTC, and the relay answers STUN and takes WebSockets. There is no page for browsers yet. Once there is, versions before 1.0.0 will not be able to share a room with one — today nothing changes, and 1.0.0 and the nightly watch together just fine (Undo and Redo wait for a host of 1.0.0).
-- **For relay operators**: open UDP port 3478 and put nginx with TLS on 443 in front of port 7767, which stays closed to the outside. The whole ritual is in [Run your own relay](./usage.md#run-your-own-relay). Computers and phones need none of it.
+- **In a browser, too**: a page for Firefox and Chromium that wears the screens of the Android app. Pick a folder, join a room, watch in sync. It shares and streams nothing yet, so everyone brings their own copy of the video. niketsu 1.0.0 speaks WebRTC for it, and the relay answers STUN and takes WebSockets. Versions before 1.0.0 cannot share a room with a browser — otherwise nothing changes, and 1.0.0 and the nightly watch together just fine (Undo and Redo wait for a host of 1.0.0).
+- **For relay operators**: open UDP port 3478 and put nginx with TLS on 443 in front of port 7767, which stays closed to the outside. The same nginx serves the page. The whole ritual is in [Run your own relay](./usage.md#run-your-own-relay). Computers and phones need none of it.
 - **GPL, version 3 or later**: niketsu was under the Apache License 2.0, and the relay and its protocol under the MIT License. What was published under those stays available under them.
 
