@@ -18,7 +18,7 @@ Common commands:
 cargo build --release                      # everything
 cargo build --release --bin niketsu        # desktop client only
 cargo build --release --bin niketsu-relay
-cargo nextest run                          # tests (CI uses nextest)
+cargo nextest run --tests                  # tests, without building the examples; CI runs it without --tests, which keeps them compiling
 cargo insta review                         # look at and accept changed TUI screen snapshots
 treefmt                                    # rustfmt + nixfmt across the tree — use this instead of `cargo fmt`
 nix build .#niketsu-desktop
