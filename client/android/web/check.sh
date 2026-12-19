@@ -5,8 +5,9 @@
 # the browser allows and says which: without drawing always (the probe, which
 # asks through the Kotlin the screens ask through), and drawn where it has
 # WebGL (the page, walked by clicks and keys, with pictures). WINDOW=1 shows
-# the Firefox. In the shell `nix develop .#web`, from anywhere; Firefox has to
-# be on the PATH, which the shell does not hold.
+# the Firefox, which is also where the browser's own full screen is checked: a
+# headless one is granted none. In the shell `nix develop .#web`, from
+# anywhere; Firefox has to be on the PATH, which the shell does not hold.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 cargo build -p niketsu-communicator --example desk

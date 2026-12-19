@@ -7,6 +7,8 @@
 // - Drawn, where the browser has WebGL: the page itself (build/page), walked
 //   by clicks and keys as a person's, at the places the page tells of (the
 //   hidden tree Compose keeps for a screen reader), with pictures in shots/.
+//   The browser's own full screen only in a window (WINDOW=1): a headless
+//   Firefox is granted none.
 //
 // node check.mjs <folder> <desk> <build>: the folder holds film.webm, and the
 // profile of the Firefox and the pictures are made in it.
@@ -170,6 +172,8 @@ const answerFolderDialog = async () => {
 };
 
 let failed = 0;
+// what the page tells of, for a check that failed: the walk knows how to ask
+let told = async () => null;
 const until = async (what, holds, patience = 20000) => {
   const since = Date.now();
   let error;
@@ -185,6 +189,8 @@ const until = async (what, holds, patience = 20000) => {
   log('FAIL', what, error?.message ?? '');
   log('     film:', JSON.stringify(await film().catch(() => null)));
   for (const { line } of await desks()) log('    ', line);
+  const names = await told().catch(() => null);
+  if (names) log('     the page tells of:', names.join(' | '));
 };
 
 // ---- without drawing: the probe ----
@@ -304,21 +310,27 @@ async function walk() {
   const Key = { tab: '\uE004', enter: '\uE007', escape: '\uE00C', control: '\uE009' };
   const selectAll = () => act([{ type: 'key', id: 'keys', actions: [{ type: 'keyDown', value: Key.control }, ...keys('a'), { type: 'keyUp', value: Key.control }] }]);
   // Where a control is: the node of Compose's hidden tree for a screen reader
-  // whose name or text it is, the smallest of them, where it can be seen.
+  // whose name it is, or whose text begins with it as a line of its own (a
+  // row that can be touched is one node there, with all its lines), the
+  // smallest of them, where it can be seen. The tree follows the screens a
+  // moment later.
+  const tree = `[...(document.getElementById('screens').shadowRoot?.getElementById('cmp_a11y_root')?.querySelectorAll('*') ?? [])]`;
   const place = name => page(`(() => {
-    const root = document.getElementById('screens').shadowRoot?.getElementById('cmp_a11y_root');
-    const named = [...(root?.querySelectorAll('*') ?? [])]
-      .filter(node => node.getAttribute('aria-label') === ${JSON.stringify(name)} || node.innerText?.trim() === ${JSON.stringify(name)})
+    const named = ${tree}
+      .filter(node => node.getAttribute('aria-label') === ${JSON.stringify(name)} || node.innerText?.split('\\n')[0].trim() === ${JSON.stringify(name)})
       .map(node => node.getBoundingClientRect())
       .filter(box => box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight)
       .sort((one, other) => one.width * one.height - other.width * other.height);
     return named[0] && { x: named[0].x + named[0].width / 2, y: named[0].y + named[0].height / 2, left: named[0].x, width: named[0].width };
   })()`);
-  const fields = () => page(`[...(document.getElementById('screens').shadowRoot?.getElementById('cmp_a11y_root')?.querySelectorAll('[contenteditable]') ?? [])]
+  told = () => page(`[...new Set(${tree}.filter(node => !node.children.length)
+    .map(node => node.getAttribute('aria-label') || node.innerText?.trim().replaceAll('\\n', ' / ')).filter(Boolean))].slice(0, 60)`);
+  const fields = () => page(`${tree}.filter(node => node.hasAttribute('contenteditable'))
     .map(node => node.getBoundingClientRect()).filter(box => box.width > 0).sort((one, other) => one.top - other.top)
     .map(box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }))`);
   const click = async name => {
-    const at = await place(name);
+    let at;
+    for (const since = Date.now(); !(at = await place(name)) && Date.now() - since < 3000;) await sleep(100);
     if (!at) throw new Error(`nothing named ${name} is to be seen`);
     await clickAt(at);
   };
@@ -359,22 +371,22 @@ async function walk() {
   }, async () => (await desks()).every(desk => /users=[^ ]*page/.test(desk.line)), 40000);
   await shot('room');
 
+  // the menu's page is named as its button is: the room is known by its chat
+  const inRoom = async () => !(await seen(words.libraryFolders)) && await seen(words.sendMessage);
   await step('Esc goes back from the menu', async () => {
     await click(words.menu);
     await until('the menu is open', () => seen(words.libraryFolders));
     await type(Key.escape);
-  }, async () => !(await seen(words.libraryFolders)) && await seen(words.menu));
+  }, inRoom);
   await step("the browser's Back goes back from the menu", async () => {
     await click(words.menu);
     await until('the menu is open', () => seen(words.libraryFolders));
     await ask('browsingContext.traverseHistory', { context, delta: -1 });
-  }, async () => !(await seen(words.libraryFolders)) && await seen(words.menu));
+  }, inRoom);
 
   await step('a folder picked by the dialog is in the library', async () => {
     await click(words.menu);
-    await sleep(500);
     await click(words.libraryFolders);
-    await sleep(500);
     await click(words.addFolder);
     await answerFolderDialog();
   }, async () => await seen('videos'));
@@ -383,7 +395,8 @@ async function walk() {
   await sleep(300);
   await type(Key.escape);
 
-  await tell('say hello from alice');
+  // a line for the pictures: whether the fonts fetched draw Japanese and emoji is for an eye
+  await tell('say 直す 海 骨 こんにちは 😀');
   await tell('select');
   await until('the film has the picked file', async () => {
     const now = await film();
@@ -428,13 +441,22 @@ async function walk() {
   await tell('pause');
   await until('alice pauses: the film stops', async () => (await film()).paused);
 
+  // A headless Firefox is granted no full screen, whoever asks: there the
+  // film fills its window and no more, and Esc is the screens' to answer.
+  const whole = await page(`document.documentElement.requestFullscreen().then(() => document.exitFullscreen()).then(() => true, () => false)`);
+  const filled = () => page(`(() => { const box = film.getBoundingClientRect(); return box.width > innerWidth - 2 && box.height > innerHeight - 2 })()`);
   await step('the button fills the screen with the film', async () => {
     await controls();
     await click(words.fullScreen);
-  }, async () => await page('!!document.fullscreenElement') && !(await seen(words.menu)));
+  }, async () => !(await seen(words.menu)) && await filled() && (!whole || await page('!!document.fullscreenElement')));
   await shot('full-screen');
-  await step('leaving the browser\'s full screen leaves the film\'s', () => page('document.exitFullscreen().then(() => true)'),
-    async () => !(await page('!!document.fullscreenElement')) && await seen(words.menu));
+  if (whole) {
+    await step('leaving the browser\'s full screen leaves the film\'s', () => page('document.exitFullscreen().then(() => true)'),
+      async () => !(await page('!!document.fullscreenElement')) && await seen(words.menu) && !(await filled()));
+  } else {
+    log('     This browser grants no full screen, as a headless one: the film filled its window, the browser\'s own full screen was left out.');
+    await step('Esc leaves the film\'s full screen', () => type(Key.escape), async () => await seen(words.menu) && !(await filled()));
+  }
 
   // pictures beside the JVM's of the same sizes
   await resize(390, 780);
@@ -443,6 +465,20 @@ async function walk() {
   await resize(1280, 800);
   await sleep(1000);
   await shot('wide-1280x800');
+
+  // and in the dark theme, which the menu offers and the browser keeps
+  await step('a theme chosen in the menu is kept by the browser', async () => {
+    await click(words.menu);
+    await click(words.theme);
+    await click(words.dark.name);
+    await type(Key.escape);
+    await sleep(300);
+    await type(Key.escape);
+  }, async () => await page(`localStorage.getItem('niketsu/theme')`) === words.dark.name && await inRoom());
+  await shot('wide-dark-1280x800');
+  await resize(390, 780);
+  await sleep(1000);
+  await shot('narrow-dark-390x780');
 
   await resize(900, 400);
   await step('a low window has the menu over its film, and no way out of a full screen', controls,
