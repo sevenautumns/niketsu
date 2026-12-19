@@ -4993,10 +4993,8 @@ dependencies = [
  "serde_bytes",
  "sha256",
  "subtle",
- "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -5188,6 +5186,28 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-appender",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "niketsu-testlab"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "arcstr",
+ "async-trait",
+ "futures",
+ "libp2p",
+ "niketsu-communicator",
+ "niketsu-core",
+ "niketsu-protocol",
+ "niketsu-relay",
+ "niketsu-webrtc",
+ "serde",
+ "sha256",
+ "tempfile",
+ "tokio",
+ "tracing",
  "tracing-subscriber",
 ]
 

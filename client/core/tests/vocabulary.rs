@@ -52,11 +52,13 @@ const NOT_SHOWN_CALLS: &[&str] = &[
 ];
 
 /// Folders and files that hold no text a user reads. The player crate names
-/// mpv's properties and events, and shows nothing itself. The rest are what
-/// is built of the Android app and the tests of its Kotlin.
+/// mpv's properties and events, and shows nothing itself; the testlab is
+/// what tests are made of. The rest are what is built of the Android app
+/// and the tests of its Kotlin.
 const NOT_SHOWN_PATHS: &[&str] = &[
     "target",
     "mpv",
+    "testlab",
     "tests",
     "tests.rs",
     "examples",

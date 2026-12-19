@@ -6,6 +6,7 @@ members = [
   "client/ffi",
   "client/niketsu",
   "client/player/mpv",
+  "client/testlab",
   "client/ui/iced",
   "client/ui/ratatui",
   "client/webrtc",

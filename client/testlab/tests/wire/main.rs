@@ -9,8 +9,7 @@
 //! between peers, and the messages between the host and its members.
 //!
 //! Nothing here is instant, so scenarios state what must *eventually* hold
-//! (see `harness::eventually`) and never sleep for a fixed time.
+//! (see `niketsu_testlab::eventually`) and never sleep for a fixed time.
 
 mod browsers;
-mod harness;
 mod scenarios;

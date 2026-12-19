@@ -9,15 +9,12 @@
 //! - `say <line>`: writes a line into the chat
 //! - `play`, `pause`, `seek <seconds>`: in the player
 //! - `state`: nothing
-#[path = "../tests/e2e/harness.rs"]
-#[allow(dead_code)]
-mod harness;
 
 use std::time::Duration;
 
-use harness::{Peer, Relay};
 use niketsu_core::playlist::Video;
 use niketsu_core::ui::{PlaylistChange, VideoChange};
+use niketsu_testlab::{Peer, Relay};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 const VIDEOS: [&str; 2] = ["ep1.webm", "ep2.webm"];

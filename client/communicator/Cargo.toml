@@ -32,8 +32,5 @@ libp2p = { workspace = true, features = [ "dns", "mdns", "quic", "tcp", "tokio" 
 libp2p = { workspace = true, features = [ "websocket-websys" ] }
 
 [dev-dependencies]
-niketsu-core.path = "../core"
 tokio = { workspace = true, features = ["full"] }
 niketsu-relay.path = "../../relay"
-tempfile = "3.24"
-tracing-subscriber.workspace = true

@@ -1,5 +1,5 @@
 // The checks of check.sh: a room in a browser. A Firefox of its own, driven
-// over WebDriver BiDi, in a room with the two desktops of the communicator's
+// over WebDriver BiDi, in a room with the two desktops of the testlab's
 // example `desk`. Fails when a check does.
 //
 // - Without drawing, always: the probe (build/probe), where a script asks

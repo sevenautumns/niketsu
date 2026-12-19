@@ -1,6 +1,6 @@
 // The checks of browser.sh: niketsu in a page (browser.html) in a headless
 // Firefox, driven over WebDriver BiDi, in a room with the two desktops of
-// the communicator's example `desk`. Fails when a check does.
+// the testlab's example `desk`. Fails when a check does.
 //
 // node browser.mjs <folder> <desk>: the folder holds the page in page/, and
 // the profile of the Firefox is made in it.

@@ -6,8 +6,7 @@ use niketsu_core::file_database::FileEntry;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::stream::ReadError;
 use niketsu_core::ui;
-
-use crate::harness::{Nat, Peer, Relay, eventually};
+use niketsu_testlab::{Nat, Peer, Relay, eventually};
 
 /// What a viewer is told when the stream its player reads fails.
 const STREAM_FAILED: &str = "The stream of the video failed";

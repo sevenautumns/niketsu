@@ -1,0 +1,85 @@
+//! The real relay server on a free loopback port.
+
+use std::net::UdpSocket;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use libp2p::identity::Keypair;
+use tokio::task::JoinHandle;
+
+use crate::log;
+
+pub struct Relay {
+    pub(crate) port: u16,
+    pub(crate) task: JoinHandle<()>,
+    pub(crate) circuits: Arc<AtomicUsize>,
+}
+
+impl Relay {
+    pub fn start() -> Self {
+        Self::started(true, 0)
+    }
+
+    /// A relay as an older one is, which tells no STUN server.
+    pub fn without_stun() -> Self {
+        Self::started(false, 0)
+    }
+
+    /// A relay that a page reaches with a WebSocket at `port`.
+    pub fn taking_websockets(port: u16) -> Self {
+        Self::started(true, port)
+    }
+
+    /// Without a `websocket_port`, at one that is free.
+    fn started(stun: bool, websocket_port: u16) -> Self {
+        log();
+        // a port of IPv4 and IPv6 alike, as Linux has it, which the relay
+        // finds taken
+        let taken = UdpSocket::bind("[::]:0").unwrap();
+        let stun_port = match stun {
+            // what is free
+            true => 0,
+            false => taken.local_addr().unwrap().port(),
+        };
+        let keypair = Keypair::generate_ed25519();
+        // The relay takes one port number for all its listeners, so ask the
+        // system for a free one first. Free for one listener is not free for
+        // all of them, and scenarios run in parallel, hence the retries.
+        let (port, mut relay) = (0..10)
+            .find_map(|_| {
+                let port = UdpSocket::bind("127.0.0.1:0")
+                    .ok()?
+                    .local_addr()
+                    .ok()?
+                    .port();
+                let config = niketsu_relay::config::Config {
+                    port,
+                    stun_port,
+                    websocket_port,
+                    ..Default::default()
+                };
+                let relay = niketsu_relay::relay::Relay::new(keypair.clone(), &config).ok()?;
+                Some((port, relay))
+            })
+            .expect("relay failed to start");
+        assert_eq!(relay.stun_port().is_some(), stun);
+        let circuits = relay.circuits();
+        let task = tokio::spawn(async move { relay.run().await });
+        Self {
+            port,
+            task,
+            circuits,
+        }
+    }
+
+    /// How many circuits through the relay are open.
+    pub fn circuits(&self) -> usize {
+        self.circuits.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}

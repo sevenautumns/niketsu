@@ -5,10 +5,10 @@
 use std::time::Duration;
 
 use niketsu_core::playlist::Video;
-
-use crate::harness::{
+use niketsu_testlab::{
     MisleadingHost, OlderHost, Peer, Relay, by_name, eventually, offers_to, within,
 };
+
 use crate::scenarios::{Episode, everyone_shows_once, select};
 
 /// A circuit nobody needs closes after 10 s by itself, one a peer closes

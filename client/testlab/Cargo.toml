@@ -1,0 +1,36 @@
+[package]
+name = "niketsu-testlab"
+version.workspace = true
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+description = "Users of niketsu, a relay and the network between them, for the tests that need all of it"
+
+[package.metadata.release]
+release = false
+
+# its tests are all in tests/: a test binary of the library would hold none
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+niketsu-communicator.path = "../communicator"
+niketsu-core.path = "../core"
+niketsu-protocol.path = "../../protocol"
+niketsu-relay.path = "../../relay"
+niketsu-webrtc.path = "../webrtc"
+anyhow.workspace = true
+arcstr.workspace = true
+async-trait.workspace = true
+futures = "0.3"
+libp2p = { workspace = true, features = [ "identify", "macros", "noise", "ping", "quic", "relay", "request-response", "cbor", "tokio", "yamux" ] }
+serde.workspace = true
+sha256 = { version = "1.6", default-features = false }
+# a program's, as the scenarios run on many threads
+tokio = { workspace = true, features = ["full"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile = "3.24"

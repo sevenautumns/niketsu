@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A room in a browser, checked: the page in a Firefox of its own, in a room
-# with two users on desktops (the communicator's example `desk`), which it
+# with two users on desktops (the testlab's example `desk`), which it
 # joins over the relay's WebSocket and meets over WebRTC. check.mjs does what
 # the browser allows and says which: without drawing always (the probe, which
 # asks through the Kotlin the screens ask through), and drawn where it has
@@ -10,7 +10,7 @@
 # anywhere; Firefox has to be on the PATH, which the shell does not hold.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-cargo build -p niketsu-communicator --example desk
+cargo build -p niketsu-testlab --example desk
 gradle -p client/android --console=plain :web:page :web:probe
 target=${CARGO_TARGET_DIR:-target}
 out=$(mktemp -d)

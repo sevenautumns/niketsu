@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The face of the bindings for a browser (src/web): a page with niketsu and
 # a <video>, and no screens, in a headless Firefox, in a room with two users
-# on desktops (the communicator's example `desk`), which it joins over the
+# on desktops (the testlab's example `desk`), which it joins over the
 # relay's WebSocket and meets over WebRTC. browser.mjs drives the page as
 # screens would and fails when a check does: the library of folders picked,
 # the room, its chat and player both ways, what is not offered, and what the
@@ -9,7 +9,7 @@
 # Node (22 or later) have to be on the PATH.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-cargo build -p niketsu-communicator --example desk
+cargo build -p niketsu-testlab --example desk
 cargo build -p niketsu-ffi --target wasm32-unknown-unknown
 target=${CARGO_TARGET_DIR:-target}
 out=$(mktemp -d)
