@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use libp2p::{
     PeerId, StreamProtocol, Swarm, Transport, identify, noise, ping, relay, tcp, websocket, yamux,
 };
 use niketsu_protocol::punch::{
-    FromRelay, Introductions, LINE_PROTOCOL, Limiter, ToRelay, Told, quic_socket,
+    BROWSER_AGENT, FromRelay, Introductions, LINE_PROTOCOL, Limiter, ToRelay, Told, quic_socket,
 };
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus};
 use subtle::ConstantTimeEq;
@@ -230,6 +230,8 @@ pub struct Relay {
     limiter: Limiter,
     /// Where each connection of a peer comes from, as the relay sees it.
     seen: HashMap<PeerId, HashMap<ConnectionId, Multiaddr>>,
+    /// The peers that said in identify that they are browsers.
+    browsers: HashSet<PeerId>,
     /// What the introductions count time from.
     started: Instant,
     /// Who asked for a room before the relay knew an address of its own, in
@@ -339,6 +341,7 @@ impl Relay {
             introductions: Introductions::default(),
             limiter: Limiter::default(),
             seen: HashMap::new(),
+            browsers: HashSet::new(),
             started: Instant::now(),
             waiting: Vec::new(),
             stun,
@@ -408,9 +411,18 @@ impl Relay {
                 _ => {}
             },
             SwarmEvent::Behaviour(BehaviourEvent::Identify(identify::Event::Received {
-                info: identify::Info { observed_addr, .. },
+                peer_id,
+                info:
+                    identify::Info {
+                        observed_addr,
+                        agent_version,
+                        ..
+                    },
                 ..
             })) => {
+                if agent_version == BROWSER_AGENT {
+                    self.browsers.insert(peer_id);
+                }
                 debug!(%observed_addr, "Added external address");
                 // reaches the relay's behaviour at once, so the
                 // reservations of those answered now carry it
@@ -490,6 +502,7 @@ impl Relay {
     fn left(&mut self, peer: PeerId) {
         self.rooms.left(&peer);
         self.seen.remove(&peer);
+        self.browsers.remove(&peer);
         self.limiter.forget(&peer);
         let told = self.introductions.gone(peer);
         self.tell(told);
@@ -517,11 +530,16 @@ impl Relay {
     }
 
     /// `guest` asks to meet `host`, which it may if that hosts the room it
-    /// was let into and keeps its line.
+    /// was let into. A host that keeps no line is an older niketsu: it
+    /// opens its line before it asks for its room.
     fn meet(&mut self, guest: PeerId, host: PeerId, now: Duration) -> Told {
-        if self.rooms.host_for(&guest) != Some(host) || !self.lines.has(&host) {
+        if self.rooms.host_for(&guest) != Some(host) {
             debug!(%guest, %host, "Asked to meet a peer that hosts no room of the guest's");
             return vec![(guest, FromRelay::NoWay(host))];
+        }
+        if !self.lines.has(&host) {
+            debug!(%guest, %host, "Asked to meet a host that keeps no line");
+            return vec![(guest, FromRelay::Outdated(host))];
         }
         let (guest_seen, host_seen) = (self.quic_seen(&guest), self.quic_seen(&host));
         debug!(%guest, ?guest_seen, %host, ?host_seen, "Introducing a guest to its host");
@@ -529,8 +547,12 @@ impl Relay {
         introductions.meet(guest, &guest_seen, host, &host_seen, now)
     }
 
-    /// Where `peer` speaks QUIC, as the relay sees it.
+    /// Where `peer` speaks QUIC, as the relay sees it; nowhere for a browser,
+    /// which cannot open a NAT, whatever it reaches the relay over.
     fn quic_seen(&self, peer: &PeerId) -> Vec<SocketAddr> {
+        if self.browsers.contains(peer) {
+            return Vec::new();
+        }
         let seen = self.seen.get(peer).into_iter().flat_map(HashMap::values);
         seen.filter_map(quic_socket).collect()
     }

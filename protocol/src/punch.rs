@@ -23,6 +23,10 @@ use serde::{Deserialize, Serialize};
 /// The protocol of the line, a stream of `libp2p-stream` to the relay.
 pub const LINE_PROTOCOL: &str = "/niketsu-punch/1";
 
+/// What a browser calls itself in identify. A peer that does cannot open a
+/// NAT; it meets others over WebRTC.
+pub const BROWSER_AGENT: &str = "niketsu-browser";
+
 /// The most a message of the line takes on the wire. Every field of a
 /// message has a maximum, and they add up to less.
 pub const MESSAGE_MAXIMUM: u64 = 4 * 1024;
@@ -45,9 +49,15 @@ pub enum FromRelay {
     Open(Other),
     /// To the one that asked: the other's NAT is open, dial it.
     Dial(Other),
+    /// To the one that asked: one of the two speaks no QUIC, as a browser
+    /// does, so they meet over WebRTC, and the asker offers.
+    Offer(PeerId),
     /// The peer cannot be met this way: it is gone, it is no host or member
     /// to be met, or the two have no family of addresses in common.
     NoWay(PeerId),
+    /// The peer keeps no line: it is a niketsu older than the line, which
+    /// cannot be met without a relay in between.
+    Outdated(PeerId),
 }
 
 /// Another peer, where it speaks QUIC as whoever introduces it sees it.
@@ -104,7 +114,8 @@ fn pair(asker: &[SocketAddr], other: &[SocketAddr]) -> Option<(SocketAddr, Socke
 
 impl Introductions {
     /// `asker` asks to meet `other`, each seen where its QUIC is. Whether
-    /// the two may meet at all is the caller's to know.
+    /// the two may meet at all is the caller's to know. A peer seen nowhere
+    /// speaks no QUIC.
     pub fn meet(
         &mut self,
         asker: PeerId,
@@ -115,8 +126,11 @@ impl Introductions {
     ) -> Told {
         self.under_way
             .retain(|_, meeting| now.saturating_sub(meeting.since) < MEETING_LIFETIME);
+        self.under_way.remove(&(asker, other));
+        if asker_seen.is_empty() || other_seen.is_empty() {
+            return vec![(asker, FromRelay::Offer(other))];
+        }
         let Some((asker_at, other_at)) = pair(asker_seen, other_seen) else {
-            self.under_way.remove(&(asker, other));
             return vec![(asker, FromRelay::NoWay(other))];
         };
         let meeting = Meeting {
@@ -275,6 +289,19 @@ mod tests {
         assert_eq!(introductions.opened(host, guest), [], "nothing under way");
     }
 
+    /// Where one of the two speaks no QUIC, the asker offers to meet over
+    /// WebRTC.
+    #[test]
+    fn a_peer_without_quic_is_met_over_webrtc() {
+        let (guest, host) = (PeerId::random(), PeerId::random());
+        let quic = [at("198.51.100.1:4000")];
+        let mut introductions = Introductions::default();
+        for (guest_seen, host_seen) in [(&[][..], &quic[..]), (&quic, &[]), (&[], &[])] {
+            let told = introductions.meet(guest, guest_seen, host, host_seen, SECOND);
+            assert_eq!(told, [(guest, FromRelay::Offer(host))]);
+        }
+    }
+
     /// Who waits for a peer that goes is told so, and an introduction too
     /// old is forgotten.
     #[test]
@@ -363,7 +390,9 @@ mod tests {
         let from = [
             FromRelay::Open(other),
             FromRelay::Dial(other),
+            FromRelay::Offer(peer),
             FromRelay::NoWay(peer),
+            FromRelay::Outdated(peer),
         ];
         for msg in &to {
             assert!(size(msg) < MESSAGE_MAXIMUM, "{msg:?}");

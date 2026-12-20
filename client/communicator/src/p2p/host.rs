@@ -8,11 +8,14 @@ use libp2p::{Multiaddr, PeerId, Swarm, ping};
 use niketsu_core::communicator::{
     ConnectedMsg, IncomingMessage, OutgoingMessage, PeerDisconnectedMsg, PeerIntentMsg,
 };
+use niketsu_protocol::punch::FromRelay;
 use tracing::{debug, error, info, warn};
 
+use super::line::Line;
 use super::links::{Closed, Opened};
 use super::meet::{Meetings, Missed};
 use super::member::Membership;
+use super::punch::Via;
 use super::stream::StreamEvent;
 use super::{
     Behaviour, BehaviourEvent, ChunkRoutes, FileShareBehaviourEvent, HostLink, Role, Session, Stop,
@@ -38,6 +41,7 @@ impl HostRole {
     pub(crate) fn new(
         swarm: Swarm<Behaviour>,
         meetings: Meetings,
+        line: Line,
         membership: Membership,
         host: PeerId,
         relay_peer_id: PeerId,
@@ -50,6 +54,7 @@ impl HostRole {
         let mut session = Session::new(
             swarm,
             meetings,
+            line,
             membership,
             host,
             HostLink::Local,
@@ -66,10 +71,14 @@ impl HostRole {
         }
     }
 
-    /// Dials a peer that waits on its circuit for a direct connection, if
-    /// it was found on the local network: no hole to punch there.
+    /// Dials a peer that waits for a direct connection, on its circuit or
+    /// to be let through the NAT, if it was found on the local network: no
+    /// hole to punch there.
     fn dial_on_lan(&mut self, peer_id: PeerId) {
-        if !self.session.links.awaits_direct(&peer_id) {
+        let session = &self.session;
+        let waits = session.links.awaits_direct(&peer_id)
+            || (session.punches.opens(&peer_id) && !session.links.is_linked(&peer_id));
+        if !waits {
             return;
         }
         let Some(addr) = self.lan_addrs.get(&peer_id) else {
@@ -177,6 +186,22 @@ impl Role for HostRole {
     /// is not streamed.
     fn on_missed(&mut self, missed: Missed) {
         debug!(?missed, "Not met over WebRTC");
+    }
+
+    /// The relay asks this host to open its NAT for a guest. Without the
+    /// line, nobody can meet the host: its room is gone.
+    fn on_line(&mut self, msg: Option<FromRelay>) {
+        match msg {
+            Some(FromRelay::Open(guest)) => {
+                self.session.punch_open(guest, Via::Relay);
+                self.dial_on_lan(guest.peer);
+            }
+            Some(other) => debug!(?other, "Not for a host to hear from the relay"),
+            None => {
+                error!("The line of the host to the relay ended");
+                self.session.net.stop(Stop::RelayLost);
+            }
+        }
     }
 
     fn handle_swarm_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
@@ -361,6 +386,7 @@ mod tests {
         let mut role = HostRole::new(
             swarm,
             Meetings::new(control, false),
+            Line::none(),
             membership,
             host,
             relay,

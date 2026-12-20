@@ -28,8 +28,7 @@ use super::member::Tagged;
 
 const PROTOCOL: &str = "/niketsu-webrtc/1";
 
-/// What a browser calls itself in identify.
-pub(crate) const BROWSER: &str = "niketsu-browser";
+pub(crate) use niketsu_protocol::punch::BROWSER_AGENT as BROWSER;
 
 /// The longest description taken. One names every address of its peer,
 /// which is a few hundred bytes each.

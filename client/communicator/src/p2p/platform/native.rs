@@ -1,4 +1,5 @@
-//! On a desktop or a phone: QUIC and TCP, and mDNS on the local network.
+//! On a desktop or a phone: QUIC and TCP, mDNS on the local network, and
+//! packets that open a NAT.
 
 use std::collections::HashMap;
 
@@ -14,6 +15,10 @@ use tracing::debug;
 
 use crate::p2p::Behaviour;
 use crate::timing::{IDLE_CONNECTION_TIMEOUT, QUIC_HANDSHAKE_TIMEOUT, QUIC_IDLE_TIMEOUT};
+
+mod nat;
+
+pub(crate) use nat::{Opening, open_nat};
 
 pub(crate) const LISTEN_ON: &[&str] = &[
     "/ip4/0.0.0.0/udp/0/quic-v1",

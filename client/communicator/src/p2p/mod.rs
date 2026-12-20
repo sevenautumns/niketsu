@@ -16,6 +16,7 @@ use libp2p::swarm::{
     SwarmEvent,
 };
 use libp2p::{Multiaddr, PeerId, StreamProtocol, identify, ping, relay};
+use line::Line;
 use links::{Closed, Links, Opened};
 use meet::{Made, Meetings, Missed};
 use n0_future::task::spawn;
@@ -23,6 +24,8 @@ use niketsu_core::chunk::{ChunkFetch, ProvideRoute};
 use niketsu_core::communicator::{IncomingMessage, OutgoingMessage, Relay};
 use niketsu_core::log_err_msg;
 use niketsu_core::room::RoomName;
+use niketsu_protocol::punch::FromRelay;
+use punch::{Punched, Punches};
 use stream::{StreamEvent, Streams};
 use tracing::{debug, warn};
 
@@ -31,6 +34,7 @@ use crate::timing::{DIRECT_CONNECT_TIMEOUT, FILE_REQUEST_TIMEOUT, PING_INTERVAL,
 
 mod auth;
 mod connecting;
+mod dcutr;
 mod direct_only;
 #[cfg(test)]
 mod direct_only_swarm_tests;
@@ -39,6 +43,7 @@ mod host_relay;
 mod client;
 mod file_share;
 mod host;
+mod line;
 mod links;
 mod meet;
 mod member;
@@ -68,6 +73,10 @@ enum LoopEvent {
     RendezvousExpired,
     /// An offer or an answer is ready.
     Meet(Made),
+    /// The relay said something on the line, or the line ended.
+    Line(Option<FromRelay>),
+    /// A punch moves on.
+    Punch(Punched),
 }
 
 /// Why the event loop of a connection ended. The core reconnects after
@@ -159,7 +168,7 @@ mod derived {
         pub(super) relay_client: relay::client::Behaviour,
         pub(super) relay_server: Toggle<relay::Behaviour>,
         pub(super) identify: identify::Behaviour,
-        pub(super) dcutr: punch::Punch,
+        pub(super) dcutr: dcutr::Punch,
         pub(super) ping: ping::Behaviour,
         pub(super) auth: auth::AuthBehaviour,
         pub(super) meet: meet::MeetBehaviour,
@@ -203,7 +212,7 @@ impl Behaviour {
                 relay_client,
                 relay_server: None.into(),
                 identify: identify::Behaviour::new(identify),
-                dcutr: punch::Punch::new(peer_id, browser),
+                dcutr: dcutr::Punch::new(peer_id, browser),
                 ping: ping::Behaviour::new(
                     ping::Config::new()
                         .with_interval(PING_INTERVAL)
@@ -258,6 +267,8 @@ pub(crate) trait Role: Send {
     fn handle_swarm_event(&mut self, event: SwarmEvent<BehaviourEvent>);
     /// An attempt to meet a peer over WebRTC came to nothing.
     fn on_missed(&mut self, missed: Missed);
+    /// The relay said something on the line, or the line ended.
+    fn on_line(&mut self, msg: Option<FromRelay>);
 
     async fn run(&mut self) -> Stop {
         loop {
@@ -269,6 +280,8 @@ pub(crate) trait Role: Send {
                     net,
                     streams,
                     meetings,
+                    line,
+                    punches,
                     ..
                 } = self.session();
                 tokio::select! {
@@ -281,6 +294,8 @@ pub(crate) trait Role: Send {
                     }
                     _ = net.host_link.rendezvous_expired() => LoopEvent::RendezvousExpired,
                     made = meetings.next() => LoopEvent::Meet(made),
+                    msg = line.next() => LoopEvent::Line(msg),
+                    punched = punches.next() => LoopEvent::Punch(punched),
                 }
             };
             match next {
@@ -316,6 +331,11 @@ pub(crate) trait Role: Send {
                         self.on_missed(missed);
                     }
                 }
+                LoopEvent::Line(msg) => {
+                    debug!(?msg, "Handling what the relay said on the line");
+                    self.on_line(msg);
+                }
+                LoopEvent::Punch(punched) => self.session().punched(punched),
             }
         }
     }
@@ -362,6 +382,9 @@ pub(crate) trait Role: Send {
                 let opened = session
                     .links
                     .opened(peer_id, connection_id, endpoint.is_relayed());
+                if let Opened::Linked { .. } = opened {
+                    session.punches.linked(&peer_id);
+                }
                 session.meet_on_opened(peer_id, connection_id, &endpoint);
                 self.on_opened(peer_id, connection_id, endpoint, opened);
             }
@@ -515,6 +538,9 @@ pub(crate) struct Session {
     streams: Streams,
     pending_chunks: PendingChunks,
     meetings: Meetings,
+    /// The line to the relay; none once a guest is linked to its host.
+    line: Line,
+    punches: Punches,
 }
 
 impl Session {
@@ -522,6 +548,7 @@ impl Session {
     fn new(
         mut swarm: Swarm<Behaviour>,
         meetings: Meetings,
+        line: Line,
         membership: Membership,
         host: PeerId,
         host_link: HostLink,
@@ -550,6 +577,8 @@ impl Session {
             streams,
             pending_chunks: PendingChunks::default(),
             meetings,
+            line,
+            punches: Punches::default(),
         }
     }
 

@@ -1,9 +1,11 @@
-//! In a browser: a WebSocket to the relay. A page cannot be dialed and sees
-//! nothing of the local network.
+//! In a browser: a WebSocket to the relay. A page cannot be dialed, sees
+//! nothing of the local network, and opens no NAT: it meets others over
+//! WebRTC.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
-use std::net::IpAddr;
+use std::io;
+use std::net::{IpAddr, SocketAddr};
 
 use anyhow::Result;
 use libp2p::core::Transport;
@@ -72,4 +74,13 @@ pub(crate) fn local_network(_enabled: bool, _me: PeerId) -> Result<LocalNetwork>
 
 pub(crate) fn seen(event: Infallible) -> (HashMap<PeerId, Multiaddr>, Vec<PeerId>) {
     match event {}
+}
+
+/// Never made: a page has no socket of its own.
+pub(crate) enum Opening {}
+
+/// A page has no socket to open a NAT from; whoever introduces it has it
+/// meet the other over WebRTC.
+pub(crate) fn open_nat(_port: u16, _other: SocketAddr) -> io::Result<Opening> {
+    Err(io::ErrorKind::Unsupported.into())
 }

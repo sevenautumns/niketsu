@@ -8,6 +8,8 @@
 //!   network, if it is wanted
 //! - `seen`: what an event of it says, the peers that are there, each with
 //!   the address to dial first, and those that are gone
+//! - `Opening` and `open_nat`: the packets that open this peer's NAT for
+//!   another, from the socket of its QUIC (see [`super::punch`])
 
 #[cfg(target_arch = "wasm32")]
 mod browser;

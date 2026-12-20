@@ -82,13 +82,19 @@ async fn driving<T>(swarm: &mut Swarm<Peer>, until: impl Future<Output = T>) -> 
 struct Member {
     id: PeerId,
     at: SocketAddr,
-    line: Stream,
+    /// None for a peer as niketsu was before the line.
+    line: Option<Stream>,
     host: Option<PeerId>,
 }
 
 /// A peer that listens on QUIC, reaches the relay from there, opens its
 /// line, and then asks for `room`.
 async fn member(relay: PeerId, relay_addr: &Multiaddr, room: &str) -> Member {
+    joined(relay, relay_addr, room, true).await
+}
+
+/// Like [`member`], without a line if not `keeps_line`.
+async fn joined(relay: PeerId, relay_addr: &Multiaddr, room: &str, keeps_line: bool) -> Member {
     let mut swarm = libp2p::SwarmBuilder::with_new_identity()
         .with_tokio()
         .with_quic()
@@ -127,12 +133,15 @@ async fn member(relay: PeerId, relay_addr: &Multiaddr, room: &str) -> Member {
         }
     }
     let mut control = swarm.behaviour().lines.new_control();
-    let line = driving(
-        &mut swarm,
-        control.open_stream(relay, StreamProtocol::new(LINE_PROTOCOL)),
-    )
-    .await
-    .expect("the relay took no line");
+    let opening = control.open_stream(relay, StreamProtocol::new(LINE_PROTOCOL));
+    let line = match keeps_line {
+        true => Some(
+            driving(&mut swarm, opening)
+                .await
+                .expect("the relay took no line"),
+        ),
+        false => None,
+    };
     let request = AuthRequest {
         room: room.into(),
         password: "digest".into(),
@@ -157,13 +166,12 @@ async fn member(relay: PeerId, relay_addr: &Multiaddr, room: &str) -> Member {
 }
 
 async fn say(member: &mut Member, msg: ToRelay) {
-    frame::write(&mut member.line, &msg, MESSAGE_MAXIMUM)
-        .await
-        .unwrap();
+    let line = member.line.as_mut().unwrap();
+    frame::write(line, &msg, MESSAGE_MAXIMUM).await.unwrap();
 }
 
 async fn hear(member: &mut Member) -> FromRelay {
-    let heard = frame::read(&mut member.line, MESSAGE_MAXIMUM);
+    let heard = frame::read(member.line.as_mut().unwrap(), MESSAGE_MAXIMUM);
     tokio::time::timeout(PATIENCE, heard)
         .await
         .expect("the relay said nothing")
@@ -208,15 +216,27 @@ async fn a_guest_meets_the_host_of_its_room_and_nobody_else() {
     drop(alice);
 }
 
+/// A host that keeps no line is a niketsu older than the line, which its
+/// guest is told.
+#[tokio::test]
+async fn a_guest_is_told_that_a_host_without_a_line_is_older() {
+    let (relay, addr) = relay();
+    let alice = joined(relay, &addr, "room", false).await;
+    let mut bob = member(relay, &addr, "room").await;
+    say(&mut bob, ToRelay::Meet(alice.id)).await;
+    assert_eq!(hear(&mut bob).await, FromRelay::Outdated(alice.id));
+}
+
 /// A frame larger than a message of the line ends the line.
 #[tokio::test]
 async fn a_frame_larger_than_a_message_ends_the_line() {
     let (relay, addr) = relay();
-    let mut alice = member(relay, &addr, "room").await;
+    let alice = member(relay, &addr, "room").await;
+    let mut line = alice.line.unwrap();
     let len = u32::try_from(MESSAGE_MAXIMUM + 1).unwrap();
-    alice.line.write_all(&len.to_be_bytes()).await.unwrap();
-    alice.line.flush().await.unwrap();
-    let heard = frame::read::<FromRelay>(&mut alice.line, MESSAGE_MAXIMUM);
+    line.write_all(&len.to_be_bytes()).await.unwrap();
+    line.flush().await.unwrap();
+    let heard = frame::read::<FromRelay>(&mut line, MESSAGE_MAXIMUM);
     let heard = tokio::time::timeout(PATIENCE, heard)
         .await
         .expect("the line stayed open");

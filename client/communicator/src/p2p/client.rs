@@ -8,8 +8,10 @@ use libp2p::{Multiaddr, PeerId, dcutr, identify, ping};
 use niketsu_core::communicator::{
     ConnectedMsg, HostRoundTripMsg, IncomingMessage, OutgoingMessage,
 };
+use niketsu_protocol::punch::{FromRelay, ToRelay};
 use tracing::{debug, info, warn};
 
+use super::line::Line;
 use super::links::{Closed, Opened};
 use super::meet::{Meetings, Missed};
 use super::member::Membership;
@@ -26,6 +28,9 @@ pub(crate) struct ClientRole {
     /// The listener on the host's circuit, which lives as long as the
     /// reservation on the host's relay does.
     host_reservation: Option<ListenerId>,
+    /// The circuit of the public relay to the host, where a browser and its
+    /// host meet to offer over WebRTC.
+    host_circuit: Multiaddr,
 }
 
 impl ClientRole {
@@ -33,6 +38,8 @@ impl ClientRole {
     pub(crate) fn new(
         swarm: Swarm<Behaviour>,
         meetings: Meetings,
+        line: Line,
+        host_circuit: Multiaddr,
         membership: Membership,
         host: PeerId,
         local_network: bool,
@@ -40,12 +47,14 @@ impl ClientRole {
         message_sender: tokio::sync::mpsc::UnboundedSender<IncomingMessage>,
         chunk_routes: ChunkRoutes,
     ) -> Self {
-        // A client starts out with nothing but the circuit to the host being
-        // dialed, and is connected once that led to a direct connection and
-        // its stream to the host is open on it.
+        // A client starts out asking the relay to meet its host, and is
+        // connected once that led to a direct connection and its stream to
+        // the host is open on it.
+        line.say(ToRelay::Meet(host));
         let session = Session::new(
             swarm,
             meetings,
+            line,
             membership,
             host,
             HostLink::rendezvous(),
@@ -57,6 +66,7 @@ impl ClientRole {
             session,
             local_network,
             host_reservation: None,
+            host_circuit,
         }
     }
 
@@ -127,11 +137,40 @@ impl ClientRole {
     }
 
     /// Joins the room: opens the stream to the host on the direct
-    /// connection that exists now.
+    /// connection that exists now. The line has served its purpose.
     fn on_host_linked(&mut self, addr: &Multiaddr) {
         self.session.net.host_link = HostLink::direct(addr);
         self.session.streams.join(self.session.net.host);
+        self.session.line = Line::none();
         self.reserve_host_circuit();
+    }
+
+    /// What the relay says of meeting the host. Without the host there is no
+    /// room; the relay introduces this peer to nobody else.
+    fn on_relay_said(&mut self, msg: FromRelay) {
+        let host = self.session.net.host;
+        if self.session.links.is_linked(&host) {
+            return debug!(?msg, "Linked to the host already");
+        }
+        match msg {
+            FromRelay::Dial(other) if other.peer == host => self.session.punch_dial(other),
+            FromRelay::Offer(peer) if peer == host => {
+                info!(%host, "Dialing the host over the relay's circuit, to meet over WebRTC");
+                if let Err(error) = self.session.net.swarm.dial(self.host_circuit.clone()) {
+                    warn!(%error, "Failed to dial the host over the relay's circuit");
+                    self.session.net.stop(Stop::HostUnreachable);
+                }
+            }
+            FromRelay::NoWay(peer) if peer == host => {
+                warn!(%host, "The relay knows no way to the host");
+                self.session.net.stop(Stop::HostUnreachable);
+            }
+            FromRelay::Outdated(peer) if peer == host => {
+                warn!(%host, "The host keeps no line: it is an older niketsu");
+                self.session.net.stop(Stop::HostOutdated);
+            }
+            other => debug!(?other, "Not for a client to hear from the relay"),
+        }
     }
 
     /// Reserves a slot on the host's relay, where other clients reach us
@@ -191,7 +230,9 @@ impl ClientRole {
         error: DialError,
     ) {
         let host = self.session.net.host;
-        if peer_id == Some(host) && !self.session.links.is_connected(&host) {
+        // a punch dials again, until the time a guest waits is up
+        let punching = self.session.punches.dials(&host);
+        if peer_id == Some(host) && !self.session.links.is_connected(&host) && !punching {
             warn!(%error, %host, %connection_id, "Failed to reach the host");
             self.session.net.stop(Stop::HostUnreachable);
         } else {
@@ -264,6 +305,18 @@ impl Role for ClientRole {
 
     fn on_missed(&mut self, missed: Missed) {
         self.on_missed_meeting(missed);
+    }
+
+    /// A line that ends before the host is linked takes the way to it along.
+    fn on_line(&mut self, msg: Option<FromRelay>) {
+        match msg {
+            Some(msg) => self.on_relay_said(msg),
+            None if self.session.links.is_linked(&self.session.net.host) => {}
+            None => {
+                warn!("The line to the relay ended before the host was met");
+                self.session.net.stop(Stop::RelayLost);
+            }
+        }
     }
 
     fn handle_swarm_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
@@ -486,6 +539,8 @@ mod tests {
         let mut role = ClientRole::new(
             client,
             Meetings::none(),
+            Line::none(),
+            Multiaddr::empty(),
             membership,
             host,
             true,

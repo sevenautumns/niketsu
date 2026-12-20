@@ -1,5 +1,5 @@
-//! Fake hosts: the room's host as niketsu was before it met browsers, and
-//! one whose answers lead nowhere.
+//! Fake hosts: the room's host as niketsu was before it kept a line to the
+//! relay and met browsers, and one whose answers lead nowhere.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -9,6 +9,7 @@ use futures::StreamExt;
 use libp2p::Multiaddr;
 use libp2p::multiaddr::Protocol;
 use libp2p::swarm::SwarmEvent;
+use niketsu_protocol::punch::LINE_PROTOCOL;
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinHandle;
@@ -39,12 +40,13 @@ mod older {
         pub(super) ping: libp2p::ping::Behaviour,
         pub(super) auth: libp2p::request_response::cbor::Behaviour<AuthRequest, AuthResponse>,
         pub(super) meet: libp2p::swarm::behaviour::toggle::Toggle<Meet>,
+        pub(super) lines: libp2p_stream::Behaviour,
     }
 }
 use older::{OlderBehaviour, OlderBehaviourEvent};
 
-/// Opens the room at the relay and waits on its circuit, but speaks none of
-/// what a browser needs to reach it.
+/// Opens the room at the relay and waits on its circuit, but keeps no line
+/// to the relay and speaks none of what a browser needs to reach it.
 pub struct OlderHost(JoinHandle<()>);
 
 impl OlderHost {
@@ -53,8 +55,9 @@ impl OlderHost {
     }
 }
 
-/// Answers an offer to meet over WebRTC with a certificate that is not its
-/// own: the dial fails while the circuit is still open.
+/// Keeps a line to the relay, and answers an offer to meet over WebRTC with
+/// a certificate that is not its own: the dial fails while the circuit is
+/// still open.
 pub struct MisleadingHost {
     task: JoinHandle<()>,
     offers: Arc<AtomicUsize>,
@@ -91,7 +94,7 @@ fn mislead(answer: &str) -> String {
     format!("{before}a=fingerprint:sha-256 {first}{}", &after[2..])
 }
 
-/// With `offers`, it counts the offers it answers.
+/// With `offers`, it keeps a line, and counts the offers it answers.
 async fn fake_host(relay: SocketAddr, offers: Option<Arc<AtomicUsize>>) -> JoinHandle<()> {
     let (webrtc, control) = niketsu_webrtc::new(niketsu_webrtc::Config::default());
     let mut swarm = libp2p::SwarmBuilder::with_new_identity()
@@ -133,10 +136,14 @@ async fn fake_host(relay: SocketAddr, offers: Option<Arc<AtomicUsize>>) -> JoinH
                     )
                 })
                 .into(),
+            lines: libp2p_stream::Behaviour::new(),
         })
         .unwrap()
         .with_swarm_config(|c| c.with_idle_connection_timeout(PATIENCE))
         .build();
+    let mut lines = swarm.behaviour().lines.new_control();
+    let keeps_line = offers.is_some();
+    let mut line = None;
     let relay: Multiaddr = format!("/ip4/{}/udp/{}/quic-v1", relay.ip(), relay.port())
         .parse()
         .unwrap();
@@ -149,6 +156,19 @@ async fn fake_host(relay: SocketAddr, offers: Option<Arc<AtomicUsize>>) -> JoinH
                     libp2p::identify::Event::Received { peer_id, .. },
                 )) if !asked => {
                     asked = true;
+                    if keeps_line {
+                        // a line before the room, as niketsu opens it
+                        let protocol = libp2p::StreamProtocol::new(LINE_PROTOCOL);
+                        let open = lines.open_stream(peer_id, protocol);
+                        let mut open = std::pin::pin!(open);
+                        let opened = loop {
+                            tokio::select! {
+                                opened = &mut open => break opened,
+                                _ = swarm.select_next_some() => {}
+                            }
+                        };
+                        line = Some(opened.expect("the relay took no line"));
+                    }
                     let request = AuthRequest {
                         room: "e2e".into(),
                         password: sha256::digest("secret"),
@@ -172,6 +192,8 @@ async fn fake_host(relay: SocketAddr, offers: Option<Arc<AtomicUsize>>) -> JoinH
         .expect("the fake host never opened its room");
     let (answered, mut answers) = unbounded_channel();
     tokio::spawn(async move {
+        // held as long as the host runs; it says nothing on it
+        let _line = line;
         loop {
             tokio::select! {
                 event = swarm.select_next_some() => {

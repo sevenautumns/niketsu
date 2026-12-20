@@ -27,6 +27,8 @@ subtle = "2.6"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 libp2p = { workspace = true, features = [ "dns", "mdns", "quic", "tcp", "tokio" ] }
+# QUIC's socket, found among the process's, which opens a NAT
+socket2 = "0.6"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 libp2p = { workspace = true, features = [ "websocket-websys" ] }
