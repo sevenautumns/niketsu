@@ -27,7 +27,7 @@
           overlays = [ devshell.overlays.default ];
         };
         static-rust-target = pkgs.pkgsStatic.stdenv.targetPlatform.rust.rustcTarget;
-        windows-rust = pkgs.pkgsCross.mingwW64.stdenv.targetPlatform.rust;
+        windows-rust = pkgs.pkgsCross.mingw-msvcrt-x86_64.stdenv.targetPlatform.rust;
         rust-parts = with fenix.packages.${system}; [
           stable.rustc
           stable.cargo
@@ -77,7 +77,7 @@
             rustc = rust-toolchain;
           }
         );
-        isLinux = pkgs.stdenv.isLinux;
+        isLinux = pkgs.stdenv.hostPlatform.isLinux;
         linuxLibraries =
           with pkgs;
           lib.optionals isLinux [
@@ -172,20 +172,20 @@
             CARGO_BUILD_TARGET = windows-rust.rustcTarget;
             cargoBuildOptions = lib.concat [ "-p niketsu-desktop" ];
             cargoTestOptions = lib.concat [ "-p niketsu-desktop" ];
-            buildInputs = with pkgs.pkgsCross.mingwW64.windows; [
+            buildInputs = with pkgs.pkgsCross.mingw-msvcrt-x86_64.windows; [
               mingw_w64_pthreads
               pthreads
               pkgs.zip
             ];
             nativeBuildInputs = with pkgs; [
-              pkgsCross.mingwW64.buildPackages.gcc
-              pkgsCross.mingwW64.pkgsBuildHost.rustPlatform.bindgenHook
+              pkgsCross.mingw-msvcrt-x86_64.buildPackages.gcc
+              pkgsCross.mingw-msvcrt-x86_64.pkgsBuildHost.rustPlatform.bindgenHook
             ];
             preBuild = ''
               export CARGO_TARGET_${windows-rust.cargoEnvVarTarget}_RUSTFLAGS="-C link-args=$(echo $NIX_LDFLAGS | tr ' ' '\n' | grep -- '^-L' | tr '\n' ' ')"
               export NIX_LDFLAGS=
             '';
-            TARGET_CC = "${pkgs.pkgsCross.mingwW64.stdenv.cc}/bin/${pkgs.pkgsCross.mingwW64.stdenv.cc.targetPrefix}cc";
+            TARGET_CC = "${pkgs.pkgsCross.mingw-msvcrt-x86_64.stdenv.cc}/bin/${pkgs.pkgsCross.mingw-msvcrt-x86_64.stdenv.cc.targetPrefix}cc";
             MPV_SOURCE = WINDOWS_MPV_SOURCE;
             C_INCLUDE_PATH = "$C_INCLUDE_PATH:${WINDOWS_MPV_SOURCE}/include";
             postInstall = ''
