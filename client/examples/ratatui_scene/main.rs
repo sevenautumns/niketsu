@@ -11,6 +11,17 @@ mod scene;
 async fn main() -> Result<()> {
     let picked = scene::picked();
     // what the user asks for goes nowhere: the scene holds still
-    let (ui, _shown, _asked) = scene::show(&picked);
-    RatatuiUI::start(ui).await
+    let (ui, shown, _asked) = scene::core(&picked);
+    let tui = RatatuiUI::start(ui);
+    tokio::pin!(tui);
+    // Of the state it starts with the TUI takes who the user is, and the
+    // playlist and the library as core changes them. So it starts first:
+    // polled once, it has taken that state, and the scene is a change.
+    tokio::select! {
+        biased;
+        ended = &mut tui => return ended,
+        () = std::future::ready(()) => {}
+    }
+    scene::show(&shown, &picked);
+    tui.await
 }

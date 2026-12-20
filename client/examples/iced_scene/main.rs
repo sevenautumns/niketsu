@@ -15,7 +15,8 @@ fn main() -> Result<()> {
         .build()?;
     runtime.block_on(async {
         // what the user asks for goes nowhere: the scene holds still
-        let (ui, _shown, _asked) = scene::show(&picked);
+        let (ui, shown, _asked) = scene::core(&picked);
+        scene::show(&shown, &picked);
         IcedUI::start(ui).await
     })
 }

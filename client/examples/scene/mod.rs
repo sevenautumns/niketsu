@@ -97,18 +97,22 @@ fn library(scene: &str) -> FileStore {
     FileStore::from_iter(videos.into_iter().chain(longest).map(video))
 }
 
-/// What a front end has of a core in the state `scene`, and the ends of the
-/// channels that core would hold.
-pub fn show(
+/// What a front end has of a core of the user of `scene` that has shown
+/// nothing yet, and the ends of the channels that core would hold.
+pub fn core(
     scene: &str,
 ) -> (
     UiModel,
     watch::Sender<UiState>,
     UnboundedReceiver<UserInterfaceEvent>,
 ) {
-    let (model, shown, asked) = channel(&config(scene), Offered::default());
+    channel(&config(scene), Offered::default())
+}
+
+/// Shows the state `scene` through `shown`, the way a core shows what
+/// happens: as one change of what it showed before.
+pub fn show(shown: &watch::Sender<UiState>, scene: &str) {
     shown.send_modify(|ui| fill(ui, scene));
-    (model, shown, asked)
 }
 
 fn fill(ui: &mut UiState, scene: &str) {
