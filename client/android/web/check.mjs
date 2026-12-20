@@ -157,7 +157,7 @@ const answerFolderDialog = async () => {
   if (!('webkitdirectory' in (dialog.element.value?.attributes ?? {}))) throw new Error('the dialog is not for a folder');
   await ask('script.callFunction', {
     functionDeclaration: `async pick => {
-      const film = await (await fetch('film.webm')).blob();
+      const film = await (await fetch('/film.webm')).blob();
       const picked = new DataTransfer();
       for (const name of ['ep1.webm', 'ep2.webm', 'notes.txt']) {
         const file = new File([film], name, { type: 'video/webm', lastModified: Date.now() });
@@ -354,10 +354,10 @@ async function walk() {
   await open(path.join(build, 'page'), `?ws=${relayPort}`);
   await page('navigator.mediaDevices.getUserMedia({ audio: true }).then(() => true)');
   await until('the screens have drawn, and the name before them is gone', () => page(`!document.getElementById('name')`));
-  const words = await page(`import('./niketsu_ffi.js').then(niketsu => JSON.parse(niketsu.words()))`);
+  const words = await page(`import(new URL('niketsu_ffi.js', document.baseURI)).then(niketsu => JSON.parse(niketsu.words()))`);
   await until('the page tells where its controls are', () => seen(words.joinRoom));
   await until('the film offers no window of its own', () => page('film.disablePictureInPicture'));
-  const fonts = fs.existsSync(path.join(build, 'page', 'fonts'));
+  const fonts = fs.globSync('page/*/fonts', { cwd: build }).length > 0;
   if (fonts) await until('the fonts for Japanese and emoji and the bold face are fetched', () =>
     page(`['fonts/ipaexg.ttf', 'fonts/emoji.ttf', 'fonts/roboto-bold.ttf'].every(font => performance.getEntriesByType('resource').some(entry => entry.name.endsWith(font)))`));
   else log('     the page was built without fonts: none checked');

@@ -15,9 +15,23 @@ use niketsu::storage::Storage;
 use serde::de::DeserializeOwned;
 use tracing::warn;
 
-const CONFIG: &str = "niketsu/config";
+/// A key of this page's. The nightly's begin with a word of their own: served
+/// beside the release, as on GitHub Pages, it finds in the same storage what
+/// the other keeps, which may be of another version.
+macro_rules! key {
+    ($key:literal) => {
+        match option_env!("NIKETSU_NIGHTLY") {
+            Some(_) => concat!("niketsu-nightly/", $key),
+            None => concat!("niketsu/", $key),
+        }
+    };
+}
+
+const CONFIG: &str = key!("config");
 /// Then the room, a slash, and the name of the run.
-const PLAYLISTS: &str = "niketsu/playlist/";
+const PLAYLISTS: &str = key!("playlist/");
+/// Read and written by the screens.
+pub(super) const THEME: &str = key!("theme");
 
 /// What the browser keeps for this page, if it keeps anything.
 fn browser() -> Option<web_sys::Storage> {

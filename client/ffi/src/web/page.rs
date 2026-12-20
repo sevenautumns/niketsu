@@ -268,6 +268,12 @@ pub fn clock(seconds: f64) -> String {
     words::clock(Duration::try_from_secs_f64(seconds).unwrap_or_default())
 }
 
+/// What the theme is kept under in the browser's `localStorage`.
+#[wasm_bindgen]
+pub fn theme_key() -> String {
+    super::kept::THEME.to_string()
+}
+
 /// `value` as JSON.
 fn json(value: impl serde::Serialize) -> String {
     serde_json::to_string(&value).expect("what is shown has text for keys")

@@ -386,6 +386,8 @@ each file, and the files are a few megabytes smaller compressed:
     }
 ```
 
+To update the page, empty the folder and unpack the new one into it.
+
 The page is then at `https://relay.example.org/web/`. It joins rooms through
 `relay.niketsu.de` until a user sets **Relay** and **Port** in its settings, here
 to `relay.example.org` and `443`.

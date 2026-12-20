@@ -63,17 +63,17 @@ private fun kept(key: String): String? = js("localStorage.getItem(key)")
 private fun keep(key: String, value: String?): Unit =
     js("{ if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value) }")
 
-private const val THEME = "niketsu/theme"
-
 /** The theme that was chosen, kept by its name by the browser, as the app keeps it. */
 private class KeptLook(themes: List<Theme>) : Look {
-    override var theme by mutableStateOf(kept(THEME)?.let { name -> themes.find { it.name == name } })
+    private val key = theme_key()
+
+    override var theme by mutableStateOf(kept(key)?.let { name -> themes.find { it.name == name } })
         private set
 
     override fun choose(theme: Theme?) {
         this.theme = theme
         // without a name nothing is kept, which is the same as the system
-        keep(THEME, theme?.name)
+        keep(key, theme?.name)
     }
 }
 

@@ -92,3 +92,6 @@ external fun port_note(typed: String): String
 external fun help(typed: String): String
 
 external fun clock(seconds: Double): String
+
+/** What the theme is kept under in the browser's `localStorage`. */
+external fun theme_key(): String
