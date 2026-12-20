@@ -78,6 +78,8 @@ impl Introducer {
                 introductions.meet(asker, &asker_seen, other, &other_seen, now)
             }
             ToRelay::Opened(other) => self.introductions.opened(asker, other),
+            ToRelay::Offer { peer, offer } => self.introductions.offered(asker, peer, offer),
+            ToRelay::Answer { peer, answer } => self.introductions.answered(asker, peer, answer),
         }
     }
 

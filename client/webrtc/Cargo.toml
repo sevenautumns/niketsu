@@ -8,6 +8,8 @@ description = "A libp2p transport over one WebRTC data channel, for a browser an
 [dependencies]
 futures = "0.3"
 libp2p.workspace = true
+# a description as its fields, as peers send it
+niketsu-protocol.path = "../../protocol"
 # time and tasks: tokio's, and in a browser the browser's
 n0-future.workspace = true
 thiserror = "2.0"

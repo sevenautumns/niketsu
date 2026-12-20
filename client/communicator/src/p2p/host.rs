@@ -196,6 +196,9 @@ impl Role for HostRole {
                 self.session.punch_open(guest, Via::Relay);
                 self.dial_on_lan(guest.peer);
             }
+            Some(FromRelay::Offered { peer, offer }) => {
+                self.session.meet_offered(peer, offer, Via::Relay)
+            }
             Some(other) => debug!(?other, "Not for a host to hear from the relay"),
             None => {
                 error!("The line of the host to the relay ended");
@@ -249,7 +252,7 @@ impl Role for HostRole {
                 let told =
                     session
                         .introducer
-                        .heard(peer, punch, |member| streams.is_open(member), now);
+                        .heard(peer, *punch, |member| streams.is_open(member), now);
                 session.introduce(told);
             }
             StreamEvent::Received(peer, other) => {
@@ -872,51 +875,6 @@ mod tests {
         provide.close();
         let answer = ask_for_chunk(&mut swarm, &membership, host, "ep1").await;
         assert!(answer.is_err(), "a withdrawn offer was served");
-    }
-
-    /// An offer to meet over WebRTC is answered for a member of the room,
-    /// and turned down for a peer whose tag is not the room's.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn an_offer_is_answered_for_a_member_alone() {
-        let (host, addr, _core, _to_core) = host().await;
-        let mut swarm = libp2p::SwarmBuilder::with_new_identity()
-            .with_tokio()
-            .with_other_transport(memory)
-            .unwrap()
-            .with_behaviour(|_| crate::p2p::meet::behaviour())
-            .unwrap()
-            .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(60)))
-            .build();
-        swarm.dial(addr).unwrap();
-        let (_, control) = niketsu_webrtc::new(niketsu_webrtc::Config::default());
-        let (offer, _pending) = control.offer().await.unwrap();
-        for (password, answered) in [("guess", false), (PASSWORD, true)] {
-            let membership = Membership::new(ROOM.into(), password.into(), swarm.local_peer_id());
-            let offer = membership.tag(offer.clone());
-            let id = swarm.behaviour_mut().send_request(&host, offer);
-            let answer = async {
-                loop {
-                    match swarm.select_next_some().await {
-                        SwarmEvent::Behaviour(Event::Message {
-                            message:
-                                Message::Response {
-                                    request_id,
-                                    response,
-                                },
-                            ..
-                        }) if request_id == id => return response,
-                        SwarmEvent::Behaviour(Event::OutboundFailure { error, .. }) => {
-                            panic!("the offer failed: {error:?}")
-                        }
-                        _ => {}
-                    }
-                }
-            };
-            let answer = tokio::time::timeout(PROMPT, answer)
-                .await
-                .expect("the host never answered the offer");
-            assert_eq!(answer.is_ok(), answered, "{password}: {answer:?}");
-        }
     }
 
     /// A room state carries the playlist to a member once, and a new

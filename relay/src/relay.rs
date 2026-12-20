@@ -526,6 +526,11 @@ impl Relay {
         let told = match msg {
             ToRelay::Meet(host) => self.meet(peer, host, now),
             ToRelay::Opened(guest) => self.introductions.opened(peer, guest),
+            ToRelay::Offer { peer: host, offer } => self.introductions.offered(peer, host, offer),
+            ToRelay::Answer {
+                peer: guest,
+                answer,
+            } => self.introductions.answered(peer, guest, answer),
         };
         self.tell(told);
     }

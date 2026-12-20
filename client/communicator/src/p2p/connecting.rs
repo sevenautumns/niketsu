@@ -132,17 +132,12 @@ impl Setup {
         let role: Box<dyn Role> = match peer_info.host {
             Some(host_peer_id) => {
                 info!(%host_peer_id, "Asking the relay to meet the host");
-                // where a browser and the host meet, to offer over WebRTC
-                let host_circuit = relay_with_peer
-                    .with(Protocol::P2pCircuit)
-                    .with(Protocol::P2p(host_peer_id));
                 let file_share = self.swarm.behaviour_mut().file_share.inner_mut();
                 let local_network = file_share.local_network.is_enabled();
                 Box::new(ClientRole::new(
                     self.swarm,
                     self.meetings,
                     line,
-                    host_circuit,
                     membership,
                     host_peer_id,
                     local_network,

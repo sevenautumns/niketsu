@@ -34,6 +34,28 @@ async fn ten_megabytes_arrive_whole_both_ways() {
     assert!(back == sent, "{} bytes came back", back.len());
 }
 
+/// Offer and answer go as their fields, as peers send them through whoever
+/// introduces them, and a connection opens on what they are written into,
+/// also beside an address seen by STUN that leads nowhere.
+#[tokio::test]
+async fn a_connection_opens_on_descriptions_sent_as_their_fields() {
+    use niketsu_protocol::punch::{Candidate, CandidateKind};
+
+    let (mut a, mut b) = (Peer::new(), Peer::new());
+    let (mut offer, pending) = a.control.offer_description().await.unwrap();
+    offer.candidates.push(Candidate {
+        host: "192.0.2.1".into(),
+        port: 9,
+        priority: 1,
+        kind: CandidateKind::ServerReflexive,
+    });
+    let answer = b.control.answer_description(&offer).await.unwrap();
+    let addr = pending.accept_description(&answer).await.unwrap();
+    a.dial(addr.with(libp2p::multiaddr::Protocol::P2p(b.id)));
+    a.connected().await;
+    b.connected().await;
+}
+
 #[tokio::test]
 async fn the_other_end_sees_one_end_go() {
     for gone_is_offerer in [true, false] {

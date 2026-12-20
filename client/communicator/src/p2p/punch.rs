@@ -181,19 +181,9 @@ impl Session {
         match msg {
             FromRelay::Open(other) => self.punch_open(other, Via::Host),
             FromRelay::Dial(other) => self.punch_dial(other),
-            FromRelay::Offer(peer) => {
-                let Some(circuit) = self.net.host_circuit() else {
-                    return self.fs_unmet(peer);
-                };
-                info!(%peer, "Dialing a member over the host's circuit, to meet over WebRTC");
-                let dial = DialOpts::peer_id(peer)
-                    .addresses(vec![circuit.with(Protocol::P2p(peer))])
-                    .build();
-                if let Err(error) = self.net.swarm.dial(dial) {
-                    warn!(%peer, %error, "Failed to dial a member over the host's circuit");
-                    self.fs_unmet(peer);
-                }
-            }
+            FromRelay::Offer(peer) => self.meet_offer(peer, Via::Host),
+            FromRelay::Offered { peer, offer } => self.meet_offered(peer, offer, Via::Host),
+            FromRelay::Answered { peer, answer } => self.meet_answered(peer, answer),
             FromRelay::NoWay(peer) | FromRelay::Outdated(peer) => {
                 info!(%peer, "The host knows no way to a member");
                 self.punches.linked(&peer);
@@ -205,6 +195,7 @@ impl Session {
     /// Tells each member what the host, as who introduces them, tells it.
     pub(super) fn introduce(&mut self, told: Told) {
         for (peer, punched) in told {
+            let punched = Box::new(punched);
             let msg = NiketsuMessage::Punched { punched };
             self.streams.send(msg, |member| *member == peer);
         }
@@ -229,12 +220,14 @@ impl Session {
     }
 
     /// Tells whoever introduced this peer `msg`.
-    fn say(&mut self, via: Via, msg: ToRelay) {
+    pub(super) fn say(&mut self, via: Via, msg: ToRelay) {
         match via {
             Via::Relay => self.line.say(msg),
             Via::Host => {
                 let host = self.net.host;
-                let msg = NiketsuMessage::Punch { punch: msg };
+                let msg = NiketsuMessage::Punch {
+                    punch: Box::new(msg),
+                };
                 self.streams.send(msg, |peer| *peer == host);
             }
         }

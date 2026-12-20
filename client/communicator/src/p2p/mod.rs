@@ -170,7 +170,6 @@ mod derived {
         pub(super) identify: identify::Behaviour,
         pub(super) ping: ping::Behaviour,
         pub(super) auth: auth::AuthBehaviour,
-        pub(super) meet: meet::MeetBehaviour,
     }
 
     /// P2P file sharing: chunk transfer, and what finds the addresses of peers on
@@ -217,7 +216,6 @@ impl Behaviour {
                         .with_timeout(PING_TIMEOUT),
                 ),
                 auth: auth::AuthBehaviour::new(),
-                meet: meet::behaviour(),
             },
             messaging: DirectOnly::new(MessagingBehaviour::new()),
             file_share: DirectOnly::new(FileShareBehaviour {
@@ -347,12 +345,11 @@ pub(crate) trait Role: Send {
         match &event {
             SwarmEvent::Behaviour(Transport(T::Identify(identify::Event::Received {
                 peer_id,
-                connection_id,
                 info,
+                ..
             }))) => {
                 let session = self.session();
                 session.introducer.identified(*peer_id, &info.agent_version);
-                session.meet_on_identify(*peer_id, *connection_id, info);
             }
             SwarmEvent::OutgoingConnectionError { connection_id, .. } => {
                 if let Some(missed) = self.session().meet_on_dial_error(*connection_id) {
@@ -364,11 +361,6 @@ pub(crate) trait Role: Send {
         match event {
             SwarmEvent::Behaviour(FileShare(F::RequestResponse(e))) => {
                 self.session().fs_req_resp_event(e)
-            }
-            SwarmEvent::Behaviour(Transport(T::Meet(e))) => {
-                if let Some(missed) = self.session().meet_event(e) {
-                    self.on_missed(missed);
-                }
             }
             SwarmEvent::ConnectionEstablished {
                 peer_id,
@@ -388,7 +380,7 @@ pub(crate) trait Role: Send {
                     session.punches.linked(&peer_id);
                     session.fs_linked(peer_id);
                 }
-                session.meet_on_opened(peer_id, connection_id, &endpoint);
+                session.meet_on_opened(peer_id, connection_id);
                 self.on_opened(peer_id, connection_id, endpoint, opened);
             }
             SwarmEvent::ConnectionClosed {
@@ -398,7 +390,6 @@ pub(crate) trait Role: Send {
                 ..
             } => {
                 let session = self.session();
-                session.meet_on_closed(connection_id);
                 session.introducer.closed(peer_id, connection_id);
                 let closed = session.links.closed(peer_id, connection_id);
                 self.on_closed(peer_id, connection_id, cause, closed);

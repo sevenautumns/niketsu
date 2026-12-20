@@ -1,8 +1,9 @@
 //! A libp2p transport over one WebRTC data channel, so that a browser can
 //! reach a peer directly.
 //!
-//! Two peers trade an SDP offer and an SDP answer as text, by whatever way
-//! they already have; this crate does not carry them. Each description holds
+//! Two peers trade an SDP offer and an SDP answer, as text or as their
+//! fields ([`Description`]), by whatever way they already have; this crate
+//! does not carry them. Each description holds
 //! every address of its peer, so nothing trickles. ICE and DTLS then run
 //! directly between the two, and they open one ordered, reliable data
 //! channel. That channel is a byte stream, [`Connection`], which the caller
@@ -48,6 +49,7 @@ use native as platform;
 mod browser;
 #[cfg(target_arch = "wasm32")]
 use browser as platform;
+pub use niketsu_protocol::punch::Description;
 pub use platform::Connection;
 pub use transport::Transport;
 
@@ -116,8 +118,21 @@ impl Control {
         let pending = PendingOffer {
             offering,
             shared: self.shared.clone(),
+            mid: sdp::mid(&offer).unwrap_or_else(|| sdp::MID.into()),
         };
         Ok((offer, pending))
+    }
+
+    /// [`Control::offer`], as its fields.
+    pub async fn offer_description(&self) -> Result<(Description, PendingOffer), Error> {
+        let (offer, pending) = self.offer().await?;
+        Ok((sdp::describe(&offer)?, pending))
+    }
+
+    /// [`Control::answer`], to an offer and as its fields.
+    pub async fn answer_description(&self, offer: &Description) -> Result<Description, Error> {
+        let answer = self.answer(&sdp::write(offer, sdp::MID)?).await?;
+        sdp::describe(&answer)
     }
 
     /// The answer to another peer's offer. The connection shows up in the
@@ -135,6 +150,9 @@ impl Control {
 pub struct PendingOffer {
     offering: platform::Offering,
     shared: Arc<transport::Shared>,
+    /// The `mid` of the offer, which an answer written from its fields
+    /// names.
+    mid: String,
 }
 
 impl PendingOffer {
@@ -144,6 +162,12 @@ impl PendingOffer {
         let opening = self.offering.accept(answer).await?;
         self.shared.expect(remote.clone(), opening)?;
         Ok(remote)
+    }
+
+    /// [`PendingOffer::accept`], an answer as its fields.
+    pub async fn accept_description(self, answer: &Description) -> Result<Multiaddr, Error> {
+        let answer = sdp::write(answer, &self.mid)?;
+        self.accept(&answer).await
     }
 }
 

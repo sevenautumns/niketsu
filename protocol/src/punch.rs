@@ -11,6 +11,11 @@
 //! the other opens its NAT first, and only then the asker hears of it and
 //! dials. Some routers remember a packet that comes before their own peer
 //! sent anything there, and then give that peer another port.
+//!
+//! A browser opens no NAT. Where one of the two is a browser, the asker
+//! offers to meet over WebRTC and the other answers, each a [`Description`]
+//! that whoever introduces them passes on, and the asker dials what the
+//! answer leads to.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -39,6 +44,10 @@ pub enum ToRelay {
     Meet(PeerId),
     /// My NAT is open for this peer, which may dial me now.
     Opened(PeerId),
+    /// My offer to meet this peer over WebRTC, as I was told to make.
+    Offer { peer: PeerId, offer: Description },
+    /// My answer to this peer's offer.
+    Answer { peer: PeerId, answer: Description },
 }
 
 /// What whoever introduces tells a peer.
@@ -49,9 +58,13 @@ pub enum FromRelay {
     Open(Other),
     /// To the one that asked: the other's NAT is open, dial it.
     Dial(Other),
-    /// To the one that asked: one of the two speaks no QUIC, as a browser
-    /// does, so they meet over WebRTC, and the asker offers.
+    /// To the one that asked: one of the two is a browser, so they meet
+    /// over WebRTC, and the asker offers.
     Offer(PeerId),
+    /// To the one that was asked for: this peer's offer, to be answered.
+    Offered { peer: PeerId, offer: Description },
+    /// To the one that asked: this peer's answer to its offer.
+    Answered { peer: PeerId, answer: Description },
     /// The peer cannot be met this way: it is gone, it is no host or member
     /// to be met, or the two have no family of addresses in common.
     NoWay(PeerId),
@@ -83,6 +96,83 @@ mod text {
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<SocketAddr, D::Error> {
         let text = <std::borrow::Cow<'de, str>>::deserialize(d)?;
         text.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+/// What a peer says of itself to meet another over WebRTC, an offer or an
+/// answer: what the other needs to know of it, with every address it may
+/// be reached at, so that nothing trickles. A peer makes the rest of a
+/// session description from it, the same each time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Description {
+    /// SHA-256 of its certificate, which noise later proves it has.
+    pub fingerprint: [u8; 32],
+    pub ufrag: String,
+    pub pwd: String,
+    /// Which end of DTLS it is.
+    pub setup: Setup,
+    pub candidates: Vec<Candidate>,
+}
+
+/// Which end of DTLS a peer is: the offerer either, the answerer the one it
+/// chose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Setup {
+    ActPass,
+    Active,
+    Passive,
+}
+
+/// Where a peer may be reached over UDP.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Candidate {
+    /// An IP address, or the name a browser hides its own behind.
+    pub host: String,
+    pub port: u16,
+    pub priority: u32,
+    pub kind: CandidateKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CandidateKind {
+    /// An address of its own.
+    Host,
+    /// Where a STUN server saw it.
+    ServerReflexive,
+    /// Where the other saw it.
+    PeerReflexive,
+    /// A TURN server's.
+    Relayed,
+}
+
+impl Description {
+    /// The longest `ufrag` and `pwd` taken; a browser's are a few dozen
+    /// characters.
+    pub const CREDENTIAL_MAXIMUM: usize = 128;
+    /// The most candidates taken; more than a peer with many interfaces
+    /// has. A peer that has more names the first.
+    pub const CANDIDATES_MAXIMUM: usize = 16;
+    /// The longest host of a candidate: an IPv6 address, or a browser's
+    /// name for one of its own (a UUID and `.local`).
+    pub const HOST_MAXIMUM: usize = 64;
+
+    /// Whether every field is within its maximum, and could be one of a
+    /// description: what a peer and whoever passes it on check first.
+    pub fn fits(&self) -> bool {
+        let credential = |c: &str| {
+            (1..=Self::CREDENTIAL_MAXIMUM).contains(&c.len())
+                && c.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+        };
+        let host = |h: &str| {
+            (1..=Self::HOST_MAXIMUM).contains(&h.len())
+                && h.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b".:-".contains(&b))
+        };
+        credential(&self.ufrag)
+            && credential(&self.pwd)
+            && self.candidates.len() <= Self::CANDIDATES_MAXIMUM
+            && self.candidates.iter().all(|c| host(&c.host))
     }
 }
 
@@ -128,8 +218,15 @@ pub struct Introductions {
 #[derive(Debug)]
 struct Meeting {
     since: Duration,
-    /// Where the other is seen, in a family of the asker's.
-    other_at: SocketAddr,
+    way: Way,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Way {
+    /// A punch: where the other is seen, in a family of the asker's.
+    Punch { other_at: SocketAddr },
+    /// Over WebRTC, until the other answered; whether the asker offered.
+    WebRtc { offered: bool },
 }
 
 /// Where two peers seen at `asker` and `other` reach each other: an
@@ -157,16 +254,17 @@ impl Introductions {
             .retain(|_, meeting| now.saturating_sub(meeting.since) < MEETING_LIFETIME);
         self.under_way.remove(&(asker, other));
         let (Seen::Quic(asker_seen), Seen::Quic(other_seen)) = (asker_seen, other_seen) else {
+            let way = Way::WebRtc { offered: false };
+            self.under_way
+                .insert((asker, other), Meeting { since: now, way });
             return vec![(asker, FromRelay::Offer(other))];
         };
         let Some((asker_at, other_at)) = pair(asker_seen, other_seen) else {
             return vec![(asker, FromRelay::NoWay(other))];
         };
-        let meeting = Meeting {
-            since: now,
-            other_at,
-        };
-        self.under_way.insert((asker, other), meeting);
+        let way = Way::Punch { other_at };
+        self.under_way
+            .insert((asker, other), Meeting { since: now, way });
         let open = Other {
             peer: asker,
             addr: asker_at,
@@ -176,14 +274,57 @@ impl Introductions {
 
     /// `other` opened its NAT for `asker`, which it was asked to.
     pub fn opened(&mut self, other: PeerId, asker: PeerId) -> Told {
-        let Some(meeting) = self.under_way.remove(&(asker, other)) else {
+        let key = (asker, other);
+        let Some(Way::Punch { other_at }) = self.under_way.get(&key).map(|m| m.way) else {
             return Vec::new();
         };
+        self.under_way.remove(&key);
         let dial = Other {
             peer: other,
-            addr: meeting.other_at,
+            addr: other_at,
         };
         vec![(asker, FromRelay::Dial(dial))]
+    }
+
+    /// `asker` offers to meet `other` over WebRTC, which it was told to,
+    /// once. A description that does not fit is passed on to nobody.
+    pub fn offered(&mut self, asker: PeerId, other: PeerId, offer: Description) -> Told {
+        let meeting = self.under_way.get_mut(&(asker, other));
+        let Some(Meeting {
+            way: Way::WebRtc { offered },
+            ..
+        }) = meeting
+        else {
+            return Vec::new();
+        };
+        if *offered || !offer.fits() {
+            return Vec::new();
+        }
+        *offered = true;
+        vec![(other, FromRelay::Offered { peer: asker, offer })]
+    }
+
+    /// `other` answers the offer of `asker`, once.
+    pub fn answered(&mut self, other: PeerId, asker: PeerId, answer: Description) -> Told {
+        let key = (asker, other);
+        let offered = matches!(
+            self.under_way.get(&key),
+            Some(Meeting {
+                way: Way::WebRtc { offered: true },
+                ..
+            })
+        );
+        if !offered || !answer.fits() {
+            return Vec::new();
+        }
+        self.under_way.remove(&key);
+        vec![(
+            asker,
+            FromRelay::Answered {
+                peer: other,
+                answer,
+            },
+        )]
     }
 
     /// `peer` is gone: who waits to meet it is told so.
@@ -353,6 +494,85 @@ mod tests {
         );
     }
 
+    /// The largest description there may be.
+    fn description() -> Description {
+        let credential = "x".repeat(Description::CREDENTIAL_MAXIMUM);
+        let candidate = Candidate {
+            host: "f".repeat(Description::HOST_MAXIMUM),
+            port: u16::MAX,
+            priority: u32::MAX,
+            kind: CandidateKind::ServerReflexive,
+        };
+        Description {
+            fingerprint: [0xff; 32],
+            ufrag: credential.clone(),
+            pwd: credential,
+            setup: Setup::ActPass,
+            candidates: vec![candidate; Description::CANDIDATES_MAXIMUM],
+        }
+    }
+
+    /// An offer goes to the other once the asker was told to make it, an
+    /// answer back to the asker once it offered, each once; a description
+    /// that does not fit goes nowhere.
+    #[test]
+    fn an_offer_and_its_answer_are_passed_on_once_in_order() {
+        let (guest, host) = (PeerId::random(), PeerId::random());
+        let desktop = quic(&[at("198.51.100.1:4000")]);
+        let mut introductions = Introductions::default();
+        let (offer, answer) = (description(), description());
+        assert_eq!(
+            introductions.offered(guest, host, offer.clone()),
+            [],
+            "not asked"
+        );
+        introductions.meet(guest, &Seen::Browser, host, &desktop, SECOND);
+        assert_eq!(
+            introductions.answered(host, guest, answer.clone()),
+            [],
+            "no offer"
+        );
+
+        let mut long = offer.clone();
+        long.candidates.push(long.candidates[0].clone());
+        assert_eq!(
+            introductions.offered(guest, host, long),
+            [],
+            "too many candidates"
+        );
+        let told = introductions.offered(guest, host, offer.clone());
+        let offered = FromRelay::Offered {
+            peer: guest,
+            offer: offer.clone(),
+        };
+        assert_eq!(told, [(host, offered)]);
+        assert_eq!(introductions.offered(guest, host, offer), [], "once");
+        assert_eq!(introductions.opened(host, guest), [], "no punch");
+        let told = introductions.answered(host, guest, answer.clone());
+        let answered = FromRelay::Answered {
+            peer: host,
+            answer: answer.clone(),
+        };
+        assert_eq!(told, [(guest, answered)]);
+        assert_eq!(introductions.answered(host, guest, answer), [], "once");
+    }
+
+    #[test]
+    fn a_description_fits_within_its_maximums() {
+        assert!(description().fits());
+        let mut empty = description();
+        empty.ufrag.clear();
+        assert!(!empty.fits());
+        let mut odd = description();
+        odd.pwd = "a\r\nb".into();
+        assert!(!odd.fits(), "a line of its own");
+        let mut host = description();
+        host.candidates[0].host = "a b".into();
+        assert!(!host.fits());
+        host.candidates[0].host = "f".repeat(Description::HOST_MAXIMUM + 1);
+        assert!(!host.fits());
+    }
+
     /// Who waits for a peer that goes is told so, and an introduction too
     /// old is forgotten.
     #[test]
@@ -437,11 +657,30 @@ mod tests {
             peer,
             addr: at("[2001:db8:ffff:ffff:ffff:ffff:ffff:ffff]:65535"),
         };
-        let to: [ToRelay; 2] = [ToRelay::Meet(peer), ToRelay::Opened(peer)];
+        let to = [
+            ToRelay::Meet(peer),
+            ToRelay::Opened(peer),
+            ToRelay::Offer {
+                peer,
+                offer: description(),
+            },
+            ToRelay::Answer {
+                peer,
+                answer: description(),
+            },
+        ];
         let from = [
             FromRelay::Open(other),
             FromRelay::Dial(other),
             FromRelay::Offer(peer),
+            FromRelay::Offered {
+                peer,
+                offer: description(),
+            },
+            FromRelay::Answered {
+                peer,
+                answer: description(),
+            },
             FromRelay::NoWay(peer),
             FromRelay::Outdated(peer),
         ];

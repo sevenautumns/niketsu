@@ -5273,6 +5273,7 @@ dependencies = [
  "libp2p",
  "libp2p-stream",
  "n0-future",
+ "niketsu-protocol",
  "send_wrapper 0.6.0",
  "socket2",
  "str0m",

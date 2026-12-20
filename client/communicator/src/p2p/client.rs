@@ -15,6 +15,7 @@ use super::line::Line;
 use super::links::{Closed, Opened};
 use super::meet::{Meetings, Missed};
 use super::member::Membership;
+use super::punch::Via;
 use super::stream::StreamEvent;
 use super::{
     Behaviour, BehaviourEvent, ChunkRoutes, HostLink, Role, Session, Stop, TransportBehaviourEvent,
@@ -28,9 +29,6 @@ pub(crate) struct ClientRole {
     /// The listener on the host's circuit, which lives as long as the
     /// reservation on the host's relay does.
     host_reservation: Option<ListenerId>,
-    /// The circuit of the public relay to the host, where a browser and its
-    /// host meet to offer over WebRTC.
-    host_circuit: Multiaddr,
 }
 
 impl ClientRole {
@@ -39,7 +37,6 @@ impl ClientRole {
         swarm: Swarm<Behaviour>,
         meetings: Meetings,
         line: Line,
-        host_circuit: Multiaddr,
         membership: Membership,
         host: PeerId,
         local_network: bool,
@@ -66,7 +63,6 @@ impl ClientRole {
             session,
             local_network,
             host_reservation: None,
-            host_circuit,
         }
     }
 
@@ -137,12 +133,9 @@ impl ClientRole {
         }
         match msg {
             FromRelay::Dial(other) if other.peer == host => self.session.punch_dial(other),
-            FromRelay::Offer(peer) if peer == host => {
-                info!(%host, "Dialing the host over the relay's circuit, to meet over WebRTC");
-                if let Err(error) = self.session.net.swarm.dial(self.host_circuit.clone()) {
-                    warn!(%error, "Failed to dial the host over the relay's circuit");
-                    self.session.net.stop(Stop::HostUnreachable);
-                }
+            FromRelay::Offer(peer) if peer == host => self.session.meet_offer(host, Via::Relay),
+            FromRelay::Answered { peer, answer } if peer == host => {
+                self.session.meet_answered(host, answer)
             }
             FromRelay::NoWay(peer) if peer == host => {
                 warn!(%host, "The relay knows no way to the host");
@@ -193,17 +186,17 @@ impl ClientRole {
         }
     }
 
-    /// Without the host there is no room; another peer is not needed for
-    /// it.
+    /// Without the host there is no room; another member is not needed for
+    /// it, but what waits for it fails.
     fn on_missed_meeting(&mut self, missed: Missed) {
         let host = self.session.net.host;
-        if missed.peer != host || self.session.links.is_linked(&host) {
+        if self.session.links.is_linked(&missed.peer) {
             return;
         }
-        self.session.net.stop(match missed.outdated {
-            true => Stop::HostOutdated,
-            false => Stop::HostUnreachable,
-        });
+        match missed.peer == host {
+            true => self.session.net.stop(Stop::HostUnreachable),
+            false => self.session.fs_unmet(missed.peer),
+        }
     }
 
     fn on_outgoing_connection_error(
@@ -339,7 +332,7 @@ impl Role for ClientRole {
             StreamEvent::Received(_, NiketsuMessage::RoomState(msg)) => self.session.forward(msg),
             StreamEvent::Received(_, NiketsuMessage::Line(msg)) => self.session.forward(msg),
             StreamEvent::Received(_, NiketsuMessage::Punched { punched }) => {
-                self.session.introduced(punched)
+                self.session.introduced(*punched)
             }
             StreamEvent::Received(_, other) => debug!(?other, "Not for the host to send"),
             StreamEvent::Ended(_) => {
@@ -525,7 +518,6 @@ mod tests {
             client,
             Meetings::none(),
             Line::none(),
-            Multiaddr::empty(),
             membership,
             host,
             true,

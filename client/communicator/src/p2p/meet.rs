@@ -1,9 +1,9 @@
-//! Where one of two peers that a circuit leads between is a browser, they
-//! meet over WebRTC: a browser can neither listen nor punch a hole. The one
-//! who dialed the circuit offers, the other answers, both over the circuit,
-//! and the offerer dials what the answer leads to. A browser knows itself,
-//! and a desktop learns from identify that the other is one; two desktops
-//! punch holes as they always did.
+//! Where one of two peers is a browser, they meet over WebRTC: a browser
+//! can neither listen nor open a NAT. Whoever introduces them (see
+//! [`super::punch`]) tells the one that asked to offer; the offer goes to
+//! the other through whoever introduces them, the answer comes back the same
+//! way, and the offerer dials what the answer leads to. Both go as their
+//! fields ([`Description`]).
 //!
 //! An offer and an answer take up to a second, so they are made beside the
 //! session's loop and handed back to it.
@@ -13,73 +13,42 @@ use std::collections::{HashMap, HashSet};
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
 use futures::{FutureExt, StreamExt};
-use libp2p::core::ConnectedPoint;
-use libp2p::request_response::{
-    self, OutboundFailure, OutboundRequestId, ProtocolSupport, ResponseChannel,
-};
 use libp2p::swarm::ConnectionId;
 use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
-use libp2p::{Multiaddr, PeerId, StreamProtocol, identify};
+use libp2p::{Multiaddr, PeerId};
+pub(crate) use niketsu_protocol::punch::BROWSER_AGENT as BROWSER;
+use niketsu_protocol::punch::{Description, ToRelay};
 use niketsu_webrtc::{Control, PendingOffer};
 use tracing::{debug, info, warn};
 
 use super::Session;
-use super::member::Tagged;
-
-const PROTOCOL: &str = "/niketsu-webrtc/1";
-
-pub(crate) use niketsu_protocol::punch::BROWSER_AGENT as BROWSER;
-
-/// The longest description taken. One names every address of its peer,
-/// which is a few hundred bytes each.
-const DESCRIPTION_MAXIMUM: u64 = 64 * 1024;
-
-/// The answer to an offer, or why there is none.
-pub(crate) type Answer = Result<String, String>;
-
-type Codec = request_response::cbor::codec::Codec<Tagged<String>, Answer>;
-
-pub(crate) type MeetBehaviour = request_response::Behaviour<Codec>;
-
-pub(crate) fn behaviour() -> MeetBehaviour {
-    let codec = Codec::default()
-        .set_request_size_maximum(DESCRIPTION_MAXIMUM)
-        .set_response_size_maximum(DESCRIPTION_MAXIMUM);
-    let protocols = [(StreamProtocol::new(PROTOCOL), ProtocolSupport::Full)];
-    request_response::Behaviour::with_codec(codec, protocols, request_response::Config::default())
-}
+use super::punch::Via;
 
 /// An offer or an answer that is ready, or what the offerer dials.
 pub(crate) enum Made {
     /// Boxed, as natively it holds all of WebRTC's state.
     Offer(
         PeerId,
-        Result<(String, Box<PendingOffer>), niketsu_webrtc::Error>,
+        Via,
+        Result<(Description, Box<PendingOffer>), niketsu_webrtc::Error>,
     ),
-    Answer(
-        ResponseChannel<Answer>,
-        Result<String, niketsu_webrtc::Error>,
-    ),
+    Answer(PeerId, Via, Result<Description, niketsu_webrtc::Error>),
     Dial(PeerId, Result<Multiaddr, niketsu_webrtc::Error>),
 }
 
-/// An attempt to meet `peer` that came to nothing before its dial. A
-/// failed dial is the swarm's to tell.
+/// An attempt to meet `peer` that came to nothing before or with its dial.
 #[derive(Debug)]
 pub(crate) struct Missed {
     pub peer: PeerId,
-    /// The other speaks no WebRTC: an older niketsu.
-    pub outdated: bool,
 }
 
 pub(crate) struct Meetings {
     control: Control,
     browser: bool,
-    /// The circuits this peer dialed, on which it offers to a browser.
-    dialed: HashMap<ConnectionId, PeerId>,
     /// The peers an attempt of this one's is under way to.
     under_way: HashSet<PeerId>,
-    offers: HashMap<OutboundRequestId, (PeerId, Box<PendingOffer>)>,
+    /// The offers that wait for their answers.
+    offers: HashMap<PeerId, Box<PendingOffer>>,
     /// Dials of offers, until the swarm tells how they ended.
     dials: HashMap<ConnectionId, PeerId>,
     making: FuturesUnordered<BoxFuture<'static, Made>>,
@@ -90,7 +59,6 @@ impl Meetings {
         Self {
             control,
             browser,
-            dialed: HashMap::new(),
             under_way: HashSet::new(),
             offers: HashMap::new(),
             dials: HashMap::new(),
@@ -125,54 +93,23 @@ impl Meetings {
 }
 
 impl Session {
-    /// A circuit this peer dialed is where it offers, at once if it is a
-    /// browser. Once the offer's dial opens, the attempt is over.
-    pub(super) fn meet_on_opened(
-        &mut self,
-        peer: PeerId,
-        connection: ConnectionId,
-        endpoint: &ConnectedPoint,
-    ) {
-        let meetings = &mut self.meetings;
-        if endpoint.is_relayed() && endpoint.is_dialer() {
-            meetings.dialed.insert(connection, peer);
-            if meetings.browser {
-                self.offer(peer);
-            }
-        } else if meetings.dials.remove(&connection).is_some() {
-            meetings.under_way.remove(&peer);
+    /// Once the offer's dial opens, the attempt is over.
+    pub(super) fn meet_on_opened(&mut self, peer: PeerId, connection: ConnectionId) {
+        if self.meetings.dials.remove(&connection).is_some() {
+            self.meetings.under_way.remove(&peer);
         }
     }
 
-    pub(super) fn meet_on_closed(&mut self, connection: ConnectionId) {
-        self.meetings.dialed.remove(&connection);
-    }
-
-    /// The other end of a circuit this peer dialed is a browser.
-    pub(super) fn meet_on_identify(
-        &mut self,
-        peer: PeerId,
-        connection: ConnectionId,
-        info: &identify::Info,
-    ) {
-        if info.agent_version == BROWSER && self.meetings.dialed.contains_key(&connection) {
-            self.offer(peer);
-        }
-    }
-
-    /// A dial over WebRTC that failed is a meeting missed, although the
-    /// circuit is still there: it is not what the room goes over.
+    /// A dial over WebRTC that failed is a meeting missed.
     pub(super) fn meet_on_dial_error(&mut self, connection: ConnectionId) -> Option<Missed> {
         let peer = self.meetings.dials.remove(&connection)?;
         warn!(%peer, "Failed to meet over WebRTC");
         self.meetings.under_way.remove(&peer);
-        Some(Missed {
-            peer,
-            outdated: false,
-        })
+        Some(Missed { peer })
     }
 
-    fn offer(&mut self, peer: PeerId) {
+    /// Offers to meet `peer`, as whoever introduces the two told this peer.
+    pub(super) fn meet_offer(&mut self, peer: PeerId, via: Via) {
         let meetings = &mut self.meetings;
         if self.links.is_linked(&peer) || !meetings.under_way.insert(peer) {
             return;
@@ -180,122 +117,71 @@ impl Session {
         info!(%peer, "Offering to meet over WebRTC");
         let control = meetings.control.clone();
         let offer = async move {
-            let offer = control.offer().await;
-            Made::Offer(peer, offer.map(|(sdp, pending)| (sdp, Box::new(pending))))
+            let offer = control.offer_description().await;
+            Made::Offer(
+                peer,
+                via,
+                offer.map(|(desc, pending)| (desc, Box::new(pending))),
+            )
         };
         meetings.making.push(offer.boxed());
     }
 
+    /// Answers the offer of `peer`, which came through whoever introduces
+    /// the two.
+    pub(super) fn meet_offered(&mut self, peer: PeerId, offer: Description, via: Via) {
+        debug!(%peer, "Answering an offer to meet over WebRTC");
+        let control = self.meetings.control.clone();
+        let answer =
+            async move { Made::Answer(peer, via, control.answer_description(&offer).await) };
+        self.meetings.making.push(answer.boxed());
+    }
+
+    /// The answer of `peer` to this peer's offer: what to dial.
+    pub(super) fn meet_answered(&mut self, peer: PeerId, answer: Description) {
+        let Some(pending) = self.meetings.offers.remove(&peer) else {
+            return debug!(%peer, "An answer to no offer");
+        };
+        let dial = async move { Made::Dial(peer, (*pending).accept_description(&answer).await) };
+        self.meetings.making.push(dial.boxed());
+    }
+
     pub(super) fn meet_made(&mut self, made: Made) -> Option<Missed> {
-        let meetings = &mut self.meetings;
-        let net = &mut self.net;
         let (peer, error) = match made {
-            Made::Offer(peer, Ok((offer, pending))) => {
-                let offer = net.membership.tag(offer);
-                let meet = &mut net.swarm.behaviour_mut().transport.meet;
-                let request = meet.send_request(&peer, offer);
-                meetings.offers.insert(request, (peer, pending));
+            Made::Offer(peer, via, Ok((offer, pending))) => {
+                self.meetings.offers.insert(peer, pending);
+                self.say(via, ToRelay::Offer { peer, offer });
                 return None;
             }
-            Made::Answer(channel, answer) => {
-                let answer = answer.map_err(|e| {
-                    warn!(%e, "No answer to an offer");
-                    e.to_string()
-                });
-                let meet = &mut net.swarm.behaviour_mut().transport.meet;
-                if meet.send_response(channel, answer).is_err() {
-                    debug!("An offer was given up before its answer");
-                }
+            Made::Answer(peer, via, Ok(answer)) => {
+                self.say(via, ToRelay::Answer { peer, answer });
+                return None;
+            }
+            // the offerer gives up in its own time
+            Made::Answer(peer, _, Err(error)) => {
+                warn!(%peer, %error, "No answer to an offer");
                 return None;
             }
             Made::Dial(peer, Ok(addr)) => {
                 let dial = DialOpts::peer_id(peer)
                     .addresses(vec![addr])
-                    // the circuit is a connection already
+                    // a punch or the local network may be on their way too
                     .condition(PeerCondition::Always)
                     .build();
                 let connection = dial.connection_id();
-                match net.swarm.dial(dial) {
+                match self.net.swarm.dial(dial) {
                     Ok(()) => {
-                        meetings.dials.insert(connection, peer);
+                        self.meetings.dials.insert(connection, peer);
                         return None;
                     }
                     Err(e) => (peer, e.to_string()),
                 }
             }
-            Made::Offer(peer, Err(e)) | Made::Dial(peer, Err(e)) => (peer, e.to_string()),
+            Made::Offer(peer, _, Err(e)) | Made::Dial(peer, Err(e)) => (peer, e.to_string()),
         };
         warn!(%peer, %error, "Failed to meet over WebRTC");
-        meetings.under_way.remove(&peer);
-        Some(Missed {
-            peer,
-            outdated: false,
-        })
-    }
-
-    pub(super) fn meet_event(
-        &mut self,
-        event: request_response::Event<Tagged<String>, Answer>,
-    ) -> Option<Missed> {
-        let meetings = &mut self.meetings;
-        let net = &mut self.net;
-        let (peer, request, outdated) = match event {
-            request_response::Event::Message { peer, message, .. } => match message {
-                request_response::Message::Request {
-                    request: Tagged { tag, msg: offer },
-                    channel,
-                    ..
-                } => {
-                    let meet = &mut net.swarm.behaviour_mut().transport.meet;
-                    if !net.membership.admits(&peer, &tag) {
-                        warn!(%peer, "Refusing an offer of a peer outside the room");
-                        let refusal = Err(String::from("Not a member of the room"));
-                        meet.send_response(channel, refusal).ok();
-                        return None;
-                    }
-                    debug!(%peer, "Answering an offer to meet over WebRTC");
-                    let control = meetings.control.clone();
-                    let answer = async move { Made::Answer(channel, control.answer(&offer).await) };
-                    meetings.making.push(answer.boxed());
-                    return None;
-                }
-                request_response::Message::Response {
-                    request_id,
-                    response,
-                } => {
-                    let (peer, pending) = meetings.offers.remove(&request_id)?;
-                    match response {
-                        Ok(answer) => {
-                            let dial =
-                                async move { Made::Dial(peer, (*pending).accept(&answer).await) };
-                            meetings.making.push(dial.boxed());
-                            return None;
-                        }
-                        Err(refusal) => {
-                            warn!(%peer, %refusal, "An offer was refused");
-                            (peer, request_id, false)
-                        }
-                    }
-                }
-            },
-            request_response::Event::OutboundFailure {
-                peer,
-                request_id,
-                error,
-                ..
-            } => {
-                warn!(%peer, %error, "An offer went unanswered");
-                let outdated = matches!(error, OutboundFailure::UnsupportedProtocols);
-                (peer, request_id, outdated)
-            }
-            request_response::Event::InboundFailure { peer, error, .. } => {
-                debug!(%peer, %error, "An offer was not answered");
-                return None;
-            }
-            request_response::Event::ResponseSent { .. } => return None,
-        };
-        meetings.offers.remove(&request);
-        meetings.under_way.remove(&peer);
-        Some(Missed { peer, outdated })
+        self.meetings.under_way.remove(&peer);
+        self.meetings.offers.remove(&peer);
+        Some(Missed { peer })
     }
 }
