@@ -24,9 +24,8 @@
 //! ```
 //!
 //! The address of a connection is `/webrtc/certhash/<the other's
-//! certificate>`. It has no `/p2p-circuit` in it, so a connection is a
-//! direct one. Nothing but this transport can dial it, and it can be dialed
-//! once, right after [`PendingOffer::accept`] gave it.
+//! certificate>`. Nothing but this transport can dial it, and it can be
+//! dialed once, right after [`PendingOffer::accept`] gave it.
 //!
 //! This is not libp2p's `/webrtc` protocol, which runs a substream over a
 //! data channel of its own: no other libp2p speaks this one.

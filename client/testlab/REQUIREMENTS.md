@@ -35,10 +35,10 @@ test is in the last section.
 | Id | Behaviour | Level | Proven by |
 |---|---|---|---|
 | J1 | The first user at the relay for a room hosts it, the next joins it, and both see the same users with the host marked | wire, dance, rule | `wire` two_peers_meet_in_a_room; `dance` everyone_is_shown_who_hosts_the_room; `relay` a_room_names_its_host_to_those_with_its_password; `core` room::the_user_list_marks_the_user_at_the_hosts_peer_and_nobody_else |
-| J2 | A wrong password keeps a user out and they are told so, once; niketsu does not ask the relay again | wire, rule | `wire` a_wrong_password_keeps_a_peer_out; `comm` a_denied_room_is_not_asked_for_again, connecting_again_after_a_denial_makes_a_new_attempt, member::* (4); `relay` a_host_asking_for_its_room_with_another_password_is_denied |
+| J2 | A wrong password keeps a user out and they are told so, once; niketsu does not ask the relay again; nor a relay older than itself, which keeps no line, of which the user is told that it needs a newer niketsu | wire, rule | `wire` a_wrong_password_keeps_a_peer_out, a_peer_is_told_that_an_older_relay_needs_a_newer_niketsu; `comm` a_denied_room_is_not_asked_for_again, connecting_again_after_a_denial_makes_a_new_attempt, member::* (4); `relay` a_host_asking_for_its_room_with_another_password_is_denied |
 | J3 | A relay that cannot be reached is named in what the user is told | rule | `comm` a_relay_that_cannot_be_reached_is_named |
 | J4 | Failed attempts wait longer each time, up to a cap; a connection starts over | rule | `comm` backoff::* (3), a_connection_resets_the_backoff, a_failed_attempt_hands_on_its_backoff |
-| J5 | A client joins at an address the host listens on, never at one of its own machine or of the relay | wire·mem | `comm` client::the_client_joins_at_an_address_the_host_listens_on, an_address_of_this_machine_or_of_a_relay_does_not_lead_to_the_host |
+| J5 | A guest may ask the relay to meet the host of the room it was let into, and nobody else; the relay hands each only the address it sees the other at, of a family both have, and tells a guest at once when there is none, and when the host keeps no line, as an older one | rule, wire | `relay` a_guest_may_meet_the_host_of_the_room_it_was_let_into; `protocol` punch::two_peers_meet_in_a_family_they_have_in_common, only_an_address_of_quic_on_an_ip_is_where_quic_is, an_opening_nobody_asked_for_is_passed_on_to_nobody; `relay::wire` line::a_guest_meets_the_host_of_its_room_and_nobody_else, a_guest_is_told_that_a_host_without_a_line_is_older |
 | J6 | A peer that hosts no room is given up on | wire·mem | `comm` client::the_client_gives_up_on_a_peer_that_hosts_no_room |
 | J7 | A host that opens another room leaves the first | rule | `relay` a_host_opening_another_room_leaves_the_first |
 | J8 | Why there is no room is shown until there may be one | dance, ui | `dance` why_there_is_no_room_is_shown_until_there_may_be_one; `kotlin` why there is no room stands above the form, that the room is lost stands over the video until there is one again |
@@ -46,7 +46,7 @@ test is in the last section.
 | J10 | A user in no room selects, plays and seeks on their own; nothing is published | dance, rule | `dance` a_core_in_no_room_selects_plays_and_seeks_locally; `core` heartbeat::a_core_in_no_room_publishes_nothing |
 | J11 | A user is shown the room they are in, and no host while in none | dance | `dance` a_user_is_shown_the_room_they_are_in, a_user_in_no_room_is_shown_no_host |
 | J12 | The password is kept by the platform's password store, not in the config file; one in the file moves there once | rule, script | `core` config::file::* (7); `smoke.sh` ("secret" not in config.toml) |
-| J13 | The first user at a relay that has just started hosts without being thrown out: the relay answers who asks for a room only once it knows an address of its own, which a host's reservation must carry | wire | `relay::wire` reservation::the_first_host_is_answered_once_the_relay_has_an_address_to_hand_out |
+| J13 | Who asks the relay for a room is answered at once, also the first after it started, and given no circuit | wire | `relay::wire` auth::a_peer_is_answered_at_once_and_given_no_circuit |
 
 ## R. The room's state: the host decides, everyone follows
 
@@ -68,7 +68,7 @@ test is in the last section.
 | R14 | A member whose link failed joins again and follows the room with its playlist; a follower without its session plays on and rejoins; the host counts its intents anew | rule, dance, wire·mem | `core` state::a_user_that_joins_again_counts_anew; `dance` a_client_whose_message_failed_rejoins_and_follows_the_room, a_member_whose_message_failed_rejoins_with_the_rooms_playlist, a_follower_without_its_session_keeps_playing_and_rejoins_the_room, a_client_the_host_still_knows_counts_its_intents_anew; `comm` host::a_member_leaves_with_its_stream_and_not_with_one_it_replaced |
 | R15 | A member that reads nothing holds up no one and is dropped | wire·mem | `comm` host::a_member_that_takes_nothing_holds_up_no_one_and_is_dropped |
 | R16 | The host sends each member the room in order and outsiders nothing; a frame over the maximum is neither written nor read; a waiting state gives way to a newer one | wire·mem, rule | `comm` host::the_host_sends_each_member_the_room_in_order_and_outsiders_nothing, stream::* (5) |
-| R17 | A peer of the version before reads the room's messages and the relay's answer, and an undo it cannot read is not sent to it | rule | `comm` messages::* (4); `protocol` * (2) |
+| R17 | A peer of the version before reads the room's messages and the relay's answer, and an undo it cannot read is not sent to it | rule | `comm` messages::* (4); `protocol` tests::* (2) |
 | R18 | The core hears of its connection before the host's first message; a client leaves a host that ends its stream | wire·mem | `comm` client::the_core_hears_of_the_connection_before_the_hosts_first_message, the_client_leaves_a_host_that_ends_its_stream |
 
 ## U. Users
@@ -120,9 +120,9 @@ test is in the last section.
 
 | Id | Behaviour | Level | Proven by |
 |---|---|---|---|
-| N1 | Between two NATs, a hole punch goes to the port the NAT opened, both ways | wire (a NAT played by a forwarder) | `wire` a_hole_punch_goes_to_the_port_a_nat_opened |
-| N2 | Room and chunks go over direct connections only; a relayed one is hidden; a circuit is spare once a direct connection exists | rule, wire·mem | `comm` direct_only::* (6), links::* (5), punch::* (1), direct_only_swarm_tests::* (3) |
-| N3 | Once a browser met its peer, no circuit stays | wire | `wire` a_browser_joins_a_desktops_room_and_no_circuit_stays, a_desktop_joins_a_browsers_room_and_no_circuit_stays |
+| N1 | The relay introduces a guest to its host over the line each keeps to it, and the host the members of its room to each other over their streams: the other first opens its NAT, from QUIC's own socket with packets that die on the way, and then the asker dials, again after 1, 3 and 7 s; between two NATs the punch goes to the port the NAT opened, both ways. The relay carries nothing between two peers | rule, wire·mem, wire (a NAT played by a forwarder) | `protocol` punch::the_other_opens_its_nat_before_the_asker_hears_of_it, who_waits_for_a_peer_that_goes_is_told_and_an_old_introduction_is_forgotten, a_peer_is_held_to_a_burst_and_then_to_its_pace, every_message_of_the_line_fits_its_maximum; `comm` introduce::* (3), nat::the_socket_on_a_port_is_found_and_the_packets_come_from_it; `relay::wire` line::the_host_opens_its_nat_for_the_guest_before_the_guest_dials, a_frame_larger_than_a_message_ends_the_line; `wire` a_hole_punch_goes_to_the_port_a_nat_opened, shared_file_streams_to_a_peer_without_it (two members meet through their host) |
+| N2 | A peer is linked from its first connection until its last ends; a second direct connection is closed once the first carries the room | rule, wire·mem | `comm` links::a_peer_is_linked_from_its_first_connection_until_its_last_closes, host::a_members_second_direct_connection_is_closed |
+| N3 | A browser's offer and answer go as their fields, each within a maximum, through whoever introduces it, once each and in order, and open a connection | rule, wire | `protocol` punch::a_browser_is_met_over_webrtc, a_description_fits_within_its_maximums, an_offer_and_its_answer_are_passed_on_once_in_order; `webrtc` sdp::a_description_is_written_from_its_fields_as_it_was_read; `webrtc::wire` native::a_connection_opens_on_descriptions_sent_as_their_fields |
 | N4 | Over WebRTC each side sends its checks before any arrive, so that a NAT lets the other's in | wire (the transport alone) | `webrtc::wire` checks::the_one_who_answers_sends_checks_before_any_arrive, the_one_who_offers_sends_checks_before_any_arrive |
 | N5 | A WebRTC channel carries 10 MB whole both ways; one end sees the other go within 2 s; an attempt nobody answers ends in its time (`Config::open_timeout`, 10 s) and frees its sockets; a description that is not ours is refused | wire (the transport alone), rule | `webrtc::wire` native::ten_megabytes_arrive_whole_both_ways, the_other_end_sees_one_end_go, an_attempt_nobody_answers_ends_in_time_and_frees_its_sockets, a_description_that_is_not_ours_is_an_error; `webrtc` sdp::* (3), stream::* (2) |
 | N6 | Chunks over a slow link leave pings quick; a far link is filled at its pace | wire (a link shaped on loopback), rule | `webrtc::wire` native::pings_stay_quick_while_chunks_cross_a_slow_link, chunks_cross_a_far_link_at_its_pace; `webrtc` unsent::* (5) |
@@ -134,32 +134,38 @@ test is in the last section.
 | N12 | Two desktops, each behind a home NAT, meet in a room | lab | `lab` a_desktop_joins_a_desktops_room_across_two_home_nats |
 | N13 | A browser joins a desktop's room across two home NATs: STUN's address, ICE through both | lab | `lab` a_browser_joins_a_desktops_room_across_two_home_nats |
 | N14 | A browser joins over a slow link that loses packets, as a phone's on a train | lab | `lab` a_browser_joins_over_a_slow_link_that_loses_packets |
-| N15 | Behind a symmetric NAT no direct connection to the host comes about: after 20 s, when the circuit the punch waits on closes for being idle (10 s before the punch's own 30 s are up), the user is told so and is in no room, and the host never sees them | lab | `lab` a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about |
+| N15 | Behind a symmetric NAT no direct connection to the host comes about: after the 20 s a guest waits for one, the user is told so and is in no room, and the host never sees them | lab | `lab` a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about |
 | N16 | Two NATs in a row before each of two desktops: they meet in a room | lab | `lab` a_desktop_joins_a_desktops_room_across_two_nats_in_a_row_on_each_side |
 | N17 | A room is joined and kept in step, a selection, a seek and a pause both ways, over a line that loses 5 % and jitters or loses 20 %, and through a relay 150 ms away | lab | `lab` a_room_is_joined_and_kept_in_step_over_a_line_that_loses_5_percent_and_jitters, a_room_is_joined_and_kept_in_step_over_a_line_that_loses_20_percent, a_room_is_joined_and_kept_in_step_through_a_far_relay |
 | N18 | A client's line goes silent and comes back: the host sees them leave, they are told the room is lost, and are back in it by themselves, where the room went meanwhile | lab | `lab` a_client_whose_line_went_silent_is_back_in_the_room_once_it_returns |
 | N19 | The host's line goes silent: the client is told the room is lost and hosts it with the video where it was, the host is told it lost the relay, and once back joins the client's room by itself | lab | `lab` a_client_hosts_when_the_hosts_line_goes_silent_and_the_host_joins_it_back |
 | N20 | A client carried to another router, with a new address there, is told the room is lost and is back in it by itself, following it | lab | `lab` a_client_carried_to_another_home_is_back_in_the_room_by_itself |
-| N21 | Two desktops in one home meet when they look for others by mDNS, and when only the client does, at the address the host listens on, learned through the relay; without mDNS on either (as an iPhone without the right to) no direct connection comes about and the client is told so | lab | `lab` two_desktops_with_mdns_meet_in_one_home, a_client_with_mdns_meets_a_host_without_it_where_the_host_listens, two_desktops_without_mdns_in_one_home_are_told_that_no_direct_connection_came_about |
+| N21 | Two desktops in one home meet when they look for others by mDNS, and when only the client does, at an address the host listens on in the home, which the relay passes on, a few and private ones only, to a guest it sees at the host's own public address; without mDNS on either (as an iPhone without the right to) no direct connection comes about and the client is told so | rule, wire, lab | `protocol` punch::a_guest_behind_the_hosts_router_hears_where_it_listens_at_home; `relay::wire` line::the_host_opens_its_nat_for_the_guest_before_the_guest_dials; `lab` two_desktops_with_mdns_meet_in_one_home, a_client_with_mdns_meets_a_host_without_it_where_the_host_listens, two_desktops_without_mdns_in_one_home_are_told_that_no_direct_connection_came_about |
 | N22 | A peer without the video plays it from another over a line of 4 Mbit/s and 40 ms that loses 1 %, byte for byte, while the room keeps in step and nobody loses it | lab | `lab` a_video_streams_byte_for_byte_over_a_slow_line_and_the_room_keeps_in_step |
+| N23 | A guest meets its host from behind a router that remembers a packet that came to it unasked, some routers away, as the first packets that open the host's NAT die before they reach it; also over a line that loses and jitters, and where that router is the outer of two NATs in a row (G18). Not yet run | lab | `lab` a_desktop_joins_from_behind_a_router_that_remembers_early_packets, a_desktop_joins_from_behind_a_router_that_remembers_over_a_line_that_loses_and_jitters, a_desktop_joins_from_behind_two_nats_in_a_row_the_outer_of_which_remembers |
+| N24 | Two homes on IPv6 alone meet; a guest on IPv6 alone is told at once that it cannot reach a host on IPv4 alone (G10). Not yet run | lab | `lab` a_desktop_joins_a_desktops_room_across_two_ipv6_routers, a_guest_on_ipv6_alone_is_told_at_once_that_it_cannot_reach_a_host_on_ipv4 |
 
-The lab proves itself in three tests: `lab` homes_reach_the_relay_and_not_each_other
+The lab proves itself in five tests: `lab` homes_reach_the_relay_and_not_each_other
 (what joins two homes got through their NATs by itself),
-multicast_crosses_a_home (what discovery in a local network needs) and
+multicast_crosses_a_home (what discovery in a local network needs),
 what_is_made_later_leaves_a_home_its_way_to_the_relay (a home or a device
-made later cuts nobody off: the lab's bridges keep their addresses). A
-scenario that relies on more of it shows that first, such as that a
-symmetric NAT gives each destination another port.
+made later cuts nobody off: the lab's bridges keep their addresses),
+a_packet_with_a_short_ttl_dies_on_the_way_to_a_home_some_routers_away
+(the routers between homes take from a packet's TTL) and
+a_router_that_remembers_an_early_packet_gives_its_device_another_port
+(`Nat::Remembering` does, a home's router does not); the last two have not
+run yet. A scenario that relies on more of it shows that first, such as
+that a symmetric NAT gives each destination another port.
 
 ## B. A browser in the room
 
 | Id | Behaviour | Level | Proven by |
 |---|---|---|---|
-| B1 | A browser joins a desktop's room, a desktop a browser's, and two browsers meet | wire (native WebRTC in a browser's place), script | `wire` a_browser_joins_a_desktops_room_and_no_circuit_stays, a_desktop_joins_a_browsers_room_and_no_circuit_stays, two_browsers_meet; `ffi/browser.sh`, `check.sh` (a real Firefox joins two desktops) |
+| B1 | A browser joins a desktop's room, a desktop a browser's, and two browsers meet | wire (native WebRTC in a browser's place), script | `wire` a_browser_joins_a_desktops_room, a_desktop_joins_a_browsers_room, two_browsers_meet; `ffi/browser.sh`, `check.sh` (a real Firefox joins two desktops) |
 | B2 | A browser and desktops share chat and playback both ways, whoever hosts | wire, script | `wire` a_browser_and_two_desktops_share_a_room; `ffi/browser.sh`, `check.sh` |
 | B3 | A browser is told that a host which speaks no WebRTC needs a newer niketsu | wire | `wire` a_browser_is_told_that_an_older_host_needs_a_newer_niketsu |
-| B4 | A browser whose host's answer leads nowhere is told at once, not when the circuit idles out | wire | `wire` a_browser_is_told_at_once_that_it_cannot_reach_the_host |
-| B5 | A page reaches the relay over a WebSocket and is let in; browsers behind the server in front share no limit of its address | wire, rule | `relay::wire` websocket::a_peer_over_a_websocket_is_let_into_a_room; `relay` browsers_through_the_server_in_front_share_no_limit_of_its_address |
+| B4 | A browser whose host's answer leads nowhere is told at once, not when the time it waits for its host is up | wire | `wire` a_browser_is_told_at_once_that_it_cannot_reach_the_host |
+| B5 | A page reaches the relay over a WebSocket and is let in | wire | `relay::wire` websocket::a_peer_over_a_websocket_is_let_into_a_room |
 | B6 | The browser's half of the WebRTC transport meets the native half, offering and answering | script | `webrtc/browser.sh` |
 | B7 | A page's library is the folders its user picked, without what is no video; a folder removed gives back its addresses; nothing is scanned before the first folder | rule, script | `ffi` videos::* (2); `ffi/browser.sh`, `check.sh` |
 | B8 | A page keeps its config without the password and the folders, and the room's playlist, and starts again with them | script | `ffi/browser.sh` |
@@ -205,10 +211,10 @@ symmetric NAT gives each destination another port.
 
 | Id | Behaviour | The level that would prove it |
 |---|---|---|
-| G10 | IPv6, and an IPv6 guest with an IPv4 host | lab: patchbay 0.8 makes homes of IPv6 or both, but the lab's relay is reached at an IPv4 address only |
 | G13 | A page reaches the relay through nginx's TLS at 443 (`wss`) | none planned; a check of the deployment |
 | G14 | A real Firefox across a NAT | none: a browser of the testlab is native str0m |
 | G15 | The desktop binary with real mpv in a room (`main.rs`, macOS threading) | none; by hand |
 | G16 | A relay that restarts while a room is open | wire |
 | G17 | An older client in a newer host's room, over the wire | rule only (R17); wire with a stand-in, if wanted |
-| G18 | Routers that remember a packet that came before their own peer sent anything there, and then give that peer another port | lab: patchbay 0.8 has no such router; it would take rules of our own in a router's namespace |
+| G19 | The punch through the line across real routers of homes and carriers: only the lab's have been tried, and its new scenarios have not run | by hand |
+| G20 | A punch from Windows, where QUIC's socket is not looked for and libp2p opens the NAT with packets that arrive; from macOS and Android, where it is looked for under `/dev/fd` and `/proc/self/fd` | by hand |

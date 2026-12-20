@@ -151,7 +151,6 @@ pub async fn connect_with(
     let (offer, pending) = a.control.offer().await.unwrap();
     let answer = b.control.answer(&rewrite_offer(offer)).await.unwrap();
     let addr = pending.accept(&rewrite_answer(answer)).await.unwrap();
-    assert!(!addr.iter().any(|p| p == Protocol::P2pCircuit));
     a.dial(addr.with(Protocol::P2p(b.id)));
     a.connected().await;
     b.connected().await;

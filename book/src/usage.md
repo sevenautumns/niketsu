@@ -46,6 +46,13 @@ While it is on its way, it says "Joining room" and the name. If the relay cannot
 be reached, niketsu names the address it tried and goes on trying by itself:
 check **Relay** and **Port** in the settings, and your internet connection.
 
+The relay only introduces the users of a room to each other; everything of
+the room goes between them directly, and the relay carries none of it. If no
+direct connection to the host comes about, as behind some networks of
+companies and phone carriers, niketsu says so after 20 seconds and does not
+join. If the relay is older than your niketsu, niketsu says that it needs a
+newer version, and does not ask it again until you join anew.
+
 niketsu remembers what you typed. Turn on **Join on start** in the settings to
 enter the same room whenever it starts, without being asked.
 
@@ -319,7 +326,7 @@ nginx in front of it brings TLS. Open these to the outside:
 Keep `7767` closed to the outside. In nginx, inside `http`:
 
 ```nginx
-# what the relay limits by address it cannot see behind nginx
+# browsers by their address, which the relay cannot see behind nginx
 limit_req_zone $binary_remote_addr zone=niketsu_new:10m rate=1r/m;
 limit_conn_zone $binary_remote_addr zone=niketsu_open:10m;
 
@@ -367,11 +374,9 @@ The page is then at `https://relay.example.org/web/`. It joins rooms through
 `autumnal.de` until a user sets **Relay** and **Port** in its settings, here
 to `relay.example.org` and `443`.
 
-Every browser comes in from nginx's own address, so the relay limits each of
-them by its user alone, and nginx limits them by address: 60 new WebSockets
-at once, then one a minute, as the relay does for everyone else, and 20 open
-at a time. A WebSocket that reaches port `7767` from outside this machine and
-its local network is limited by its address, as any other.
+Every browser comes in from nginx's own address. The relay limits what each
+user asks of it by the user alone, and nginx limits browsers by address: 60
+new WebSockets at once, then one a minute, and 20 open at a time.
 
 The relay keeps its configuration in `~/.config/niketsu-relay/config.toml`:
 
