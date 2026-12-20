@@ -376,9 +376,13 @@ pub(crate) trait Role: Send {
                     let remote = endpoint.get_remote_address();
                     session.introducer.connected(peer_id, connection_id, remote);
                 }
-                if let Opened::Linked { .. } = opened {
-                    session.punches.linked(&peer_id);
-                    session.fs_linked(peer_id);
+                match opened {
+                    Opened::Linked { .. } => {
+                        session.punches.linked(&peer_id);
+                        session.fs_linked(peer_id);
+                    }
+                    Opened::AnotherDirect => session.close_if_spare(peer_id, connection_id),
+                    Opened::Rendezvous | Opened::SpareCircuit => {}
                 }
                 session.meet_on_opened(peer_id, connection_id);
                 self.on_opened(peer_id, connection_id, endpoint, opened);
@@ -575,6 +579,21 @@ impl Session {
             waiting_chunks: WaitingChunks::default(),
             started: n0_future::time::Instant::now(),
         }
+    }
+
+    /// Closes a second direct connection to `peer` once the first carries
+    /// the room with it, or where there is no room on it: a punch, its
+    /// redials, the local network and WebRTC each may lead to one. Before
+    /// that the room's stream may be opening on either, which libp2p-stream
+    /// picks at random, so both stay.
+    fn close_if_spare(&mut self, peer: PeerId, connection: ConnectionId) {
+        let hosting = self.net.host == *self.net.swarm.local_peer_id();
+        let carries_room = hosting || peer == self.net.host;
+        if carries_room && !self.streams.is_open(&peer) {
+            return debug!(%peer, %connection, "Another direct connection, while the room's stream opens");
+        }
+        debug!(%peer, %connection, "Closing a spare direct connection");
+        self.net.swarm.close_connection(connection);
     }
 
     /// Hands the core a message. A core that is gone has dropped the

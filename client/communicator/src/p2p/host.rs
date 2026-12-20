@@ -299,6 +299,7 @@ mod tests {
     use libp2p::core::upgrade::Version;
     use libp2p::multiaddr::Protocol;
     use libp2p::request_response::{self, Event, Message, ProtocolSupport};
+    use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
     use libp2p::{StreamProtocol, Transport, noise, yamux};
     use libp2p_stream::Control;
     use niketsu_core::chunk::{ChunkRequest, ChunkRoute, ProvideRoute, SharedFile};
@@ -875,6 +876,72 @@ mod tests {
         provide.close();
         let answer = ask_for_chunk(&mut swarm, &membership, host, "ep1").await;
         assert!(answer.is_err(), "a withdrawn offer was served");
+    }
+
+    /// A second direct connection of a member, whose stream is on the
+    /// first, is closed, and the member stays.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_members_second_direct_connection_is_closed() {
+        let (host, addr, core, to_core) = host().await;
+        let mut swarm = libp2p::SwarmBuilder::with_new_identity()
+            .with_tokio()
+            .with_other_transport(memory)
+            .unwrap()
+            .with_behaviour(|_| libp2p_stream::Behaviour::new())
+            .unwrap()
+            .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(60)))
+            .build();
+        let peer = *swarm.local_peer_id();
+        let mut control = swarm.behaviour().new_control();
+        swarm.dial(addr.clone()).unwrap();
+        let (dial, mut dials) = unbounded_channel::<()>();
+        let (seen, mut events) = unbounded_channel();
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    event = swarm.select_next_some() => match event {
+                        SwarmEvent::ConnectionEstablished { connection_id, .. } => {
+                            seen.send((true, connection_id)).ok();
+                        }
+                        SwarmEvent::ConnectionClosed { connection_id, .. } => {
+                            seen.send((false, connection_id)).ok();
+                        }
+                        _ => {}
+                    },
+                    Some(()) = dials.recv() => {
+                        let again = DialOpts::peer_id(host)
+                            .addresses(vec![addr.clone()])
+                            .condition(PeerCondition::Always)
+                            .build();
+                        swarm.dial(again).unwrap();
+                    }
+                }
+            }
+        });
+        let (opened, first) = events.recv().await.unwrap();
+        assert!(opened);
+        let membership = Membership::new(ROOM.into(), PASSWORD.into(), &peer);
+        let mut stream = control.open_stream(host, PROTOCOL).await.unwrap();
+        write_frame(&mut stream, &membership.own_tag())
+            .await
+            .unwrap();
+        write_frame(&mut stream, &NiketsuMessage::from(Intent::Pause))
+            .await
+            .unwrap();
+        eventually("the host's core hears the member", || {
+            asked(&to_core, peer, &Intent::Pause)
+        })
+        .await;
+
+        dial.send(()).unwrap();
+        let (opened, second) = events.recv().await.unwrap();
+        assert!(opened && second != first);
+        let closed = tokio::time::timeout(PROMPT, events.recv()).await;
+        assert_eq!(closed.unwrap(), Some((false, second)), "the second closes");
+
+        core.send(state(1).into()).unwrap();
+        let heard = tokio::time::timeout(PROMPT, read_frame::<NiketsuMessage>(&mut stream)).await;
+        assert_eq!(heard.unwrap().unwrap(), NiketsuMessage::RoomState(state(1)));
     }
 
     /// A room state carries the playlist to a member once, and a new
