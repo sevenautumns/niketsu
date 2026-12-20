@@ -279,8 +279,9 @@ reach your phone, and you cannot join a room there. Use a Wi-Fi then.
 
 ## In a browser
 
-niketsu also runs as a page in Firefox or Chromium on a computer, where
-someone who runs a relay serves it (see below). Open its address, join a room
+niketsu also runs as a page in Firefox or Chromium on a computer:
+[open it](https://sevenautumns.github.io/niketsu/app/), or the address of
+someone who [serves it](#run-your-own-relay) with their own relay. Join a room
 with your name, the room and its password, and choose **Library folders** in
 the menu, the three dots at the top. **Add folder** opens the browser's
 dialog: pick the folder with the videos of the playlist. The page looks and

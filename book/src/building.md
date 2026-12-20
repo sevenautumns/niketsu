@@ -83,6 +83,11 @@ Want even more control? Utilize our `flake.nix` to tailor your build.
 
 - **Relay-Server**: `nix build .#niketsu-relay`
 - **Client**: `nix build .#niketsu-desktop`
+- **Client for Windows**: `nix build .#niketsu-desktop-windows`
+- **The page for browsers**: `nix build .#niketsu-web`, as the folder to serve
+- **This book**: `nix build .#niketsu-book`
+
+These are the very builds our CI makes. The client and the page also come as a nightly, with `-nightly` after the name: it starts with the nightly's relay.
 
 ### The App for Android
 
@@ -93,6 +98,8 @@ Gradle builds it in a shell of its own, which brings Google's SDK under [Google'
 nix develop .#android -c gradle -p client/android installDebug
 # The one that is released, signed with the key that NIKETSU_KEYSTORE names
 nix develop .#android -c gradle -p client/android assembleRelease -Pabis=arm64-v8a
+# The nightly, which installs beside it
+nix develop .#android -c gradle -p client/android assembleRelease -Pabis=arm64-v8a -Pnightly=$(git log -1 --format=%ct)
 ```
 
 ### The Page for Browsers

@@ -31,17 +31,20 @@ Got code? Make a PR. Guidelines:
 1. Fork the repo 🍴
 2. Branch off 🌿
 3. Commit your changes 📝
-4. PR to `main` ➡️
+4. PR to `experimental` ➡️ New things gather there, and every push becomes a [nightly](./downloads.md#nightly). `main` gets them once they are fit to release.
 
 Please follow [conventional commits](https://www.conventionalcommits.org/en/v1.0.0/) for commit messages.
 
 Before you smash that button, run what our tireless CI runs (inside `nix develop`, where all the magic lives):
 
 ```bash
-cargo nextest run
 treefmt
+cargo nextest run --tests
+# the two above and the rest: clippy, the screens of the app, the workflows
 nix flake check
 ```
+
+Changed how we build? CI makes nothing of its own: it builds the packages of `flake.nix`, so a new one goes into the list `release` there, and your machine builds exactly what CI does. 🧬
 
 Green across the board? Chef's kiss. 👨‍🍳
 
