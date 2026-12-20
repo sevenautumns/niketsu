@@ -219,7 +219,27 @@
               echo "  android   default, and the app for Android and the Kotlin bindings (Google's SDK)"
               echo "  web       default, and niketsu for a browser: wasm32, the page and its fonts"
               echo "  emulator  an Android on this machine, several GB"
-              echo "Enter another with: nix develop .#<name>"
+              echo "Enter another with: nix develop .#<name>. For iOS there is nothing to build yet."
+              echo "From this one, a debug build of what it is for, built and run:"
+              case "''${NIKETSU_SHELL:-default}" in
+                default)
+                  echo "  cargo run --bin niketsu                           the desktop client in its window; -- --ui ratatui in the terminal, -- --help"
+                  echo "  cargo run --bin niketsu-relay                     a relay on this machine"
+                  echo "  cargo run -p niketsu-desktop --example iced       the window without mpv, a relay or a room (also: ratatui); set XDG_CONFIG_HOME to a scratch folder first"
+                  echo "  cargo nextest run --tests                         the tests"
+                  ;;
+                android)
+                  echo "  gradle -p client/android installDebug             the app onto the Android that adb reaches; -Pabis=x86_64 for the emulator alone"
+                  echo "  nix develop .#emulator -c client/ffi/kotlin/emulator.sh --window    that emulator, in a terminal of its own, until Ctrl+C"
+                  echo "  adb logcat -s niketsu                             the app's log"
+                  echo "  gradle -p client/android :ui:jvmTest              the tests of its screens, on this machine"
+                  ;;
+                web)
+                  echo "  client/android/web/room.sh                        the page, built and served in a room on this machine, to open in your browser"
+                  echo "  client/android/web/check.sh                       the same room walked by a Firefox; WINDOW=1 shows it"
+                  echo "  gradle -p client/android :web:page                the page alone, into client/android/web/build/page"
+                  ;;
+              esac
             } >&2
           ''
           # the fonts the book's pictures are drawn in, whatever fonts the
@@ -297,6 +317,13 @@
         # an Android to run the bindings on. Several GB that no build needs, so
         # it is in no other shell
         devShells.emulator = pkgs.mkShellNoCC {
+          shellHook = ''
+            {
+              echo "niketsu: this is the dev shell emulator: an Android on this machine, which wants KVM."
+              echo "  client/ffi/kotlin/emulator.sh --window            a phone in a window, until Ctrl+C"
+              echo "  client/ffi/kotlin/emulator.sh -- <command>        boots it, runs the command, shuts it down"
+            } >&2
+          '';
           ANDROID_HOME = android.emulatorHome;
         };
         # the default shell, and what builds niketsu for a browser, the page

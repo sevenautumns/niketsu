@@ -10,6 +10,8 @@ niketsu — mpv-based video sync between peers over libp2p. Cargo workspace: the
 
 **Everything goes through Nix.** Direnv (`.envrc` → `use flake`) drops you into the dev shell automatically; if direnv isn't active, run `nix develop`. The shell provides the rust toolchain (fenix stable + latest rustfmt), mpv, treefmt, nixfmt, cargo-nextest, cargo-watch, mdbook, yt-dlp, jj, and the Windows cross-toolchain.
 
+Each shell says, as it is entered, how to build and run a debug build of what it is for (its `shellHook` in `flake.nix`): a command that is added or renamed is changed there as well.
+
 **Do not suggest `rustup`, `brew install mpv`, `apt install ...`, or any host-level installs.** If a tool is missing, the answer is to add it to the flake's `devShells.default` or to enter the shell.
 
 Common commands:
@@ -93,6 +95,7 @@ The page is the app's screens in a browser, on niketsu's own WebAssembly (`clien
 ```bash
 nix develop .#web -c gradle -p client/android :web:page   # web/build/page, to serve as it is; :web:zip packs it
 nix develop .#web -c client/android/web/check.sh          # needs firefox on the PATH; WINDOW=1 shows it
+nix develop .#web -c client/android/web/room.sh           # the page in the same room, served for your own browser, until Ctrl+C
 ```
 
 ### Which check is due after which change
