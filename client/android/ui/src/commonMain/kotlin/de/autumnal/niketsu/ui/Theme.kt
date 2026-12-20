@@ -35,7 +35,10 @@ internal object Size {
     val Touch = 44.dp
 
     /** A row of a list: the rows lie together, so a finger has room. */
-    val Row = 40.dp
+    val Row = 36.dp
+
+    /** A line to type into, which is no row of a list. */
+    val Field = 40.dp
 
     val Glyph = 20.dp
     val Mark = 12.dp

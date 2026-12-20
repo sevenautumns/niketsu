@@ -599,8 +599,9 @@ says it once it has answered, not while it looks.
 - The player's controls show a glyph, and core names them
   (`PlayerControl`) for who does not see it. The mark of the playing video is
   drawn as well: a phone's font makes a coloured picture of `▶`.
-- Rows of a list are 40 high with text of 14, less than Material's 48: they
-  lie together. A button that shows a glyph is 44.
+- Rows of a list are 36 high with text of 14, less than Material's 48: they
+  lie together. A line to type into is 40, and a button that shows a glyph
+  44.
 - In a page, Esc and the browser's Back go back where a phone's back does,
   and the browser leaving its full screen leaves the video's. The browser is
   asked for its full screen only where the user filled the screen

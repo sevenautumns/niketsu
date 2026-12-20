@@ -81,7 +81,7 @@ internal fun Pill(
         Row(
             Modifier.fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                .heightIn(min = Size.Row)
+                .heightIn(min = Size.Field)
                 .padding(horizontal = Size.L),
             Arrangement.spacedBy(Size.M),
             Alignment.CenterVertically,
