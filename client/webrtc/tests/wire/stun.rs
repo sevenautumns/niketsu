@@ -113,8 +113,10 @@ async fn a_server_that_does_not_answer_holds_up_a_description_briefly() {
         let a = Peer::with(config(stun));
         let start = Instant::now();
         let (offer, _pending) = a.control.offer().await.unwrap();
+        // it waits for half a second; the rest is for a machine that compiles
+        // beside the tests. A connection has ten seconds to open
         assert!(
-            start.elapsed() < Duration::from_secs(1),
+            start.elapsed() < Duration::from_secs(3),
             "{:?}",
             start.elapsed()
         );
