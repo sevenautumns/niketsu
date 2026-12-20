@@ -69,6 +69,10 @@ jobs:
             $GRADLE assembleRelease
             exit
           fi
+          # an app of its own, beside the release
+          if [ "$CHANNEL" = nightly ]; then
+            GRADLE+=" -Pnightly=$(git log -1 --format=%ct)"
+          fi
           export NIKETSU_KEYSTORE="$RUNNER_TEMP/niketsu.jks"
           trap 'rm -f "$NIKETSU_KEYSTORE"' EXIT
           base64 -d <<<"$KEYSTORE" > "$NIKETSU_KEYSTORE"

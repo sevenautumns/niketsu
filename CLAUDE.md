@@ -64,6 +64,7 @@ The app for Android is built with Gradle, which builds its part of Rust as well:
 nix develop .#android -c gradle -p client/android assembleDebug   # app/build/outputs/apk/debug
 nix develop .#android -c gradle -p client/android installDebug    # on the Android that adb reaches; -Pabis=x86_64 for the emulator alone
 nix develop .#android -c gradle -p client/android assembleRelease -Pabis=arm64-v8a   # what CI releases; unsigned without NIKETSU_KEYSTORE
+nix develop .#android -c gradle -p client/android assembleRelease -Pabis=arm64-v8a -Pnightly=$(git log -1 --format=%ct)   # the nightly: an app of its own (`de.autumnal.niketsu.nightly`), which installs beside the release
 nix develop .#android -c gradle -p client/android :ui:jvmTest     # its screens, on this machine; with PICTURES=folder also as pictures
 ```
 

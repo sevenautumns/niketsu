@@ -1,3 +1,6 @@
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -14,6 +17,11 @@ val kotlinOfTheBindings = rootDir.resolve("../ffi/kotlin")
 val version = Regex("""(?m)^version = "(\d+)\.(\d+)\.(\d+)"""")
     .find(rootDir.resolve("../../Cargo.toml").readText())!!
     .destructured.toList()
+
+// `-Pnightly=$(git log -1 --format=%ct)` builds the nightly of that commit: an
+// app of its own, which stands beside the release on a phone, and of two
+// nightlies the one of the later commit is the update.
+val nightly: Instant? = (findProperty("nightly") as String?)?.let { Instant.ofEpochSecond(it.toLong()) }
 
 // What a release is signed with. Without it the APK is unsigned, and no phone
 // takes it. An update has to be signed with the same key.
@@ -34,6 +42,12 @@ android {
         targetSdk = compileSdk
         versionCode = version.fold(0) { code, part -> code * 1000 + part.toInt() }
         versionName = version.joinToString(".")
+        if (nightly != null) {
+            applicationIdSuffix = ".nightly"
+            // in minutes, as it has to stay below 2 100 000 000
+            versionCode = (nightly.epochSecond / 60).toInt()
+            versionNameSuffix = DateTimeFormatter.ofPattern("'-nightly.'yyyyMMdd.HHmm").withZone(ZoneOffset.UTC).format(nightly)
+        }
         ndk { abiFilters += abis }
     }
     sourceSets["main"].apply {
@@ -75,6 +89,8 @@ for (type in listOf("debug", "release")) {
     android.sourceSets[type].apply {
         kotlin.srcDir(native.map { it.dir("kotlin") })
         jniLibs.srcDir(native.map { it.dir("jni") })
+        // the nightly's name, over the one in src/main
+        if (nightly != null) res.srcDir("src/nightly/res")
     }
     val name = type.replaceFirstChar(Char::uppercase)
     val bindings = tasks.register<Exec>("bindings$name") {
