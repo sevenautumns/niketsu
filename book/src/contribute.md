@@ -55,6 +55,7 @@ The law of the land is [`client/ui/DESIGN.md`](https://github.com/sevenautumns/n
 - A new action lands in every UI in the same change. No UI left behind.
 - Changed a screen of the terminal UI? Its snapshot will tell on you. Review it with `cargo insta review` and commit it. 📸
 - Changed a screen of the app? Its tests run on your machine: `nix develop .#android -c gradle -p client/android :ui:jvmTest`.
+- Changed what a room looks like, anywhere? This book has pictures of all three, and `nix develop .#android -c book/pictures.sh` takes them anew, on a screen nobody sees. Look at them and commit them. 🖼️
 
 ## Peer Review Paladins 👀
 

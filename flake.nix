@@ -221,6 +221,20 @@
               echo "  emulator  an Android on this machine, several GB"
               echo "Enter another with: nix develop .#<name>"
             } >&2
+          ''
+          # the fonts the book's pictures are drawn in, whatever fonts the
+          # machine has (book/pictures.sh): the TUI's, and the sans serif the
+          # window asks for first, with its bold face. Here, as the shells
+          # built on this one take over its hook and none of its variables
+          + lib.optionalString isLinux ''
+            export NIKETSU_PICTURE_FONTS=${
+              pkgs.makeFontsConf {
+                fontDirectories = [
+                  pkgs.dejavu_fonts
+                  pkgs.open-sans
+                ];
+              }
+            }
           '';
           LD_LIBRARY_PATH = lib.optionalString isLinux (lib.makeLibraryPath libraries);
           # the tests of the iced window lay it out in software, whatever
@@ -245,6 +259,12 @@
           packages = lib.optionals isLinux [
             pkgs.nftables
             pkgs.iproute2
+            # what the book's pictures of the window and the TUI are taken
+            # with, on a screen nobody sees (book/pictures.sh)
+            pkgs.xvfb-run
+            pkgs.xdotool
+            pkgs.xterm
+            pkgs.imagemagick
           ];
         };
         # the default shell, and what the Kotlin bindings are tried with and the

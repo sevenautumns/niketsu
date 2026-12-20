@@ -239,6 +239,8 @@ once whether your browser may install apps. It brings its own mpv. Rooms and
 everything in them are the same, and what this page calls the window is spread
 over the screen:
 
+<img src="./images/niketsu_app.png" alt="The app on a phone, in a room: the video, and the chat below it" style="max-height: 40rem; max-width: 100%;"/>
+
 - A touch on the video shows its controls, with full screen at the bottom
   right.
 - Below the video lies the chat, the playlist or the users. The three glyphs
@@ -282,6 +284,8 @@ the menu, the three dots at the top. **Add folder** opens the browser's
 dialog: pick the folder with the videos of the playlist. The page looks and
 works as the app on Android does, with a click for a touch; `Esc` and the
 browser's **Back** go back.
+
+<img src="./images/niketsu_page.png" alt="The page in a wide browser window, in a room: the chat beside the video, the playlist below it" style="max-width: 100%;"/>
 
 The browser keeps your name, the room, the relay and the theme, and the
 playlists of your rooms. It keeps neither the password nor the folders: pick
