@@ -22,7 +22,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       # the whole list, ARM64 too
-      channel: nightly
+      channel: release
     secrets: inherit
 
   android:

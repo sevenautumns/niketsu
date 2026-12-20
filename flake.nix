@@ -23,6 +23,7 @@
       # What CI builds, uploads and releases: the matrix of
       # .github/workflows/build.yml, which reads it with
       # `nix eval --json .#release`. A package is added here and in no workflow.
+      #   nightly the package a nightly holds in its place, if it is another
       #   file    the name it is released under; null is built and not released
       #   built   where the build leaves that file
       #   paths   what a pull request has to touch for it to be built there, by
@@ -39,6 +40,7 @@
           (
             entry:
             {
+              nightly = null;
               file = null;
               built = "result";
               except = [ ];
@@ -48,16 +50,19 @@
           [
             {
               package = "niketsu-desktop";
+              nightly = "niketsu-desktop-nightly";
               system = "x86_64-linux";
               paths = rust ++ [ "client/" ];
             }
             {
               package = "niketsu-desktop";
+              nightly = "niketsu-desktop-nightly";
               system = "aarch64-linux";
               paths = rust ++ [ "client/" ];
             }
             {
               package = "niketsu-desktop-windows";
+              nightly = "niketsu-desktop-windows-nightly";
               system = "x86_64-linux";
               file = "x86_64-niketsu-desktop-windows.zip";
               paths = rust ++ [ "client/" ];
@@ -78,6 +83,7 @@
             }
             {
               package = "niketsu-web-zip";
+              nightly = "niketsu-web-zip-nightly";
               system = "x86_64-linux";
               file = "niketsu-web.zip";
               paths = rust ++ [ "client/" ];
@@ -270,6 +276,16 @@
             tr -d '\0' < "$bold" | grep -a -c -F "$roboto_copyright" > /dev/null
             { echo "$roboto_copyright"; tail -n +2 "$emoji_licence"; } > $out/LICENSE-roboto.txt
           '';
+          zip =
+            page:
+            pkgs.runCommand "niketsu-web-${VERSION}.zip" { nativeBuildInputs = [ pkgs.zip ]; } ''
+              cp -r ${page} page
+              chmod -R u+w page
+              find page -exec touch -d @${toString self.lastModified} {} +
+              cd page
+              find . -type f | LC_ALL=C sort | TZ=UTC zip -X -q -@ page.zip
+              mv page.zip $out
+            '';
           # niketsu's own WebAssembly and its JavaScript, as rust.sh of
           # client/android/web builds them in the shell
           rust =
@@ -304,6 +320,9 @@
                 }
               );
         };
+        # read by client/core/src/config.rs as it is compiled. The build of the
+        # dependencies stays the same one
+        asNightly = package: package.overrideAttrs { NIKETSU_NIGHTLY = "1"; };
         # what Gradle builds in a package or a check, without the network: the
         # page, and the tests of the app's screens
         gradleBuild = {
@@ -438,16 +457,14 @@
           # the same folder as the one file that is released, to unpack and
           # serve. Its files are of the commit's time: a web server tells a
           # browser by time and size whether a file is a new one
-          niketsu-web-zip =
-            pkgs.runCommand "niketsu-web-${VERSION}.zip" { nativeBuildInputs = [ pkgs.zip ]; }
-              ''
-                cp -r ${packages.niketsu-web} page
-                chmod -R u+w page
-                find page -exec touch -d @${toString self.lastModified} {} +
-                cd page
-                find . -type f | LC_ALL=C sort | TZ=UTC zip -X -q -@ page.zip
-                mv page.zip $out
-              '';
+          niketsu-web-zip = web.zip packages.niketsu-web;
+          # what a nightly holds: the same, but for the relay it starts with
+          niketsu-desktop-nightly = asNightly packages.niketsu-desktop;
+          niketsu-desktop-windows-nightly = asNightly packages.niketsu-desktop-windows;
+          niketsu-web-nightly = packages.niketsu-web.overrideAttrs {
+            NIKETSU_WEB_RUST = asNightly web.rust;
+          };
+          niketsu-web-zip-nightly = web.zip packages.niketsu-web-nightly;
         };
         devShells.default = pkgs.mkShell {
           inputsFrom = [ packages.niketsu-desktop ];
@@ -595,13 +612,15 @@
           # that builds. A line that is all comment may name one
           workflows =
             let
-              unknown = lib.filter (entry: entry.system == system && !(packages ? ${entry.package})) release;
+              named = lib.concatMap (
+                entry: [ entry.package ] ++ lib.optional (entry.nightly != null) entry.nightly
+              ) (lib.filter (entry: entry.system == system) release);
+              unknown = lib.filter (name: !(packages ? ${name})) named;
               files = lib.filter (file: file != null) (map (entry: entry.file) release);
             in
-            assert lib.assertMsg (unknown == [ ])
-              "release in flake.nix names no package: ${
-                lib.concatMapStringsSep ", " (entry: entry.package) unknown
-              }";
+            assert lib.assertMsg (
+              unknown == [ ]
+            ) "release in flake.nix names no package: ${lib.concatStringsSep ", " unknown}";
             assert lib.assertMsg (lib.allUnique files) "release in flake.nix has two files of one name";
             pkgs.runCommand "niketsu-workflows"
               {

@@ -119,7 +119,7 @@ impl TextField {
             TextField::Username => "Your name in the room",
             TextField::Room => "Room name",
             TextField::Password => "Room password, if it has one",
-            TextField::Relay => "Address, like autumnal.de",
+            TextField::Relay => "Address, like relay.niketsu.de",
             TextField::Port => "Number, like 7766",
             TextField::Message => "Message to the room",
             TextField::LibraryFolder => "Folder with videos",

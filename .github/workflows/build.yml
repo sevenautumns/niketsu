@@ -8,8 +8,8 @@ on:
     inputs:
       channel:
         description: >-
-          What is built: `nightly` and `release` the whole list, `check` what
-          an x86_64 runner builds of it
+          What is built: `release` the whole list, `nightly` the same as a
+          nightly holds it, `check` what an x86_64 runner builds of it
         type: string
         default: check
 
@@ -55,6 +55,7 @@ jobs:
               | select($touched == null or any($touched[];
                   . == ".github/workflows/build.yml"
                   or (under($entry.paths) and (under($entry.except) | not))))
+              | if $channel == "nightly" then .package = (.nightly // .package) else . end
               | {package, system, file, built}
             )' "$RUNNER_TEMP/release.json")
           echo "$packages" | jq .

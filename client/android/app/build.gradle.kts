@@ -95,6 +95,8 @@ for (type in listOf("debug", "release")) {
     val name = type.replaceFirstChar(Char::uppercase)
     val bindings = tasks.register<Exec>("bindings$name") {
         commandLine(listOf("bash", "$rootDir/native.sh", type, native.get().asFile.path) + abis)
+        // the nightly's relay (client/core/src/config.rs)
+        if (nightly != null) environment("NIKETSU_NIGHTLY", "1")
     }
     tasks.matching { it.name == "pre${name}Build" }.configureEach { dependsOn(bindings) }
 }

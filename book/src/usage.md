@@ -161,7 +161,7 @@ configuration in elsewhere.
 | Username | `username` | The name the room knows you by. If it is taken, the room gives you another for as long as you stay. |
 | Room | `room` | The room you join. |
 | Password | `password` | The password of that room. It is kept in your system's keyring (the Secret Service on Linux, the Keychain on macOS, the Credential Manager on Windows) and in `config.toml` only where there is none, as plain text. A password already in the file moves to the keyring the next time niketsu starts. |
-| Relay | `relay` | The address of the relay that rooms are found through. `autumnal.de` unless you change it. |
+| Relay | `relay` | The address of the relay that rooms are found through. `relay.niketsu.de` unless you change it; a nightly starts with `relay.nightly.niketsu.de`. |
 | Port | `port` | The port of the relay. `7766` unless you change it. |
 | Join on start | `auto_connect` | Join the last room when niketsu starts. |
 | Keep sharing | `auto_share` | Go on sharing with each new playing video that is in your library. |
@@ -312,8 +312,9 @@ What niketsu could not do, it says in the chat. For more detail start it with
 
 ## Run your own relay
 
-Users find each other through a relay. niketsu uses the one at `autumnal.de`
-unless you set another. To run your own, [build](./building.md) or
+Users find each other through a relay. niketsu uses the one at
+`relay.niketsu.de` unless you set another, and a nightly the one at
+`relay.nightly.niketsu.de`: users who want to meet set the same. To run your own, [build](./building.md) or
 [download](./downloads.md) `niketsu-relay` and start it:
 
 ```bash
@@ -386,7 +387,7 @@ each file, and the files are a few megabytes smaller compressed:
 ```
 
 The page is then at `https://relay.example.org/web/`. It joins rooms through
-`autumnal.de` until a user sets **Relay** and **Port** in its settings, here
+`relay.niketsu.de` until a user sets **Relay** and **Port** in its settings, here
 to `relay.example.org` and `443`.
 
 Every browser comes in from nginx's own address. The relay limits what each

@@ -115,7 +115,7 @@ CI builds through the flake: a workflow chooses, signs, uploads and publishes, a
 
 ### The nightly
 
-A push to the branch `experimental` makes the nightly (`.github/workflows/nightly.yaml`), once the checks and the builds have passed: the release `nightly` is replaced whole, and its text names the commit and what changed since the last. Started by hand it makes the nightly of the branch it is started on. `main` is checked and built, and publishes nothing (`branch.yaml`).
+A push to the branch `experimental` makes the nightly (`.github/workflows/nightly.yaml`), once the checks and the builds have passed: the release `nightly` is replaced whole, and its text names the commit and what changed since the last. Started by hand it makes the nightly of the branch it is started on. `main` is checked and built, and publishes nothing (`branch.yaml`). A nightly starts with a relay of its own: what is built with `NIKETSU_NIGHTLY` set (the packages `…-nightly` of the flake, which the list `release` names beside the released ones, and the app with `-Pnightly`) takes `relay.nightly.niketsu.de` (`client/core/src/config.rs`).
 
 ### A release
 
@@ -228,4 +228,4 @@ To look at the TUI without mpv or a relay: `cargo run -p niketsu-desktop --no-de
 
 ## Runtime config
 
-`Files::load_config()` (`client/core/src/storage.rs`) reads `~/.config/niketsu/config.toml` (or platform equivalent). Fields: `username`, `media_dirs`, `relay`, `port`, `room`, `password`, `auto_connect`, `auto_share`. Default relay is `autumnal.de:7766`. `--auto-connect` on the command line holds for the run (`Config::join_this_run`, never written); ask `Config::joins_on_start()` whether niketsu joins as it starts.
+`Files::load_config()` (`client/core/src/storage.rs`) reads `~/.config/niketsu/config.toml` (or platform equivalent). Fields: `username`, `media_dirs`, `relay`, `port`, `room`, `password`, `auto_connect`, `auto_share`. Default relay is `relay.niketsu.de:7766` (443 in a page); a build with `NIKETSU_NIGHTLY` set takes `relay.nightly.niketsu.de`. `--auto-connect` on the command line holds for the run (`Config::join_this_run`, never written); ask `Config::joins_on_start()` whether niketsu joins as it starts.

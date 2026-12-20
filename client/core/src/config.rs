@@ -65,8 +65,16 @@ fn get_username() -> ArcStr {
         .into()
 }
 
+/// The nightly has a relay of its own, so that a relay it needs changed is
+/// not the one everybody else uses. Set as it is built (`flake.nix`, and the
+/// app's `build.gradle.kts`).
+const BOOTSTRAP_RELAY: &str = match option_env!("NIKETSU_NIGHTLY") {
+    Some(_) => "relay.nightly.niketsu.de",
+    None => "relay.niketsu.de",
+};
+
 fn bootstrap_relay() -> String {
-    "autumnal.de".to_string()
+    BOOTSTRAP_RELAY.to_string()
 }
 
 /// A page reaches the relay over `wss`, through the server's TLS on 443.

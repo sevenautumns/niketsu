@@ -103,7 +103,7 @@ internal val words = Words(
     playlistSearch = Field("Search playlist", "Part of a name"),
     savedSearch = Field("Saved playlists", "Part of a room name or a date"),
     helpFilter = Field("Filter", "Part of a name or a key"),
-    relay = Field("Relay", "Address, like autumnal.de"),
+    relay = Field("Relay", "Address, like relay.niketsu.de"),
     port = Field("Port", "Number, like 7766"),
     playingMark = "▶",
     videoCount = { if (it == 1) "1 video" else "$it videos" },
