@@ -225,7 +225,9 @@ impl Role for ClientRole {
             StreamEvent::Received(_, NiketsuMessage::RoomState(msg)) => self.session.forward(msg),
             StreamEvent::Received(_, NiketsuMessage::Line(msg)) => self.session.forward(msg),
             StreamEvent::Received(_, NiketsuMessage::Punched { punched }) => {
-                self.session.introduced(*punched)
+                if let Some(unmet) = self.session.introduced(*punched) {
+                    self.session.fs_unmet(unmet);
+                }
             }
             StreamEvent::Received(_, other) => debug!(?other, "Not for the host to send"),
             StreamEvent::Ended(_) => {

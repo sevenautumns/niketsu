@@ -302,7 +302,12 @@ pub(crate) trait Role: Send {
                     debug!(?msg, "Handling what the relay said on the line");
                     self.on_line(msg);
                 }
-                LoopEvent::Punch(punched) => self.session().punched(punched),
+                LoopEvent::Punch(punched) => {
+                    let session = self.session();
+                    if let Some(unmet) = session.punched(punched) {
+                        session.fs_unmet(unmet);
+                    }
+                }
             }
         }
     }

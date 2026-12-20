@@ -189,7 +189,9 @@ impl Session {
         }
     }
 
-    pub(super) fn punched(&mut self, punched: Punched) {
+    /// What came of a punch in time. Gives the member that was asked to be
+    /// met and is not, for whoever waits for it.
+    pub(super) fn punched(&mut self, punched: Punched) -> Option<PeerId> {
         match punched {
             Punched::Ready(peer, via) => {
                 let local = self.local_addrs();
@@ -198,10 +200,11 @@ impl Session {
             Punched::Again(peer) => self.dial_punched(peer),
             Punched::TooLate(peer) if !self.links.is_linked(&peer) => {
                 self.punches.linked(&peer);
-                self.fs_unmet(peer);
+                return Some(peer);
             }
             Punched::TooLate(_) => {}
         }
+        None
     }
 
     /// Asks the host of the room to introduce this member to `peer`, a
@@ -214,8 +217,9 @@ impl Session {
             .after(DIRECT_CONNECT_TIMEOUT, Punched::TooLate(peer));
     }
 
-    /// What the host of the room says of meeting another member.
-    pub(super) fn introduced(&mut self, msg: FromIntroducer) {
+    /// What the host of the room says of meeting another member. Gives the
+    /// member it knows no way to, for whoever waits for it.
+    pub(super) fn introduced(&mut self, msg: FromIntroducer) -> Option<PeerId> {
         match msg {
             FromIntroducer::Open(other) => self.punch_open(other, Via::Host),
             FromIntroducer::Dial { other, local } => self.punch_dial(other, local),
@@ -225,9 +229,10 @@ impl Session {
             FromIntroducer::NoWay(peer) | FromIntroducer::Outdated(peer) => {
                 info!(%peer, "The host knows no way to a member");
                 self.punches.linked(&peer);
-                self.fs_unmet(peer);
+                return Some(peer);
             }
         }
+        None
     }
 
     /// Tells each member what the host, as who introduces them, tells it.
