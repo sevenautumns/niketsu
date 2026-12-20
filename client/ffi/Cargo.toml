@@ -1,0 +1,63 @@
+[package]
+name = "niketsu-ffi"
+version.workspace = true
+edition = "2024"
+authors = ["Sven Friedrich <sven@autumnal.de>"]
+license = "GPL-3.0-or-later"
+description = "niketsu for Kotlin and Swift, and for a page in a browser"
+
+[lib]
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# writes the Kotlin or Swift for the built library
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+niketsu = { path = "../niketsu", default-features = false }
+anyhow.workspace = true
+async-trait.workspace = true
+# the time now, which a browser has only through its own clock
+n0-future.workspace = true
+serde.workspace = true
+serde_json = "1"
+thiserror = "2.0"
+tokio.workspace = true
+tracing.workspace = true
+
+# Kotlin and Swift: UniFFI's face, with mpv and the user's files
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+niketsu.path = "../niketsu"
+niketsu-mpv.path = "../player/mpv"
+tokio = { workspace = true, features = ["full"] }
+uniffi = "0.33"
+
+# a page: wasm-bindgen's face, with the page's <video> and localStorage
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook = "0.1"
+js-sys = "0.3"
+send_wrapper = "0.6"
+tracing-subscriber.workspace = true
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "console",
+  "Element",
+  "EventTarget",
+  "HtmlMediaElement",
+  "HtmlVideoElement",
+  "Storage",
+  "Url",
+  "Window",
+] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# the versions that hickory, under libp2p's DNS, reads the context with
+jni = "0.22"
+ndk-context = "0.1"
+tracing-subscriber.workspace = true

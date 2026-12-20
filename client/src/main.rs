@@ -1,71 +1,62 @@
-use std::path::PathBuf;
+#![warn(clippy::unwrap_used)]
+#![warn(clippy::too_many_lines)]
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use niketsu::cli::Args;
-use niketsu_communicator::P2PCommunicator;
-use niketsu_core::builder::CoreBuilder;
-use niketsu_core::chunk::ChunkRoute;
-use niketsu_core::config::Config;
-use niketsu_core::file_database::FileDatabase;
-use niketsu_core::logging::setup_logger;
-use niketsu_core::playlist::file::PlaylistBrowser;
-use niketsu_core::ui::UserInterfaceTrait;
-use niketsu_core::video_provider::VideoProvider;
+use cli::{Args, UI};
+use directories::ProjectDirs;
+use keyring::Keyring;
+use logging::setup_logger;
+use niketsu::Niketsu;
+use niketsu::file_database::FileDatabase;
+use niketsu::storage::Files;
 use niketsu_mpv::Mpv;
+
+mod cli;
+mod keyring;
+mod logging;
 
 #[cfg(all(not(feature = "ratatui"), not(feature = "iced")))]
 compile_error!(r#"any ui feature is required ["ratatui", "iced"]"#);
 
 async fn run_app(args: Args) -> Result<()> {
-    let chat_logger = setup_logger(args.log_level_terminal.into(), args.log_level_chat.into())?;
-    let mut config: Config = Config::load_or_default();
+    let folders = ProjectDirs::from("de", "autumnal", "niketsu")
+        .context("the folders of the user are not known")?;
+    let chat_logger = setup_logger(
+        folders.cache_dir(),
+        args.log_level_terminal.into(),
+        args.log_level_chat.into(),
+    )?;
+    let passwords = Box::new(Keyring::connect());
+    let storage = Files::new(folders.config_dir(), folders.data_dir(), passwords);
+    let mut config = storage.load_config();
 
     // for this run only: the setting in the file stays what it is
     config.join_this_run = args.auto_connect;
 
-    let view: Box<dyn UserInterfaceTrait>;
-    let ui_fn;
-    match args.ui {
-        #[cfg(feature = "iced")]
-        niketsu::cli::UI::Iced => {
-            let iced = niketsu_iced::IcedUI::create(config.clone());
-            view = Box::new(iced.0);
-            ui_fn = iced.1;
-        }
-        #[cfg(feature = "ratatui")]
-        niketsu::cli::UI::Ratatui => {
-            let ratatui = niketsu_ratatui::RatatuiUI::create(config.clone());
-            view = Box::new(ratatui.0);
-            ui_fn = ratatui.1;
-        }
-    }
-
-    let fetch = ChunkRoute::default();
-    let provide = ChunkRoute::default();
-    let player = Mpv::new(fetch.clone()).context("mpv could not be started")?;
-    let communicator = P2PCommunicator::new(fetch, provide.clone());
-    let video_provider = VideoProvider::new(provide);
     let mut file_database = FileDatabase::default();
     if !args.skip_database_refresh {
-        file_database = FileDatabase::new(config.media_dirs.iter().map(PathBuf::from).collect());
+        file_database = FileDatabase::new(&config.media_dirs);
     }
 
-    let core = CoreBuilder::builder()
-        .ui(view)
-        .player(Box::new(player))
-        .communicator(Box::new(communicator))
+    let (ui, run) = Niketsu::builder()
+        .player(Box::new(|fetch| {
+            let mpv = Mpv::new(fetch).context("mpv could not be started")?;
+            Ok(Box::new(mpv))
+        }))
         .file_database(Box::new(file_database))
-        .video_provider(Box::new(video_provider))
-        .chat_logger(chat_logger)
+        .chat_logger(Some(chat_logger))
         .config(config)
-        .saved_playlist(PlaylistBrowser::latest_for_room)
-        .save_playlist(PlaylistBrowser::save)
-        .save_config(Config::save)
-        .build();
+        .storage(Box::new(storage))
+        .build()?;
 
-    tokio::task::spawn(async move { core.run().await });
-    ui_fn.await
+    tokio::task::spawn(run);
+    match args.ui {
+        #[cfg(feature = "iced")]
+        UI::Iced => niketsu_iced::IcedUI::start(ui).await,
+        #[cfg(feature = "ratatui")]
+        UI::Ratatui => niketsu_ratatui::RatatuiUI::start(ui).await,
+    }
 }
 
 fn main() -> Result<()> {
@@ -77,7 +68,7 @@ fn main() -> Result<()> {
     // avoid this by exiting the process immediately after iced closes, mirroring the
     // ratatui path below.
     #[cfg(feature = "iced")]
-    if matches!(args.ui, niketsu::cli::UI::Iced) {
+    if matches!(args.ui, UI::Iced) {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()?;

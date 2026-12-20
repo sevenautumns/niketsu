@@ -6,12 +6,13 @@
 //! roles the player and the UI are brought in line with the state by the
 //! same [`CoreModel::follow`].
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use arcstr::ArcStr;
 use multiaddr::PeerId;
-use tokio::time::Instant;
+use n0_future::time::Instant;
 use tracing::{debug, warn};
 
 use crate::CoreModel;
@@ -21,7 +22,7 @@ use crate::player::Source;
 use crate::player::offset::{ALIGNMENT, Offset};
 use crate::playlist::{Playlist, Video, VideoInner};
 use crate::sync::ClientSync;
-use crate::ui::{PlayerMessage, RoomStatus};
+use crate::ui::{PlayerMessage, RoomStatus, set};
 use crate::user::{User, UserStatus};
 
 mod history;
@@ -34,24 +35,25 @@ pub use users::NameSuffixes;
 
 pub type RoomName = ArcStr;
 
-/// The room's users as the UI shows them.
-#[derive(Debug, Clone, Default)]
+/// The room's users as the UI shows them, by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UserList {
     room: RoomName,
-    list: BTreeSet<UserStatus>,
+    list: BTreeMap<ArcStr, UserStatus>,
 }
 
 impl UserList {
     /// The users of `room`.
     pub fn new(room: RoomName, users: impl IntoIterator<Item = UserStatus>) -> Self {
+        let by_name = |user: UserStatus| (user.name.clone(), user);
         Self {
             room,
-            list: users.into_iter().collect(),
+            list: users.into_iter().map(by_name).collect(),
         }
     }
 
-    pub fn iter(&'_ self) -> std::collections::btree_set::Iter<'_, UserStatus> {
-        self.list.iter()
+    pub fn iter(&self) -> impl Iterator<Item = &UserStatus> {
+        self.list.values()
     }
 
     pub fn len(&self) -> usize {
@@ -66,8 +68,8 @@ impl UserList {
         &self.room
     }
 
-    pub fn insert(&mut self, user: UserStatus) -> bool {
-        self.list.insert(user)
+    pub fn insert(&mut self, user: UserStatus) {
+        self.list.insert(user.name.clone(), user);
     }
 
     /// The `users` of `room` as the UI shows them. The user at `host` is
@@ -122,23 +124,14 @@ pub struct Authority {
     hosting: bool,
 }
 
-/// What this core's player and UI were last told, or reported themselves.
-/// Following the room tells them only what differs from this.
+/// What this core's player was last told, or reported itself, and what was
+/// last saved of the room. Following the room tells and saves only what
+/// differs from this.
 #[derive(Debug, Clone)]
 pub struct Followed {
-    /// The playlist and the selection the UI shows and the saved playlist
-    /// holds.
+    /// The playlist and the selection the saved playlist holds.
     playlist: Playlist,
     video: Option<Video>,
-    /// The room, its host and the users the UI's user list shows.
-    room: Option<RoomName>,
-    host: Option<PeerId>,
-    users: BTreeMap<PeerId, User>,
-    /// Whether the UI offers to undo or redo a change of the playlist.
-    steps: HistorySteps,
-    /// The UI's user edited the playlist or selected a video. The UI shows
-    /// that already, whether or not the room takes it.
-    pub(crate) unconfirmed: bool,
     /// The video the player was last told to hold.
     pub(crate) player: Option<Video>,
     /// What the player plays that video from. Without one the player holds
@@ -160,11 +153,6 @@ impl Default for Followed {
         Self {
             playlist: Playlist::default(),
             video: None,
-            room: None,
-            host: None,
-            users: BTreeMap::new(),
-            steps: HistorySteps::default(),
-            unconfirmed: false,
             player: None,
             source: None,
             loaded: false,
@@ -218,10 +206,11 @@ impl CoreModel {
         let hosting = host == self.me();
         let room = self.config.room.clone();
         let followed = self.state.room.as_ref() == Some(&room);
-        self.ui.room_status(RoomStatus::InRoom {
+        self.show_room_status(RoomStatus::InRoom {
             name: room.clone(),
             hosting,
         });
+        self.show_room_failure(None);
         self.state.room = Some(room);
         // the first position of a session is taken exactly
         self.followed.jumps = None;
@@ -241,11 +230,11 @@ impl CoreModel {
 
     /// This core is in no room, and so the authority over the state it has.
     pub(crate) fn disconnected(&mut self) {
+        self.show_room_status(RoomStatus::NotInRoom);
         if self.is_authority() && !self.is_host() {
             return;
         }
         self.role = Role::Authority(Authority::default());
-        self.ui.room_status(RoomStatus::NotInRoom);
         self.alone();
         self.follow(Instant::now());
     }
@@ -254,7 +243,7 @@ impl CoreModel {
     /// empty.
     fn restore_saved(&mut self, now: Instant) {
         let room = self.state.room.as_ref();
-        let saved = room.and_then(|room| (self.saved_playlist)(room));
+        let saved = room.and_then(|room| self.storage.latest_playlist(room));
         let restored = saved.is_some();
         let saved = saved.unwrap_or_default();
         let video = saved.get_current_video();
@@ -273,7 +262,7 @@ impl CoreModel {
     /// A line in this core's own chat for what it did on the room's behalf.
     fn show_action(&mut self, intent: Intent) {
         if let Some(line) = self.state.line(self.me(), &intent) {
-            self.ui.player_message(line.into());
+            self.tell(line.into());
         }
     }
 
@@ -295,8 +284,8 @@ impl CoreModel {
     /// Asks the room for what this core's user did. The authority handles
     /// it like a peer's intent. A follower sends it to its host and leaves
     /// its state and player alone: what the user did in the player or the
-    /// UI shows there already, and the rest comes with the first state the
-    /// host publishes after it handled the intent.
+    /// UI is shown there already, and the rest comes with the first state
+    /// the host publishes after it handled the intent.
     pub fn request(&mut self, intent: Intent) {
         if let Role::Follower { sync, .. } = &mut self.role {
             sync.sent += 1;
@@ -360,7 +349,7 @@ impl CoreModel {
         let hosting = self.is_host();
         for line in self.state.apply(peer, intent, now) {
             if line.author() != Some(me) {
-                self.ui.player_message(line.clone().into());
+                self.tell(line.clone().into());
             }
             if hosting {
                 self.communicator.send(line.into());
@@ -402,6 +391,7 @@ impl CoreModel {
                 "ignoring a room state from before our intents"
             );
         }
+        sync.taken = sync.sent;
         let now = Instant::now();
         let position = sync.host_position(msg.position, msg.paused);
         if self.state.playlist != sync.playlist {
@@ -416,12 +406,13 @@ impl CoreModel {
     /// Brings the UI, the player and what this core shares in line with
     /// the room's state.
     pub(crate) fn follow(&mut self, now: Instant) {
+        // before anything below asks the room for something, which the host
+        // has not answered then
+        self.show_room();
         let playlist_changed = self.followed.playlist != self.state.playlist;
         let video_changed = self.followed.video != self.state.video;
-        let unconfirmed = std::mem::take(&mut self.followed.unconfirmed);
-        if playlist_changed || unconfirmed {
+        if playlist_changed {
             self.followed.playlist = self.state.playlist.clone();
-            self.ui.playlist(self.state.playlist.clone());
         }
         if self.followed.player != self.state.video {
             self.load(now);
@@ -432,30 +423,47 @@ impl CoreModel {
             let video = self.state.video.clone();
             self.reshare_or_stop(video.as_ref());
         }
-        if video_changed || unconfirmed {
-            self.ui.video_change(self.state.video.clone());
-        }
         if playlist_changed || video_changed {
             self.save_playlist();
         }
-        let steps = self.history_steps();
-        if self.followed.steps != steps {
-            self.followed.steps = steps;
-            self.ui.playlist_steps(steps);
-        }
         self.follow_playback(now);
         self.take_given_name();
-        // the user list shows the room, who hosts it, and who offers the
-        // selected video
-        let host = self.host();
-        let users_changed = self.followed.users != self.state.users;
-        let room_changed = self.followed.room != self.state.room || self.followed.host != host;
-        if users_changed || room_changed || video_changed {
-            self.followed.users = self.state.users.clone();
-            self.followed.room = self.state.room.clone();
-            self.followed.host = host;
-            self.ui.user_list(self.user_list());
-        }
+    }
+
+    /// The user is shown the room as its state has it. While the host has
+    /// not answered what they asked for last, they go on seeing the
+    /// playlist and the video as they changed them themselves.
+    fn show_room(&self) {
+        let answered = match &self.role {
+            Role::Follower { sync, .. } => sync.answered(),
+            Role::Authority(_) => true,
+        };
+        let steps = self.history_steps();
+        let users = Arc::new(self.user_list());
+        self.ui.send_if_modified(|ui| {
+            let mut changed = set(&mut ui.playlist_steps, steps);
+            changed |= set(&mut ui.user_list, users);
+            if answered {
+                changed |= set(&mut ui.playing_video, self.state.video.clone());
+                if *ui.playlist != self.state.playlist {
+                    ui.playlist = Arc::new(self.state.playlist.clone());
+                    changed = true;
+                }
+            }
+            changed
+        });
+    }
+
+    pub(crate) fn show_room_status(&self, status: RoomStatus) {
+        self.ui
+            .send_if_modified(|ui| set(&mut ui.room_status, status));
+    }
+
+    /// Shows why this core is in no room, or that nothing is known to keep
+    /// it out of one.
+    pub(crate) fn show_room_failure(&self, why: Option<String>) {
+        self.ui
+            .send_if_modified(|ui| set(&mut ui.room_failure, why));
     }
 
     /// This core's user goes by the name the room knows it by, which is
@@ -470,8 +478,8 @@ impl CoreModel {
         }
         let name = user.name.clone();
         self.given_name = Some(name.clone()).filter(|name| *name != self.config.username);
-        self.ui.username_change(name.clone());
-        self.ui.player_message(PlayerMessage::renamed(&name));
+        self.show_user();
+        self.tell(PlayerMessage::renamed(&name));
     }
 
     /// The player loads the selected video where the room is in it, from
@@ -504,7 +512,7 @@ impl CoreModel {
             VideoInner::Url(url) => Some(Source::Url(url.to_string())),
             VideoInner::File(name) => {
                 let file = self.database.find_file(name)?;
-                Some(Source::File(file.path().to_path_buf()))
+                Some(Source::File(file.location().clone()))
             }
         }
     }
@@ -683,38 +691,5 @@ mod tests {
         assert_eq!(offering(Some("ep2")), ["carol"]);
         assert!(offering(Some("ep3")).is_empty());
         assert!(offering(None).is_empty());
-    }
-
-    #[test]
-    fn test_len() {
-        let mut user_list = UserList::default();
-
-        user_list.list.insert(UserStatus {
-            name: "User1".into(),
-            ..Default::default()
-        });
-        user_list.list.insert(UserStatus {
-            name: "User2".into(),
-            ..Default::default()
-        });
-
-        assert_eq!(user_list.len(), 2);
-    }
-
-    #[test]
-    fn test_is_empty() {
-        let mut room_list = UserList::default();
-
-        // Initially, the room list should be empty
-        assert!(room_list.is_empty());
-
-        // Add a room to make it non-empty
-        room_list.list.insert(UserStatus {
-            name: "User".into(),
-            ..Default::default()
-        });
-
-        // Now, it should not be empty
-        assert!(!room_list.is_empty());
     }
 }

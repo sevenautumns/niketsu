@@ -1,21 +1,29 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::time::Instant;
 
 use anyhow::Result;
 use futures::StreamExt;
 use libp2p::core::Multiaddr;
 use libp2p::core::multiaddr::Protocol;
+use libp2p::core::upgrade::Version;
 use libp2p::identity::Keypair;
-use libp2p::request_response::{self, ProtocolSupport};
+use libp2p::request_response::{self, ProtocolSupport, ResponseChannel};
 use libp2p::swarm::{NetworkBehaviour, SwarmEvent};
-use libp2p::{PeerId, StreamProtocol, Swarm, identify, noise, ping, relay, tcp, yamux};
+use libp2p::{
+    PeerId, StreamProtocol, Swarm, Transport, identify, noise, ping, tcp, websocket, yamux,
+};
+use niketsu_protocol::introducer::{Introducer, Refused};
+use niketsu_protocol::punch::{LINE_PROTOCOL, Told};
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus};
 use subtle::ConstantTimeEq;
-use tracing::debug;
+use tracing::{debug, warn};
 
+use crate::config::Config;
+use crate::line::{Heard, Lines};
+use crate::stun;
 use crate::timing::{
-    CIRCUIT_DURATION, IDLE_CONNECTION_TIMEOUT, PING_INTERVAL, PING_TIMEOUT, QUIC_HANDSHAKE_TIMEOUT,
-    QUIC_IDLE_TIMEOUT,
+    IDLE_CONNECTION_TIMEOUT, PING_INTERVAL, PING_TIMEOUT, QUIC_HANDSHAKE_TIMEOUT, QUIC_IDLE_TIMEOUT,
 };
 
 /// The code `NetworkBehaviour` derives has calls that are never reached, which
@@ -27,10 +35,11 @@ mod derived {
 
     #[derive(NetworkBehaviour)]
     pub(super) struct Behaviour {
-        pub(super) relay: relay::Behaviour,
         pub(super) ping: ping::Behaviour,
         pub(super) identify: identify::Behaviour,
         pub(super) auth: request_response::cbor::Behaviour<AuthRequest, AuthResponse>,
+        /// The peers' lines, see [`Lines`].
+        pub(super) lines: libp2p_stream::Behaviour,
     }
 }
 use derived::{Behaviour, BehaviourEvent};
@@ -47,17 +56,11 @@ impl PasswordDigest {
     }
 }
 
-fn granted(host: Option<PeerId>) -> AuthResponse {
-    AuthResponse {
-        status: AuthStatus::Ok,
-        peer_id: host,
-    }
-}
-
 fn denied() -> AuthResponse {
     AuthResponse {
         status: AuthStatus::Err,
         peer_id: None,
+        stun_port: None,
     }
 }
 
@@ -74,9 +77,21 @@ struct Room {
 struct Rooms {
     rooms: HashMap<RoomName, Room>,
     hosts: HashMap<PeerId, RoomName>,
+    /// The room each guest was let into last, whose host it may meet.
+    guests: HashMap<PeerId, RoomName>,
+    /// Where STUN is answered, which only who is let in is told.
+    stun_port: Option<u16>,
 }
 
 impl Rooms {
+    fn granted(&self, host: Option<PeerId>) -> AuthResponse {
+        AuthResponse {
+            status: AuthStatus::Ok,
+            peer_id: host,
+            stun_port: self.stun_port,
+        }
+    }
+
     /// Answers `peer` asking for a room: it joins the room with its
     /// password and learns who hosts it, or opens it when nobody does.
     fn answer(&mut self, peer: PeerId, request: AuthRequest) -> AuthResponse {
@@ -84,8 +99,9 @@ impl Rooms {
 
         let Some(open) = self.get(&room) else {
             debug!(%peer, %room, "Opened room");
+            self.guests.remove(&peer);
             self.open(room, peer, PasswordDigest(password));
-            return granted(None);
+            return self.granted(None);
         };
         if !open.password.matches(&password) {
             debug!(%peer, %room, "Refused to join room: wrong password");
@@ -93,7 +109,23 @@ impl Rooms {
         }
         debug!(%peer, %room, host = %open.host, "Joined room");
         // A host asking for its own room is told of no other host.
-        granted(Some(open.host).filter(|host| *host != peer))
+        let host = Some(open.host).filter(|host| *host != peer);
+        if host.is_some() {
+            self.guests.insert(peer, room);
+        }
+        self.granted(host)
+    }
+
+    /// The host of the room `guest` was let into, whom it may meet.
+    fn host_for(&self, guest: &PeerId) -> Option<PeerId> {
+        let room = self.guests.get(guest)?;
+        self.rooms.get(room).map(|room| room.host)
+    }
+
+    /// `peer` is gone: its room closes, and it is nobody's guest.
+    fn left(&mut self, peer: &PeerId) {
+        self.close_hosted_by(*peer);
+        self.guests.remove(peer);
     }
 
     fn get(&self, name: &str) -> Option<&Room> {
@@ -113,14 +145,31 @@ impl Rooms {
     }
 }
 
+/// What the relay's loop handles next.
+#[allow(clippy::large_enum_variant)]
+enum Next {
+    Swarm(SwarmEvent<BehaviourEvent>),
+    Heard(Heard),
+}
+
 pub struct Relay {
     swarm: Swarm<Behaviour>,
     rooms: Rooms,
+    lines: Lines,
+    /// What the relay knows to introduce a guest to its host.
+    introducer: Introducer,
+    /// What the introductions count time from.
+    started: Instant,
+    stun: Option<stun::Server>,
 }
 
 impl Relay {
-    /// A relay that listens on `port` on every interface, over TCP and QUIC.
-    pub fn new(keypair: Keypair, port: u16) -> Result<Self> {
+    /// A relay that listens on the ports of `config` on every interface:
+    /// TCP and QUIC on its port, STUN and WebSockets on their own. Without
+    /// either, as their port may be taken, it runs on, and tells no peer of
+    /// STUN.
+    pub fn new(keypair: Keypair, config: &Config) -> Result<Self> {
+        let port = config.port;
         let mut quic_config = libp2p::quic::Config::new(&keypair.clone());
         quic_config.handshake_timeout = QUIC_HANDSHAKE_TIMEOUT;
         quic_config.max_idle_timeout = QUIC_IDLE_TIMEOUT.as_millis() as u32;
@@ -133,44 +182,27 @@ impl Relay {
                 yamux::Config::default,
             )?
             .with_quic_config(|_| quic_config)
-            .with_behaviour(|key| {
-                let mut relay = relay::Behaviour::new(
-                    key.public().to_peer_id(),
-                    // Circuits through the public relay are only a hole-punch
-                    // rendezvous: the client keeps all niketsu protocols off
-                    // relayed connections (see DirectOnly in the communicator), so
-                    // nothing but identify/DCUtR/ping ever flows here, for no
-                    // longer than a client waits for its punch (see
-                    // CIRCUIT_DURATION). The byte cap guards against peers
-                    // that don't play by DirectOnly's rules.
-                    relay::Config {
-                        max_circuits: 128,
-                        max_circuits_per_peer: 4,
-                        max_circuit_duration: CIRCUIT_DURATION,
-                        max_circuit_bytes: 128 * 1024,
-                        ..Default::default()
-                    },
-                );
-                // A relay serves from the start. On its own it would only once
-                // it knows an external address, which it first learns from a
-                // peer that may already be asking for a reservation.
-                relay.set_status(Some(relay::Status::Enable));
-                Behaviour {
-                    relay,
-                    ping: ping::Behaviour::new(
-                        ping::Config::new()
-                            .with_interval(PING_INTERVAL)
-                            .with_timeout(PING_TIMEOUT),
-                    ),
-                    identify: identify::Behaviour::new(identify::Config::new(
-                        "/identify/1".to_string(),
-                        key.public(),
-                    )),
-                    auth: request_response::cbor::Behaviour::new(
-                        [(StreamProtocol::new(AUTH_PROTOCOL), ProtocolSupport::Full)],
-                        request_response::Config::default(),
-                    ),
-                }
+            .with_other_transport(|key| {
+                Ok(websocket::Config::new(tcp::tokio::Transport::default())
+                    .upgrade(Version::V1Lazy)
+                    .authenticate(noise::Config::new(key)?)
+                    .multiplex(yamux::Config::default()))
+            })?
+            .with_behaviour(|key| Behaviour {
+                ping: ping::Behaviour::new(
+                    ping::Config::new()
+                        .with_interval(PING_INTERVAL)
+                        .with_timeout(PING_TIMEOUT),
+                ),
+                identify: identify::Behaviour::new(identify::Config::new(
+                    "/identify/1".to_string(),
+                    key.public(),
+                )),
+                auth: request_response::cbor::Behaviour::new(
+                    [(StreamProtocol::new(AUTH_PROTOCOL), ProtocolSupport::Full)],
+                    request_response::Config::default(),
+                ),
+                lines: libp2p_stream::Behaviour::new(),
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(IDLE_CONNECTION_TIMEOUT))
             .build();
@@ -181,12 +213,32 @@ impl Relay {
         ] {
             let ip = Multiaddr::from(ip);
             swarm.listen_on(ip.clone().with(Protocol::Tcp(port)))?;
-            swarm.listen_on(ip.with(Protocol::Udp(port)).with(Protocol::QuicV1))?;
+            swarm.listen_on(ip.clone().with(Protocol::Udp(port)).with(Protocol::QuicV1))?;
+            let websocket = ip
+                .with(Protocol::Tcp(config.websocket_port))
+                .with(Protocol::Ws("/".into()));
+            if let Err(error) = swarm.listen_on(websocket.clone()) {
+                warn!(%websocket, %error, "Not taking WebSockets");
+            }
         }
 
+        let arriving = swarm
+            .behaviour()
+            .lines
+            .new_control()
+            .accept(StreamProtocol::new(LINE_PROTOCOL))?;
+        let stun = stun::Server::bind(config.stun_port);
+        let rooms = Rooms {
+            stun_port: stun.as_ref().and_then(stun::Server::port),
+            ..Rooms::default()
+        };
         Ok(Self {
             swarm,
-            rooms: Rooms::default(),
+            rooms,
+            lines: Lines::new(arriving),
+            introducer: Introducer::default(),
+            started: Instant::now(),
+            stun,
         })
     }
 
@@ -194,57 +246,149 @@ impl Relay {
         self.swarm.local_peer_id()
     }
 
+    /// Where STUN is answered, if it is.
+    pub fn stun_port(&self) -> Option<u16> {
+        self.rooms.stun_port
+    }
+
     pub async fn run(&mut self) {
-        loop {
-            match self.swarm.next().await.expect("Infinite Stream.") {
-                SwarmEvent::Behaviour(BehaviourEvent::Identify(identify::Event::Received {
-                    info: identify::Info { observed_addr, .. },
-                    ..
-                })) => {
-                    debug!(%observed_addr, "Added external address");
-                    self.swarm.add_external_address(observed_addr);
-                }
-                // A host is gone with its last connection; a peer may hold
-                // several, e.g. over TCP and QUIC.
-                SwarmEvent::ConnectionClosed {
-                    peer_id,
-                    cause,
-                    num_established,
-                    ..
-                } => {
-                    debug!(%peer_id, ?cause, num_established, "Connection closed");
-                    if num_established == 0 {
-                        self.rooms.close_hosted_by(peer_id);
-                    }
-                }
-                SwarmEvent::OutgoingConnectionError { peer_id, error, .. } => {
-                    debug!(?peer_id, ?error, "Outgoing connection failed");
-                    if let Some(peer_id) = peer_id
-                        && !self.swarm.is_connected(&peer_id)
-                    {
-                        self.rooms.close_hosted_by(peer_id);
-                    }
-                }
-                SwarmEvent::Behaviour(BehaviourEvent::Auth(request_response::Event::Message {
-                    peer,
-                    message,
-                    ..
-                })) => match message {
-                    request_response::Message::Request {
-                        request, channel, ..
-                    } => {
-                        let response = self.rooms.answer(peer, request);
-                        let auth = &mut self.swarm.behaviour_mut().auth;
-                        if auth.send_response(channel, response).is_err() {
-                            debug!(%peer, "Peer left before its auth request was answered");
-                        }
-                    }
-                    request_response::Message::Response { .. } => {
-                        debug!(%peer, "Ignored an auth response: the relay asks nothing");
-                    }
-                },
-                _ => {}
+        let stun = self.stun.take();
+        let answering = async {
+            match &stun {
+                Some(stun) => stun.serve().await,
+                None => std::future::pending().await,
             }
+        };
+        tokio::select! {
+            () = answering => {}
+            () = self.relay() => {}
+        }
+    }
+
+    async fn relay(&mut self) {
+        loop {
+            let next = tokio::select! {
+                event = self.swarm.select_next_some() => Next::Swarm(event),
+                heard = self.lines.next() => Next::Heard(heard),
+            };
+            match next {
+                Next::Swarm(event) => self.on_swarm_event(event),
+                Next::Heard(heard) => self.on_line(heard),
+            }
+        }
+    }
+
+    fn on_swarm_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
+        match event {
+            SwarmEvent::Behaviour(BehaviourEvent::Identify(identify::Event::Received {
+                peer_id,
+                info: identify::Info { agent_version, .. },
+                ..
+            })) => self.introducer.identified(peer_id, &agent_version),
+            SwarmEvent::ConnectionEstablished {
+                peer_id,
+                connection_id,
+                endpoint,
+                ..
+            } => {
+                let remote = endpoint.get_remote_address();
+                self.introducer.connected(peer_id, connection_id, remote);
+            }
+            // A host is gone with its last connection; a peer may hold
+            // several, e.g. over TCP and QUIC.
+            SwarmEvent::ConnectionClosed {
+                peer_id,
+                connection_id,
+                cause,
+                num_established,
+                ..
+            } => {
+                debug!(%peer_id, ?cause, num_established, "Connection closed");
+                self.introducer.closed(peer_id, connection_id);
+                if num_established == 0 {
+                    self.left(peer_id);
+                }
+            }
+            SwarmEvent::OutgoingConnectionError { peer_id, error, .. } => {
+                debug!(?peer_id, ?error, "Outgoing connection failed");
+                if let Some(peer_id) = peer_id
+                    && !self.swarm.is_connected(&peer_id)
+                {
+                    self.left(peer_id);
+                }
+            }
+            SwarmEvent::Behaviour(BehaviourEvent::Auth(request_response::Event::Message {
+                peer,
+                message,
+                ..
+            })) => match message {
+                request_response::Message::Request {
+                    request, channel, ..
+                } => self.answer(peer, request, channel),
+                request_response::Message::Response { .. } => {
+                    debug!(%peer, "Ignored an auth response: the relay asks nothing");
+                }
+            },
+            _ => {}
+        }
+    }
+
+    /// `peer` has no connection left: its room closes, and who waited to
+    /// meet it is told.
+    fn left(&mut self, peer: PeerId) {
+        self.rooms.left(&peer);
+        let told = self.introducer.gone(peer);
+        self.tell(told);
+    }
+
+    /// What a peer said on its line, or that the line ended. A guest may
+    /// meet the host of the room it was let into. A host that keeps no line
+    /// is an older niketsu: it opens its line before it asks for its room.
+    fn on_line(&mut self, (peer, line, msg): Heard) {
+        if !self.lines.is_current(&peer, line) {
+            return;
+        }
+        let Some(msg) = msg else {
+            self.lines.ended(&peer);
+            let told = self.introducer.gone(peer);
+            return self.tell(told);
+        };
+        let (rooms, lines) = (&self.rooms, &self.lines);
+        let may_meet = |host: &PeerId| {
+            if rooms.host_for(&peer) != Some(*host) {
+                return Err(Refused::NoWay);
+            }
+            match lines.has(host) {
+                true => Ok(()),
+                false => Err(Refused::Outdated),
+            }
+        };
+        let now = self.started.elapsed();
+        let told = self.introducer.heard(peer, msg, may_meet, now);
+        self.tell(told);
+    }
+
+    fn tell(&self, told: Told) {
+        for (peer, msg) in told {
+            self.lines.tell(peer, msg);
+        }
+    }
+
+    fn answer(
+        &mut self,
+        peer: PeerId,
+        request: AuthRequest,
+        channel: ResponseChannel<AuthResponse>,
+    ) {
+        // one who left, or gave up, opens no room
+        if !channel.is_open() {
+            debug!(%peer, "Peer left before its auth request was answered");
+            return;
+        }
+        let response = self.rooms.answer(peer, request);
+        let auth = &mut self.swarm.behaviour_mut().auth;
+        if auth.send_response(channel, response).is_err() {
+            debug!(%peer, "Peer left before its auth request was answered");
         }
     }
 }
@@ -264,6 +408,10 @@ mod tests {
         }
     }
 
+    fn granted(host: Option<PeerId>) -> AuthResponse {
+        Rooms::default().granted(host)
+    }
+
     #[test]
     fn a_room_names_its_host_to_those_with_its_password() {
         let (alice, bob) = (PeerId::random(), PeerId::random());
@@ -275,6 +423,49 @@ mod tests {
             granted(Some(alice))
         );
         assert_eq!(rooms.answer(alice, ask("room", "secret")), granted(None));
+    }
+
+    #[test]
+    fn who_is_let_in_learns_where_stun_is_answered() {
+        let (alice, bob) = (PeerId::random(), PeerId::random());
+        let mut rooms = Rooms {
+            stun_port: Some(3478),
+            ..Rooms::default()
+        };
+        let told = |response: AuthResponse| response.stun_port;
+        assert_eq!(told(rooms.answer(alice, ask("room", "secret"))), Some(3478));
+        assert_eq!(told(rooms.answer(bob, ask("room", "secret"))), Some(3478));
+        assert_eq!(told(rooms.answer(bob, ask("room", "guess"))), None);
+    }
+
+    /// A guest may meet the host of the room it was let into last, and
+    /// nobody once it hosts or is gone.
+    #[test]
+    fn a_guest_may_meet_the_host_of_the_room_it_was_let_into() {
+        let (alice, bob, carol) = (PeerId::random(), PeerId::random(), PeerId::random());
+        let mut rooms = Rooms::default();
+        rooms.answer(alice, ask("room", "secret"));
+        rooms.answer(carol, ask("other", "secret"));
+        assert_eq!(rooms.host_for(&bob), None);
+        rooms.answer(bob, ask("room", "guess"));
+        assert_eq!(
+            rooms.host_for(&bob),
+            None,
+            "a wrong password lets nobody in"
+        );
+        rooms.answer(bob, ask("room", "secret"));
+        assert_eq!(rooms.host_for(&bob), Some(alice));
+        assert_eq!(rooms.host_for(&alice), None, "a host is no guest");
+        rooms.answer(bob, ask("other", "secret"));
+        assert_eq!(rooms.host_for(&bob), Some(carol), "the room let into last");
+        rooms.answer(bob, ask("third", "secret"));
+        assert_eq!(rooms.host_for(&bob), None, "it hosts");
+        rooms.answer(bob, ask("room", "secret"));
+        rooms.left(&bob);
+        assert_eq!(rooms.host_for(&bob), None);
+        rooms.answer(bob, ask("room", "secret"));
+        rooms.left(&alice);
+        assert_eq!(rooms.host_for(&bob), None, "the room closed with its host");
     }
 
     #[test]

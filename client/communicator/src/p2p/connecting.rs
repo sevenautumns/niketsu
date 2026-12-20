@@ -1,34 +1,84 @@
 use std::collections::HashSet;
 
-use anyhow::{Context, Result, bail};
-use futures::StreamExt;
+use anyhow::{Context, Result};
+use futures::future::BoxFuture;
+use futures::{FutureExt, StreamExt};
 use libp2p::core::transport::ListenerId;
 use libp2p::multiaddr::Protocol;
 use libp2p::swarm::{Swarm, SwarmEvent};
-use libp2p::{Multiaddr, PeerId, identify};
-use niketsu_core::communicator::{IncomingMessage, OutgoingMessage};
+use libp2p::{PeerId, Stream, identify};
+use libp2p_stream::OpenStreamError;
+use niketsu_core::communicator::{IncomingMessage, OutgoingMessage, Relay};
 use niketsu_core::room::RoomName;
+use niketsu_webrtc::StunServer;
 use tracing::{debug, info, warn};
 
 use super::auth::{AuthDenied, AuthEvent};
 use super::client::ClientRole;
 use super::host::HostRole;
+use super::line::{self, Line};
+use super::meet::Meetings;
 use super::member::Membership;
 use super::{
-    Behaviour, BehaviourEvent, ChunkRoutes, Role, SwarmExt, TransportBehaviourEvent, host_relay,
+    Behaviour, BehaviourEvent, ChunkRoutes, Role, SwarmExt, TransportBehaviourEvent, platform,
 };
 use crate::timing::LISTENER_PATIENCE;
+
+/// The relay does not answer, or its name leads nowhere. It is the user's
+/// to set, so they are told where it was looked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RelayUnreachable(String);
+
+impl RelayUnreachable {
+    pub(crate) fn at(relay: &Relay) -> Self {
+        Self(format!("{}:{}", relay.name, relay.port))
+    }
+}
+
+impl std::fmt::Display for RelayUnreachable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self(relay) = self;
+        write!(
+            f,
+            "The relay {relay} cannot be reached. Check the relay and its port in the settings, \
+             and your internet connection."
+        )
+    }
+}
+
+impl std::error::Error for RelayUnreachable {}
+
+/// The relay keeps no line, over which it introduces peers: it is a
+/// niketsu older than this one, and asking it again gets the same answer.
+#[derive(Debug)]
+pub(crate) struct RelayOutdated;
+
+impl std::fmt::Display for RelayOutdated {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("The relay needs a newer version of niketsu.")
+    }
+}
+
+impl std::error::Error for RelayOutdated {}
+
+/// The relay answered for the room before the line to it was open, which a
+/// relay of this niketsu does not.
+pub(crate) const ANSWERED_BEFORE_THE_LINE: &str = "The relay answered before the line was open.";
 
 struct PeerInfo {
     relay: PeerId,
     host: Option<PeerId>,
+    stun_port: Option<u16>,
+    /// This peer's line to the relay.
+    line: Stream,
 }
 
 /// Takes a fresh swarm into the room: listens, authenticates with the
 /// relay, and learns from it which role this peer has there.
 pub(crate) struct Setup {
     swarm: Swarm<Behaviour>,
-    relay_addr: Multiaddr,
+    meetings: Meetings,
+    relay: Relay,
     room: RoomName,
     password: String,
     core_receiver: tokio::sync::mpsc::UnboundedReceiver<OutgoingMessage>,
@@ -37,9 +87,11 @@ pub(crate) struct Setup {
 }
 
 impl Setup {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         swarm: Swarm<Behaviour>,
-        relay_addr: Multiaddr,
+        meetings: Meetings,
+        relay: Relay,
         room: RoomName,
         password: String,
         core_receiver: tokio::sync::mpsc::UnboundedReceiver<OutgoingMessage>,
@@ -48,7 +100,8 @@ impl Setup {
     ) -> Self {
         Self {
             swarm,
-            relay_addr,
+            meetings,
+            relay,
             room,
             password,
             core_receiver,
@@ -58,68 +111,60 @@ impl Setup {
     }
 
     pub(crate) async fn run(mut self) -> Result<Box<dyn Role>> {
-        let listeners = [
-            "/ip4/0.0.0.0/udp/0/quic-v1",
-            "/ip4/0.0.0.0/tcp/0",
-            "/ip6/::/udp/0/quic-v1",
-            "/ip6/::/tcp/0",
-        ]
-        .into_iter()
-        .map(|addr| Ok(self.swarm.listen_on(addr.parse()?)?))
-        .collect::<Result<HashSet<ListenerId>>>()?;
-        self.await_listeners(listeners).await;
+        // a browser is dialed nowhere
+        if !self.meetings.browser() {
+            let listeners = platform::LISTEN_ON
+                .iter()
+                .map(|addr| Ok(self.swarm.listen_on(addr.parse()?)?))
+                .collect::<Result<HashSet<ListenerId>>>()?;
+            self.await_listeners(listeners).await;
+        }
 
-        info!("Dialing relay");
+        let mut relay_addr = platform::relay_addr(&self.relay);
+        if let Some(peer) = self.relay.peer {
+            relay_addr.push(Protocol::P2p(peer));
+        }
+        info!(%relay_addr, "Dialing relay");
         self.swarm
-            .dial(self.relay_addr.clone())
-            .context("Failed to dial relay")?;
+            .dial(relay_addr.clone())
+            .with_context(|| RelayUnreachable::at(&self.relay))?;
 
         let peer_info = self.connect().await?;
         let local_peer_id = *self.swarm.local_peer_id();
-
-        let relay_with_peer = self
-            .relay_addr
-            .clone()
-            .with_p2p(peer_info.relay)
-            .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        // the relay's name leads to it, and to its STUN server
+        let stun = peer_info.stun_port.map(|port| StunServer {
+            name: self.relay.name.to_string(),
+            port,
+        });
+        self.meetings.set_stun(stun);
 
         let membership = Membership::new(self.room, self.password, &local_peer_id);
+        let line = Line::carry(peer_info.line);
 
         let role: Box<dyn Role> = match peer_info.host {
             Some(host_peer_id) => {
-                info!(%host_peer_id, "Dialing host via relay circuit");
-                let peer_addr = relay_with_peer
-                    .with(Protocol::P2pCircuit)
-                    .with(Protocol::P2p(host_peer_id));
-                self.swarm.dial(peer_addr)?;
-                let file_share = self.swarm.behaviour_mut().file_share.inner_mut();
-                let local_network = file_share.mdns.is_enabled();
+                info!(%host_peer_id, "Asking the relay to meet the host");
                 Box::new(ClientRole::new(
                     self.swarm,
+                    self.meetings,
+                    line,
                     membership,
                     host_peer_id,
-                    local_network,
+                    peer_info.relay,
                     self.core_receiver,
                     self.message_sender,
                     self.chunk_routes,
                 ))
             }
             None => {
-                info!(%local_peer_id, "Listening on relay circuit as host");
-                let reservation = self
-                    .swarm
-                    .listen_on(relay_with_peer.with(Protocol::P2pCircuit))
-                    .context("Failed to listen on relay circuit")?;
-                // before the reservation confirms the host's address, which
-                // the host relay hands out
-                self.swarm.behaviour_mut().transport.relay_server =
-                    host_relay::serve(local_peer_id);
+                info!(%local_peer_id, "Hosting the room; the relay introduces its guests");
                 Box::new(HostRole::new(
                     self.swarm,
+                    self.meetings,
+                    line,
                     membership,
                     local_peer_id,
                     peer_info.relay,
-                    reservation,
                     self.core_receiver,
                     self.message_sender,
                     self.chunk_routes,
@@ -135,10 +180,9 @@ impl Setup {
     ///
     /// A transport only dials from a listener's port once that listener has
     /// reported its address; until then the dial goes out from a fresh
-    /// ephemeral port. The relay would then observe that port, and it is the
-    /// only address DCUtR can hole-punch to — nobody listens there, so every
-    /// punch fails and host and client never get the direct connection that
-    /// messaging needs.
+    /// ephemeral port. The relay would then see this peer at that port, and
+    /// introduce it there to the other of a punch: nobody listens there, and
+    /// the NAT the punch opens is opened from another port.
     async fn await_listeners(&mut self, mut pending: HashSet<ListenerId>) {
         let reported = async {
             while !pending.is_empty() {
@@ -155,7 +199,7 @@ impl Setup {
                 }
             }
         };
-        if tokio::time::timeout(LISTENER_PATIENCE, reported)
+        if n0_future::time::timeout(LISTENER_PATIENCE, reported)
             .await
             .is_err()
         {
@@ -163,9 +207,29 @@ impl Setup {
         }
     }
 
+    /// Opens the line once the relay identified, and asks for the room once
+    /// the line is open: by the time the relay names this peer as a host to
+    /// anyone, it has the line to introduce them on.
     async fn connect(&mut self) -> Result<PeerInfo> {
+        let control = self.swarm.behaviour_mut().messaging.new_control();
+        let mut opening: Option<(PeerId, BoxFuture<'static, _>)> = None;
+        let mut line = None;
         loop {
-            match self.swarm.select_next_some().await {
+            let opened = async {
+                match &mut opening {
+                    Some((relay, open)) => (*relay, open.await),
+                    None => std::future::pending().await,
+                }
+            };
+            let event = tokio::select! {
+                event = self.swarm.select_next_some() => event,
+                (relay, opened) = opened => {
+                    opening = None;
+                    line = Some(self.on_line_opened(relay, opened)?);
+                    continue;
+                }
+            };
+            match event {
                 SwarmEvent::Behaviour(BehaviourEvent::Transport(
                     TransportBehaviourEvent::Identify(identify::Event::Received {
                         peer_id,
@@ -174,16 +238,26 @@ impl Setup {
                     }),
                 )) => {
                     debug!(%observed_addr, %peer_id, "Relay identified");
-                    // before a circuit opens, which takes the addresses known
-                    // by then
-                    self.swarm.seen_at(&observed_addr);
-                    self.swarm
-                        .auth()
-                        .initiate(peer_id, self.room.clone(), self.password.clone());
+                    if opening.is_none() && line.is_none() {
+                        let open = line::open(control.clone(), peer_id).boxed();
+                        opening = Some((peer_id, open));
+                    }
                 }
                 SwarmEvent::Behaviour(BehaviourEvent::Transport(
-                    TransportBehaviourEvent::Auth(AuthEvent::Complete { relay, host }),
-                )) => return Ok(PeerInfo { relay, host }),
+                    TransportBehaviourEvent::Auth(AuthEvent::Complete {
+                        relay,
+                        host,
+                        stun_port,
+                    }),
+                )) => {
+                    let line = line.take().context(ANSWERED_BEFORE_THE_LINE)?;
+                    return Ok(PeerInfo {
+                        relay,
+                        host,
+                        stun_port,
+                        line,
+                    });
+                }
                 SwarmEvent::Behaviour(BehaviourEvent::Transport(
                     TransportBehaviourEvent::Auth(AuthEvent::Denied),
                 )) => return Err(AuthDenied.into()),
@@ -191,10 +265,33 @@ impl Setup {
                     TransportBehaviourEvent::Auth(AuthEvent::Failed(err)),
                 )) => return Err(err),
                 SwarmEvent::OutgoingConnectionError { error, .. } => {
-                    bail!("Connection error during setup: {error}")
+                    return Err(error).context(RelayUnreachable::at(&self.relay));
                 }
                 event => debug!(?event, "Event during connection setup"),
             }
+        }
+    }
+
+    /// The line to `relay` is open, or why not; with it, the room is asked
+    /// for.
+    fn on_line_opened(
+        &mut self,
+        relay: PeerId,
+        opened: Result<Stream, OpenStreamError>,
+    ) -> Result<Stream> {
+        match opened {
+            Ok(line) => {
+                debug!(%relay, "The line to the relay is open");
+                self.swarm
+                    .auth()
+                    .initiate(relay, self.room.clone(), self.password.clone());
+                Ok(line)
+            }
+            Err(OpenStreamError::UnsupportedProtocol(_)) => {
+                warn!(%relay, "The relay keeps no line: it is an older niketsu");
+                Err(RelayOutdated.into())
+            }
+            Err(error) => Err(error).context(RelayUnreachable::at(&self.relay)),
         }
     }
 }

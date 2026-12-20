@@ -3,10 +3,12 @@
 //! button and the frames. A view takes all of these from here and names no
 //! size and no colour of its own; clippy holds it to that (`clippy.toml`).
 
-use iced::theme::palette::{Pair, darken, is_dark, lighten, mix};
+use std::sync::LazyLock;
+
+use iced::theme::palette::{Pair, Palette, darken, is_dark, lighten, mix};
 use iced::widget::{button, container, pick_list, progress_bar, text, toggler};
 use iced::{Background, Border, Color, Font, Theme, border, font};
-use niketsu_core::ui::Tone;
+use niketsu_core::ui::{self, Tone};
 
 /// The space between things and around them.
 pub mod space {
@@ -99,6 +101,36 @@ fn legible(ground: Color, colour: Color, least: f32) -> Color {
         .map(|step| mix(colour, end, step as f32 / STEPS as f32))
         .find(|mixed| reads(*mixed))
         .unwrap_or(end)
+}
+
+/// Core's themes as iced draws with them, in core's order.
+static THEMES: LazyLock<Vec<Theme>> = LazyLock::new(|| ui::Theme::ALL.iter().map(theme).collect());
+
+/// Every theme the window offers.
+pub fn themes() -> &'static [Theme] {
+    &THEMES
+}
+
+/// The theme of this name, or the one the window starts with.
+pub fn theme_named(name: &str) -> Theme {
+    theme(&ui::Theme::named(name).unwrap_or(ui::Theme::DARK))
+}
+
+/// A theme of core's, whose name is what it is written down by.
+fn theme(theme: &ui::Theme) -> Theme {
+    let colour = |rgb: u32| {
+        let [_, red, green, blue] = rgb.to_be_bytes();
+        Color::from_rgb8(red, green, blue)
+    };
+    let palette = Palette {
+        background: colour(theme.background),
+        text: colour(theme.text),
+        primary: colour(theme.accent),
+        success: colour(theme.good),
+        warning: colour(theme.warning),
+        danger: colour(theme.error),
+    };
+    Theme::custom(theme.name, palette)
 }
 
 /// The window's own ground, and its text.
@@ -359,7 +391,7 @@ mod tests {
     const HUES: [Tone; 4] = [Tone::Accent, Tone::Good, Tone::Warning, Tone::Error];
 
     /// What `Muted` is held to: it is the theme's text, fainter on purpose,
-    /// and no more than that text can give. The faintest of `Theme::ALL`
+    /// and no more than that text can give. The faintest of [`themes`]
     /// is Solarized Light's on its window, 2.2.
     const FAINT: f32 = 2.0;
 
@@ -401,7 +433,7 @@ mod tests {
             let on = |colour| contrast(theme, tone, ground, colour);
             on(ground.color).min(on(also(theme)))
         };
-        Theme::ALL
+        themes()
             .iter()
             .map(|theme| (theme.to_string(), worst(theme)))
             .filter(|(_, contrast)| *contrast < least(tone))
@@ -439,7 +471,7 @@ mod tests {
 
     #[test]
     fn a_row_that_is_not_picked_stands_on_the_window() {
-        for theme in Theme::ALL {
+        for theme in themes() {
             let style = list_row(false)(theme, button::Status::Active);
             assert_eq!(style.background, None, "{theme}");
             assert_eq!(row_ground(theme, false), theme.palette().background);
@@ -448,7 +480,7 @@ mod tests {
 
     #[test]
     fn a_row_under_the_pointer_stands_on_a_ground_of_its_own_unless_picked() {
-        for theme in Theme::ALL {
+        for theme in themes() {
             let pointed = |picked| list_row(picked)(theme, button::Status::Hovered).background;
             let ground = |colour| Some(Background::Color(colour));
             assert_eq!(pointed(false), ground(pointed_ground(theme)), "{theme}");
@@ -458,14 +490,14 @@ mod tests {
 
     #[test]
     fn a_colour_that_reads_already_stays_as_the_theme_has_it() {
-        let theme = Theme::Light;
+        let theme = theme_named("Light");
         let ground = theme.palette().background;
         assert_eq!(legible(ground, Color::BLACK, LEGIBLE), Color::BLACK);
     }
 
     #[test]
     fn a_tone_that_reads_at_three_to_one_keeps_the_colour_of_the_theme() {
-        let theme = Theme::Dark;
+        let theme = theme_named("Dark");
         let picked = row(&theme, true);
         let warning = theme.palette().warning;
         assert!(warning.relative_contrast(picked.color) < LEGIBLE);
@@ -481,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_colour_too_close_to_its_ground_is_moved_until_it_reads() {
-        for theme in Theme::ALL {
+        for theme in themes() {
             let ground = theme.palette().background;
             for least in [LEGIBLE, LEGIBLE_HUE] {
                 let moved = legible(ground, ground, least);
@@ -494,7 +526,7 @@ mod tests {
     fn ready_on_is_good_and_off_as_any_switch() {
         let on = toggler::Status::Active { is_toggled: true };
         let off = toggler::Status::Active { is_toggled: false };
-        for theme in Theme::ALL {
+        for theme in themes() {
             let good = theme.extended_palette().success.base.color;
             assert_eq!(
                 ready(theme, on).background,

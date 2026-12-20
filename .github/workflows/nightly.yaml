@@ -1,0 +1,114 @@
+name: Nightly
+
+# Every push to experimental that passes the checks and builds becomes the
+# release `nightly`, in place of the one before. Started by hand, it makes the
+# nightly of the branch it is started on.
+on:
+  push:
+    branches: [experimental]
+  workflow_dispatch:
+
+# one run at a time, whatever its branch, so that an older run never publishes
+# over a newer one
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    uses: ./.github/workflows/check.yaml
+    secrets: inherit
+
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+    with:
+      channel: nightly
+    secrets: inherit
+
+  android:
+    name: Android
+    uses: ./.github/workflows/build-android.yml
+    with:
+      channel: nightly
+    secrets: inherit
+
+  # not among what the nightly waits for, until the lab has run on GitHub's
+  # runner often enough to be known
+  lab:
+    name: Lab
+    uses: ./.github/workflows/lab.yml
+    secrets: inherit
+
+  publish:
+    name: Publish nightly
+    needs: [check, build, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commits since the last nightly, and its tag
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nightly-*
+          path: out
+          merge-multiple: true
+      - name: Write its text
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          {
+            echo "Built from [\`${GITHUB_SHA::7}\`]($url/commit/$GITHUB_SHA) of the branch \`$GITHUB_REF_NAME\`. It may be broken: for everyday use take the latest release."
+            if last=$(git rev-parse --verify --quiet 'refs/tags/nightly^{commit}'); then
+              count=$(git rev-list --count --no-merges "$last..$GITHUB_SHA")
+              echo
+              echo "## Since the last nightly"
+              echo
+              if [ "$count" = 0 ]; then
+                echo "No new commits."
+              else
+                git log --no-merges --max-count=100 --format='- %s (%h)' "$last..$GITHUB_SHA"
+              fi
+              if [ "$count" -gt 100 ]; then
+                echo
+                echo "And $((count - 100)) older ones: [all changes]($url/compare/${last::7}...${GITHUB_SHA::7})."
+              fi
+            fi
+          } > "$RUNNER_TEMP/text.md"
+          cat "$RUNNER_TEMP/text.md"
+      # The new one is uploaded whole as a draft, under a name of its own,
+      # before the old one goes, so that a failed upload leaves the old one.
+      # A release made anew holds no file of the one before.
+      - name: Put it in place of the last one
+        run: |
+          if gh release view nightly-next > /dev/null 2>&1; then
+            gh release delete nightly-next --yes
+          fi
+          gh release create nightly-next out/* --draft --prerelease \
+            --title "niketsu nightly" --notes-file "$RUNNER_TEMP/text.md"
+          git push --force origin "$GITHUB_SHA:refs/tags/nightly"
+          if gh release view nightly > /dev/null 2>&1; then
+            gh release delete nightly --yes
+          fi
+          gh release edit nightly-next --tag nightly --verify-tag --draft=false
+
+  # what a workflow's token publishes starts no other workflow by itself
+  pages:
+    name: Start GitHub Pages
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yaml --ref main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}

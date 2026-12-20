@@ -10,17 +10,18 @@ use std::time::{Duration, SystemTime};
 use arcstr::ArcStr;
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
+use serde::{Deserialize, Serialize};
 use strum::VariantArray;
 
-use super::{Action, MessageLevel, MessageSource, PlayerMessage};
+use super::{Action, MessageLevel, MessageSource, Offered, PlayerMessage};
 use crate::file_database::{FileEntry, FileStore};
 use crate::playlist::{Playlist, Video};
 use crate::room::{RoomName, UserList};
 use crate::user::UserStatus;
 
 /// What a colour means. Each front end maps a tone to its theme once, and
-/// never shows a meaning by colour alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// never shows a meaning by colour alone. A page is told it by its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum Tone {
     /// Nothing special: chat messages, list rows.
     Normal,
@@ -118,7 +119,7 @@ impl TextField {
             TextField::Username => "Your name in the room",
             TextField::Room => "Room name",
             TextField::Password => "Room password, if it has one",
-            TextField::Relay => "Address, like autumnal.de",
+            TextField::Relay => "Address, like relay.niketsu.de",
             TextField::Port => "Number, like 7766",
             TextField::Message => "Message to the room",
             TextField::LibraryFolder => "Folder with videos",
@@ -130,8 +131,84 @@ impl TextField {
     }
 }
 
-/// How far back the recently added videos go.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+/// A control of the player, where a front end draws the player's controls
+/// itself and mpv does not. It shows a glyph; this is its name for a user who
+/// does not see that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+pub enum PlayerControl {
+    Resume,
+    Pause,
+    Position,
+    SkipBack,
+    SkipForward,
+    FullScreen,
+    LeaveFullScreen,
+    /// Opens the three below.
+    Playback,
+    Speed,
+    Audio,
+    Subtitles,
+}
+
+impl PlayerControl {
+    /// Every control.
+    pub const ALL: &'static [PlayerControl] = <PlayerControl as VariantArray>::VARIANTS;
+
+    /// The name of the control.
+    pub const fn label(self) -> &'static str {
+        match self {
+            PlayerControl::Resume => "Play",
+            PlayerControl::Pause => "Pause",
+            PlayerControl::Position => "Position",
+            PlayerControl::SkipBack => "Back 10 seconds",
+            PlayerControl::SkipForward => "Forward 10 seconds",
+            PlayerControl::FullScreen => "Full screen",
+            PlayerControl::LeaveFullScreen => "Leave full screen",
+            PlayerControl::Playback => "Playback",
+            PlayerControl::Speed => "Speed",
+            PlayerControl::Audio => "Audio",
+            PlayerControl::Subtitles => "Subtitles",
+        }
+    }
+
+    /// How far [`SkipBack`](Self::SkipBack) and
+    /// [`SkipForward`](Self::SkipForward) go.
+    pub const SKIP: Duration = Duration::from_secs(10);
+
+    /// The speeds to choose from, the slowest first.
+    pub const SPEEDS: &'static [f64] = &[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+    /// Heads what reaches everyone in the room.
+    pub const FOR_THE_ROOM: &'static str = "For the whole room";
+    /// Heads what the room does not hear of.
+    pub const ONLY_FOR_YOU: &'static str = "Only for you";
+    /// The choice of no subtitles.
+    pub const NO_SUBTITLES: &'static str = "None";
+}
+
+/// A playback speed the way a person reads it: `1.25×`.
+pub fn speed_name(speed: f64) -> String {
+    format!("{speed}×")
+}
+
+/// What a track of a video is called, by its title and the name of its
+/// language as far as the file has them, or by its `number`.
+pub fn track_name(number: i64, title: Option<&str>, language: Option<&str>) -> String {
+    match (title, language) {
+        (Some(title), Some(language))
+            if !title.to_lowercase().contains(&language.to_lowercase()) =>
+        {
+            format!("{language}: {title}")
+        }
+        (Some(name), _) | (None, Some(name)) => name.to_string(),
+        (None, None) => format!("Track {number}"),
+    }
+}
+
+/// How far back the recently added videos go. A page names it by its name.
+#[derive(
+    Debug, Default, Clone, Copy, PartialEq, Eq, Hash, VariantArray, Serialize, Deserialize,
+)]
 pub enum Timespan {
     Day,
     Week,
@@ -203,7 +280,7 @@ pub fn recently_added(library: &FileStore, timespan: Timespan, now: SystemTime) 
 /// A list core makes for a front end that can be empty: what a search
 /// found, of the library, the playlist or the saved playlists, or the
 /// videos recently added.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumIter)]
 pub enum Listed {
     Found,
     RecentlyAdded,
@@ -260,6 +337,10 @@ pub struct ChatLine {
     pub tone: Tone,
     /// Whether this front end's user wrote it.
     pub own: bool,
+    /// Whether it is said over a video that is alone on the screen: what
+    /// another user did to the playback, and what went wrong. The rest
+    /// waits in the chat.
+    pub over_video: bool,
 }
 
 impl ChatLine {
@@ -279,6 +360,11 @@ impl ChatLine {
             author,
             text: message.message.clone(),
             tone: Self::tone(&message.source, message.level),
+            over_video: match (&message.source, message.level) {
+                (_, MessageLevel::Warn | MessageLevel::Error) => true,
+                (MessageSource::Playback(actor), _) => actor.as_str() != me,
+                _ => false,
+            },
         }
     }
 
@@ -335,7 +421,7 @@ impl UserRow {
             .iter()
             .map(|user| Self {
                 name: user.name.clone(),
-                is_me: user == me,
+                is_me: user.name == me.name,
                 is_host: user.hosts,
                 ready: user.ready,
                 shares_playing: user.offers.is_some(),
@@ -372,11 +458,31 @@ impl UserRow {
     }
 }
 
-/// A video of the playlist, as a row of it.
+/// Who the room waits for, or how many users it has while it waits for
+/// nobody, in words.
+pub fn waiting_note(users: &[UserRow]) -> (String, Tone) {
+    let all = users.len();
+    let waits: Vec<&str> = users
+        .iter()
+        .filter(|user| !user.ready)
+        .map(|user| user.name.as_str())
+        .collect();
+    match (waits.len(), all) {
+        (0, 1) => ("1 user".to_string(), Tone::Muted),
+        (0, _) => (format!("{all} users"), Tone::Muted),
+        (count, _) => {
+            let names = waits.join(", ");
+            let note = format!("{count} of {all} not ready: {names}");
+            (note, Tone::Warning)
+        }
+    }
+}
+
 /// What a name too long for its row ends in, in every list of both front
 /// ends, so that a name that is cut shows as cut.
 pub const CUT_NAME_END: &str = "…";
 
+/// A video of the playlist, as a row of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistRow {
     pub name: String,
@@ -449,6 +555,10 @@ pub enum LibraryStatus {
 }
 
 impl LibraryStatus {
+    /// What a front end says where the library would be searched, while
+    /// it has no folders and so nothing to find.
+    pub const NO_FOLDERS: &'static str = "The library has no folders yet";
+
     /// The status of a library that holds `videos` videos, with `progress`
     /// of a scan done: a ratio, 1 once the scan has finished.
     pub fn new(progress: f32, videos: usize) -> Self {
@@ -487,7 +597,7 @@ pub fn port_note(typed: &str) -> Option<(&'static str, Tone)> {
 
 /// Why a line typed into the TUI's command line was not done. Each holds
 /// what was typed where something else was expected.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::EnumIter)]
 pub enum LineError {
     /// The line does not start with the name of a command.
     NoAction(String),
@@ -581,20 +691,24 @@ pub fn video_count(videos: usize) -> String {
 }
 
 /// Whether [`Action::StreamFromUser`](super::Action::StreamFromUser) has
-/// anything to do: the playing video is not in this user's library, and
-/// another user shares it. A front end offers the action only then.
-pub fn can_stream_from_user(playlist: &[PlaylistRow], users: &[UserRow]) -> bool {
+/// anything to do: it is `offered`, the playing video is not in this user's
+/// library, and another user shares it. A front end offers the action only
+/// then.
+pub fn can_stream_from_user(offered: Offered, playlist: &[PlaylistRow], users: &[UserRow]) -> bool {
     let missing = |video: &PlaylistRow| video.playing && !video.in_library;
     let shared = |user: &UserRow| user.shares_playing && !user.is_me;
-    playlist.iter().any(missing) && users.iter().any(shared)
+    offered.contains(Action::StreamFromUser)
+        && playlist.iter().any(missing)
+        && users.iter().any(shared)
 }
 
 /// Whether [`Action::ShareVideo`](super::Action::ShareVideo) has anything
-/// to do: a video plays, and this user has a file of it in their library.
-/// A video that is a URL is no file. A front end that offers the action by
-/// a control offers it only then.
-pub fn can_share_video(playing: Option<&Video>, library: &FileStore) -> bool {
-    playing.is_some_and(|video| library.find_file(video.as_str()).is_some())
+/// to do: it is `offered`, a video plays, and this user has a file of it in
+/// their library. A video that is a URL is no file. A front end that offers
+/// the action by a control offers it only then.
+pub fn can_share_video(offered: Offered, playing: Option<&Video>, library: &FileStore) -> bool {
+    let has_file = |video: &Video| library.find_file(video.as_str()).is_some();
+    offered.contains(Action::ShareVideo) && playing.is_some_and(has_file)
 }
 
 /// Whether this user is in a room, and in which.
@@ -602,6 +716,8 @@ pub fn can_share_video(playing: Option<&Video>, library: &FileStore) -> bool {
 pub enum RoomStatus {
     #[default]
     NotInRoom,
+    /// The user asked for a room, and neither is in it nor was told why not.
+    Joining { name: RoomName },
     InRoom {
         name: RoomName,
         /// Whether this user hosts the room. Who hosts shows on the host's
@@ -615,6 +731,7 @@ impl RoomStatus {
     pub fn phrase(&self) -> String {
         match self {
             Self::NotInRoom => "Not in a room".to_string(),
+            Self::Joining { name } => format!("Joining room {name}"),
             Self::InRoom { name, .. } => format!("Room {name}"),
         }
     }
@@ -624,6 +741,7 @@ impl RoomStatus {
     pub const fn tone(&self) -> Tone {
         match self {
             Self::NotInRoom => Tone::Warning,
+            Self::Joining { .. } => Tone::Accent,
             Self::InRoom { .. } => Tone::Normal,
         }
     }
@@ -668,7 +786,7 @@ mod tests {
     use chrono::{Local, TimeZone};
 
     use super::*;
-    use crate::ui::PlayerMessageInner;
+    use crate::ui::{PlayerMessageInner, ends_as_an_error};
 
     fn message(source: MessageSource, level: MessageLevel) -> PlayerMessage {
         let timestamp = Local
@@ -693,6 +811,71 @@ mod tests {
             assert!(title.starts_with(char::is_uppercase), "{title:?}");
             assert!(title.ends_with(char::is_alphanumeric), "{title:?}");
         }
+    }
+
+    #[test]
+    fn every_control_of_the_player_has_a_name_of_its_own() {
+        let mut names = std::collections::HashSet::new();
+        for control in PlayerControl::ALL {
+            assert!(names.insert(control.label()), "{control:?} shares its name");
+        }
+    }
+
+    #[test]
+    fn a_skip_goes_as_far_as_its_name_says() {
+        let far = format!("{} seconds", PlayerControl::SKIP.as_secs());
+        for skip in [PlayerControl::SkipBack, PlayerControl::SkipForward] {
+            assert!(skip.label().ends_with(&far), "{skip:?}");
+        }
+    }
+
+    #[test]
+    fn a_track_is_called_by_what_the_file_says_of_it() {
+        assert_eq!(track_name(2, None, None), "Track 2");
+        assert_eq!(track_name(2, None, Some("English")), "English");
+        assert_eq!(track_name(2, Some("Signs"), None), "Signs");
+        let both = track_name(2, Some("Signs"), Some("English"));
+        assert_eq!(both, "English: Signs");
+        let twice = track_name(2, Some("Full english"), Some("English"));
+        assert_eq!(twice, "Full english");
+    }
+
+    #[test]
+    fn the_room_says_who_it_waits_for() {
+        let user = |name: &str, ready| UserRow {
+            name: name.into(),
+            is_me: false,
+            is_host: false,
+            ready,
+            shares_playing: false,
+        };
+        let note = |users: &[UserRow]| waiting_note(users);
+        let (alice, bob) = (user("alice", true), user("bob", true));
+        assert_eq!(
+            note(std::slice::from_ref(&alice)),
+            ("1 user".into(), Tone::Muted)
+        );
+        let both = [alice.clone(), bob];
+        assert_eq!(note(&both), ("2 users".into(), Tone::Muted));
+        let waits = [alice, user("carol", false), user("dave", false)];
+        let said = "2 of 3 not ready: carol, dave".to_string();
+        assert_eq!(note(&waits), (said, Tone::Warning));
+    }
+
+    #[test]
+    fn over_a_video_stands_what_others_did_to_it_and_what_went_wrong() {
+        let over = |source, level| {
+            let message = PlayerMessage::new("said", source, level);
+            ChatLine::new(&message, "alice").over_video
+        };
+        let normal = MessageLevel::Normal;
+        assert!(over(MessageSource::Playback("bob".into()), normal));
+        assert!(!over(MessageSource::Playback("alice".into()), normal));
+        assert!(!over(MessageSource::UserAction("bob".into()), normal));
+        assert!(!over(MessageSource::UserMessage("bob".into()), normal));
+        assert!(!over(MessageSource::Room, normal));
+        assert!(over(MessageSource::Room, MessageLevel::Warn));
+        assert!(over(MessageSource::Internal, MessageLevel::Error));
     }
 
     #[test]
@@ -740,7 +923,11 @@ mod tests {
     }
 
     fn file(name: &str, modified: Option<SystemTime>) -> FileEntry {
-        FileEntry::new(name.to_string(), format!("/videos/{name}").into(), modified)
+        FileEntry::new(
+            name.to_string(),
+            PathBuf::from(format!("/videos/{name}")),
+            modified,
+        )
     }
 
     fn names(videos: &[Video]) -> Vec<&str> {
@@ -856,6 +1043,28 @@ mod tests {
         }
         let port = LineError::NoPort("77x".to_string()).sentence();
         assert_eq!(Some(port.as_str()), port_note("77x").map(|(note, _)| note));
+        // every one, whatever was typed
+        for error in <LineError as strum::IntoEnumIterator>::iter() {
+            let sentence = error.sentence();
+            assert!(ends_as_an_error(&sentence), "{sentence}");
+        }
+    }
+
+    /// What a list or the library says of itself is a status, which is no
+    /// sentence and ends in no full stop (`client/ui/DESIGN.md` §8).
+    #[test]
+    fn a_status_ends_in_no_full_stop() {
+        let mut statuses = vec![
+            LibraryStatus::NO_FOLDERS.to_string(),
+            video_count(1),
+            video_count(3),
+        ];
+        statuses.extend(cut_off_note(LISTED_AT_MOST).map(|(note, _)| note));
+        let empty = <Listed as strum::IntoEnumIterator>::iter();
+        statuses.extend(empty.map(|list| nothing_listed(list).0.to_string()));
+        for status in statuses {
+            assert!(!ends_as_an_error(&status), "{status}");
+        }
     }
 
     #[test]
@@ -917,6 +1126,7 @@ mod tests {
                 text: "ready when you are".to_string(),
                 tone: Tone::Normal,
                 own: false,
+                over_video: false,
             }
         );
     }
@@ -1120,20 +1330,28 @@ mod tests {
     fn a_video_can_be_streamed_when_it_plays_is_not_in_the_library_and_is_shared() {
         let playlist = [playlist_row(false, false), playlist_row(true, false)];
         let users = [user_row(true, false), user_row(false, true)];
-        assert!(can_stream_from_user(&playlist, &users));
+        assert!(can_stream_from_user(Offered::default(), &playlist, &users));
     }
 
     #[test]
     fn nothing_can_be_streamed_while_nothing_plays() {
         let users = [user_row(false, true)];
-        assert!(!can_stream_from_user(&[], &users));
-        assert!(!can_stream_from_user(&[playlist_row(false, false)], &users));
+        assert!(!can_stream_from_user(Offered::default(), &[], &users));
+        assert!(!can_stream_from_user(
+            Offered::default(),
+            &[playlist_row(false, false)],
+            &users
+        ));
     }
 
     #[test]
     fn a_video_in_the_library_is_not_streamed() {
         let users = [user_row(false, true)];
-        assert!(!can_stream_from_user(&[playlist_row(true, true)], &users));
+        assert!(!can_stream_from_user(
+            Offered::default(),
+            &[playlist_row(true, true)],
+            &users
+        ));
     }
 
     #[test]
@@ -1142,20 +1360,50 @@ mod tests {
         let library = FileStore::from_iter([file("a.mkv"), file("b.mkv")]);
         let video = |name: &str| Video::from(name);
 
-        assert!(can_share_video(Some(&video("a.mkv")), &library));
+        assert!(can_share_video(
+            Offered::default(),
+            Some(&video("a.mkv")),
+            &library
+        ));
         // nothing plays; no file of what plays; a URL, which is no file
-        assert!(!can_share_video(None, &library));
-        assert!(!can_share_video(Some(&video("c.mkv")), &library));
+        assert!(!can_share_video(Offered::default(), None, &library));
+        assert!(!can_share_video(
+            Offered::default(),
+            Some(&video("c.mkv")),
+            &library
+        ));
         let url = video("https://example.org/watch");
-        assert!(!can_share_video(Some(&url), &library));
+        assert!(!can_share_video(Offered::default(), Some(&url), &library));
+    }
+
+    #[test]
+    fn what_a_platform_cannot_do_is_not_offered() {
+        let file = FileEntry::new("ep1.mkv".to_string(), PathBuf::from("ep1.mkv"), None);
+        let library = FileStore::from_iter([file]);
+        let page = Offered::all_but(&[Action::ShareVideo, Action::StreamFromUser]);
+        assert!(!can_share_video(
+            page,
+            Some(&Video::from("ep1.mkv")),
+            &library
+        ));
+        let (playlist, users) = ([playlist_row(true, false)], [user_row(false, true)]);
+        assert!(!can_stream_from_user(page, &playlist, &users));
     }
 
     #[test]
     fn a_video_nobody_else_shares_cannot_be_streamed() {
         let playlist = [playlist_row(true, false)];
-        assert!(!can_stream_from_user(&playlist, &[]));
-        assert!(!can_stream_from_user(&playlist, &[user_row(false, false)]));
-        assert!(!can_stream_from_user(&playlist, &[user_row(true, true)]));
+        assert!(!can_stream_from_user(Offered::default(), &playlist, &[]));
+        assert!(!can_stream_from_user(
+            Offered::default(),
+            &playlist,
+            &[user_row(false, false)]
+        ));
+        assert!(!can_stream_from_user(
+            Offered::default(),
+            &playlist,
+            &[user_row(true, true)]
+        ));
     }
 
     #[test]

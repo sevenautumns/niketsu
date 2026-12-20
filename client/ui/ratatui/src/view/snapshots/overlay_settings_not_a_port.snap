@@ -3,7 +3,7 @@ source: client/ui/ratatui/src/view/tests.rs
 ---
 ┌Settings─────────────────────────────────────────────────────────────────┐
 │                                                                         │
-│   Relay          autumnal.de                                            │
+│   Relay          relay.niketsu.de                                       │
 │                                                                         │
 │ > Port           7766x                                                  │
 │                                                                         │

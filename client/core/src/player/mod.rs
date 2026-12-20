@@ -1,15 +1,15 @@
-use std::path::PathBuf;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use enum_dispatch::enum_dispatch;
 use multiaddr::PeerId;
-use tokio::time::Instant;
+use n0_future::time::Instant;
 use tracing::trace;
 
 use super::chunk::SharedFile;
 use super::communicator::Intent;
-use super::ui::PlayerMessage;
+use super::file_database::Location;
+use super::ui::{PlayerMessage, Problem};
 use super::{CoreModel, EventHandler};
 
 pub mod offset;
@@ -41,7 +41,8 @@ pub trait MediaPlayerTrait: std::fmt::Debug + Send {
 /// What a player plays a video from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    File(PathBuf),
+    /// A file of this user's library.
+    File(Location),
     Url(String),
     /// The file `provider` offers, read from that peer chunk by chunk
     /// through a [`crate::stream::Reader`].
@@ -72,11 +73,7 @@ pub struct PlayerPause;
 impl EventHandler for PlayerPause {
     fn handle(self, model: &mut CoreModel) {
         trace!("player pause");
-        model.ready = false;
-        model.ui.user_update(crate::ui::UserChange {
-            name: model.name(),
-            ready: false,
-        });
+        model.set_ready(false);
         model.request(Intent::Pause);
     }
 }
@@ -88,11 +85,7 @@ pub struct PlayerStart;
 impl EventHandler for PlayerStart {
     fn handle(self, model: &mut CoreModel) {
         trace!("player start");
-        model.ready = true;
-        model.ui.user_update(crate::ui::UserChange {
-            name: model.name(),
-            ready: true,
-        });
+        model.set_ready(true);
         model.request(Intent::Start);
     }
 }
@@ -201,11 +194,11 @@ impl EventHandler for PlayerFailed {
         let Some(source) = model.followed.source.take() else {
             return;
         };
-        let message = match source {
-            Source::Stream { .. } => "The stream of the video failed",
-            Source::File(_) | Source::Url(_) => "The player could not play the video",
+        let problem = match source {
+            Source::Stream { .. } => Problem::StreamFailed,
+            Source::File(_) | Source::Url(_) => Problem::NotPlayable,
         };
-        model.ui.player_message(PlayerMessage::error(message));
+        model.tell(PlayerMessage::error(problem));
         if std::mem::take(&mut model.followed.loaded) {
             model.publish_status();
         }
@@ -219,6 +212,5 @@ impl EventHandler for PlayerExit {
     fn handle(self, model: &mut CoreModel) {
         trace!("player exit");
         model.running = false;
-        model.ui.abort();
     }
 }

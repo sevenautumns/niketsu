@@ -10,7 +10,7 @@ use std::time::Duration;
 use enum_dispatch::enum_dispatch;
 use iced::Task;
 use iced::widget::{Id, pane_grid};
-use niketsu_core::ui::Action;
+use niketsu_core::ui::{Action, UiState};
 use tracing::debug;
 
 use crate::perform::Place;
@@ -23,9 +23,7 @@ use crate::widget::operation::typing;
 use crate::widget::playlist::message::{
     AddVideo, AutoScroll, Dragged, Interaction, OpenContext, Press, Release,
 };
-use crate::widget::search::message::{
-    Click, Query, SavedPlaylistsRead, SearchFinished, TimespanChange,
-};
+use crate::widget::search::message::{Click, Query, SearchFinished, TimespanChange};
 use crate::widget::settings::FOLDER;
 use crate::widget::settings::message::{
     FolderInput, FoldersFound, PasswordInput, PickFolder, PortInput, RelayInput, RemoveFolder,
@@ -47,7 +45,8 @@ pub trait MessageHandler {
 #[derive(Debug, Clone)]
 pub enum Message {
     Perform(Action),
-    ModelChanged,
+    StateChanged,
+    CoreStopped,
     KeyPress,
     ShiftHeld,
     PaneResized,
@@ -84,7 +83,6 @@ pub enum Message {
     TimespanChange,
     Click,
     SearchFinished,
-    SavedPlaylistsRead,
 }
 
 impl MessageHandler for Action {
@@ -96,18 +94,25 @@ impl MessageHandler for Action {
     }
 }
 
-/// Core has published something.
-#[derive(Debug, Clone, Copy)]
-pub struct ModelChanged;
+/// Core shows something else now.
+#[derive(Debug, Clone)]
+pub struct StateChanged(pub UiState);
 
-impl MessageHandler for ModelChanged {
+impl MessageHandler for StateChanged {
     fn handle(self, model: &mut ViewModel) -> Task<Message> {
-        let follow = model.update_from_inner_model();
-        if !model.model.running.get_inner() {
-            return iced::exit();
-        }
+        let follow = model.follow_core(self.0);
         // Keep the chat pinned to the bottom when new messages arrive.
         Task::batch([follow, model.chat_widget_state.snap()])
+    }
+}
+
+/// Core has stopped, so there is nothing to show any more.
+#[derive(Debug, Clone, Copy)]
+pub struct CoreStopped;
+
+impl MessageHandler for CoreStopped {
+    fn handle(self, _: &mut ViewModel) -> Task<Message> {
+        iced::exit()
     }
 }
 

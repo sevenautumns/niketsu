@@ -1,0 +1,491 @@
+//! A user: one running core, and the handles of the person using it.
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use arcstr::ArcStr;
+use async_trait::async_trait;
+use futures::future::BoxFuture;
+use niketsu_communicator::P2PCommunicator;
+use niketsu_core::builder::CoreBuilder;
+use niketsu_core::chunk::{ChunkRoute, FetchRoute};
+use niketsu_core::communicator::CommunicatorTrait;
+use niketsu_core::config::Config;
+use niketsu_core::file_database::{
+    FileDatabaseEvent, FileDatabaseTrait, FileEntry, FileStore, Location, OpeningFile, open_path,
+};
+use niketsu_core::player::{
+    MediaPlayerEvent, MediaPlayerTrait, PlayerFailed, PlayerLoaded, PlayerPause,
+    PlayerPositionChange, PlayerStart, Source,
+};
+use niketsu_core::playlist::file::PlaylistBrowser;
+use niketsu_core::playlist::handler::PlaylistHandler;
+use niketsu_core::playlist::{Playlist, Video};
+use niketsu_core::room::{RoomName, UserList};
+use niketsu_core::storage::Storage;
+use niketsu_core::stream::{Cancel, ReadError, Reader};
+use niketsu_core::ui::{RoomStatus, UiModel, UiState, UserInterfaceEvent};
+use niketsu_core::user::UserStatus;
+use niketsu_core::video_provider::VideoProvider;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::task::JoinHandle;
+
+use crate::wait::{PATIENCE, eventually};
+
+// ------------------------------------------------------------------
+// Fake player: stands in for mpv. The test reads its state and plays the
+// person at the keyboard through the handle.
+// ------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct PlayerState {
+    /// The video the player holds: the file its peer has under that name,
+    /// or the URL it plays.
+    pub video: Option<Video>,
+    pub position: Duration,
+    pub paused: bool,
+    /// What the core told the player to play the video from.
+    pub source: Option<Source>,
+    speed: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct PlayerHandle {
+    state: Arc<Mutex<PlayerState>>,
+    events: UnboundedSender<MediaPlayerEvent>,
+}
+
+impl PlayerHandle {
+    pub fn state(&self) -> PlayerState {
+        self.state.lock().unwrap().clone()
+    }
+
+    /// The person pauses in the player window.
+    pub fn pause(&self) {
+        self.state.lock().unwrap().paused = true;
+        self.events.send(PlayerPause.into()).unwrap();
+    }
+
+    /// The person starts playback in the player window.
+    pub fn start(&self) {
+        self.state.lock().unwrap().paused = false;
+        self.events.send(PlayerStart.into()).unwrap();
+    }
+
+    /// The player ends up at `position` on its own, as a player that plays
+    /// does, without telling the core.
+    pub fn drift(&self, position: Duration) {
+        self.state.lock().unwrap().position = position;
+    }
+
+    /// The person seeks in the player window.
+    pub fn seek(&self, position: Duration) {
+        self.state.lock().unwrap().position = position;
+        self.events
+            .send(PlayerPositionChange::new(position).into())
+            .unwrap();
+    }
+
+    /// The player can not read on what it plays. Like mpv, it holds
+    /// nothing from then on and reports that it failed.
+    fn fail(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.video = None;
+        state.source = None;
+        self.events.send(PlayerFailed.into()).unwrap();
+    }
+}
+
+#[derive(Debug)]
+struct FakePlayer {
+    state: Arc<Mutex<PlayerState>>,
+    events: UnboundedReceiver<MediaPlayerEvent>,
+    /// Where the player itself reports that it has loaded a video.
+    reports: UnboundedSender<MediaPlayerEvent>,
+}
+
+impl FakePlayer {
+    fn new() -> (Self, PlayerHandle) {
+        let state = Arc::new(Mutex::new(PlayerState {
+            video: None,
+            position: Duration::ZERO,
+            paused: true,
+            source: None,
+            speed: 1.0,
+        }));
+        let (sender, events) = unbounded_channel();
+        let handle = PlayerHandle {
+            state: state.clone(),
+            events: sender.clone(),
+        };
+        let reports = sender;
+        let player = Self {
+            state,
+            events,
+            reports,
+        };
+        (player, handle)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, PlayerState> {
+        self.state.lock().unwrap()
+    }
+}
+
+#[async_trait]
+impl MediaPlayerTrait for FakePlayer {
+    fn start(&mut self) {
+        self.lock().paused = false;
+    }
+
+    fn pause(&mut self) {
+        self.lock().paused = true;
+    }
+
+    fn is_paused(&self) -> Option<bool> {
+        let state = self.lock();
+        state.video.as_ref().map(|_| state.paused)
+    }
+
+    fn set_speed(&mut self, speed: f64) {
+        self.lock().speed = speed;
+    }
+
+    fn set_position(&mut self, pos: Duration) {
+        self.lock().position = pos;
+    }
+
+    fn get_position(&mut self) -> Option<Duration> {
+        let state = self.lock();
+        state.video.as_ref().map(|_| state.position)
+    }
+
+    /// Like mpv, the player loads paused and reports when it has loaded.
+    fn load(&mut self, source: Source, pos: Duration) {
+        let video = match &source {
+            Source::File(Location::Path(path)) => {
+                Video::from(path.file_name().unwrap().to_str().unwrap())
+            }
+            Source::File(Location::Uri(uri)) => panic!("no peer has a file at {uri}"),
+            Source::Url(url) => Video::from(url.as_str()),
+            Source::Stream { file, .. } => Video::from(file.name.as_str()),
+        };
+        let mut state = self.lock();
+        state.video = Some(video);
+        state.source = Some(source);
+        state.position = pos;
+        state.paused = true;
+        self.reports.send(PlayerLoaded.into()).ok();
+    }
+
+    fn unload(&mut self) {
+        let mut state = self.lock();
+        state.video = None;
+        state.source = None;
+    }
+
+    async fn event(&mut self) -> MediaPlayerEvent {
+        match self.events.recv().await {
+            Some(event) => event,
+            None => std::future::pending().await,
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// The UI end of a core: what its user is shown, and what the test
+// clicks.
+// ------------------------------------------------------------------
+
+/// What of the [`UiState`] the suite looks at.
+#[derive(Debug, Clone)]
+pub struct Shown {
+    pub playlist: Playlist,
+    pub playing_video: Option<Video>,
+    /// The room the user is shown, and whether they host it.
+    pub room: RoomStatus,
+    pub video_share: bool,
+    pub users: UserList,
+    /// The lines of the chat, oldest first.
+    pub messages: Vec<String>,
+}
+
+impl From<&UiState> for Shown {
+    fn from(ui: &UiState) -> Self {
+        Self {
+            playlist: Playlist::clone(&ui.playlist),
+            playing_video: ui.playing_video.clone(),
+            room: ui.room_status.clone(),
+            video_share: ui.video_share,
+            users: UserList::clone(&ui.user_list),
+            messages: ui
+                .messages
+                .iter()
+                .map(|line| line.message.clone())
+                .collect(),
+        }
+    }
+}
+
+impl Shown {
+    /// Whether the user hosts the room they are shown; `None` while they
+    /// are shown none.
+    pub fn hosts(&self) -> Option<bool> {
+        match self.room {
+            RoomStatus::NotInRoom | RoomStatus::Joining { .. } => None,
+            RoomStatus::InRoom { hosting, .. } => Some(hosting),
+        }
+    }
+
+    /// Whether `line` is in the chat, as niketsu tells its user what
+    /// became of the room.
+    pub fn told(&self, line: &str) -> bool {
+        self.messages.iter().any(|m| m == line)
+    }
+
+    /// The names of the users shown as the room's host.
+    pub fn host_names(&self) -> Vec<String> {
+        let hosts = self.users.iter().filter(|u| u.hosts);
+        hosts.map(|u| u.name.to_string()).collect()
+    }
+
+    /// The names in the user list, sorted.
+    pub fn user_names(&self) -> Vec<String> {
+        let mut names: Vec<_> = self.users.iter().map(|u| u.name.to_string()).collect();
+        names.sort();
+        names
+    }
+
+    /// The names of the users shown offering the selected video, sorted.
+    pub fn offering(&self) -> Vec<String> {
+        let offers = |u: &&UserStatus| {
+            let offered = u.offers.as_ref().map(|f| f.name.as_str());
+            offered.is_some() && offered == self.playing_video.as_ref().map(|v| v.as_str())
+        };
+        let mut names: Vec<_> = self
+            .users
+            .iter()
+            .filter(offers)
+            .map(|u| u.name.to_string())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct UiHandle(UiModel);
+
+impl UiHandle {
+    pub fn state(&self) -> Shown {
+        Shown::from(&*self.0.state.borrow())
+    }
+
+    /// The person does something in the UI.
+    pub fn act(&self, event: impl Into<UserInterfaceEvent>) {
+        self.0.events.send(event.into()).unwrap();
+    }
+
+    /// The person sends a chat line.
+    pub fn say(&self, message: &str) {
+        self.0.send_message(message.to_string());
+    }
+}
+
+// ------------------------------------------------------------------
+// No storage: nothing is saved, and nothing was.
+// ------------------------------------------------------------------
+
+#[derive(Debug)]
+struct NoStorage;
+
+impl Storage for NoStorage {
+    fn save_config(&self, _config: &Config) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn save_playlist(&self, _room: &RoomName, _playlist: &PlaylistHandler) {}
+
+    fn latest_playlist(&self, _room: &RoomName) -> Option<PlaylistHandler> {
+        None
+    }
+
+    fn playlists(&self) -> BoxFuture<'static, PlaylistBrowser> {
+        Box::pin(std::future::ready(PlaylistBrowser::default()))
+    }
+}
+
+// ------------------------------------------------------------------
+// Fake file database: every peer has its files, nothing is scanned.
+// ------------------------------------------------------------------
+
+#[derive(Debug)]
+struct FakeDatabase {
+    entries: Vec<FileEntry>,
+    store: FileStore,
+}
+
+impl FakeDatabase {
+    fn new(entries: Vec<FileEntry>) -> Self {
+        let store = FileStore::from_iter(entries.clone());
+        Self { entries, store }
+    }
+}
+
+#[async_trait]
+impl FileDatabaseTrait for FakeDatabase {
+    fn change_folders(&mut self, _folders: Vec<String>) {}
+    fn start_update(&mut self) {}
+    fn stop_update(&mut self) {}
+
+    fn find_file(&self, filename: &str) -> Option<FileEntry> {
+        self.entries
+            .iter()
+            .find(|e| e.file_name() == filename)
+            .cloned()
+    }
+
+    fn all_files(&self) -> &FileStore {
+        &self.store
+    }
+
+    fn open(&self, file: &FileEntry) -> OpeningFile {
+        match file.location().clone() {
+            Location::Path(path) => open_path(path),
+            Location::Uri(uri) => panic!("no scenario has a file at {uri}"),
+        }
+    }
+
+    async fn event(&mut self) -> Option<FileDatabaseEvent> {
+        std::future::pending().await
+    }
+}
+
+// ------------------------------------------------------------------
+// Peer: one running core and the handles of the person using it. The
+// video provider is the real one, and the stream a player is given is
+// read with the real reader, both wired to the communicator like in the
+// client binary.
+// ------------------------------------------------------------------
+
+/// Files known by name only; nothing is on disk.
+pub fn by_name(files: &[&str]) -> Vec<FileEntry> {
+    files
+        .iter()
+        .map(|name| FileEntry::new(name.to_string(), PathBuf::from(format!("/{name}")), None))
+        .collect()
+}
+
+pub struct Peer {
+    pub player: PlayerHandle,
+    pub ui: UiHandle,
+    name: String,
+    /// Its peer id, as the communicator logs it.
+    pub(crate) id: String,
+    /// Where a player of this peer gets the chunks of a stream from.
+    fetch: FetchRoute,
+    core: JoinHandle<()>,
+}
+
+impl Peer {
+    /// Starts a core that joins the scenario's room at `relay`; a peer is
+    /// placed through a [`Home`](crate::Home). It looks for others in its
+    /// local network with `mdns` only, so that no scenario on loopback
+    /// meets what else runs on the machine's network.
+    pub(crate) fn start(
+        relay: SocketAddr,
+        name: &str,
+        files: Vec<FileEntry>,
+        password: &str,
+        browser: bool,
+        mdns: bool,
+    ) -> Self {
+        let fetch = FetchRoute::default();
+        let provide = ChunkRoute::default();
+        let mut communicator = P2PCommunicator::new(fetch.clone(), provide.clone());
+        if !mdns {
+            communicator = communicator.without_mdns();
+        }
+        if browser {
+            communicator = communicator.as_browser();
+        }
+        let id = communicator.peer().to_string();
+        let (player, player_handle) = FakePlayer::new();
+        let config = Config {
+            username: ArcStr::from(name),
+            relay: relay.ip().to_string(),
+            port: relay.port(),
+            room: ArcStr::from("e2e"),
+            password: password.to_string(),
+            auto_connect: true,
+            ..Default::default()
+        };
+        let (core, ui) = CoreBuilder::builder()
+            .communicator(Box::new(communicator))
+            .player(Box::new(player))
+            .file_database(Box::new(FakeDatabase::new(files)))
+            .video_provider(Box::new(VideoProvider::new(provide)))
+            .config(config)
+            .storage(Box::new(NoStorage))
+            .build();
+        Self {
+            player: player_handle,
+            ui: UiHandle(ui),
+            name: name.to_string(),
+            id,
+            fetch,
+            core: tokio::spawn(core.run()),
+        }
+    }
+
+    /// Reads the stream the player was given from its start to its end,
+    /// the way mpv does: on a thread of its own, chunk by chunk. A stream
+    /// whose chunks do not come fails, which the player reports.
+    pub async fn read_stream(&self) -> Result<Vec<u8>, ReadError> {
+        let Some(Source::Stream { provider, file }) = self.player.state().source else {
+            panic!("the player of {} was given no stream", self.name);
+        };
+        let cancel = Arc::new(Cancel::default());
+        let mut reader = Reader::of(&file, provider, self.fetch.clone(), cancel);
+        let reading = tokio::task::spawn_blocking(move || {
+            let mut read = Vec::new();
+            let mut buf = vec![0; 100_000];
+            loop {
+                match reader.read(&mut buf)? {
+                    0 => return Ok(read),
+                    len => read.extend_from_slice(&buf[..len]),
+                }
+            }
+        });
+        let read = tokio::time::timeout(PATIENCE, reading)
+            .await
+            .expect("the read of the stream never returned")
+            .unwrap();
+        if read == Err(ReadError::Failed) {
+            self.player.fail();
+        }
+        read
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Waits until the relay has made this peer the host, which it does for
+    /// the first peer to arrive.
+    pub async fn hosting(self) -> Self {
+        eventually(&format!("{} hosts the room", self.name), || {
+            self.ui.state().hosts() == Some(true)
+        })
+        .await;
+        self
+    }
+}
+
+impl Drop for Peer {
+    fn drop(&mut self) {
+        self.core.abort();
+    }
+}

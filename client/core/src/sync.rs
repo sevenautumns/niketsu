@@ -55,6 +55,9 @@ pub struct ClientSync {
     pub delay: HostDelay,
     /// How many intents this client has sent the host in this session.
     pub sent: u64,
+    /// How many of them were sent when the last state was taken: the host
+    /// had handled them all.
+    pub taken: u64,
     /// The room's playlist as the host sent it last. A state carries it
     /// only until this client has it, also when the state itself is
     /// ignored, so it is kept here apart from the state taken.
@@ -75,6 +78,12 @@ impl ClientSync {
     /// session ends.
     pub fn admits(&self, me: Option<&User>) -> bool {
         me.map_or(0, |me| me.handled) >= self.sent
+    }
+
+    /// Whether the state taken last shows what came of everything this
+    /// client has asked for.
+    pub fn answered(&self) -> bool {
+        self.taken == self.sent
     }
 
     /// The host's reported position, shifted by how long it was underway.

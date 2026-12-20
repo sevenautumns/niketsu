@@ -1,9 +1,9 @@
-use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use arcstr::ArcStr;
 use enum_dispatch::enum_dispatch;
-use tokio::time::Instant;
+use n0_future::time::Instant;
 use tracing::{debug, trace};
 
 use super::*;
@@ -22,25 +22,77 @@ pub enum UserInterfaceEvent {
     VideoChange,
     Join,
     RoomChange,
-    ReadyChange,
+    ReadyToggle,
     UserMessage,
     FileDatabaseChange,
     FileShareChange,
     SettingsChange,
     RestoreDefaults,
     FileRequest,
+    ReadSavedPlaylists,
 }
 
+/// What the user changed of the playlist they are shown.
+///
+/// It says the change and not the playlist that comes of it, so that one
+/// made before the front end has seen the last one undoes nothing of that.
+/// And it names the videos and not their rows, which may be other ones by
+/// now.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlaylistChange {
-    pub playlist: Playlist,
+pub enum PlaylistChange {
+    /// [`Playlist::add_after`]
+    Add {
+        videos: Vec<Video>,
+        after: Option<Video>,
+    },
+    /// [`Playlist::place_after`]
+    Place {
+        videos: Vec<Video>,
+        after: Option<Video>,
+    },
+    /// [`Playlist::move_before`]
+    Move {
+        videos: Vec<Video>,
+        before: Option<Video>,
+    },
+    /// [`Playlist::remove`]
+    Remove(Vec<Video>),
+    /// [`Playlist::reverse`]
+    Reverse(Vec<Video>),
+}
+
+impl PlaylistChange {
+    /// Makes the change to `playlist`.
+    pub fn apply(self, playlist: &mut Playlist) {
+        match self {
+            Self::Add { videos, after } => playlist.add_after(videos, after.as_ref()),
+            Self::Place { videos, after } => playlist.place_after(videos, after.as_ref()),
+            Self::Move { videos, before } => playlist.move_before(videos, before.as_ref()),
+            Self::Remove(videos) => playlist.remove(&videos),
+            Self::Reverse(videos) => playlist.reverse(&videos),
+        }
+    }
 }
 
 impl EventHandler for PlaylistChange {
     fn handle(self, model: &mut CoreModel) {
-        trace!("playlist change message");
-        model.followed.unconfirmed = true;
-        model.request(Intent::Playlist(self.playlist));
+        trace!(change = ?self, "playlist change message");
+        let mut playlist = Playlist::clone(&model.ui.borrow().playlist);
+        self.apply(&mut playlist);
+        model.change_playlist(playlist);
+    }
+}
+
+impl CoreModel {
+    /// Asks the room for `playlist` in place of the one the user is shown.
+    /// They are shown it before the room has taken it. The room is asked
+    /// for nothing when it is the one they are shown.
+    pub fn change_playlist(&mut self, playlist: Playlist) {
+        let shown = Arc::new(playlist.clone());
+        let show = |ui: &mut UiState| set(&mut ui.playlist, shown);
+        if self.ui.send_if_modified(show) {
+            self.request(Intent::Playlist(playlist));
+        }
     }
 }
 
@@ -74,12 +126,18 @@ pub struct VideoChange {
     pub video: Video,
 }
 
+/// The user is shown the video as the playing one before the room has
+/// taken it.
 impl EventHandler for VideoChange {
     fn handle(self, model: &mut CoreModel) {
         trace!("video change message");
-        model.followed.unconfirmed = true;
+        let video = Some(self.video);
+        let shown = video.clone();
+        model
+            .ui
+            .send_if_modified(|ui| set(&mut ui.playing_video, shown));
         model.request(Intent::Select {
-            video: Some(self.video),
+            video,
             position: Duration::ZERO,
         });
     }
@@ -111,6 +169,7 @@ impl EventHandler for Join {
             config.room = self.room;
             config.password = self.password;
         });
+        model.show_user();
         model.connect();
         model.publish_status();
     }
@@ -133,16 +192,14 @@ impl EventHandler for RoomChange {
     }
 }
 
-/// The user says they are ready, or not.
+/// The user says they are ready, or that they are not any more.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReadyChange {
-    pub ready: bool,
-}
+pub struct ReadyToggle;
 
-impl EventHandler for ReadyChange {
+impl EventHandler for ReadyToggle {
     fn handle(self, model: &mut CoreModel) {
-        trace!("ready change message");
-        model.ready = self.ready;
+        trace!("ready toggle message");
+        model.set_ready(!model.ready);
         model.publish_status();
     }
 }
@@ -152,18 +209,23 @@ pub struct UserMessage {
     pub message: String,
 }
 
-/// The room's host stamps the line with the name the room knows this user
-/// by, and tells everyone else.
+/// The user reads their own line at once. The room's host stamps it with
+/// the name the room knows this user by, and tells everyone else.
 impl EventHandler for UserMessage {
     fn handle(self, model: &mut CoreModel) {
         trace!("user chat message");
+        model.tell(PlayerMessage::new(
+            self.message.clone(),
+            MessageSource::UserMessage(model.name()),
+            MessageLevel::Normal,
+        ));
         model.request(Intent::Chat(self.message));
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileDatabaseChange {
-    ChangePaths(Vec<PathBuf>),
+    ChangeFolders(Vec<String>),
     StartUpdate,
     StopUpdate,
 }
@@ -171,22 +233,23 @@ pub enum FileDatabaseChange {
 impl EventHandler for FileDatabaseChange {
     fn handle(self, model: &mut CoreModel) {
         match self {
-            FileDatabaseChange::ChangePaths(paths) => {
-                trace!("filedatabase change paths message");
-                model.commit(|config| {
-                    let folder = |path: &PathBuf| path.to_string_lossy().into_owned();
-                    config.media_dirs = paths.iter().map(folder).collect();
-                });
-                model.database.change_paths(paths);
+            FileDatabaseChange::ChangeFolders(folders) => {
+                trace!("filedatabase change folders message");
+                model.commit(|config| config.media_dirs = folders.clone());
+                model.database.change_folders(folders);
             }
             FileDatabaseChange::StartUpdate => {
                 trace!("filedatabase start update message");
-                model.database.start_update()
+                if model.offers(Action::RescanLibrary) {
+                    model.database.start_update()
+                }
             }
 
             FileDatabaseChange::StopUpdate => {
                 trace!("filedatabase stop update message");
-                model.database.stop_update()
+                if model.offers(Action::StopScan) {
+                    model.database.stop_update()
+                }
             }
         }
     }
@@ -198,26 +261,30 @@ pub struct FileShareChange {}
 impl EventHandler for FileShareChange {
     fn handle(self, model: &mut CoreModel) {
         trace!("video share change message");
-        if model.video_provider.sharing() {
+        let sharing = model.video_provider.sharing();
+        let action = match sharing {
+            true => Action::StopSharing,
+            false => Action::ShareVideo,
+        };
+        if !model.offers(action) {
+            return;
+        }
+        if sharing {
             return model.stop_sharing();
         }
 
         let Some(current_video) = model.state.video.clone() else {
-            model.ui.player_message(PlayerMessage::error(
-                "No video is playing, so there is nothing to share.",
-            ));
+            model.tell(PlayerMessage::error(Problem::NothingToShare));
             return;
         };
 
         let Some(file) = model.database.find_file(current_video.as_str()) else {
-            model.ui.player_message(PlayerMessage::error(
-                "This video is not in your library, so you cannot share it.",
-            ));
+            model.tell(PlayerMessage::error(Problem::NotInLibraryToShare));
             return;
         };
 
-        model.video_provider.start_providing(file);
-        model.ui.video_share(true);
+        model.provide(&file);
+        model.show_sharing(true);
     }
 }
 
@@ -227,17 +294,16 @@ pub struct FileRequest {}
 impl EventHandler for FileRequest {
     fn handle(self, model: &mut CoreModel) {
         trace!("video file request message");
+        if !model.offers(Action::StreamFromUser) {
+            return;
+        }
         let Some(current_video) = model.state.video.clone() else {
-            model.ui.player_message(PlayerMessage::error(
-                "No video is playing, so there is nothing to stream.",
-            ));
+            model.tell(PlayerMessage::error(Problem::NothingToStream));
             return;
         };
 
         if model.database.find_file(current_video.as_str()).is_some() {
-            model.ui.player_message(PlayerMessage::error(
-                "This video is in your library and plays from there.",
-            ));
+            model.tell(PlayerMessage::error(Problem::PlaysFromLibrary));
             return;
         };
 
@@ -247,9 +313,7 @@ impl EventHandler for FileRequest {
         let random = uuid::Uuid::new_v4().as_u128() as usize;
         let mut providers = model.providers_of(&current_video);
         if providers.is_empty() {
-            model.ui.player_message(PlayerMessage::error(
-                "Nobody in the room shares this video.",
-            ));
+            model.tell(PlayerMessage::error(Problem::NobodyShares));
             return;
         }
         let (provider, file) = providers.swap_remove(random % providers.len());
@@ -281,11 +345,14 @@ impl From<&Config> for SettingsChange {
 impl EventHandler for SettingsChange {
     fn handle(self, model: &mut CoreModel) {
         trace!("settings change message");
+        let keep_sharing = model.offers(Action::SetKeepSharing);
         model.change_settings(|config| {
             config.relay = self.relay;
             config.port = self.port;
             config.auto_connect = self.auto_connect;
-            config.auto_share = self.auto_share;
+            if keep_sharing {
+                config.auto_share = self.auto_share;
+            }
         });
     }
 }
@@ -302,7 +369,28 @@ impl EventHandler for RestoreDefaults {
     }
 }
 
+/// The saved playlists are to be shown as they are now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadSavedPlaylists;
+
+impl EventHandler for ReadSavedPlaylists {
+    fn handle(self, model: &mut CoreModel) {
+        trace!("read saved playlists message");
+        model.read_saved_playlists();
+    }
+}
+
 impl CoreModel {
+    /// Whether the platform offers `action`. What a user asks for by one it
+    /// does not offer is left undone.
+    fn offers(&self, action: Action) -> bool {
+        let offered = self.ui.borrow().offered.contains(action);
+        if !offered {
+            debug!(?action, "not offered here");
+        }
+        offered
+    }
+
     /// Changes the settings and saves them. The room is joined again
     /// where it is reached another way now, by a core that had joined one.
     fn change_settings(&mut self, change: impl FnOnce(&mut Config)) {
@@ -317,24 +405,23 @@ impl CoreModel {
 
 #[cfg(test)]
 mod tests {
-    use std::borrow::Cow;
     use std::cell::RefCell;
 
     use mockall::predicate::eq;
-    use multiaddr::{Multiaddr, Protocol};
 
     use super::*;
     use crate::builder::CoreBuilder;
-    use crate::communicator::{EndpointInfo, MockCommunicatorTrait, OutgoingMessage};
+    use crate::communicator::{EndpointInfo, MockCommunicatorTrait, OutgoingMessage, Relay};
     use crate::file_database::MockFileDatabaseTrait;
     use crate::player::MockMediaPlayerTrait;
     use crate::room::Role;
+    use crate::storage::MockStorage;
     use crate::user::User;
-    use crate::{ConfigSaver, Core, MockVideoProviderTrait};
+    use crate::{Core, MockVideoProviderTrait};
 
-    // The PlaylistChange and VideoChange handlers are covered by the dance
-    // suite (tests/dance), which asserts the converged room state instead
-    // of pinning the handlers' call sequences on mocks.
+    // What comes of a PlaylistChange and a VideoChange in the room is
+    // covered by the dance suite (tests/dance), which asserts the converged
+    // room state instead of pinning the handlers' call sequences on mocks.
 
     thread_local! {
         /// What the core of this test saved, oldest first.
@@ -357,17 +444,15 @@ mod tests {
 
     struct Mocks {
         communicator: MockCommunicatorTrait,
-        ui: MockUserInterfaceTrait,
         file_database: MockFileDatabaseTrait,
         video_provider: MockVideoProviderTrait,
-        save_config: ConfigSaver,
+        save_config: fn(&Config) -> anyhow::Result<()>,
     }
 
     impl Default for Mocks {
         fn default() -> Self {
             Self {
                 communicator: MockCommunicatorTrait::with_peer(),
-                ui: MockUserInterfaceTrait::default(),
                 file_database: MockFileDatabaseTrait::default(),
                 video_provider: MockVideoProviderTrait::default(),
                 save_config: record,
@@ -376,45 +461,94 @@ mod tests {
     }
 
     impl Mocks {
-        /// A UI that is shown `config`, once, and nothing else.
-        fn shown(config: &Config) -> Self {
-            let mut mocks = Self::default();
-            mocks
-                .ui
-                .expect_config()
-                .once()
-                .with(eq(config.clone()))
-                .return_const(());
-            mocks
-        }
-
         fn core(self, config: Config) -> Core {
-            CoreBuilder::builder()
+            let mut storage = MockStorage::default();
+            storage.expect_save_config().returning(self.save_config);
+            let (core, _ui) = CoreBuilder::builder()
                 .communicator(Box::new(self.communicator))
                 .player(Box::new(MockMediaPlayerTrait::default()))
-                .ui(Box::new(self.ui))
                 .file_database(Box::new(self.file_database))
                 .video_provider(Box::new(self.video_provider))
                 .config(config)
-                .saved_playlist(|_| None)
-                .save_playlist(|_, _| {})
-                .save_config(self.save_config)
-                .build()
+                .storage(Box::new(storage))
+                .build();
+            core
         }
+
+        /// A core that follows a host, which hears everything that is
+        /// asked of it and never answers.
+        fn follower(mut self) -> Core {
+            self.communicator.expect_send().return_const(());
+            self.video_provider.expect_offered().return_const(None);
+            let mut core = self.core(Config::default());
+            core.model.role = Role::follower();
+            let mut player = MockMediaPlayerTrait::default();
+            player.expect_is_paused().return_const(None);
+            core.model.player = Box::new(player);
+            core
+        }
+    }
+
+    /// The names of the playlist the user of `core` is shown.
+    fn shown_playlist(core: &Core) -> Vec<String> {
+        let shown = core.model.ui.borrow();
+        let names = shown.playlist.iter().map(|video| video.as_str().into());
+        names.collect()
+    }
+
+    fn videos<const N: usize>(names: [&str; N]) -> Vec<Video> {
+        names.into_iter().map(Video::from).collect()
+    }
+
+    #[test]
+    fn an_edit_is_shown_before_the_host_answers_and_the_next_one_builds_on_it() {
+        let mut core = Mocks::default().follower();
+        let add = |names, after: Option<&str>| PlaylistChange::Add {
+            videos: videos(names),
+            after: after.map(Video::from),
+        };
+
+        add(["a", "c"], None).handle(&mut core.model);
+        add(["b", "x"], Some("a")).handle(&mut core.model);
+        PlaylistChange::Remove(videos(["x"])).handle(&mut core.model);
+        // as when the player has loaded its video meanwhile
+        core.model.follow(Instant::now());
+
+        assert_eq!(shown_playlist(&core), ["a", "b", "c"]);
+        let room = &core.model.state.playlist;
+        assert!(room.is_empty(), "the room's is the host's to say");
+    }
+
+    #[test]
+    fn an_edit_that_changes_nothing_wakes_nobody_and_asks_for_nothing() {
+        let mut core = Mocks::default().follower();
+        let add = PlaylistChange::Add {
+            videos: videos(["a", "b"]),
+            after: None,
+        };
+        add.clone().handle(&mut core.model);
+        let shown = core.model.ui.subscribe();
+        let sent = |core: &Core| match &core.model.role {
+            Role::Follower { sync, .. } => sync.sent,
+            Role::Authority(_) => panic!("not a follower"),
+        };
+        let before = sent(&core);
+
+        add.handle(&mut core.model);
+        PlaylistChange::Remove(videos(["gone"])).handle(&mut core.model);
+        PlaylistChange::Reverse(videos(["a"])).handle(&mut core.model);
+
+        assert_eq!(shown.has_changed().ok(), Some(false));
+        assert_eq!(sent(&core), before);
     }
 
     #[test]
     fn joining_a_room_saves_the_room_and_its_password() {
-        let addr: Cow<_> = "duckduckgo.com".into();
-        let multi_addr = Multiaddr::empty()
-            .with(Protocol::Dns(addr.clone()))
-            .with(Protocol::Udp(7766))
-            .with(Protocol::QuicV1);
         let password = String::from("passwd");
         let room = arcstr::literal!("room1");
         let config = Config {
             username: arcstr::literal!("max"),
-            relay: addr.to_string(),
+            relay: "relay.example".to_string(),
             ..Default::default()
         };
         let joined = Config {
@@ -423,12 +557,16 @@ mod tests {
             ..config.clone()
         };
         let endpoint = EndpointInfo {
-            addr: multi_addr,
+            relay: Relay {
+                name: "relay.example".to_string(),
+                port: 7766,
+                peer: None,
+            },
             password: password.clone(),
             room: room.clone(),
         };
 
-        let mut mocks = Mocks::shown(&joined);
+        let mut mocks = Mocks::default();
         mocks
             .communicator
             .expect_connect()
@@ -439,6 +577,7 @@ mod tests {
 
         RoomChange { password, room }.handle(&mut core.model);
 
+        assert_eq!(*core.model.ui.borrow().config, joined);
         assert_eq!(core.model.config, joined);
         assert_eq!(saved(), [joined]);
     }
@@ -460,8 +599,8 @@ mod tests {
             ..Default::default()
         }));
 
-        // shown once, saved once: the name, the room and the password
-        let mut mocks = Mocks::shown(&joined);
+        // saved once: the name, the room and the password
+        let mut mocks = Mocks::default();
         mocks.video_provider.expect_offered().return_const(None);
         mocks
             .communicator
@@ -485,6 +624,7 @@ mod tests {
         };
         join.handle(&mut core.model);
 
+        assert_eq!(*core.model.ui.borrow().config, joined);
         assert_eq!(core.model.config, joined);
         assert_eq!(saved(), [joined]);
     }
@@ -568,7 +708,7 @@ mod tests {
         core.model.role = Role::follower();
         core.model.given_name = Some(given.clone());
 
-        ReadyChange { ready: true }.handle(&mut core.model);
+        ReadyToggle.handle(&mut core.model);
 
         assert_eq!(core.model.name(), given);
         assert_eq!(core.model.config, config);
@@ -590,7 +730,7 @@ mod tests {
             name: chosen.clone(),
             ..Default::default()
         }));
-        let mut mocks = Mocks::shown(&renamed);
+        let mut mocks = Mocks::default();
         mocks.video_provider.expect_offered().return_const(None);
         mocks.communicator.expect_connect().once().return_const(());
         mocks
@@ -637,24 +777,23 @@ mod tests {
 
     #[test]
     fn new_library_folders_are_saved_and_scanned() {
-        let paths: Vec<PathBuf> = vec!["/videos".into(), "/music".into()];
-        let paths_clone = paths.clone();
+        let folders = vec!["/videos".to_string(), "/music".to_string()];
         let changed = Config {
-            media_dirs: vec!["/videos".to_string(), "/music".to_string()],
+            media_dirs: folders.clone(),
             ..Default::default()
         };
 
-        let mut mocks = Mocks::shown(&changed);
+        let mut mocks = Mocks::default();
         let file_database = &mut mocks.file_database;
         // which of them are new, and so to scan, is the library's to say
         file_database
-            .expect_change_paths()
+            .expect_change_folders()
             .once()
-            .with(eq(paths_clone))
+            .with(eq(folders.clone()))
             .return_const(());
         let mut core = mocks.core(Config::default());
 
-        FileDatabaseChange::ChangePaths(paths).handle(&mut core.model);
+        FileDatabaseChange::ChangeFolders(folders).handle(&mut core.model);
 
         assert_eq!(core.model.config, changed);
         assert_eq!(saved(), [changed]);
@@ -668,7 +807,7 @@ mod tests {
             ..Default::default()
         };
         // the mock communicator fails the test if it is asked anything
-        let mut core = Mocks::shown(&changed).core(Config::default());
+        let mut core = Mocks::default().core(Config::default());
 
         let change = SettingsChange {
             relay: changed.relay.clone(),
@@ -694,7 +833,7 @@ mod tests {
             ..config.clone()
         };
 
-        let mut mocks = Mocks::shown(&changed);
+        let mut mocks = Mocks::default();
         mocks.communicator.expect_has_endpoint().return_const(true);
         mocks
             .communicator
@@ -721,7 +860,7 @@ mod tests {
             port: 1234,
             ..Default::default()
         };
-        let mut mocks = Mocks::shown(&changed);
+        let mut mocks = Mocks::default();
         mocks.communicator.expect_has_endpoint().return_const(false);
         let mut core = mocks.core(Config::default());
 
@@ -773,7 +912,7 @@ mod tests {
             ..Default::default()
         };
 
-        let mut mocks = Mocks::shown(&restored);
+        let mut mocks = Mocks::default();
         mocks.communicator.expect_has_endpoint().return_const(true);
         mocks
             .communicator
@@ -802,18 +941,10 @@ mod tests {
             auto_share: true,
             ..Default::default()
         };
-        let mut mocks = Mocks::shown(&changed);
-        mocks.save_config = refuse;
-        mocks
-            .ui
-            .expect_player_message()
-            .once()
-            .withf(|line| {
-                let chat = ChatLine::new(line, "max");
-                chat.tone == Tone::Error
-                    && chat.text == "Your settings could not be saved: disk full."
-            })
-            .return_const(());
+        let mocks = Mocks {
+            save_config: refuse,
+            ..Default::default()
+        };
         let mut core = mocks.core(Config::default());
 
         let change = SettingsChange {
@@ -824,7 +955,20 @@ mod tests {
         };
         change.handle(&mut core.model);
 
+        let shown = core.model.ui.borrow().clone();
+        let lines: Vec<ChatLine> = shown
+            .messages
+            .iter()
+            .map(|line| ChatLine::new(line, "max"))
+            .collect();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].tone, Tone::Error);
+        assert_eq!(
+            lines[0].text,
+            "Your settings could not be saved: disk full."
+        );
         // the change holds for as long as niketsu runs
+        assert_eq!(*shown.config, changed);
         assert_eq!(core.model.config, changed);
     }
 }

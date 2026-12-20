@@ -106,8 +106,7 @@ impl RatatuiView {
                 C::JoinRoom => self.join_room(),
                 _ => {
                     // what was typed and not joined with is gone
-                    let config = self.model.config.get_inner();
-                    self.app.login_widget_state = LoginWidgetState::new(&config);
+                    self.app.login_widget_state = LoginWidgetState::new(&self.shown.config);
                     self.app.open(OverlayState::Login);
                 }
             },
@@ -122,12 +121,12 @@ impl RatatuiView {
             },
 
             Action::ShareVideo => {
-                if !self.model.video_share.get_inner() {
+                if !self.shown.video_share {
                     self.model.video_share_toggle();
                 }
             }
             Action::StopSharing => {
-                if self.model.video_share.get_inner() {
+                if self.shown.video_share {
                     self.model.video_share_toggle();
                 }
             }
@@ -142,8 +141,8 @@ impl RatatuiView {
             }
             Action::Remove => match context {
                 C::Playlist => {
-                    if let Some((first, last)) = self.app.playlist_widget_state.yank_clipboard() {
-                        self.model.remove_videos(first..=last);
+                    if let Some((first, videos)) = self.app.playlist_widget_state.yank_clipboard() {
+                        self.model.remove_videos(videos);
                         // on what followed them, from whichever end the
                         // selection grew
                         self.app.playlist_widget_state.select(Some(first));
@@ -151,7 +150,7 @@ impl RatatuiView {
                 }
                 C::SearchPlaylist => {
                     let found = self.app.playlist_search_widget_state.get_selected();
-                    self.model.remove_each(&found.unwrap_or_default());
+                    self.model.remove_videos(found.unwrap_or_default());
                     self.close_playlist_search();
                 }
                 _ => {}
@@ -160,8 +159,8 @@ impl RatatuiView {
                 if context == C::SearchPlaylist {
                     // below the cursor of the playlist, wherever they were
                     if let Some(videos) = self.app.playlist_search_widget_state.get_selected() {
-                        let cursor = self.app.playlist_widget_state.selected();
-                        self.model.place_videos(videos, cursor);
+                        let cursor = self.app.playlist_widget_state.get_current_video();
+                        self.model.place_videos(videos, cursor.cloned());
                     }
                     self.close_playlist_search();
                 }
@@ -253,7 +252,7 @@ impl RatatuiView {
                 _ => self.open_recently(),
             },
             Action::OpenSavedPlaylists => {
-                self.app.read_saved();
+                self.model.read_saved_playlists();
                 self.app.open(OverlayState::PlaylistBrowser)
             }
 
@@ -286,8 +285,7 @@ impl RatatuiView {
             Action::RestoreDefaults => {
                 // core sets back what it keeps, the TUI its theme; an edit
                 // of the relay or the port goes with them
-                let config = self.model.config.get_inner();
-                self.app.settings_widget_state.fill(&config);
+                self.app.settings_widget_state.fill(&self.shown.config);
                 self.model.restore_defaults();
                 self.set_theme(ThemeSelection::default());
             }
@@ -334,9 +332,9 @@ impl RatatuiView {
             }
             Action::ReverseSelection => {
                 if context == C::Playlist
-                    && let Some((first, last)) = self.app.playlist_widget_state.yank_clipboard()
+                    && let Some((_, videos)) = self.app.playlist_widget_state.yank_clipboard()
                 {
-                    self.model.reverse_videos(first..=last);
+                    self.model.reverse_videos(videos);
                 }
             }
             Action::CopyName => {
@@ -488,48 +486,40 @@ impl RatatuiView {
 
     /// The settings core has.
     pub(crate) fn saved_settings(&self) -> SettingsChange {
-        SettingsChange::from(&*self.model.config.get_inner_arc())
+        SettingsChange::from(&*self.shown.config)
     }
 
     /// Opens the settings on `field`, showing what is saved.
     fn open_settings(&mut self, field: Field) {
-        let config = self.model.config.get_inner();
-        self.app.settings_widget_state.fill(&config);
+        self.app.settings_widget_state.fill(&self.shown.config);
         self.app.settings_widget_state.focus(field);
         self.app.open(OverlayState::Settings);
     }
 
     fn library_folders_changed(&mut self) {
         let folders = self.app.media_widget_state.get_paths();
-        self.model
-            .change_db_paths(folders.iter().map(Into::into).collect());
+        self.model.change_folders(folders);
     }
 
     /// Adds `videos` to the playlist below the video under its cursor, and
     /// at its end while it has no cursor.
     pub(crate) fn add_below_cursor(&mut self, videos: Vec<Video>) {
-        let cursor = self.app.playlist_widget_state.selected();
-        self.model.add_videos(videos, cursor);
+        let cursor = self.app.playlist_widget_state.get_current_video();
+        self.model.add_videos(videos, cursor.cloned());
     }
 
     /// Puts the copied or removed videos below the video under the cursor,
-    /// and selects them.
+    /// and selects them there.
     fn paste_videos(&mut self) {
-        let playlist = &self.app.playlist_widget_state;
-        let Some(videos) = playlist.get_clipboard() else {
+        let playlist = &mut self.app.playlist_widget_state;
+        let videos = playlist.get_clipboard().unwrap_or_default();
+        if videos.is_empty() {
             return;
-        };
-        let Some(first) = videos.first().cloned() else {
-            return;
-        };
-        let pasted = videos.len();
-        self.model.place_videos(videos, playlist.selected());
-
-        // the model has the videos in their place already
-        self.show_playlist();
-        if let Some(first) = self.model.playlist.get_inner_arc().find(&first) {
-            self.app.playlist_widget_state.select_from(first, pasted);
         }
+        let cursor = playlist.get_current_video().cloned();
+        let first = self.shown.playlist.landing(&videos, cursor.as_ref());
+        playlist.select_pasted(first, videos.clone());
+        self.model.place_videos(videos, cursor);
     }
 
     /// Opens the recently added videos anew, on the time span picked

@@ -21,10 +21,11 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use futures::StreamExt;
 use futures::future::BoxFuture;
-use futures::{FutureExt, StreamExt};
 use iced::advanced::renderer::Headless;
 use iced::advanced::widget::Operation;
 use iced::advanced::widget::operation::{Focusable, Outcome, Scrollable};
@@ -45,18 +46,20 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::{HistorySteps, UserList};
 use niketsu_core::ui::{
     Action, CUT_NAME_END, FileDatabaseChange, FileRequest, FileShareChange, Join, LISTED_AT_MOST,
-    Listed, NAME, PlaylistChange, PlaylistRow, PlaylistStep, ReadyChange, RestoreDefaults,
-    RoomStatus, Scope, SettingsChange, TextField, Timespan, UserChange, UserInterface,
-    UserInterfaceEvent, UserInterfaceTrait, UserMessage, UserRow, VideoChange, cut_off_note,
-    not_in_library_note, nothing_listed, port_note, sharing_note, video_count,
+    Listed, NAME, Offered, PlaylistRow, PlaylistStep, ReadyToggle, RestoreDefaults, RoomStatus,
+    Scope, SettingsChange, TextField, Timespan, UiState, UserInterfaceEvent, UserMessage, UserRow,
+    VideoChange, channel, cut_off_note, not_in_library_note, nothing_listed, port_note,
+    sharing_note, video_count,
 };
 use niketsu_core::user::UserStatus;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::watch;
 
 use crate::config::IcedConfig;
-use crate::message::{KeyPress, Message, MessageHandler, ModelChanged, PaneResized, ShiftHeld};
+use crate::message::{KeyPress, Message, MessageHandler, PaneResized, ShiftHeld, StateChanged};
 use crate::perform::{Place, Unsupported};
 use crate::shortcuts::{Key, Section};
-use crate::styling::text_size;
+use crate::styling::{text_size, theme_named};
 use crate::view::{Flags, ViewModel};
 use crate::widget::browse::FolderPicked;
 use crate::widget::chat::message::MessageInput;
@@ -65,9 +68,7 @@ use crate::widget::help::{self, HelpSection};
 use crate::widget::operation::List;
 use crate::widget::playlist::message::{AddVideo, Dragged, OpenContext, Press, Release};
 use crate::widget::playlist::{self, LIST as PLAYLIST};
-use crate::widget::search::message::{
-    Click, Query, SavedPlaylistsRead, SearchFinished, TimespanChange,
-};
+use crate::widget::search::message::{Click, Query, SearchFinished, TimespanChange};
 use crate::widget::search::{Found, Search, searches_offered};
 use crate::widget::settings::message::{
     FolderInput, PickFolder, PortInput, RemoveFolder, ThemeChange,
@@ -95,12 +96,6 @@ thread_local! {
 }
 
 thread_local! {
-    /// The saved playlists the window of this test reads, in place of the
-    /// user's data folder.
-    static SAVED_PLAYLISTS: RefCell<PlaylistBrowser> = RefCell::default();
-}
-
-thread_local! {
     /// The folder the dialog of this test answers, in place of the
     /// system's dialog: none, as if it was closed without a pick.
     static PICKED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
@@ -110,13 +105,6 @@ thread_local! {
 fn pick_folder() -> BoxFuture<'static, Option<PathBuf>> {
     let picked = PICKED.with_borrow(Clone::clone);
     Box::pin(async move { picked })
-}
-
-/// Reads the saved playlists of this test. It is called on the test's
-/// thread, and what it answers is read there.
-fn read_saved() -> BoxFuture<'static, PlaylistBrowser> {
-    let saved = SAVED_PLAYLISTS.with_borrow(Clone::clone);
-    Box::pin(async move { saved })
 }
 
 /// Keeps the window's own config where the test can read it, in place of
@@ -142,11 +130,11 @@ fn config() -> Config {
 }
 
 fn user(name: &str, ready: bool) -> UserStatus {
-    UserChange {
+    UserStatus {
         name: name.into(),
         ready,
+        ..Default::default()
     }
-    .into()
 }
 
 /// A user who hosts the room.
@@ -277,10 +265,48 @@ impl Operation for Focused {
     }
 }
 
-/// The window and the core end of its model.
+/// The core end of a front end's channels: the test says what core shows,
+/// and reads what it is asked for.
+struct Core {
+    ui: watch::Sender<UiState>,
+    events: UnboundedReceiver<UserInterfaceEvent>,
+    asked: Vec<UserInterfaceEvent>,
+    /// The playlists that are saved, which it reads when it is told to.
+    saved: PlaylistBrowser,
+}
+
+impl Core {
+    fn shows(&mut self, change: impl FnOnce(&mut UiState)) {
+        self.ui.send_modify(change);
+    }
+
+    /// Takes what the front end asks for. As core does, it shows a change of
+    /// the playlist at once, and passes over one that changes nothing. That
+    /// the saved playlists are read is not kept as asked for.
+    fn answer(&mut self) {
+        while let Ok(event) = self.events.try_recv() {
+            if let UserInterfaceEvent::PlaylistChange(change) = event.clone() {
+                let mut playlist = Playlist::clone(&self.ui.borrow().playlist);
+                change.apply(&mut playlist);
+                if playlist == *self.ui.borrow().playlist {
+                    continue;
+                }
+                self.shows(|ui| ui.playlist = Arc::new(playlist));
+            }
+            if let UserInterfaceEvent::ReadSavedPlaylists(_) = event {
+                let saved = Arc::new(self.saved.clone());
+                self.shows(|ui| ui.saved_playlists = saved);
+                continue;
+            }
+            self.asked.push(event);
+        }
+    }
+}
+
+/// The window and the core behind it.
 struct Window {
     view_model: ViewModel,
-    core: UserInterface,
+    core: Core,
     /// What the clipboard holds when the window reads it.
     clipboard: Option<String>,
     /// What the widgets of the window keep from one message to the next:
@@ -293,16 +319,20 @@ impl Window {
     /// The window as it starts with `config`.
     fn started(config: Config) -> Self {
         SAVED.with_borrow_mut(Vec::clear);
-        SAVED_PLAYLISTS.take();
         PICKED.take();
-        let core = UserInterface::new(&config);
+        let (model, ui, events) = channel(&config, Offered::default());
+        let core = Core {
+            ui,
+            events,
+            asked: Vec::new(),
+            saved: PlaylistBrowser::default(),
+        };
         let renderer = iced::Renderer::new(Font::DEFAULT, text_size::BODY.into(), None);
         let renderer = futures::executor::block_on(renderer).expect("a renderer without a window");
         let view_model = ViewModel::new(Flags {
             iced_config: IcedConfig::default(),
             save_iced_config: save,
-            ui_model: core.model().clone(),
-            read_saved,
+            ui_model: model,
             pick_folder,
         });
         Self {
@@ -323,18 +353,22 @@ impl Window {
         window.send(Action::Back).await;
 
         let core = &mut window.core;
-        core.user_list(UserList::new(
-            LOUNGE.into(),
-            [user(ME, false), host("bob", true), user("carol", false)],
-        ));
-        core.room_status(RoomStatus::InRoom {
-            name: LOUNGE.into(),
-            hosting: false,
+        core.shows(|ui| {
+            ui.user_list = Arc::new(UserList::new(
+                LOUNGE.into(),
+                [user(ME, false), host("bob", true), user("carol", false)],
+            ))
         });
-        core.file_database(library());
-        core.file_database_status(1.0);
-        core.playlist(playlist());
-        core.video_change(Some(Video::from(PLAYING)));
+        core.shows(|ui| {
+            ui.room_status = RoomStatus::InRoom {
+                name: LOUNGE.into(),
+                hosting: false,
+            }
+        });
+        core.shows(|ui| ui.file_database = Arc::new(library()));
+        core.shows(|ui| ui.file_database_status = 1.0);
+        core.shows(|ui| ui.playlist = Arc::new(playlist()));
+        core.shows(|ui| ui.playing_video = Some(Video::from(PLAYING)));
         window.published();
         window
     }
@@ -347,9 +381,11 @@ impl Window {
         let names: Vec<String> = (0..MANY).map(numbered).collect();
         let files = names.iter().map(|name| file(name, HOUR));
         let core = &mut window.core;
-        core.file_database(FileStore::from_iter(files));
-        core.playlist(Playlist::from_iter(names.iter().map(String::as_str)));
-        core.video_change(Some(Video::from(numbered(playing).as_str())));
+        core.shows(|ui| ui.file_database = Arc::new(FileStore::from_iter(files)));
+        core.shows(|ui| {
+            ui.playlist = Arc::new(Playlist::from_iter(names.iter().map(String::as_str)))
+        });
+        core.shows(|ui| ui.playing_video = Some(Video::from(numbered(playing).as_str())));
         window.published();
         window
     }
@@ -358,25 +394,34 @@ impl Window {
     /// playlists, as it does when it starts.
     async fn with_saved() -> Self {
         let mut window = Self::in_room().await;
-        SAVED_PLAYLISTS.set(saved_playlists());
-        window.send(SavedPlaylistsRead(saved_playlists())).await;
+        window.core.saved = saved_playlists();
+        window
+            .core
+            .shows(|ui| ui.saved_playlists = Arc::new(saved_playlists()));
+        window.published();
         window
     }
 
-    /// Takes in what core published, as the window does on its notify.
+    /// Takes in what core shows, as the window does when it is told.
     fn published(&mut self) {
-        let _snap_the_chat = ModelChanged.handle(&mut self.view_model);
+        let _snap_the_chat = self.told().handle(&mut self.view_model);
+    }
+
+    /// What the window is told of what core shows now.
+    fn told(&mut self) -> StateChanged {
+        self.core.answer();
+        StateChanged(self.core.ui.borrow().clone())
     }
 
     /// Handles `message` as the runtime does: what its task gives is
     /// handled as well, and the clipboard is the one of the test. What
-    /// core publishes meanwhile is taken in, as on the window's notify.
+    /// core shows meanwhile is taken in, as the window does when it is told.
     async fn send(&mut self, message: impl Into<Message>) {
         let mut messages = VecDeque::from([message.into()]);
         while let Some(message) = messages.pop_front() {
             let task = message.handle(&mut self.view_model);
             messages.extend(self.run(task).await);
-            let task = ModelChanged.handle(&mut self.view_model);
+            let task = self.told().handle(&mut self.view_model);
             messages.extend(self.run(task).await);
         }
     }
@@ -574,20 +619,19 @@ impl Window {
 
     /// What the window has asked of core since this was last called.
     fn asked(&mut self) -> Vec<UserInterfaceEvent> {
-        std::iter::from_fn(|| self.core.event().now_or_never()).collect()
+        self.core.answer();
+        std::mem::take(&mut self.core.asked)
     }
 
-    /// The playlist core was last asked for.
+    /// The playlist as the change makes it that core was last asked for.
     fn asked_playlist(&mut self) -> Vec<String> {
         let asked = self.asked();
-        let Some(UserInterfaceEvent::PlaylistChange(PlaylistChange { playlist })) = asked.last()
-        else {
-            panic!("the last thing asked for is no playlist: {asked:?}");
+        let Some(UserInterfaceEvent::PlaylistChange(_)) = asked.last() else {
+            panic!("the last thing asked for is no change of the playlist: {asked:?}");
         };
-        playlist
-            .iter()
-            .map(|video| video.as_str().to_string())
-            .collect()
+        let shown = self.core.ui.borrow();
+        let playlist = shown.playlist.iter();
+        playlist.map(|video| video.as_str().to_string()).collect()
     }
 
     /// Picks the video `name` of the playlist, as a click on its row does.
@@ -747,7 +791,7 @@ async fn the_join_form_follows_core_and_keeps_what_is_typed() {
         room: "matinee".into(),
         ..config()
     };
-    window.core.config(changed);
+    window.core.shows(|ui| ui.config = Arc::new(changed));
     window.published();
 
     window.click(Action::JoinRoom.label()).await;
@@ -936,7 +980,9 @@ async fn the_relay_and_the_port_follow_core_and_keep_what_is_typed() {
         port: 7000,
         ..config()
     };
-    window.core.config(changed.clone());
+    window
+        .core
+        .shows(|ui| ui.config = Arc::new(changed.clone()));
     window.published();
 
     window.press_in(PORT, Named::Enter).await;
@@ -964,7 +1010,9 @@ async fn a_relay_that_was_typed_and_not_entered_is_gone() {
         port: 700,
         ..config()
     };
-    window.core.config(restored.clone());
+    window
+        .core
+        .shows(|ui| ui.config = Arc::new(restored.clone()));
     window.published();
     window.type_into(PORT, "1").await;
     window.press_in(PORT, Named::Enter).await;
@@ -979,8 +1027,8 @@ async fn a_relay_that_was_typed_and_not_entered_is_gone() {
 async fn a_library_folder_is_asked_for_as_it_is_added_or_removed() {
     let mut window = Window::started(config());
     let folders = |folders: &[&str]| {
-        let paths = folders.iter().map(PathBuf::from).collect();
-        UserInterfaceEvent::from(FileDatabaseChange::ChangePaths(paths))
+        let folders = folders.iter().map(ToString::to_string).collect();
+        UserInterfaceEvent::from(FileDatabaseChange::ChangeFolders(folders))
     };
 
     // nothing typed, nothing added
@@ -1020,8 +1068,8 @@ async fn a_library_folder_is_asked_for_as_it_is_added_or_removed() {
 async fn a_folder_picked_in_the_dialog_is_added_as_a_typed_one() {
     let mut window = Window::started(config());
     let folders = |folders: &[&str]| {
-        let paths = folders.iter().map(PathBuf::from).collect();
-        UserInterfaceEvent::from(FileDatabaseChange::ChangePaths(paths))
+        let folders = folders.iter().map(ToString::to_string).collect();
+        UserInterfaceEvent::from(FileDatabaseChange::ChangeFolders(folders))
     };
 
     // as core says what is added: without the separator at its end
@@ -1112,10 +1160,10 @@ async fn tab_fills_in_the_folders_a_typed_path_goes_on_to() {
     assert_eq!(typed(&window), videos);
     window.press_in(FOLDER, Named::Enter).await;
     let added = ["/videos/shows", "/videos/films", videos.as_str()];
-    let paths = added.iter().map(PathBuf::from).collect();
+    let folders = added.iter().map(ToString::to_string).collect();
     assert_eq!(
         window.asked(),
-        [FileDatabaseChange::ChangePaths(paths).into()]
+        [FileDatabaseChange::ChangeFolders(folders).into()]
     );
     assert!(listed(&window).is_empty());
 }
@@ -1142,17 +1190,17 @@ async fn a_path_nothing_fits_lists_nothing() {
 #[tokio::test]
 async fn a_theme_is_written_down_when_it_is_picked() {
     let mut window = Window::started(config());
-    window.send(ThemeChange(Theme::Light)).await;
+    window.send(ThemeChange(theme_named("Light"))).await;
     let themes: Vec<Theme> = saved().into_iter().map(|own| own.theme).collect();
-    assert_eq!(themes, [Theme::Light]);
-    assert_eq!(window.view_model.iced_config.theme, Theme::Light);
+    assert_eq!(themes, [theme_named("Light")]);
+    assert_eq!(window.view_model.iced_config.theme, theme_named("Light"));
     assert_eq!(window.asked(), [], "a theme is the window's own");
 }
 
 #[tokio::test]
 async fn restore_defaults_asks_core_and_takes_the_first_theme() {
     let mut window = Window::started(config());
-    window.send(ThemeChange(Theme::Light)).await;
+    window.send(ThemeChange(theme_named("Light"))).await;
     window.click(Action::RestoreDefaults.label()).await;
     assert_eq!(window.asked(), [RestoreDefaults.into()]);
 
@@ -1196,7 +1244,7 @@ async fn a_name_too_long_for_its_row_ends_in_the_dots_and_a_short_one_is_whole()
     let mut window = Window::in_room().await;
     window
         .core
-        .playlist(Playlist::from_iter([FIRST, LONG, NOT_IN_LIBRARY]));
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([FIRST, LONG, NOT_IN_LIBRARY])));
     window.published();
     assert!(window.shows(FIRST));
     assert!(window.shows(NOT_IN_LIBRARY));
@@ -1217,7 +1265,7 @@ async fn the_name_of_the_picked_video_is_shown_in_full() {
     let mut window = Window::in_room().await;
     window
         .core
-        .playlist(Playlist::from_iter([FIRST, LONG, NOT_IN_LIBRARY]));
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([FIRST, LONG, NOT_IN_LIBRARY])));
     window.published();
     // with nothing picked there is nothing to show
     window.press_key(Key::CTRL_I).await;
@@ -1244,14 +1292,16 @@ async fn the_playlist_says_once_how_many_of_its_videos_are_not_in_the_library() 
     assert!(!window.shows(PlaylistRow::NOT_IN_LIBRARY));
 
     // beside the note of sharing
-    window.core.video_share(true);
+    window.core.shows(|ui| ui.video_share = true);
     window.published();
     assert!(window.shows(&note));
     let (sharing, _) = sharing_note(true).expect("a note while sharing");
     assert!(window.shows(sharing));
 
     // a playlist whose videos are all in the library says nothing of it
-    window.core.playlist(Playlist::from_iter([FIRST, PLAYING]));
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([FIRST, PLAYING])));
     window.published();
     let said = window.texts();
     let noted = |shown: &String| shown.contains(PlaylistRow::NOT_IN_LIBRARY);
@@ -1265,7 +1315,7 @@ async fn the_controls_of_the_window_ask_core() {
     window.click(Action::ShareVideo.label()).await;
     assert_eq!(window.asked(), [FileShareChange {}.into()]);
 
-    window.core.video_share(true);
+    window.core.shows(|ui| ui.video_share = true);
     window.published();
     assert!(!window.shows(Action::ShareVideo.label()));
     window.click(Action::StopSharing.label()).await;
@@ -1273,21 +1323,23 @@ async fn the_controls_of_the_window_ask_core() {
 
     // a video the user has no file of is nothing to share, and neither
     // is no video; what is shared already can still be stopped
-    window.core.video_share(false);
-    window.core.video_change(Some(Video::from(NOT_IN_LIBRARY)));
+    window.core.shows(|ui| ui.video_share = false);
+    window
+        .core
+        .shows(|ui| ui.playing_video = Some(Video::from(NOT_IN_LIBRARY)));
     window.published();
     assert_eq!(window.clicked(Action::ShareVideo.label()).len(), 0);
-    window.core.video_change(None);
+    window.core.shows(|ui| ui.playing_video = None);
     window.published();
     assert_eq!(window.clicked(Action::ShareVideo.label()).len(), 0);
-    window.core.video_share(true);
+    window.core.shows(|ui| ui.video_share = true);
     window.published();
     window.click(Action::StopSharing.label()).await;
     assert_eq!(window.asked(), [FileShareChange {}.into()]);
 
     window.click(Action::RescanLibrary.label()).await;
     assert_eq!(window.asked(), [FileDatabaseChange::StartUpdate.into()]);
-    window.core.file_database_status(0.4);
+    window.core.shows(|ui| ui.file_database_status = 0.4);
     window.published();
     window.click(Action::StopScan.label()).await;
     assert_eq!(window.asked(), [FileDatabaseChange::StopUpdate.into()]);
@@ -1313,7 +1365,9 @@ async fn the_host_is_marked_on_their_row_and_the_mark_moves_with_the_room() {
 
     // the room gets another host
     let users = [user(ME, false), user("bob", true), host("carol", false)];
-    window.core.user_list(UserList::new(LOUNGE.into(), users));
+    window
+        .core
+        .shows(|ui| ui.user_list = Arc::new(UserList::new(LOUNGE.into(), users)));
     window.published();
     assert_eq!(marks(&window, ME), [UserRow::YOU]);
     assert!(marks(&window, "bob").is_empty());
@@ -1321,7 +1375,9 @@ async fn the_host_is_marked_on_their_row_and_the_mark_moves_with_the_room() {
 
     // and then this user
     let users = [host(ME, false), user("bob", true), user("carol", false)];
-    window.core.user_list(UserList::new(LOUNGE.into(), users));
+    window
+        .core
+        .shows(|ui| ui.user_list = Arc::new(UserList::new(LOUNGE.into(), users)));
     window.published();
     assert_eq!(marks(&window, ME), [UserRow::YOU, UserRow::HOST]);
     assert!(marks(&window, "bob").is_empty());
@@ -1340,8 +1396,12 @@ async fn streaming_is_offered_when_someone_shares_what_the_user_has_not() {
         size: 1,
     });
     let users = [user(ME, false), host("bob", true), carol];
-    window.core.user_list(UserList::new(LOUNGE.into(), users));
-    window.core.video_change(Some(Video::from(NOT_IN_LIBRARY)));
+    window
+        .core
+        .shows(|ui| ui.user_list = Arc::new(UserList::new(LOUNGE.into(), users)));
+    window
+        .core
+        .shows(|ui| ui.playing_video = Some(Video::from(NOT_IN_LIBRARY)));
     window.published();
     window.click(stream).await;
     assert_eq!(window.asked(), [FileRequest {}.into()]);
@@ -1372,7 +1432,7 @@ async fn a_message_is_sent_by_enter_and_by_its_button() {
 async fn space_sets_ready_in_the_window_and_escape_leaves_a_modal() {
     let mut window = Window::in_room().await;
     window.press(Named::Space).await;
-    assert_eq!(window.asked(), [ReadyChange { ready: true }.into()]);
+    assert_eq!(window.asked(), [ReadyToggle.into()]);
 
     // a space typed into a field is text
     window.type_key(Key::SPACE).await;
@@ -1669,28 +1729,36 @@ async fn picked_videos_stay_picked_while_they_lie_together() {
 
     // the room adds a video in front of them, and moves them
     let moved = [NOT_IN_PLAYLIST, FIRST, NOT_IN_LIBRARY, PLAYING, THIRD];
-    window.core.playlist(Playlist::from_iter(moved));
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter(moved)));
     window.published();
     assert_eq!(window.picked(), [PLAYING, THIRD]);
 
     // a video comes between them: only the one under the cursor is one
     // the user picked for certain
     let between = [PLAYING, NOT_IN_PLAYLIST, THIRD];
-    window.core.playlist(Playlist::from_iter(between));
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter(between)));
     window.published();
     assert_eq!(window.picked(), [THIRD]);
 
     // one of them is gone
     window.pick_up_to(PLAYING).await;
     assert_eq!(window.picked(), [PLAYING, NOT_IN_PLAYLIST, THIRD]);
-    window.core.playlist(Playlist::from_iter([PLAYING, THIRD]));
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([PLAYING, THIRD])));
     window.published();
     assert_eq!(window.picked(), [THIRD]);
 
     // and then the one under the cursor
     window.pick_up_to(PLAYING).await;
     window.open_menu_on(PLAYING).await;
-    window.core.playlist(Playlist::from_iter([PLAYING]));
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([PLAYING])));
     window.published();
     assert!(window.picked().is_empty());
     assert_eq!(window.place(), Place::Window, "a menu of nothing closes");
@@ -1702,11 +1770,15 @@ async fn a_picked_video_stays_picked_where_the_playlist_moves_it() {
     window.pick(THIRD).await;
     assert_eq!(window.view_model.playlist_widget_state.picked(), Some(2));
 
-    window.core.playlist(Playlist::from_iter([THIRD, FIRST]));
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([THIRD, FIRST])));
     window.published();
     assert_eq!(window.view_model.playlist_widget_state.picked(), Some(0));
 
-    window.core.playlist(Playlist::from_iter([FIRST]));
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([FIRST])));
     window.published();
     assert_eq!(window.view_model.playlist_widget_state.picked(), None);
 }
@@ -1741,7 +1813,7 @@ async fn del_removes_the_picked_videos_and_the_key_to_paste_adds_from_the_clipbo
 
     window
         .core
-        .playlist(Playlist::from_iter([FIRST, NOT_IN_LIBRARY]));
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([FIRST, NOT_IN_LIBRARY])));
     window.published();
     window.pick(FIRST).await;
     window.clipboard = Some("Pasted.mkv".into());
@@ -1882,7 +1954,7 @@ async fn the_playlist_goes_to_the_playing_video() {
     // nothing of the playlist plays: there is nowhere to go, and the list
     // of searches does not offer it
     for elsewhere in [None, Some(Video::from(NOT_IN_PLAYLIST))] {
-        window.core.video_change(elsewhere);
+        window.core.shows(|ui| ui.playing_video = elsewhere);
         window.published();
         let plays = window.view_model.playlist_widget_state.plays();
         assert!(!searches_offered(plays).any(|offered| offered == Action::GoToPlaying));
@@ -1902,8 +1974,9 @@ async fn the_playlist_scrolls_to_a_video_that_starts_playing() {
     let next = MANY - 10;
     window
         .core
-        .video_change(Some(Video::from(numbered(next).as_str())));
-    window.send(ModelChanged).await;
+        .shows(|ui| ui.playing_video = Some(Video::from(numbered(next).as_str())));
+    let told = window.told();
+    window.send(told).await;
     assert!(window.shows_reached(playlist::PLAYING));
     assert!(window.scrolled(PLAYLIST) > 0.0);
     assert_eq!(window.picked(), Vec::<String>::new(), "the cursor stays");
@@ -1915,8 +1988,9 @@ async fn the_playlist_scrolls_to_a_video_that_starts_playing() {
     assert_eq!(window.scrolled(PLAYLIST), 0.0);
     window
         .core
-        .video_change(Some(Video::from(numbered(next).as_str())));
-    window.send(ModelChanged).await;
+        .shows(|ui| ui.playing_video = Some(Video::from(numbered(next).as_str())));
+    let told = window.told();
+    window.send(told).await;
     assert_eq!(window.scrolled(PLAYLIST), 0.0);
 }
 
@@ -1928,7 +2002,9 @@ async fn a_found_name_too_long_for_its_row_ends_in_the_dots() {
     let longest = [LONG, LONG].join(" ");
     let library = library();
     let library = library.iter().cloned().chain([file(&longest, HOUR)]);
-    window.core.file_database(FileStore::from_iter(library));
+    window
+        .core
+        .shows(|ui| ui.file_database = Arc::new(FileStore::from_iter(library)));
     window.published();
     window.pick_search(Action::SearchLibrary).await;
     window.look_for(Search::Library, "extra").await;
@@ -1953,7 +2029,9 @@ async fn a_found_name_is_shown_in_full_on_the_search() {
     let longest = [LONG, LONG].join(" ");
     let library = library();
     let library = library.iter().cloned().chain([file(&longest, HOUR)]);
-    window.core.file_database(FileStore::from_iter(library));
+    window
+        .core
+        .shows(|ui| ui.file_database = Arc::new(FileStore::from_iter(library)));
     window.published();
     window.pick_search(Action::SearchLibrary).await;
     window.look_for(Search::Library, "extra").await;
@@ -2023,7 +2101,7 @@ async fn a_found_video_lands_below_the_picked_one_or_at_the_end() {
     );
 
     // below the picked video, once it is off the playlist again
-    window.core.playlist(playlist());
+    window.core.shows(|ui| ui.playlist = Arc::new(playlist()));
     window.published();
     window.pick(FIRST).await;
     window.pick_search(Action::SearchLibrary).await;
@@ -2054,7 +2132,9 @@ async fn the_cursor_of_the_search_goes_round_and_a_second_click_adds() {
     assert_eq!(under_cursor(&window), first);
 
     // one click moves the cursor, the next one on the same video adds it
-    window.core.playlist(Playlist::default());
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::default()));
     window.published();
     window.click_found(Search::Library, 1).await;
     let second = under_cursor(&window);
@@ -2069,7 +2149,7 @@ async fn several_found_videos_are_added_together() {
     let mut window = Window::in_room().await;
     window
         .core
-        .playlist(Playlist::from_iter([FIRST, "Other.mkv"]));
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([FIRST, "Other.mkv"])));
     window.published();
     window.pick(FIRST).await;
     window.pick_search(Action::SearchLibrary).await;
@@ -2102,7 +2182,9 @@ async fn several_found_videos_are_added_together() {
 #[tokio::test]
 async fn shift_and_an_arrow_take_the_next_found_video_that_way_in() {
     let mut window = Window::in_room().await;
-    window.core.playlist(Playlist::default());
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::default()));
     window.published();
     window.pick_search(Action::SearchLibrary).await;
     window.press_with_shift(Named::ArrowDown).await;
@@ -2135,7 +2217,9 @@ async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
     let mut window = Window::in_room().await;
     let more = LISTED_AT_MOST + 50;
     let files = (0..more).map(|video| file(&numbered(video), HOUR));
-    window.core.file_database(FileStore::from_iter(files));
+    window
+        .core
+        .shows(|ui| ui.file_database = Arc::new(FileStore::from_iter(files)));
     window.published();
 
     // with nothing typed every video is found
@@ -2290,14 +2374,18 @@ async fn an_open_search_of_the_playlist_looks_through_the_playlist_as_it_changes
     window.look_for(search, "lost").await;
     assert_eq!(window.found_in(search), [NOT_IN_LIBRARY]);
 
-    window.core.playlist(Playlist::from_iter([FIRST, PLAYING]));
-    window.send(ModelChanged).await;
+    window
+        .core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([FIRST, PLAYING])));
+    let told = window.told();
+    window.send(told).await;
     assert!(window.found_in(search).is_empty(), "the video is gone");
 
     window
         .core
-        .playlist(Playlist::from_iter([NOT_IN_LIBRARY, FIRST]));
-    window.send(ModelChanged).await;
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([NOT_IN_LIBRARY, FIRST])));
+    let told = window.told();
+    window.send(told).await;
     assert_eq!(window.found_in(search), [NOT_IN_LIBRARY]);
 }
 
@@ -2389,7 +2477,7 @@ async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
     let mut window = Window::in_room().await;
     window
         .core
-        .playlist(Playlist::from_iter([FIRST, "Other.mkv"]));
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([FIRST, "Other.mkv"])));
     window.published();
 
     // several together, in their order, at the end with no video picked
@@ -2411,7 +2499,7 @@ async fn recently_added_videos_land_below_the_picked_one_or_at_the_end() {
     window.press(Named::Escape).await;
     window
         .core
-        .playlist(Playlist::from_iter([FIRST, "Other.mkv"]));
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([FIRST, "Other.mkv"])));
     window.published();
     window.pick(FIRST).await;
     window.pick_search(Action::ShowRecentlyAdded).await;
@@ -2428,7 +2516,9 @@ async fn every_recently_added_video_is_shown_and_counted() {
     let recent = Search::Recent;
     let mut window = Window::in_room().await;
     let files = (0..RECENT).map(|video| file(&numbered(video), HOUR));
-    window.core.file_database(FileStore::from_iter(files));
+    window
+        .core
+        .shows(|ui| ui.file_database = Arc::new(FileStore::from_iter(files)));
     window.published();
 
     window.pick_search(Action::ShowRecentlyAdded).await;
@@ -2453,8 +2543,11 @@ async fn the_search_of_the_library_follows_the_library_while_it_is_open() {
 
     // a scan finds the video while the search is open: as in the TUI
     let scanned = [file(FIRST, HOUR), file("New.mkv", HOUR)];
-    window.core.file_database(FileStore::from_iter(scanned));
-    window.send(ModelChanged).await;
+    window
+        .core
+        .shows(|ui| ui.file_database = Arc::new(FileStore::from_iter(scanned)));
+    let told = window.told();
+    window.send(told).await;
     assert_eq!(window.all_of(Search::Library).await, ["New.mkv"]);
 }
 
@@ -2467,14 +2560,20 @@ async fn the_recently_added_videos_follow_the_library_while_they_are_shown() {
     assert_eq!(window.all_of(recent).await, [NOT_IN_PLAYLIST]);
 
     let scanned = [file(FIRST, 2 * HOUR), file("New.mkv", HOUR / 2)];
-    window.core.file_database(FileStore::from_iter(scanned));
-    window.send(ModelChanged).await;
+    window
+        .core
+        .shows(|ui| ui.file_database = Arc::new(FileStore::from_iter(scanned)));
+    let told = window.told();
+    window.send(told).await;
     assert_eq!(window.all_of(recent).await, ["New.mkv", FIRST]);
 
     // and are those of the library as it is when they are opened
     window.press(Named::Escape).await;
-    window.core.file_database(FileStore::default());
-    window.send(ModelChanged).await;
+    window
+        .core
+        .shows(|ui| ui.file_database = Arc::new(FileStore::default()));
+    let told = window.told();
+    window.send(told).await;
     window.pick_search(Action::ShowRecentlyAdded).await;
     assert!(window.all_of(recent).await.is_empty());
     assert_eq!(window.clicked(Action::AddToPlaylist.label()).len(), 0);
@@ -2619,7 +2718,7 @@ async fn a_playlist_saved_meanwhile_is_there_when_the_list_opens_again() {
     assert!(window.found_in(search).is_empty(), "none is saved yet");
     window.press(Named::Escape).await;
 
-    SAVED_PLAYLISTS.set(saved_playlists());
+    window.core.saved = saved_playlists();
     window.pick_search(Action::OpenSavedPlaylists).await;
     assert_eq!(window.found_in(search), [FIRST, PLAYING]);
 }
@@ -2747,7 +2846,7 @@ async fn the_buttons_of_the_window_have_keys() {
             captured: false,
         })
         .await;
-    assert_eq!(window.asked(), [ReadyChange { ready: true }.into()]);
+    assert_eq!(window.asked(), [ReadyToggle.into()]);
     window
         .send(KeyPress {
             key: Key::F5,
@@ -2763,7 +2862,7 @@ async fn the_buttons_of_the_window_have_keys() {
         })
         .await;
     assert_eq!(window.asked(), [FileShareChange {}.into()]);
-    window.core.video_share(true);
+    window.core.shows(|ui| ui.video_share = true);
     window.published();
     window
         .send(KeyPress {
@@ -2883,7 +2982,7 @@ async fn undo_and_redo_are_offered_as_core_says_and_ask_core() {
         undo: true,
         redo: false,
     };
-    window.core.playlist_steps(undo_only);
+    window.core.shows(|ui| ui.playlist_steps = undo_only);
     window.published();
     window.click(undo).await;
     assert_eq!(window.asked(), [PlaylistStep::Undo.into()]);
@@ -2893,7 +2992,7 @@ async fn undo_and_redo_are_offered_as_core_says_and_ask_core() {
         undo: false,
         redo: true,
     };
-    window.core.playlist_steps(redo_only);
+    window.core.shows(|ui| ui.playlist_steps = redo_only);
     window.published();
     window.click(redo).await;
     assert_eq!(window.asked(), [PlaylistStep::Redo.into()]);

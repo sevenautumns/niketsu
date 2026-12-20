@@ -14,6 +14,7 @@ use tracing::{trace, warn};
 use super::bindings::mpv_event;
 use super::{Mpv, MpvHandle, MpvProperty};
 use crate::bindings::*;
+use crate::seek::LANDING;
 
 unsafe extern "C" fn on_mpv_event(_: *mut c_void) {
     if let Some(waker) = EVENT_WAKER.load().as_ref() {
@@ -143,8 +144,12 @@ impl MpvEventTrait for MpvRestart {
         if mpv.get_property_flag(MpvProperty::Seeking).unwrap_or(false) {
             return None;
         }
+        let unmoved = mpv.instance.take_unmoved();
         let at = mpv.position()?;
         let moved_to = mpv.status.seeks.landed(at, Instant::now())?;
+        if unmoved.is_some_and(|was| was.abs_diff(at) <= LANDING) {
+            return None;
+        }
         Some(PlayerPositionChange::new(moved_to).into())
     }
 }

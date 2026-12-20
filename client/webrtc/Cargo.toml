@@ -1,0 +1,63 @@
+[package]
+name = "niketsu-webrtc"
+version.workspace = true
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "A libp2p transport over one WebRTC data channel, for a browser and the peers it meets"
+
+[dependencies]
+futures = "0.3"
+libp2p.workspace = true
+# a description as its fields, as peers send it
+niketsu-protocol.path = "../../protocol"
+# time and tasks: tokio's, and in a browser the browser's
+n0-future.workspace = true
+thiserror = "2.0"
+tracing.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+getrandom = "0.3"
+if-addrs = "0.15"
+socket2 = "0.6"
+str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+tokio = { workspace = true, features = ["net"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+send_wrapper = { version = "0.6", features = ["futures"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "MessageEvent",
+  "RtcConfiguration",
+  "RtcDataChannel",
+  "RtcDataChannelEvent",
+  "RtcDataChannelInit",
+  "RtcDataChannelState",
+  "RtcDataChannelType",
+  "RtcIceConnectionState",
+  "RtcIceGatheringState",
+  "RtcIceServer",
+  "RtcPeerConnection",
+  "RtcSdpType",
+  "RtcSessionDescription",
+  "RtcSessionDescriptionInit",
+] }
+
+[dev-dependencies]
+libp2p = { workspace = true, features = ["noise", "yamux"] }
+libp2p-stream = "0.5.0-alpha"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+libp2p = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["full"] }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+# the page of browser.sh
+[[example]]
+name = "page"
+crate-type = ["cdylib"]

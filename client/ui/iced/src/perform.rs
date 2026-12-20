@@ -7,8 +7,6 @@
 //! picked video or an open form, does nothing or opens the place where its
 //! control is.
 
-use std::path::PathBuf;
-
 use iced::Task;
 use iced::advanced::widget::operate;
 use iced::advanced::widget::operation::focusable::unfocus;
@@ -22,7 +20,7 @@ use crate::view::ViewModel;
 use crate::widget::operation::{centre, reveal};
 use crate::widget::playlist::message::AddVideo;
 use crate::widget::search::Search;
-use crate::widget::search::message::{SavedPlaylistsRead, search};
+use crate::widget::search::message::search;
 use crate::widget::{browse, help, playlist, settings};
 
 /// The answer to an action the window does not offer: an extra of the TUI,
@@ -124,7 +122,7 @@ impl ViewModel {
             }
             Action::Remove => {
                 let videos = self.videos_acted_on(place);
-                self.model.remove_each(&videos);
+                self.model.remove_videos(videos);
             }
             // videos are moved by dragging them: where they are dropped
             // says where they go, which the action alone does not
@@ -391,20 +389,16 @@ impl ViewModel {
         let found = search(of, self);
         let field = of.query().map(iced::widget::Id::new);
         let focus = field.map(iced::widget::operation::focus);
-        // the saved playlists are read again: one saved in this run is there
-        let read = (of == Search::Saved).then(|| {
-            Task::perform((self.read_saved)(), |saved| {
-                SavedPlaylistsRead(saved).into()
-            })
-        });
-        Task::batch([found].into_iter().chain(focus).chain(read))
+        if of == Search::Saved {
+            self.model.read_saved_playlists();
+        }
+        Task::batch([found].into_iter().chain(focus))
     }
 
     /// Opens the settings, with the join form as core has it: what was
     /// typed and not joined with is gone.
     fn open_settings(&mut self) {
-        let config = self.model.config.get_inner_arc();
-        self.settings_widget_state.open(&config);
+        self.settings_widget_state.open(&self.shown.config);
     }
 
     /// Opens the settings with the cursor in the field `id`.
@@ -468,14 +462,13 @@ impl ViewModel {
     /// Adds `videos` to the playlist where `client/ui/DESIGN.md` §7 says:
     /// below the picked video, and at the end when none is picked.
     pub fn add_below_picked(&mut self, videos: Vec<Video>) {
-        let picked = self.playlist_widget_state.picked();
+        let picked = self.playlist_widget_state.picked_video();
         self.model.add_videos(videos, picked);
     }
 
     /// Asks core for `folders` as the library folders, and shows them.
     pub fn change_folders(&mut self, folders: Vec<String>) {
-        let paths = folders.iter().map(PathBuf::from).collect();
-        self.settings_widget_state.show_folders(folders);
-        self.model.change_db_paths(paths);
+        self.settings_widget_state.show_folders(folders.clone());
+        self.model.change_folders(folders);
     }
 }

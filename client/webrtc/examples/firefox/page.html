@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<script type="module">
+const signal = (kind, body = '') => fetch('/' + kind, { method: 'POST', body }).then(r => r.text());
+onerror = e => signal('fail', 'error: ' + e.message);
+onunhandledrejection = e => signal('fail', 'rejected: ' + e.reason);
+// a page that may use the microphone is given its addresses: without it
+// Firefox hides them, and offers none on loopback
+window.microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
+const { default: init, run } = await import('/pkg/page.js');
+await init();
+try {
+  await run(signal);
+  await signal('leaving');
+  // gone without a word, as a closed tab is
+  location.href = 'about:blank';
+} catch (e) {
+  await signal('fail', String(e));
+}
+</script>

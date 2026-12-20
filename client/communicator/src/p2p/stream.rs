@@ -6,7 +6,8 @@
 //! room's states and lines. A stream is ordered and reliable, so each side
 //! gets what the other wrote in the order written, or the stream ends.
 //!
-//! A frame is a length of four bytes and that much cbor.
+//! A frame is a length of four bytes and that much cbor
+//! ([`niketsu_protocol::frame`]).
 
 use std::collections::{HashMap, VecDeque};
 use std::future::poll_fn;
@@ -15,14 +16,15 @@ use std::task::Poll;
 
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
-use futures::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, StreamExt};
+use futures::{AsyncRead, AsyncReadExt, AsyncWrite, StreamExt};
 use libp2p::{PeerId, Stream, StreamProtocol};
 use libp2p_stream::{Control, IncomingStreams};
+use n0_future::time::timeout;
 use niketsu_core::playlist::Playlist;
+use niketsu_protocol::frame;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio::time::timeout;
 use tracing::{debug, error};
 
 use super::member::{MemberTag, Membership};
@@ -35,22 +37,11 @@ pub(super) const PROTOCOL: StreamProtocol = StreamProtocol::new("/niketsu-room/1
 /// larger one. It bounds the room's playlist.
 pub(crate) const MESSAGE_SIZE_MAXIMUM: u64 = 1024 * 1024;
 
-fn encode(msg: &impl Serialize) -> io::Result<Vec<u8>> {
-    let bytes = cbor4ii::serde::to_vec(Vec::new(), msg).map_err(io::Error::other)?;
-    if bytes.len() as u64 > MESSAGE_SIZE_MAXIMUM {
-        return Err(io::Error::other("the frame is too large to write"));
-    }
-    Ok(bytes)
-}
-
 pub(super) async fn write_frame(
     io: &mut (impl AsyncWrite + Unpin),
     msg: &impl Serialize,
 ) -> io::Result<()> {
-    let bytes = encode(msg)?;
-    io.write_all(&(bytes.len() as u32).to_be_bytes()).await?;
-    io.write_all(&bytes).await?;
-    io.flush().await
+    frame::write(io, msg, MESSAGE_SIZE_MAXIMUM).await
 }
 
 /// The next frame, or why there is none: the stream ended, or what came is
@@ -58,15 +49,7 @@ pub(super) async fn write_frame(
 pub(super) async fn read_frame<T: DeserializeOwned>(
     io: &mut (impl AsyncRead + Unpin),
 ) -> io::Result<T> {
-    let mut len = [0; 4];
-    io.read_exact(&mut len).await?;
-    let len = u64::from(u32::from_be_bytes(len));
-    if len > MESSAGE_SIZE_MAXIMUM {
-        return Err(io::Error::other("the frame is too large to read"));
-    }
-    let mut bytes = vec![0; len as usize];
-    io.read_exact(&mut bytes).await?;
-    cbor4ii::serde::from_slice(&bytes).map_err(io::Error::other)
+    frame::read(io, MESSAGE_SIZE_MAXIMUM).await
 }
 
 /// What waits to be written to one stream, in the order sent. A room
@@ -256,8 +239,14 @@ impl Streams {
     fn opened(&mut self, peer: PeerId, stream: Stream) {
         let (outgoing, to_write) = unbounded_channel();
         let (received, incoming) = unbounded_channel();
-        tokio::spawn(carry(stream, to_write, received));
+        n0_future::task::spawn(carry(stream, to_write, received));
         self.open.insert(peer, Ends { outgoing, incoming });
+    }
+
+    /// Whether the stream with `peer` is open: whether it is a member, to
+    /// a host.
+    pub(super) fn is_open(&self, peer: &PeerId) -> bool {
+        self.open.contains_key(peer)
     }
 
     /// Queues `msg` on the open stream of every peer that `to` picks.

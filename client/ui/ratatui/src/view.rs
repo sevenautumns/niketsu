@@ -1,5 +1,5 @@
 use std::io::{self, Stdout};
-use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
@@ -9,23 +9,21 @@ use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
+use futures::StreamExt;
 use futures::future::OptionFuture;
-use futures::{Future, StreamExt};
 use gag::Gag;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
 use niketsu_core::fuzzy::FuzzySearch;
-use niketsu_core::playlist::Video;
-use niketsu_core::playlist::file::{PlaylistBrowser, SavedReader};
+use niketsu_core::playlist::file::PlaylistBrowser;
+use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::ui::{
-    ChatLine, FolderSearch, LibraryStatus, NAME, PlaylistRow, TextField, UiModel, UserInterface,
-    UserRow,
+    ChatLine, FolderSearch, LibraryStatus, NAME, PlaylistRow, TextField, UiModel, UiState, UserRow,
 };
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::prelude::CrosstermBackend;
 use ratatui::text::Line;
 use ratatui::{Frame, Terminal};
-use tokio::task::JoinHandle;
 use tracing::warn;
 
 use super::widget::playlist::PlaylistWidget;
@@ -58,6 +56,8 @@ mod tests;
 pub struct RatatuiView {
     pub app: App,
     pub model: UiModel,
+    /// What core showed when the view last looked: what is on the screen.
+    pub shown: UiState,
     pub running: bool,
     /// The row clicked last, until it is too long ago for a second click.
     pub(crate) clicked: Option<Clicked>,
@@ -149,7 +149,7 @@ pub struct App {
     pub login_widget_state: LoginWidgetState,
     pub media_widget_state: MediaDirWidgetState,
     pub browser_search_widget_state: SearchWidgetState<FileEntry, FileStore>,
-    pub playlist_search_widget_state: SearchWidgetState<Video, niketsu_core::playlist::Playlist>,
+    pub playlist_search_widget_state: SearchWidgetState<Video, Playlist>,
     pub playlist_browser_widget_state: PlaylistBrowserWidgetState,
     pub full_name_widget_state: FullNameWidgetState,
     pub recently_widget_state: RecentlyWidgetState,
@@ -160,10 +160,6 @@ pub struct App {
     /// The look for the folders the path typed as a library folder may go
     /// on to.
     pub current_folder_search: Option<FolderSearch>,
-    /// Where the saved playlists are read from.
-    read_saved: SavedReader,
-    /// The read of the saved playlists, while it runs.
-    pub saved_read: Option<JoinHandle<PlaylistBrowser>>,
     pub clipboard: Option<Clipboard>,
     state: State,
     /// Whether the pane of `state` is focused or entered.
@@ -182,7 +178,6 @@ impl App {
             RatatuiConfig::load_or_default(),
             RatatuiConfig::save,
             Clipboard::new().ok(),
-            PlaylistBrowser::read,
         )
     }
 
@@ -193,7 +188,6 @@ impl App {
         theme_config: RatatuiConfig,
         save_theme: ThemeSaver,
         clipboard: Option<Clipboard>,
-        read_saved: SavedReader,
     ) -> App {
         let joins_on_start = config.joins_on_start();
 
@@ -223,8 +217,6 @@ impl App {
             current_browser_search: None,
             current_playlist_search: None,
             current_folder_search: None,
-            read_saved,
-            saved_read: None,
             clipboard,
             theme_config,
             save_theme,
@@ -240,12 +232,6 @@ impl App {
             app.open(OverlayState::Login);
         }
         app
-    }
-
-    /// Reads the saved playlists again, away from the front end: a
-    /// playlist saved in this run is among them once the read answers.
-    pub fn read_saved(&mut self) {
-        self.saved_read = Some(tokio::task::spawn((self.read_saved)()));
     }
 
     pub fn set_current_overlay_state(&mut self, state: Option<OverlayState>) {
@@ -362,24 +348,21 @@ impl Drop for RatatuiView {
 }
 
 impl RatatuiView {
-    pub fn create(
-        config: Config,
-    ) -> (
-        UserInterface,
-        Pin<Box<dyn Future<Output = anyhow::Result<()>>>>,
-    ) {
-        let ui = UserInterface::new(&config);
-        let mut view = Self::new(App::new(config), ui.model().clone());
-        let handle = Box::pin(async move { view.run().await });
-        (ui, handle)
+    /// The TUI of the core behind `model`, which runs until the user quits
+    /// or core stops.
+    pub async fn start(model: UiModel) -> Result<()> {
+        let config = Config::clone(&model.state.borrow().config);
+        Self::new(App::new(config), model).run().await
     }
 
-    /// A view of `model`. It shows from the start what the model holds
-    /// from the start: who the user is.
-    fn new(app: App, model: UiModel) -> Self {
+    /// A view of `model`. It shows from the start what core shows from the
+    /// start: who the user is.
+    fn new(app: App, mut model: UiModel) -> Self {
+        let shown = model.state.borrow_and_update().clone();
         let mut view = Self {
             app,
             model,
+            shown,
             running: true,
             clicked: None,
         };
@@ -392,7 +375,6 @@ impl RatatuiView {
         let mut terminal = Self::setup_terminal().expect("tui setup failed");
         let mut event = EventStream::new();
         let mut tick_rate = tokio::time::interval(Duration::from_millis(50));
-        let notify = self.model.notify.clone();
         let _suppress_stderr = Gag::stderr().unwrap();
 
         let original_hook = std::panic::take_hook();
@@ -403,7 +385,6 @@ impl RatatuiView {
 
         let mut needs_update = false;
         terminal.draw(|f| Self::render(f, &mut self.app))?;
-        self.app.read_saved();
 
         while self.running {
             tokio::select! {
@@ -428,21 +409,13 @@ impl RatatuiView {
                     self.app.current_folder_search = None;
                     needs_update = true;
                 }
-                Some(result) = OptionFuture::from(self.app.saved_read.as_mut()) => {
-                    match result {
-                        Ok(playlist_browser) => {
-                            self.app.playlist_browser_widget_state.set_playlist_browser(playlist_browser);
-                        },
-                        Err(e) => {
-                            warn!(?e, "Failed to retrieve playlists");
-                        }
-                    }
-                    self.app.saved_read = None;
-                    needs_update = true;
-                },
-                _ = notify.notified() => {
-                    self.handle_notify();
+                changed = self.model.state.changed() => match changed {
+                    Ok(()) => {
+                        self.follow_core();
                         needs_update = true;
+                    }
+                    // core has stopped
+                    Err(_) => self.running = false,
                 },
                 _ = tick_rate.tick() => {
                     // what the footer said of a line is over
@@ -506,28 +479,27 @@ impl RatatuiView {
         self.highlight();
     }
 
-    /// Takes in what core has published since the last time. What a pane
-    /// shows is worked out by core from several of its values, so it is
-    /// shown anew when any of them changed.
-    fn handle_notify(&mut self) {
-        let model = &self.model;
-        let running = model.running.changed();
-        let library = model.file_database.changed();
-        let scan = model.file_database_status.changed();
-        let playlist = model.playlist.changed();
-        let playing = model.playing_video.changed();
-        let messages = model.messages.changed();
-        let users = model.user_list.changed();
-        let user = model.user.changed();
-        let room = model.room_status.changed();
-        let sharing = model.video_share.changed();
-        let config = model.config.changed();
+    /// Takes in what core shows now. What a pane shows is worked out by core
+    /// from several parts of the state, so it is shown anew when any of them
+    /// changed.
+    fn follow_core(&mut self) {
+        let now = self.model.state.borrow_and_update().clone();
+        let before = std::mem::replace(&mut self.shown, now);
+        let shown = &self.shown;
+        let library = !Arc::ptr_eq(&shown.file_database, &before.file_database);
+        let scan = shown.file_database_status != before.file_database_status;
+        let playlist = !Arc::ptr_eq(&shown.playlist, &before.playlist);
+        let playing = shown.playing_video != before.playing_video;
+        let messages = !Arc::ptr_eq(&shown.messages, &before.messages);
+        let users = !Arc::ptr_eq(&shown.user_list, &before.user_list);
+        let user = shown.user != before.user;
+        let room = shown.room_status != before.room_status;
+        let sharing = shown.video_share != before.video_share;
+        let config = !Arc::ptr_eq(&shown.config, &before.config);
+        let saved = !Arc::ptr_eq(&shown.saved_playlists, &before.saved_playlists);
 
-        if running {
-            self.running = self.model.running.get_inner();
-        }
         if library {
-            let library = self.model.file_database.get_inner();
+            let library = FileStore::clone(&self.shown.file_database);
             self.app
                 .browser_search_widget_state
                 .set_store(library.clone());
@@ -539,7 +511,7 @@ impl RatatuiView {
             self.show_library();
         }
         if playlist {
-            let playlist = self.model.playlist.get_inner();
+            let playlist = Playlist::clone(&self.shown.playlist);
             self.app.playlist_search_widget_state.set_store(playlist);
         }
         if playlist || playing || library {
@@ -552,15 +524,22 @@ impl RatatuiView {
             self.show_users();
         }
         if sharing {
-            let sharing = self.model.video_share.get_inner();
+            let sharing = self.shown.video_share;
             self.app.playlist_widget_state.set_video_share(sharing);
+        }
+        if saved {
+            let saved = PlaylistBrowser::clone(&self.shown.saved_playlists);
+            self.app
+                .playlist_browser_widget_state
+                .set_playlist_browser(saved);
         }
         // the forms that stay open after a change show what core has made
         // of it; the join form is filled when it opens
         if config {
-            let config = self.model.config.get_inner();
-            self.app.settings_widget_state.follow(&config);
-            self.app.media_widget_state.set_paths(config.media_dirs);
+            let config = &self.shown.config;
+            self.app.settings_widget_state.follow(config);
+            let folders = config.media_dirs.clone();
+            self.app.media_widget_state.set_paths(folders);
         }
     }
 
@@ -574,36 +553,29 @@ impl RatatuiView {
     }
 
     fn show_library(&mut self) {
-        let progress = self.model.file_database_status.get_inner();
-        let videos = self.model.file_database.get_inner_arc().len();
+        let progress = self.shown.file_database_status;
+        let videos = self.shown.file_database.len();
         let status = LibraryStatus::new(progress, videos);
         self.app.database_widget_state.set_status(status);
     }
 
-    /// Shows the playlist as the model has it now: also right after an
-    /// edit, which the model shows before the room has taken it.
-    pub(crate) fn show_playlist(&mut self) {
-        let playlist = self.model.playlist.get_inner();
-        let playing = self.model.playing_video.get_inner_arc();
-        let library = self.model.file_database.get_inner_arc();
-        let rows = PlaylistRow::all(&playlist, playing.as_ref().as_ref(), &library);
+    fn show_playlist(&mut self) {
+        let playlist = Playlist::clone(&self.shown.playlist);
+        let playing = self.shown.playing_video.as_ref();
+        let rows = PlaylistRow::all(&playlist, playing, &self.shown.file_database);
         self.app.playlist_widget_state.set_playlist(playlist, rows);
     }
 
     fn show_chat(&mut self) {
-        let me = self.model.user.get_inner_arc();
-        let messages = self.model.messages.get_inner_arc();
-        let lines = messages
-            .iter()
-            .map(|message| ChatLine::new(message, &me.name));
+        let me = &self.shown.user.name;
+        let lines = self.shown.messages.iter();
+        let lines = lines.map(|message| ChatLine::new(message, me));
         self.app.chat_widget_state.set_lines(lines.collect());
     }
 
     fn show_users(&mut self) {
-        let me = self.model.user.get_inner_arc();
-        let users = self.model.user_list.get_inner_arc();
-        let room = self.model.room_status.get_inner();
-        let rows = UserRow::all(&users, &me);
+        let rows = UserRow::all(&self.shown.user_list, &self.shown.user);
+        let room = self.shown.room_status.clone();
         self.app.users_widget_state.set_users(rows, room);
     }
 

@@ -3,14 +3,14 @@ use std::io::{ErrorKind, SeekFrom};
 use arcstr::ArcStr;
 use async_trait::async_trait;
 use enum_dispatch::enum_dispatch;
-use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, BufReader};
 use tokio::sync::mpsc::{self, Receiver, Sender};
 use tracing::{trace, warn};
 
 use crate::chunk::{CHUNK_SIZE, ChunkRequest, ProvideRoute, SharedFile};
-use crate::ui::PlayerMessage;
-use crate::{CoreModel, EventHandler, FileEntry};
+use crate::file_database::{OpenFile, OpeningFile};
+use crate::ui::{PlayerMessage, Problem};
+use crate::{CoreModel, EventHandler};
 
 /// Chunk requests waiting for the shared file to be read. The communicator
 /// turns away requests beyond that.
@@ -22,7 +22,8 @@ const QUEUED_REQUESTS: usize = 16;
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait VideoProviderTrait: std::fmt::Debug + Send {
-    fn start_providing(&mut self, file: FileEntry);
+    /// Provides `file`, once it is open, under `name`.
+    fn start_providing(&mut self, name: ArcStr, file: OpeningFile);
     fn stop_providing(&mut self);
     /// Whether a file is being provided, also while it is still opening.
     fn sharing(&self) -> bool;
@@ -51,7 +52,7 @@ pub struct FileReady {
 impl EventHandler for FileReady {
     fn handle(self, model: &mut CoreModel) {
         trace!("video provider ready");
-        model.ui.video_share(true);
+        model.show_sharing(true);
         model.publish_status();
     }
 }
@@ -65,9 +66,7 @@ impl EventHandler for SharingStopped {
     fn handle(self, model: &mut CoreModel) {
         trace!("video provider stopped sharing");
         model.stop_sharing();
-        model.ui.player_message(PlayerMessage::error(
-            "Stopped sharing: the video could not be read.",
-        ));
+        model.tell(PlayerMessage::error(Problem::SharingStopped));
     }
 }
 
@@ -88,9 +87,9 @@ impl VideoProvider {
 
 #[async_trait]
 impl VideoProviderTrait for VideoProvider {
-    fn start_providing(&mut self, file: FileEntry) {
+    fn start_providing(&mut self, name: ArcStr, file: OpeningFile) {
         self.stop_providing();
-        self.file_handle = Some(FileServer::run(file));
+        self.file_handle = Some(FileServer::run(name, file));
     }
 
     fn stop_providing(&mut self) {
@@ -133,35 +132,33 @@ impl VideoProviderTrait for VideoProvider {
 struct FileServer;
 
 impl FileServer {
-    /// Opens the file and reads the chunks of the requests sent to the
-    /// handle, one at a time, until no request can come anymore.
-    fn run(file: FileEntry) -> FileHandle {
+    /// Waits for the file to be open and reads the chunks of the requests
+    /// sent to the handle, one at a time, until no request can come anymore.
+    fn run(file_name: ArcStr, file: OpeningFile) -> FileHandle {
         let (file_tx, file_rx) = mpsc::channel(1);
         let (requests, mut queue) = mpsc::channel::<ChunkRequest>(QUEUED_REQUESTS);
-        let file_name = file.file_name_arc();
+        let name = file_name.clone();
 
         // On any I/O error the task returns, which closes the size channel
         // and surfaces as a `SharingStopped` event in `VideoProvider::event`.
-        tokio::spawn(async move {
-            let path = file.path().to_path_buf();
-            let file = match File::open(&path).await {
-                Ok(file) => file,
-                Err(error) => return warn!(%error, ?path, "failed to open shared file"),
+        n0_future::task::spawn(async move {
+            let mut reader = match file.await {
+                Ok(file) => BufReader::new(file),
+                Err(error) => return warn!(%error, %name, "failed to open shared file"),
             };
-            let file_size = match file.metadata().await {
-                Ok(metadata) => metadata.len(),
-                Err(error) => return warn!(%error, ?path, "failed to read shared file metadata"),
+            let file_size = match reader.seek(SeekFrom::End(0)).await {
+                Ok(size) => size,
+                Err(error) => return warn!(%error, %name, "failed to find the shared file's end"),
             };
             if file_tx.send(file_size).await.is_err() {
                 return;
             }
-            let mut reader = BufReader::new(file);
             while let Some(request) = queue.recv().await {
                 match Self::read_chunk(request.start, request.len, &mut reader).await {
                     Ok(bytes) => {
                         request.reply.send(bytes).ok();
                     }
-                    Err(error) => return warn!(%error, ?path, "failed to read shared file"),
+                    Err(error) => return warn!(%error, %name, "failed to read shared file"),
                 }
             }
         });
@@ -175,7 +172,7 @@ impl FileServer {
     async fn read_chunk(
         start: u64,
         len: u64,
-        reader: &mut BufReader<File>,
+        reader: &mut BufReader<impl OpenFile>,
     ) -> std::io::Result<Vec<u8>> {
         let len = CHUNK_SIZE.min(len) as usize;
         let mut bytes = vec![0; len];
@@ -208,22 +205,20 @@ struct FileHandle {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use tokio::sync::oneshot;
 
     use super::*;
+    use crate::file_database::open_path;
 
     #[tokio::test]
     async fn test_chunk_request_past_eof_returns_file_tail() {
-        let path = std::env::temp_dir().join(format!("niketsu-eof-test-{}", uuid::Uuid::new_v4()));
         let content: Vec<u8> = (0..1000u32).flat_map(u32::to_le_bytes).collect();
-        tokio::fs::write(&path, &content).await.unwrap();
-
-        let file = File::open(&path).await.unwrap();
-        let mut reader = BufReader::new(file);
+        let mut reader = BufReader::new(Cursor::new(content.clone()));
         let bytes = FileServer::read_chunk(3000, 2000, &mut reader)
             .await
             .unwrap();
-        tokio::fs::remove_file(&path).await.ok();
 
         assert_eq!(bytes, content[3000..]);
     }
@@ -257,7 +252,7 @@ mod tests {
 
         let route = ProvideRoute::default();
         let mut provider = VideoProvider::new(route.clone());
-        provider.start_providing(FileEntry::new("shared.mkv".into(), path.clone(), None));
+        provider.start_providing("shared.mkv".into(), open_path(path.clone()));
         assert!(provider.sharing());
         assert!(route.server().is_none(), "offered before the file is open");
         assert_eq!(provider.offered(), None);
@@ -287,11 +282,8 @@ mod tests {
     async fn test_missing_file_stops_sharing() {
         let route = ProvideRoute::default();
         let mut provider = VideoProvider::new(route.clone());
-        provider.start_providing(FileEntry::new(
-            "missing.mkv".into(),
-            "/nonexistent/missing.mkv".into(),
-            None,
-        ));
+        let missing = open_path("/nonexistent/missing.mkv".into());
+        provider.start_providing("missing.mkv".into(), missing);
         assert!(provider.sharing());
 
         let event = provider.event().await;

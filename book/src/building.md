@@ -46,7 +46,7 @@ Join the cutting edge — build niketsu from source.
     ./target/release/niketsu
     ```
 
-</br>
+<br>
 
 Want more control? Run your own niketsu relay after compiling using the instructions above:
 
@@ -82,7 +82,38 @@ All you need, conveniently packed into one shell.
 Want even more control? Utilize our `flake.nix` to tailor your build.
 
 - **Relay-Server**: `nix build .#niketsu-relay`
-- **Client**: `nix build .#niketsu-client`
+- **Client**: `nix build .#niketsu-desktop`
+- **Client for Windows**: `nix build .#niketsu-desktop-windows`
+- **The page for browsers**: `nix build .#niketsu-web`, as the folder to serve
+- **This book**: `nix build .#niketsu-book`
+
+These are the very builds our CI makes. The client and the page also come as a nightly, with `-nightly` after the name: it starts with the nightly's relay.
+
+### The App for Android
+
+Gradle builds it in a shell of its own, which brings Google's SDK under [Google's terms](https://developer.android.com/studio/terms):
+
+```bash
+# Onto the phone that adb reaches
+nix develop .#android -c gradle -p client/android installDebug
+# The one that is released, signed with the key that NIKETSU_KEYSTORE names
+nix develop .#android -c gradle -p client/android assembleRelease -Pabis=arm64-v8a
+# The nightly, which installs beside it
+nix develop .#android -c gradle -p client/android assembleRelease -Pabis=arm64-v8a -Pnightly=$(git log -1 --format=%ct)
+```
+
+### The Page for Browsers
+
+The screens of the app, in a page, on niketsu's own WebAssembly. A shell of its own again, this one without Google's SDK:
+
+```bash
+# Into client/android/web/build/page, to serve as it is
+nix develop .#web -c gradle -p client/android :web:page
+# The same as niketsu-web.zip, the one that is released
+nix build .#niketsu-web-zip
+```
+
+Where to put it is in [Run your own relay](./usage.md#run-your-own-relay).
 
 <br>
 <hr>

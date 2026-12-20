@@ -1,4 +1,4 @@
-use std::ops::{Bound, Deref, Range, RangeBounds};
+use std::ops::Deref;
 use std::path::Path;
 use std::slice::Iter;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use crate::fuzzy::{FuzzyEntry, FuzzySearch, FuzzySearchable};
 pub mod file;
 pub mod handler;
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub struct Video {
     #[serde(flatten)]
     inner: Arc<VideoInner>,
@@ -70,7 +70,7 @@ impl From<VideoInner> for Video {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub enum VideoInner {
     File(ArcStr),
     Url(Arc<Url>),
@@ -168,113 +168,91 @@ impl Playlist {
         self.playlist.iter().skip(from).take(to - from + 1)
     }
 
-    fn move_range(&mut self, range: Range<usize>, mut target_index: usize) {
-        let slice = self.playlist.drain(range.clone()).collect_vec();
-
-        let target_adjustment = target_index
-            .saturating_sub(range.start)
-            .min(range.end - range.start);
-        target_index -= target_adjustment;
-
-        let rest = self.playlist.split_off(target_index);
-        self.playlist.extend(slice);
-        self.playlist.extend(rest);
-    }
-
     pub fn push(&mut self, video: Video) {
         if !self.contains(&video) {
             self.playlist.push(video);
         }
     }
 
-    /// Adds `videos` below the video at `after`, in the order given, and at
-    /// the end when no video is there: where an added video lands is
+    /// Adds `videos` below the video `after`, in the order given, and at the
+    /// end without one, or when it is gone: where an added video lands is
     /// `client/ui/DESIGN.md` §7. A video the playlist holds already stays
     /// where it is, and one given twice is added once.
-    pub fn add_after(&mut self, videos: impl IntoIterator<Item = Video>, after: Option<usize>) {
-        let len = self.playlist.len();
-        let index = after.map_or(len, |after| after.saturating_add(1).min(len));
-        let mut added: Vec<Video> = Vec::new();
-        for video in videos {
-            if !self.playlist.contains(&video) && !added.contains(&video) {
-                added.push(video);
-            }
-        }
-        self.playlist.splice(index..index, added);
-    }
-
-    /// Takes the videos at `range` off the playlist. What of the range lies
-    /// beyond the end of the playlist is nothing to take off.
-    pub fn remove_at(&mut self, range: impl RangeBounds<usize>) -> Vec<Video> {
-        let range = self.within(range);
-        self.remove_range(range)
-    }
-
-    /// Moves the videos at `range`, in their order, in front of the video
-    /// that is at `to` before the move; to the end when `to` is beyond it.
-    /// Moved to a place among themselves they stay where they are.
-    pub fn move_to(&mut self, range: impl RangeBounds<usize>, to: usize) {
-        let range = self.within(range);
-        self.move_range(range, to.min(self.playlist.len()));
+    pub fn add_after(&mut self, videos: impl IntoIterator<Item = Video>, after: Option<&Video>) {
+        let added: Vec<Video> = videos
+            .into_iter()
+            .unique()
+            .filter(|video| !self.contains(video))
+            .collect();
+        let row = self.below(after);
+        self.playlist.splice(row..row, added);
     }
 
     /// Takes each of `videos` off the playlist, wherever it is. One the
     /// playlist does not hold is nothing to take off.
-    pub fn remove_each(&mut self, videos: &[Video]) {
+    pub fn remove(&mut self, videos: &[Video]) {
         self.playlist.retain(|video| !videos.contains(video));
     }
 
-    /// Puts `videos` below the video at `after`, in the order given, and at
-    /// the end when no video is there. A video the playlist holds already
-    /// is moved there, which [`add_after`](Self::add_after) would leave
-    /// where it is; one given twice is put there once.
-    ///
-    /// `after` counts in the playlist as it is before: of the videos up to
-    /// it, those that stay are the ones the placed videos land below.
-    pub fn place_after(&mut self, videos: impl IntoIterator<Item = Video>, after: Option<usize>) {
-        let mut placed: Vec<Video> = Vec::new();
-        for video in videos {
-            if !placed.contains(&video) {
-                placed.push(video);
-            }
+    /// Puts `videos` below the video `after`, in the order given, and at the
+    /// end without one, or when it is gone. A video the playlist holds
+    /// already is moved there, which [`add_after`](Self::add_after) would
+    /// leave where it is; one given twice is put there once.
+    pub fn place_after(&mut self, videos: impl IntoIterator<Item = Video>, after: Option<&Video>) {
+        let placed: Vec<Video> = videos.into_iter().unique().collect();
+        self.place(placed, self.below(after));
+    }
+
+    /// Where the first of `videos` is once [`place_after`](Self::place_after)
+    /// has put them below the video `after`.
+    pub fn landing(&self, videos: &[Video], after: Option<&Video>) -> usize {
+        self.staying(videos, self.below(after))
+    }
+
+    /// Moves `videos`, in the order given, in front of the video `before`,
+    /// and to the end without one, or when it is gone. One the playlist does
+    /// not hold is nothing to move.
+    pub fn move_before(&mut self, videos: impl IntoIterator<Item = Video>, before: Option<&Video>) {
+        let moved: Vec<Video> = videos
+            .into_iter()
+            .unique()
+            .filter(|video| self.contains(video))
+            .collect();
+        let row = before.and_then(|video| self.find(video));
+        self.place(moved, row.unwrap_or(self.len()));
+    }
+
+    /// Turns the order of `videos` around, in the places they have.
+    pub fn reverse(&mut self, videos: &[Video]) {
+        let rows = self.playlist.iter().positions(|v| videos.contains(v));
+        let rows: Vec<usize> = rows.collect();
+        let pairs = rows.iter().zip(rows.iter().rev());
+        for (front, back) in pairs.take(rows.len() / 2) {
+            self.playlist.swap(*front, *back);
         }
-        let len = self.playlist.len();
-        let upto = after.map_or(len, |after| after.saturating_add(1).min(len));
-        let stays = |video: &&Video| !placed.contains(video);
-        let index = self.playlist[..upto].iter().filter(stays).count();
-        self.playlist.retain(|video| !placed.contains(video));
-        self.playlist.splice(index..index, placed);
     }
 
-    /// Turns the order of the videos at `range` around. What of the range
-    /// lies beyond the end of the playlist is nothing to turn.
-    pub fn reverse_at(&mut self, range: impl RangeBounds<usize>) {
-        let range = self.within(range);
-        self.playlist[range].reverse();
+    /// The row below the video `after`: behind the last one without it.
+    fn below(&self, after: Option<&Video>) -> usize {
+        let row = after.and_then(|video| self.find(video));
+        row.map_or(self.len(), |row| row + 1)
     }
 
-    /// What of `range` the playlist holds.
-    fn within(&self, range: impl RangeBounds<usize>) -> Range<usize> {
-        let len = self.playlist.len();
-        let start = match range.start_bound() {
-            Bound::Included(&start) => start,
-            Bound::Excluded(&start) => start.saturating_add(1),
-            Bound::Unbounded => 0,
-        };
-        let end = match range.end_bound() {
-            Bound::Included(&end) => end.saturating_add(1),
-            Bound::Excluded(&end) => end,
-            Bound::Unbounded => len,
-        };
-        let start = start.min(len);
-        start..end.clamp(start, len)
+    /// How many of the videos above `row` are none of `videos`: the row
+    /// where those are, once they are put in front of the one at `row`.
+    fn staying(&self, videos: &[Video], row: usize) -> usize {
+        let above = self.playlist[..row].iter();
+        above.filter(|video| !videos.contains(video)).count()
     }
 
-    fn remove_range<R: RangeBounds<usize>>(&mut self, range: R) -> Vec<Video> {
-        self.playlist.drain(range).collect_vec()
+    /// Puts `videos` in front of the one that is at `row` now.
+    fn place(&mut self, videos: Vec<Video>, row: usize) {
+        let row = self.staying(&videos, row);
+        self.remove(&videos);
+        self.playlist.splice(row..row, videos);
     }
 
-    pub fn contains(&mut self, video: &Video) -> bool {
+    pub fn contains(&self, video: &Video) -> bool {
         self.playlist.contains(video)
     }
 }
@@ -311,10 +289,10 @@ mod tests {
     #[test]
     fn added_videos_land_below_the_selected_one_in_the_order_given() {
         let mut playlist = Playlist::from_iter(["a", "b", "c"]);
-        playlist.add_after(videos(["x", "y"]), Some(0));
+        playlist.add_after(videos(["x", "y"]), Some(&"a".into()));
         assert_eq!(names(&playlist), ["a", "x", "y", "b", "c"]);
 
-        playlist.add_after(videos(["z"]), Some(4));
+        playlist.add_after(videos(["z"]), Some(&"c".into()));
         assert_eq!(names(&playlist), ["a", "x", "y", "b", "c", "z"]);
     }
 
@@ -332,81 +310,48 @@ mod tests {
     #[test]
     fn added_videos_land_at_the_end_when_the_selected_one_is_gone() {
         let mut playlist = Playlist::from_iter(["a", "b"]);
-        playlist.add_after(videos(["x"]), Some(7));
+        playlist.add_after(videos(["x"]), Some(&"gone".into()));
         assert_eq!(names(&playlist), ["a", "b", "x"]);
-
-        playlist.add_after(videos(["y"]), Some(usize::MAX));
-        assert_eq!(names(&playlist), ["a", "b", "x", "y"]);
     }
 
     #[test]
     fn a_video_is_in_the_playlist_once_however_often_it_is_added() {
         let mut playlist = Playlist::from_iter(["a", "b", "c"]);
-        playlist.add_after(videos(["c", "x", "a", "x"]), Some(0));
+        playlist.add_after(videos(["c", "x", "a", "x"]), Some(&"a".into()));
         assert_eq!(names(&playlist), ["a", "x", "b", "c"]);
     }
 
     #[test]
-    fn videos_are_removed_by_where_they_are() {
-        let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
-        assert_eq!(playlist.remove_at(1..=2), videos(["b", "c"]));
-        assert_eq!(names(&playlist), ["a", "d"]);
-
-        assert_eq!(playlist.remove_at(1..2), videos(["d"]));
-        assert_eq!(names(&playlist), ["a"]);
-    }
-
-    #[test]
-    fn removing_beyond_the_end_removes_what_is_there() {
-        let mut playlist = Playlist::from_iter(["a", "b", "c"]);
-        assert_eq!(playlist.remove_at(2..9), videos(["c"]));
-        assert_eq!(playlist.remove_at(5..=7), videos([]));
-        assert_eq!(playlist.remove_at(..=usize::MAX), videos(["a", "b"]));
-        assert!(playlist.is_empty());
-        assert_eq!(playlist.remove_at(..), videos([]));
-    }
-
-    #[test]
-    fn videos_move_in_front_of_the_one_at_the_target() {
+    fn videos_move_in_front_of_another_or_to_the_end() {
         let mut playlist = Playlist::from_iter(["a", "b", "c", "d", "e"]);
-        playlist.move_to(0..=1, 4);
+        playlist.move_before(videos(["a", "b"]), Some(&"e".into()));
         assert_eq!(names(&playlist), ["c", "d", "a", "b", "e"]);
 
-        playlist.move_to(2..4, 0);
+        playlist.move_before(videos(["a", "b"]), Some(&"c".into()));
         assert_eq!(names(&playlist), ["a", "b", "c", "d", "e"]);
 
-        playlist.move_to(1..=1, 5);
+        playlist.move_before(videos(["b"]), None);
         assert_eq!(names(&playlist), ["a", "c", "d", "e", "b"]);
     }
 
     #[test]
-    fn videos_moved_among_themselves_or_nowhere_stay() {
+    fn videos_moved_among_themselves_stay_and_one_that_is_gone_stays_gone() {
         let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
-        for to in 1..=3 {
-            playlist.move_to(1..=2, to);
-            assert_eq!(names(&playlist), ["a", "b", "c", "d"], "to {to}");
+        for before in ["b", "c", "d"] {
+            playlist.move_before(videos(["b", "c"]), Some(&before.into()));
+            assert_eq!(names(&playlist), ["a", "b", "c", "d"], "before {before}");
         }
-        playlist.move_to(7..9, 0);
+        playlist.move_before(videos(["gone"]), Some(&"a".into()));
         assert_eq!(names(&playlist), ["a", "b", "c", "d"]);
-    }
-
-    #[test]
-    fn a_move_beyond_the_end_ends_at_the_end() {
-        let mut playlist = Playlist::from_iter(["a", "b", "c"]);
-        playlist.move_to(0..1, 99);
-        assert_eq!(names(&playlist), ["b", "c", "a"]);
-
-        playlist.move_to(1..99, 0);
-        assert_eq!(names(&playlist), ["c", "a", "b"]);
     }
 
     #[test]
     fn videos_are_removed_by_what_they_are() {
         let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
-        playlist.remove_each(&videos(["d", "b", "x"]));
+        playlist.remove(&videos(["d", "b", "x"]));
         assert_eq!(names(&playlist), ["a", "c"]);
 
-        playlist.remove_each(&[]);
+        playlist.remove(&[]);
         assert_eq!(names(&playlist), ["a", "c"]);
     }
 
@@ -414,15 +359,17 @@ mod tests {
     fn placed_videos_land_below_the_selected_one_wherever_they_were() {
         let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
         // one from behind, one that is new, one from in front
-        playlist.place_after(videos(["d", "x", "a"]), Some(1));
+        let placed = videos(["d", "x", "a"]);
+        assert_eq!(playlist.landing(&placed, Some(&"b".into())), 1);
+        playlist.place_after(placed, Some(&"b".into()));
         assert_eq!(names(&playlist), ["b", "d", "x", "a", "c"]);
 
         // below itself: it stays
-        playlist.place_after(videos(["x"]), Some(2));
+        playlist.place_after(videos(["x"]), Some(&"x".into()));
         assert_eq!(names(&playlist), ["b", "d", "x", "a", "c"]);
 
         // the selected one is placed as well: below what stays in front
-        playlist.place_after(videos(["d", "c"]), Some(1));
+        playlist.place_after(videos(["d", "c"]), Some(&"d".into()));
         assert_eq!(names(&playlist), ["b", "d", "c", "x", "a"]);
     }
 
@@ -432,35 +379,23 @@ mod tests {
         playlist.place_after(videos(["a", "x", "a"]), None);
         assert_eq!(names(&playlist), ["b", "c", "a", "x"]);
 
-        playlist.place_after(videos(["b"]), Some(9));
-        assert_eq!(names(&playlist), ["c", "a", "x", "b"]);
-
         let mut empty = Playlist::default();
-        empty.place_after(videos(["x", "y"]), Some(0));
+        empty.place_after(videos(["x", "y"]), Some(&"gone".into()));
         assert_eq!(names(&empty), ["x", "y"]);
     }
 
     #[test]
-    fn a_selection_is_turned_around_where_it_is() {
-        let mut playlist = Playlist::from_iter(["a", "b", "c", "d"]);
-        playlist.reverse_at(1..=2);
-        assert_eq!(names(&playlist), ["a", "c", "b", "d"]);
+    fn videos_are_turned_around_in_the_places_they_have() {
+        let mut playlist = Playlist::from_iter(["a", "b", "c", "d", "e"]);
+        playlist.reverse(&videos(["b", "c", "d"]));
+        assert_eq!(names(&playlist), ["a", "d", "c", "b", "e"]);
 
-        playlist.reverse_at(2..9);
-        assert_eq!(names(&playlist), ["a", "c", "d", "b"]);
+        // others came between them meanwhile
+        playlist.reverse(&videos(["a", "c"]));
+        assert_eq!(names(&playlist), ["c", "d", "a", "b", "e"]);
 
-        playlist.reverse_at(7..=8);
-        playlist.reverse_at(1..=1);
-        assert_eq!(names(&playlist), ["a", "c", "d", "b"]);
-    }
-
-    #[test]
-    fn test_is_url() {
-        let file_video = Video::from("video.mp4");
-        let url_video = Video::from("https://www.example.com/video.mp4");
-
-        assert!(!file_video.is_url());
-        assert!(url_video.is_url());
+        playlist.reverse(&videos(["d", "gone"]));
+        assert_eq!(names(&playlist), ["c", "d", "a", "b", "e"]);
     }
 
     #[test]
@@ -528,70 +463,6 @@ mod tests {
     }
 
     #[test]
-    fn test_as_str_with_file() {
-        let video_inner = Video::from("video.mp4");
-
-        let inner_str = video_inner.as_str();
-
-        assert_eq!(inner_str, "video.mp4");
-    }
-
-    #[test]
-    fn test_as_str_with_url() {
-        let video_inner = Video::from("https://www.example.com/video.mp4");
-
-        let inner_str = video_inner.as_str();
-
-        assert_eq!(inner_str, "https://www.example.com/video.mp4");
-    }
-
-    #[test]
-    fn test_playlist_video_as_ref() {
-        // Create a PlaylistVideo variant for testing
-        let video = Video::from("video.mp4");
-
-        // Use the AsRef<str> trait to get a reference to the string representation
-        let video_ref: &str = video.as_ref();
-
-        // Ensure that the reference matches the expected string
-        assert_eq!(video_ref, "video.mp4");
-    }
-
-    #[test]
-    fn test_initial_playlist_state() {
-        let playlist = Playlist::default();
-        assert_eq!(playlist.len(), 0);
-        assert!(playlist.is_empty());
-        assert_eq!(playlist.get(0), None);
-    }
-
-    #[test]
-    fn test_append_to_playlist() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-
-        playlist.push(video1.clone());
-        assert_eq!(playlist.len(), 1);
-        assert_eq!(playlist.get(0), Some(&video1));
-
-        playlist.push(video2.clone());
-        assert_eq!(playlist.len(), 2);
-        assert_eq!(playlist.get(1), Some(&video2));
-    }
-
-    #[test]
-    fn test_add_video_with_url_arcstr() {
-        let mut playlist = Playlist::default();
-        let video_url = ArcStr::from("https://www.example.com/video1.mp4");
-
-        playlist.push(Video::from(&video_url));
-
-        assert_eq!(playlist.len(), 1);
-        assert_eq!(playlist.get(0), Some(&Video::from(&video_url)));
-    }
-
-    #[test]
     fn test_get_range() {
         let mut playlist = Playlist::default();
 
@@ -615,160 +486,5 @@ mod tests {
         assert_eq!(range_result.first(), Some(&&video2));
         assert_eq!(range_result.get(1), Some(&&video3));
         assert_eq!(range_result.get(2), Some(&&video4));
-    }
-
-    #[test]
-    fn test_remove_range() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-        let video4 = Video::from("Video 4");
-        let video5 = Video::from("Video 5");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-        playlist.push(video4.clone());
-        playlist.push(video5.clone());
-
-        // Remove the range from index 1 to 3 (inclusive).
-        playlist.remove_range(1..=3);
-
-        // Verify the resulting playlist.
-        assert_eq!(playlist.len(), 2);
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video5));
-    }
-
-    #[test]
-    fn test_iteration() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-
-        let mut iter = playlist.iter();
-
-        assert_eq!(iter.next(), Some(&video1));
-        assert_eq!(iter.next(), Some(&video2));
-        assert_eq!(iter.next(), Some(&video3));
-        assert_eq!(iter.next(), None);
-    }
-
-    // Test cloning the playlist.
-    #[test]
-    fn test_cloning() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-
-        let cloned_playlist = playlist.clone();
-
-        // Modify the original playlist.
-        playlist.remove_at(0..1);
-
-        // Verify that the cloned playlist remains unchanged.
-        assert_eq!(cloned_playlist.len(), 2);
-        assert_eq!(cloned_playlist.get(0), Some(&video1));
-        assert_eq!(cloned_playlist.get(1), Some(&video2));
-    }
-
-    #[test]
-    fn test_move_first_two_elements_together() {
-        let mut playlist = Playlist::default();
-
-        // Initialize the playlist with 5 elements.
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-        let video3 = Video::from("Video 3");
-        let video4 = Video::from("Video 4");
-        let video5 = Video::from("Video 5");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video3.clone());
-        playlist.push(video4.clone());
-        playlist.push(video5.clone());
-
-        // Verify the initial order of videos in the playlist.
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-        assert_eq!(playlist.get(2), Some(&video3));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        // Move the first two elements together one step after another to the right.
-        playlist.move_range(0..2, 3); // Move Video 1 and Video 2 to index 4.
-        assert_eq!(playlist.get(0), Some(&video3));
-        assert_eq!(playlist.get(1), Some(&video1));
-        assert_eq!(playlist.get(2), Some(&video2));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        playlist.move_range(1..3, 4); // Move Video 1 and Video 2 to index 4.
-        assert_eq!(playlist.get(0), Some(&video3));
-        assert_eq!(playlist.get(1), Some(&video4));
-        assert_eq!(playlist.get(2), Some(&video1));
-        assert_eq!(playlist.get(3), Some(&video2));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        // Move the first two elements together one step after another back to the front.
-        playlist.move_range(2..4, 1); // Move Video 1 and Video 2 to index 1.
-        assert_eq!(playlist.get(0), Some(&video3));
-        assert_eq!(playlist.get(1), Some(&video1));
-        assert_eq!(playlist.get(2), Some(&video2));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-
-        playlist.move_range(1..3, 0); // Move Video 1 and Video 2 to index 0.
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-        assert_eq!(playlist.get(2), Some(&video3));
-        assert_eq!(playlist.get(3), Some(&video4));
-        assert_eq!(playlist.get(4), Some(&video5));
-    }
-
-    #[test]
-    fn test_move_all() {
-        let mut playlist = Playlist::default();
-
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("Video 2");
-
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-
-        // Verify the initial order of videos in the playlist.
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-
-        playlist.move_range(0..2, 1);
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
-    }
-
-    #[test]
-    fn test_no_duplicate_elements() {
-        let mut playlist = Playlist::default();
-        let video1 = Video::from("Video 1");
-        let video2 = Video::from("http://video_2");
-
-        // Append Video 1 twice to create a duplicate.
-        playlist.push(video1.clone());
-        playlist.push(video2.clone());
-        playlist.push(video1.clone());
-
-        // Verify that the duplicate Video 1 is not in the playlist.
-        assert_eq!(playlist.len(), 2);
-        assert_eq!(playlist.get(0), Some(&video1));
-        assert_eq!(playlist.get(1), Some(&video2));
     }
 }

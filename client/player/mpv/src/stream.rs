@@ -114,7 +114,7 @@ unsafe extern "C" fn open(
 
 unsafe extern "C" fn read(cookie: *mut c_void, buf: *mut c_char, nbytes: u64) -> i64 {
     let stream = unsafe { &*(cookie as *const Stream) };
-    let buf = unsafe { std::slice::from_raw_parts_mut(buf as *mut u8, nbytes as usize) };
+    let buf = unsafe { std::slice::from_raw_parts_mut(buf.cast::<u8>(), nbytes as usize) };
     match stream.reader().read(buf) {
         Ok(len) => len as i64,
         Err(ReadError::Cancelled) => -1,

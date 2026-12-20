@@ -1,13 +1,14 @@
 use std::ffi::{CStr, CString, c_int, c_void};
 use std::mem::MaybeUninit;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 use async_trait::async_trait;
 use futures::StreamExt;
 use niketsu_core::chunk::FetchRoute;
+use niketsu_core::file_database::Location;
 use niketsu_core::log_err;
 use niketsu_core::player::{MediaPlayerEvent, MediaPlayerTrait, Source};
 use strum::{AsRefStr, EnumString};
@@ -15,14 +16,18 @@ use tracing::{debug, error};
 
 use self::bindings::*;
 use self::event::{MpvEventPipe, MpvEventTrait, PropertyValue};
+pub use self::screen::{Playing, Screen, Track, TrackKind};
 use self::seek::Seeks;
 use self::stream::Streams;
 
+#[cfg(target_os = "android")]
+pub mod android;
 mod bindings;
 mod error;
 mod event;
 #[cfg(test)]
 mod probe;
+mod screen;
 mod seek;
 mod stream;
 
@@ -163,13 +168,26 @@ impl Default for MpvStatus {
 pub struct Mpv {
     status: MpvStatus,
     event_pipe: MpvEventPipe,
+    /// The one of `instance`.
+    handle: MpvHandle,
+    instance: Arc<Instance>,
+}
+
+/// A running mpv. The player owns it, and a [`Screen`] borrows it for the
+/// time of a call.
+#[derive(Debug)]
+struct Instance {
     handle: MpvHandle,
     /// The streams mpv reads other peers' files through. mpv points to
     /// them until it is destroyed.
     streams: Arc<Streams>,
+    /// Where the player was when its [`Screen`] changed something that mpv
+    /// answers with a seek to where it is. Nobody moved, so that seek is
+    /// not the user's.
+    unmoved: Mutex<Option<Duration>>,
 }
 
-impl Drop for Mpv {
+impl Drop for Instance {
     fn drop(&mut self) {
         unsafe { mpv_terminate_destroy(self.handle.0) };
     }
@@ -187,26 +205,57 @@ impl Mpv {
             bail!("mpv_create() failed");
         }
         let handle = MpvHandle(ctx);
+        let instance = Instance {
+            handle,
+            streams: Streams::register(handle, fetch)?,
+            unmoved: Mutex::default(),
+        };
         Ok(Self {
             status: MpvStatus::default(),
             handle,
             event_pipe: MpvEventPipe::new(handle),
-            streams: Streams::register(handle, fetch)?,
+            instance: Arc::new(instance),
         })
     }
 
-    /// An mpv without a window, sound or the user's configuration.
+    /// An mpv for an app to put on a [`Screen`] of its own: without a
+    /// window, controls or the user's configuration, as a libmpv is unless
+    /// told otherwise.
+    pub fn embedded(fetch: FetchRoute) -> Result<Self> {
+        Self::with_options(fetch, screen::OPTIONS)
+    }
+
+    /// Trusts the certificates in `file`, for videos of the web: on an
+    /// Android mpv finds none itself, and refuses every `https://`.
+    #[cfg(target_os = "android")]
+    pub fn trust(&self, file: &std::path::Path) -> Result<()> {
+        let file = CString::new(file.as_os_str().as_encoded_bytes())?;
+        let name = c"tls-ca-file".as_ptr();
+        let ret = unsafe { mpv_set_property_string(self.handle.0, name, file.as_ptr()) };
+        mpv_error::try_from(ret)?.ok()
+    }
+
+    /// An mpv without a picture or sound.
     #[cfg(test)]
     pub(crate) fn headless(fetch: FetchRoute) -> Result<Self> {
+        Self::with_options(fetch, &[(c"vo", c"null"), (c"ao", c"null")])
+    }
+
+    fn with_options(fetch: FetchRoute, options: &[(&CStr, &CStr)]) -> Result<Self> {
         let mut mpv = Self::create(fetch)?;
-        let ctx = mpv.handle.0;
-        for (name, value) in [(c"vo", c"null"), (c"ao", c"null"), (c"idle", c"yes")] {
-            let ret = unsafe { mpv_set_option_string(ctx, name.as_ptr(), value.as_ptr()) };
+        for (name, value) in options {
+            let ret = unsafe { mpv_set_option_string(mpv.handle.0, name.as_ptr(), value.as_ptr()) };
             mpv_error::try_from(ret)?.ok()?;
         }
         mpv.init_handle()?;
+        mpv.set_cache_pause_wait(CACHE_THRESHOLD)?;
         mpv.post_init()?;
         Ok(mpv)
+    }
+
+    /// What an app shows and controls this mpv with.
+    pub fn screen(&self) -> Screen {
+        Screen::new(&self.instance)
     }
 
     fn init(mut self) -> Result<Self> {
@@ -455,10 +504,13 @@ impl MediaPlayerTrait for Mpv {
         self.status.end();
         self.pause();
         let location = match &source {
-            Source::File(path) => path.to_str().and_then(|path| CString::new(path).ok()),
+            Source::File(Location::Path(path)) => {
+                path.to_str().and_then(|path| CString::new(path).ok())
+            }
+            Source::File(Location::Uri(url)) => CString::new(url.as_str()).ok(),
             Source::Url(url) => CString::new(url.as_str()).ok(),
             Source::Stream { provider, file } => {
-                self.status.stream_failed = self.streams.offer(*provider, file.clone());
+                self.status.stream_failed = self.instance.streams.offer(*provider, file.clone());
                 Some(stream::LOCATION.into())
             }
         };

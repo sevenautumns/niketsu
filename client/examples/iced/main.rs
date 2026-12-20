@@ -1,6 +1,6 @@
 use anyhow::Result;
 use core_mock::CoreMock;
-use niketsu_core::config::Config;
+use niketsu::config::Config;
 use niketsu_iced::IcedUI;
 
 #[path = "../core_mock.rs"]
@@ -14,10 +14,8 @@ fn main() -> Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let config = Config::default();
-        let (iced, run) = IcedUI::create(config);
-        let core = CoreMock::new(iced);
+        let (core, ui) = CoreMock::new(&Config::default());
         tokio::task::spawn(core.run());
-        run.await
+        IcedUI::start(ui).await
     })
 }

@@ -1,8 +1,14 @@
 # UI design rules
 
-niketsu has two front ends, `iced` and `ratatui`. They are one product. This
-file is the standard both are held to, and both meet it. Where the code and
-this file disagree, the code is wrong.
+niketsu has three front ends, `iced`, `ratatui` and the screens of the app
+(`client/android/ui`), which are the app for Android and the page in a
+browser (`client/android/web`), and iOS's later. They are one product. This file is the standard they are
+held to, and all of them meet it. Where the code and this file disagree, the
+code is wrong.
+
+What is said here of both front ends is of the two on a desktop. It holds for
+the app as well, but for what a phone has not: keys, a pointer, a cursor. What
+is the app's own is in §7.
 
 The philosophy is the "motivated move": every colour, border, label and badge
 exists to tell the user where they are, what state the room is in, or what they
@@ -30,8 +36,8 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    own name in `NAME`). No word in a UI crate is shown to the user, except
    the names of keys and of what the mouse does in the TUI keymap and of
    commands of its command line (`command::name`), the names of keys and of
-   what the mouse does in iced's table of shortcuts, and the names of a UI's
-   own themes. What joins two of core's words or stands around a number, a
+   what the mouse does in iced's table of shortcuts, and the names of the
+   TUI's own themes. What joins two of core's words or stands around a number, a
    space, a comma, a colon, brackets, is drawing.
 2. **Every action is an `Action`.** A UI binds an `Action` to a key or a
    control; it never invents an action of its own. Both UIs match on `Action`
@@ -40,7 +46,8 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
    key.
 3. **Behaviour comes from core.** Playlist edits, joining, settings and
    sharing go through `UiModel` commands. A UI does not edit a `Playlist` or a
-   `Config` value itself.
+   `Config` value itself, and only reads what core shows (`UiState`): core
+   shows what the user did, also before the room has taken it.
 4. **Core saves, implicitly.** There is no "save" action. A committed change is
    applied and written by core in the same step. A UI never writes
    `config.toml`. See §6.
@@ -68,43 +75,59 @@ Each of these is checked by the compiler, by clippy, by a test, or by review.
 
 ## 3. The core set
 
-A capability is *what* the user can do. Both UIs offer every capability in the
+A capability is *what* the user can do. Every UI offers every capability in the
 core set, with the same words and the same result. *How* it is triggered
 (mouse, keys, drag, command line) is the UI's own business.
 
-| Capability | iced | ratatui |
-|---|---|---|
-| Join a room (username, room, password); asked for on start unless joining automatically | yes | yes |
-| See whether you are in a room, and which | yes | yes |
-| Settings: relay, port, join on start, keep sharing | yes | yes |
-| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes |
-| Library: file count, scan progress, rescan, stop | yes | yes |
-| Search the library, matches marked | yes | yes |
-| Add from search: several at once | yes | yes |
-| Chat: read, scroll, send | yes | yes |
-| Users: name, ready or not, which one is you, who hosts, how many | yes | yes |
-| Set yourself ready / not ready | yes | yes |
-| Playlist: play, remove, reorder | yes | yes |
-| Playlist: which video plays, which are not in your library | yes | yes |
-| Playlist: add by pasting a name or URL | yes | yes |
-| Playlist: select several, act on all | yes | yes |
-| Playlist: search and go to a found video, jump to the playing video | yes | yes |
-| Playlist: undo and redo its changes, for the whole room | yes | yes |
-| Share the playing video, stop sharing | yes | yes |
-| See who shares the playing video; stream it from them | yes | yes |
-| Recently added videos | yes | yes |
-| Saved playlists: browse, load | yes | yes |
-| A name a list cuts: show it in full | yes | yes |
-| Choose a theme | yes | yes |
-| Help: every action and how to trigger it, filtered by what is typed | yes | yes |
+| Capability | iced | ratatui | Android | Page |
+|---|---|---|---|---|
+| Join a room (username, room, password); asked for on start unless joining automatically | yes | yes | yes | yes |
+| See whether you are in a room, and which | yes | yes | yes | yes |
+| Settings: relay, port, join on start, keep sharing | yes | yes | yes | no keep sharing |
+| Library folders: add, remove; the folders a typed path goes on to, filled in by Tab; browse for one | yes | yes | yes | yes |
+| Library: file count, scan progress, rescan, stop | yes | yes | yes | count and progress; no rescan, no stop |
+| Search the library, matches marked | yes | yes | yes | yes |
+| Add from search: several at once | yes | yes | yes | yes |
+| Chat: read, scroll, send | yes | yes | yes | yes |
+| Users: name, ready or not, which one is you, who hosts, how many | yes | yes | yes | yes |
+| Set yourself ready / not ready | yes | yes | yes | yes |
+| Playlist: play, remove, reorder | yes | yes | yes | yes |
+| Playlist: which video plays, which are not in your library | yes | yes | yes | yes |
+| Playlist: add by pasting a name or URL | yes | yes | yes | yes |
+| Playlist: select several, act on all | yes | yes | yes | yes |
+| Playlist: search and go to a found video, jump to the playing video | yes | yes | yes | yes |
+| Playlist: undo and redo its changes, for the whole room | yes | yes | yes | yes |
+| Share the playing video, stop sharing | yes | yes | yes | no |
+| See who shares the playing video; stream it from them | yes | yes | yes | who shares; no stream |
+| Recently added videos | yes | yes | yes | yes |
+| Saved playlists: browse, load | yes | yes | yes | yes |
+| A name a list cuts: show it in full | yes | yes | yes | yes |
+| Choose a theme | yes | yes | yes | yes |
+| Help: every action and how to trigger it, filtered by what is typed | yes | yes | yes | yes |
 
 Not in the core set, and free to exist in one UI only: drag and drop, dropping
 files from the desktop, resizing panes, the context menu (iced); the command
 line, yank/paste registers, reversing a selection, copying a name (ratatui).
 These still use core's words and commands.
 
+Two rows mean something else on a phone and in a page: a folder is picked in
+the system's picker or the browser's dialog, not typed, and every action is a
+control, so that its help has no keys to list.
+
 A capability enters the core set by adding a row here. A row that is "no"
 for one UI is a known gap to be closed, not a licence.
+
+A platform that cannot do a capability does not offer it: a page in a
+browser cannot share a video, for one. It names the actions it cannot do
+once, as niketsu is built for it, and core holds them where every front end
+reads them (`UiState::offered`). Core does nothing such an action asks for,
+says there is nothing to share or to stream (`can_share_video`,
+`can_stream_from_user`), and the help of the bindings leaves them out. The
+table records such a capability as "no" for that platform, a gap like any
+other. The page's (`client/android/web`): it shares no video and streams
+none from another user, so that "Keep sharing" is not among its settings; it
+does not scan its folders again and stops no scan, as a folder picked in a
+browser is what the browser handed over then.
 
 ## 4. Vocabulary
 
@@ -115,6 +138,7 @@ One word per thing. The left column is the only word the user ever reads.
 | Room | server, session | what you join |
 | Join room | login, connect | entering a room |
 | Not in a room | disconnected, offline | no room joined |
+| Joining room lounge | connecting | a room asked for, until it is there or is known not to be; every front end says it at once |
 | host | server, authority | the user whose clock the room follows; shown on their row only |
 | Library | database, db, file database, files | the videos found in your folders |
 | Library folders | media dirs, media paths, directories, path | where the library is scanned from |
@@ -171,6 +195,9 @@ playlist** the **Saved playlists**. Every other action's title is its label.
   that is not a failure, and the chat says nothing of it.
 - Each UI keeps only what is its own (theme, pane split) in its own file, and
   writes it when it changes.
+- The themes of the window and of the phone are one list, core's
+  (`niketsu_core::ui::Theme`): a name and a colour for each tone. What they
+  draw with it is theirs. The TUI has its own, made for a terminal.
 - There is no "Apply", no "Save", no "& Save". "Restore defaults" is an action
   like any other: core sets relay, port and the two switches back, each UI
   its theme. Library folders and what was typed to join a room stay.
@@ -427,6 +454,168 @@ says it once it has answered, not while it looks.
   in the field of the folders alone. The table also says what the mouse does to a row, a double
   click, a click with Shift held, a drag, which the row itself answers.
 
+### Android
+
+- Colours, the tones among them, and sizes are in `Theme.kt`, and nowhere
+  else. What is not ours is Material's: its type, its spacing inside a
+  control. The theme is one of core's, or "Same as the system"
+  (`Theme::SAME_AS_SYSTEM`), Light or Dark as the phone is set, which is what
+  Restore defaults sets it back to; every colour is moved until it reads on
+  every ground. What stands on a picture has Dark's colours in every theme.
+- The screens (`client/android/ui`) know nothing of Android: they are handed
+  what they show and the words, and what they can ask for. Turning the screen,
+  hiding the system's bars and taking the whole screen is asked of a
+  `Display`.
+- **The screens are one for Android, the page and iOS.** The layout is theirs
+  alone: a platform draws nothing but the picture of the video
+  (`Player.Picture`), no size, colour, word, screen or control of its own.
+  Where a platform needs them to differ, core says so (what it does not
+  offer, §3) or the shared screens change, for every platform; no `if` on the
+  platform in them and no `expect`/`actual` for a look. What is the browser's
+  own stays outside them: the name while the page loads, its file dialog,
+  and the fonts it has to fetch to draw what a phone draws, for Japanese,
+  for emoji and for what is bold.
+- In a page a mouse is a finger: a click is a touch, a held click holds, the
+  wheel scrolls. What a finger finds by holding, a mouse finds where it
+  points: over a video of the playlist the grip shows. A narrow window is laid out as a phone, one as wide as a
+  screen as a tablet held sideways.
+- **What is done to a thing stands on that thing**: to the video on its
+  picture, to the playlist above it, to a video on its row. The three dots at
+  the top right hold only what changes nothing of these, a page for each
+  topic, and each entry says how it is now.
+- **A control that stands in a bar answers a touch on itself, and shows it
+  in its own shape**: a glyph in its circle, a switch on itself, a button on
+  its ground, and what is done to picked videos on the rounded ground of its
+  glyph and name, spread over the bar as they are. The word before a switch
+  in a bar, as Ready's, answers no touch, and is said once, by the switch,
+  to who does not see it. **A row of a list answers as a whole**: a video, a
+  found video, a choice among the options or the themes, an entry of the
+  menu, and a switch among such rows, as "Share this video" and those of the
+  settings.
+- **What shows only a glyph says its name to a pointer that rests on it**
+  (`Named`, `Hints.kt`): the name it has for who does not see it, and
+  nothing more, below the control or above it where there is no room, after
+  half a second, and gone with a press. Every button that is a glyph has it,
+  the glyphs of the room's bar and the grip of a video; what has its word
+  beside it has none (§8). It is drawn in the picture of the screens, not in
+  a window over them, which would take the click from its control, and is
+  told to nobody who does not see it: the control says the same. A finger
+  rests on nothing, so a phone shows none.
+- **Upright, below the video lie the video's row, the room's bar and one
+  thing more: the chat, the playlist or the users.** The video's row has the
+  name of the playing video, and at its end the Playback button, while a
+  video plays, and the switch Ready; it is there whether a video plays or
+  not. The room's bar has the room's name with "Sharing" beside it, below it
+  who the room waits for (`ui::waiting_note`) or why there is no room
+  (`UiState::room_failure`), and at its end three glyphs that choose what
+  lies below the bar, each named for who does not see it (`Pane::title`);
+  the chosen one is marked. It is the chat until another is chosen, and
+  again after going back. **The room's bar stands over what tells of the
+  room**, on a narrow screen and on a wide one. Its words answer no touch:
+  the glyph beside them shows the users. In no room "Join room" stands
+  before the glyphs, plain text, and opens the form.
+- The picture is as wide as the phone. With a keyboard the two rows go, and
+  the picture shrinks only as far as the chat needs (`LeastChat`).
+- A touch on the picture shows its controls, another hides them, and while
+  the video plays they go by themselves, on a full screen while it is paused
+  as well. The speed is said only where it is
+  not the normal one.
+- The options of the playback are in two parts, what is "For the whole room"
+  and what is "Only for you", the tracks, which are not there where the
+  player tells of none, as a page's does not. Whether they are open is apart
+  from what the room's bar chose. Their button is in the video's row, before
+  Ready, while a video plays: it opens them and closes them again. Upright
+  they lie in the place of what the room's bar chose, which no glyph marks
+  meanwhile, and closing them shows it again. A glyph that is touched closes
+  them, and Back does, before it goes back to the chat. Where the video is
+  alone the button is on the picture, and they lie beside it.
+- **Full screen is the video alone.** A phone held sideways shows that, and
+  the button turns the screen for it. A window that is too low for more (a
+  phone held sideways, a short browser window, an app beside another) shows
+  it as well, and its controls hold the Menu button; Leave full screen is
+  only where the user filled the screen, as a low window stays low. It is at
+  the bottom right of the picture, where Full screen was. What is the room's
+  stands at the top there: the name of the video and who the room waits for
+  at the left, Ready and the Playback button at the right. Over the video stands, for a few
+  seconds and at most three at once, what another user did to the playback,
+  and longer what went wrong (`ChatLine::over_video`); that the room is lost
+  stays until there is one again. The chat does not show there. What stands at
+  the edges keeps clear of the round corners of a phone (`clearOfCorners`).
+- The picture is at one place of the composition, whatever lies around it:
+  moved to another, it would get a new surface, and the video hang for it.
+- In no room and with no video playing, the form to join one is the screen,
+  below why a room was lost or could not be joined (`UiState::room_failure`).
+  While one is joined the form says so and its button turns, and the form can
+  be sent again. Below it are the settings, where the relay is.
+- A touch on a video of the playlist plays it. Holding one picks it, and
+  while one is picked a touch picks another or leaves it, wherever it lies:
+  a finger has no Shift, so this is no `Selection`. The picked ones are
+  removed, or dragged by the grip at the end of their rows. The finger that
+  holds a video drags it at once, and a single one is picked no more where it
+  is dropped. While a pointer is over a video its grip shows, muted, before
+  it is picked: a click on it picks the video, as holding does, and pressing
+  it and moving drags the video at once. The grip says "Move" to who does not
+  see it. A finger is over nothing, so a phone shows no grip before a video
+  is held.
+- The search above the playlist lists what it finds in the playlist's place.
+  A touch on a found video goes back to the playlist, to that video, which is
+  picked there. Scrolled away from the playing video, the list has a button
+  that goes back to it, but not while a video is picked: it would lie on a grip.
+- The `+` above the playlist opens the page to add videos: what the search of
+  the library finds, and while nothing is typed the recently added videos,
+  with their time spans, above all of the library; and what the clipboard
+  holds. The saved playlists open from there: a touch on one shows its
+  videos, which are added together. A touch picks a video, which stays picked while another is searched
+  for, and holding one shows its name in full. The picked ones are added in
+  the order they were picked, below the playing video, which stands in for the
+  selected one here, or at the end while there is none, and the page goes back
+  to the playlist. A clipboard that names no video says so there
+  (`LineError::NotAVideo`). While the library has no folders there is nothing
+  to search: in place of the search and the recently added videos the page
+  says so (`LibraryStatus::NO_FOLDERS`) and has "Add folder" below it, which
+  is the one of the library folders; the clipboard and the saved playlists
+  stay.
+- The library folders are a page of the menu, which says how many videos there
+  are or how far the scan is. A folder shows its name and, where the system
+  knows it, the folder it lies in; its URI is never shown. It is a card with a
+  glyph, and what can be done on the page is plain text beside it.
+- Themes, settings and help are pages of the menu as well. A theme shows its
+  tones on its ground beside its name, and a touch is the choice. The relay
+  and its port are taken over by Confirm; going back drops what was typed.
+- "Share this video" is a switch among what is "For the whole room" of the
+  playback, and "Sharing" stands beside the name of the room.
+- "Stream from another user" stands on the empty picture, and only while core
+  says there is something to stream and the player has nothing loaded.
+- **A wide screen has the playlist below the video, always**, and beside it
+  a column that the room's bar heads: its glyphs are two, the chat and the
+  users, and the column shows the one chosen. The users never lie below the
+  video there. The options of the playback lie in the playlist's place, and
+  leave the column alone. A window that grows wide or narrow keeps the
+  choice: the users are the users in either, and the playlist chosen narrow
+  is the chat in the column, and the playlist again once it is narrow.
+- **Who does not see the video does not play it.** A video that plays goes on
+  in a small window when niketsu is left. Once that is closed, or the phone is
+  locked, the user has paused. Where nothing plays they are not ready from then
+  on, so that the room does not start without them. They say so again
+  themselves when they are back. Picking a library folder is not leaving.
+- **They stay in the room**, as with a window that lies behind others. A
+  notification says in which, with the playing video and "Pause" or "Play", and
+  "Quit". That, or swiping niketsu away among the recent apps, is what closing
+  the window is on a desktop.
+- The small window is the picture alone: its controls are the system's.
+- Another app that takes the sound, a call among them, and headphones that are
+  pulled out pause as the user does. Nothing goes on by itself afterwards.
+- The player's controls show a glyph, and core names them
+  (`PlayerControl`) for who does not see it. The mark of the playing video is
+  drawn as well: a phone's font makes a coloured picture of `▶`.
+- Rows of a list are 32 high with text of 14, less than Material's 48: they
+  lie together. A line to type into is 40, and a button that shows a glyph
+  44.
+- In a page, Esc and the browser's Back go back where a phone's back does,
+  and the browser leaving its full screen leaves the video's. The browser is
+  asked for its full screen only where the user filled the screen
+  (`Display.fill`): a window that is low stays a window.
+
 ### ratatui
 
 - `Theme` carries the tones. No `Color::` and no `.green()`-style shortcut
@@ -592,6 +781,20 @@ says it once it has answered, not while it looks.
 - An error is a sentence and ends in a full stop. A status and what a user
   did are statements without one, like a label: "Library scan finished",
   "max paused playback".
+  - An error that ends in what is not niketsu's words, a name typed, a path
+    or the reason the system gave after a colon, ends in a full stop after
+    it all the same: "Your settings could not be saved: disk full."; a name
+    typed stands in double quotes before it.
+  - An error may be two sentences, each with its full stop, the second
+    saying what to do. A status is one statement, however long, and ends in
+    none: "The library has no folders yet".
+  - Why there is no room, which stands where the room was and in the chat,
+    is an error, and so is each reason a connection ends for.
+  - Not held to it are the words of others: a log line shown in the chat
+    (`--log-level-chat`), what the program prints when it cannot start, the
+    words of a library that end a connection before the relay was asked,
+    and what peers tell each other, as why a part of a video was not sent,
+    which only the log shows.
 - The program is `niketsu`, in lower case, in a sentence, in the title of
   its window and as the binary.
 - No greeting, no tagline, no exclamation, no emoji.
@@ -606,6 +809,14 @@ says it once it has answered, not while it looks.
   and §4, and names a control by the label it has on screen. The rest of
   the book is a joke on machine-written prose, on purpose, and is held to
   none of this but the facts and the spelling of the name.
+
+Tests hold the full stop where the sentences can be listed: every problem
+core tells the chat of (`ui::Problem`), every error of the command line
+(`LineError`) and every reason a room ends for or is not had for (the
+communicator's `Stop`, and why the relay could not be reached, is too old
+or refused the room) ends in one, as `ui::ends_as_an_error` says,
+and what an empty or a cut off list says and `LibraryStatus::NO_FOLDERS`
+end in none. A new error is a variant of one of them, and is held as well.
 
 ## 9. Changing the UI
 
@@ -622,12 +833,14 @@ says it once it has answered, not while it looks.
 3. Put the behaviour in core: a `UiModel` command, its handler, a test next to
    it.
 4. If it is a capability, add a row to §3.
-5. Answer the `Action` in both UIs. A UI that cannot offer it yet returns
+5. Answer the `Action` in every UI. A UI that cannot offer it yet returns
    `Unsupported` and the row in §3 says "no".
 6. TUI: add the binding to the keymap and answer the action in `perform`.
    Do not touch footer, help or menu. iced: give it a control, answer the
    action in `perform`, and add a row to the table of shortcuts, with what
-   else triggers it. Do not touch the help.
+   else triggers it. Do not touch the help. Android: give it a control of its
+   name. The help lists it by itself, unless it is among what a phone has no
+   use for (`client/ffi/src/words.rs`).
 7. Use tokens and tones. If a new one seems needed, add it here first.
 8. Update the screen snapshots and look at the diff.
 
@@ -637,7 +850,8 @@ says it once it has answered, not while it looks.
 |---|---|
 | Motivation | every border, colour and marker shows state or structure |
 | Words | no user-visible literal in `client/ui`; every word is in §4 |
-| Parity | the `Action` is answered in both UIs; §3 is up to date |
+| Copy | an error ends in a full stop, a status in none (§8) |
+| Parity | the `Action` is answered in every UI; §3 is up to date |
 | Exception | the normal state shows no badge |
 | Signal | no meaning carried by colour alone |
 | Tokens | no literal colour in a view; no numeric literal in a view of iced; no size of a TUI overlay outside `widget/size.rs` |

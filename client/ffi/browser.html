@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- niketsu in a page, with a <video> and no screens, for browser.mjs.
+     ?relay=PORT: with the relay on this machine that takes WebSockets there. -->
+<html>
+<head><meta charset="utf-8"><title>niketsu</title></head>
+<body>
+<video id="film" preload="auto"></video>
+<script type="module">
+import init, { Niketsu, help, words } from './niketsu_ffi.js';
+await init();
+const relay = new URLSearchParams(location.search).get('relay');
+// a browser offers its address on loopback, the one network a sandbox may
+// have, only to a page that may use the microphone
+if (relay) window.microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
+const niketsu = relay ? Niketsu.start(film, '127.0.0.1', +relay) : Niketsu.start(film);
+niketsu.watch(shown => window.shown = JSON.parse(shown));
+Object.assign(window, { niketsu, help, words: JSON.parse(words()), started: true });
+</script>
+</body>
+</html>

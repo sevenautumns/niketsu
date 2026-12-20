@@ -1,13 +1,15 @@
 [package]
 name = "niketsu-iced"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
+license = "GPL-3.0-or-later"
 
 [dependencies]
 niketsu-core.path = "../../core"
 anyhow.workspace = true
 tracing.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-stream.workspace = true
 serde.workspace = true
 enum_dispatch.workspace = true
 directories.workspace = true

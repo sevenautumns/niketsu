@@ -1,4 +1,4 @@
-use tokio::time::Instant;
+use n0_future::time::Instant;
 use typed_builder::TypedBuilder;
 
 use crate::communicator::CommunicatorTrait;
@@ -7,15 +7,19 @@ use crate::file_database::FileDatabaseTrait;
 use crate::logging::ChatLogger;
 use crate::player::MediaPlayerTrait;
 use crate::room::{Authority, Followed, Role, RoomState};
-use crate::ui::UserInterfaceTrait;
+use crate::storage::Storage;
+use crate::ui::{self, UiModel};
 use crate::user::User;
 use crate::video_provider::VideoProviderTrait;
-use crate::{ConfigSaver, Core, CoreModel, PlaylistSaver, SavedPlaylistLoader};
+use crate::{Core, CoreModel};
+
+/// The core to run, and what a front end has of it. The model can be cloned
+/// for as many front ends as there are.
+pub type CoreAndUi = (Core, UiModel);
 
 #[derive(TypedBuilder)]
-#[builder(build_method(into = Core))]
+#[builder(build_method(into = CoreAndUi))]
 pub struct CoreBuilder {
-    ui: Box<dyn UserInterfaceTrait>,
     player: Box<dyn MediaPlayerTrait>,
     communicator: Box<dyn CommunicatorTrait>,
     file_database: Box<dyn FileDatabaseTrait>,
@@ -23,18 +27,19 @@ pub struct CoreBuilder {
     #[builder(default)]
     chat_logger: Option<ChatLogger>,
     config: Config,
-    /// None of the three below has a default, so that whoever builds a
-    /// core says where its files are: the user's in the program
-    /// (`PlaylistBrowser::latest_for_room`, `PlaylistBrowser::save`,
-    /// [`Config::save`]), nowhere in a test. A test cannot read or write
-    /// the user's data by leaving one out.
-    saved_playlist: SavedPlaylistLoader,
-    save_playlist: PlaylistSaver,
-    save_config: ConfigSaver,
+    /// Without a default, so that whoever builds a core says where it keeps
+    /// things: the user's files in the program, nowhere in a test. A test
+    /// cannot read or write the user's data by leaving it out.
+    storage: Box<dyn Storage>,
+    /// The actions the platform cannot do: none, unless it says so.
+    #[builder(default)]
+    cannot: &'static [ui::Action],
 }
 
-impl From<CoreBuilder> for CoreModel {
+impl From<CoreBuilder> for CoreAndUi {
     fn from(builder: CoreBuilder) -> Self {
+        let offered = ui::Offered::all_but(builder.cannot);
+        let (front_end, ui, ui_events) = ui::channel(&builder.config, offered);
         // in no room, the core is the authority over a room of one
         let mut state = RoomState::new(Instant::now());
         let me = User {
@@ -42,31 +47,24 @@ impl From<CoreBuilder> for CoreModel {
             ..Default::default()
         };
         state.users.insert(builder.communicator.peer(), me);
-        Self {
+        let model = CoreModel {
             state,
             role: Role::Authority(Authority::default()),
             followed: Followed::default(),
             communicator: builder.communicator,
             database: builder.file_database,
             player: builder.player,
-            ui: builder.ui,
+            ui,
+            ui_events,
             config: builder.config,
             given_name: None,
-            saved_playlist: builder.saved_playlist,
-            save_playlist: builder.save_playlist,
-            save_config: builder.save_config,
+            storage: builder.storage,
+            saved_read: None,
             chat_logger: builder.chat_logger,
             video_provider: builder.video_provider,
             ready: false,
             running: true,
-        }
-    }
-}
-
-impl From<CoreBuilder> for Core {
-    fn from(builder: CoreBuilder) -> Self {
-        Self {
-            model: builder.into(),
-        }
+        };
+        (Core { model }, front_end)
     }
 }

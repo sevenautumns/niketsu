@@ -1,9 +1,9 @@
 [package]
 name = "niketsu-protocol"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 publish = false
-license = "MIT"
+license = "GPL-3.0-or-later"
 
 [package.metadata.release]
 release = false
@@ -11,3 +11,10 @@ release = false
 [dependencies]
 serde.workspace = true
 libp2p = { workspace = true, features = [ "serde" ] }
+# the codec of libp2p's request_response::cbor, for the frames of a stream
+cbor4ii = { version = "1.2", features = [ "serde1", "use_std" ] }
+futures = "0.3"
+tracing.workspace = true
+
+[dev-dependencies]
+libp2p = { workspace = true, features = [ "cbor", "request-response", "serde" ] }

@@ -52,9 +52,22 @@ const NOT_SHOWN_CALLS: &[&str] = &[
 ];
 
 /// Folders and files that hold no text a user reads. The player crate names
-/// mpv's properties and events, and shows nothing itself.
+/// mpv's properties and events, and shows nothing itself; the testlab is
+/// what tests are made of. The rest are what is built of the Android app
+/// and the tests of its Kotlin.
 const NOT_SHOWN_PATHS: &[&str] = &[
-    "target", "mpv", "tests", "tests.rs", "examples", "benches", "build.rs",
+    "target",
+    "mpv",
+    "testlab",
+    "tests",
+    "tests.rs",
+    "examples",
+    "benches",
+    "build.rs",
+    "build",
+    "jvmTest",
+    "smoke",
+    "smoke-android",
 ];
 
 /// Files whose doc comments a user reads: `niketsu --help` is written from
@@ -334,7 +347,7 @@ fn said<'a>(text: &str, never_say: &'a [Vec<String>]) -> Vec<&'a [String]> {
         .collect()
 }
 
-/// The Rust files under `folder` that may hold text a user reads.
+/// The Rust and Kotlin files under `folder` that may hold text a user reads.
 fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
     let mut entries: Vec<PathBuf> = fs::read_dir(folder)
         .unwrap_or_else(|error| panic!("reading {}: {error}", folder.display()))
@@ -348,7 +361,10 @@ fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
         }
         if path.is_dir() {
             sources(&path, found);
-        } else if path.extension().is_some_and(|extension| extension == "rs") {
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "rs" || extension == "kt")
+        {
             found.push(path);
         }
     }

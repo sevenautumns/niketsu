@@ -1,0 +1,50 @@
+[package]
+name = "niketsu-testlab"
+version.workspace = true
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+description = "Users of niketsu, a relay and the network between them, for the tests that need all of it"
+
+[package.metadata.release]
+release = false
+
+# its tests are all in tests/: a test binary of the library would hold none
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+niketsu-communicator.path = "../communicator"
+niketsu-core.path = "../core"
+niketsu-protocol.path = "../../protocol"
+niketsu-relay.path = "../../relay"
+niketsu-webrtc.path = "../webrtc"
+anyhow.workspace = true
+arcstr.workspace = true
+async-trait.workspace = true
+futures = "0.3"
+libp2p = { workspace = true, features = [ "identify", "macros", "noise", "ping", "quic", "request-response", "cbor", "tokio", "yamux" ] }
+libp2p-stream = "0.5.0-alpha"
+serde.workspace = true
+sha256 = { version = "1.6", default-features = false }
+# the files of an `Episode`
+tempfile = "3.24"
+# a program's, as the scenarios run on many threads
+tokio = { workspace = true, features = ["full"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+# the lab: a network of Linux namespaces with the kernel's NAT, which Linux
+# alone has. Pinned, as it changes much between versions
+[target.'cfg(target_os = "linux")'.dependencies]
+patchbay = { version = "=0.8.0", default-features = false }
+
+# the lab's test binary enters a user namespace before any thread exists
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+ctor = "1.0"
+
+# cargo-tarpaulin compiles with `--cfg tarpaulin`; the lab's tests are not
+# compiled then (tests/lab/main.rs)
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(tarpaulin)'] }

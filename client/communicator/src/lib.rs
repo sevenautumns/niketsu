@@ -1,15 +1,16 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Error, Result};
 use async_trait::async_trait;
 use backoff::Backoff;
 use libp2p::identity::Keypair;
+use n0_future::task::JoinHandle;
+use n0_future::time::Instant;
 use niketsu_core::chunk::{FetchRoute, ProvideRoute};
 use niketsu_core::communicator::*;
-use p2p::{AuthDenied, ChunkRoutes, SessionHandle};
+use p2p::{AuthDenied, ChunkRoutes, RelayOutdated, RelayUnreachable, SessionHandle};
 use timing::CONNECT_TIMEOUT;
-use tokio::task::JoinHandle;
 use tracing::error;
 
 mod backoff;
@@ -100,13 +101,14 @@ pub struct Connecting {
 
 impl Connecting {
     fn new(endpoint: EndpointInfo, node: Node, backoff: Backoff) -> Self {
-        let connect_task = tokio::task::spawn(async move {
-            tokio::time::timeout(
+        let unreachable = RelayUnreachable::at(&endpoint.relay);
+        let connect_task = n0_future::task::spawn(async move {
+            n0_future::time::timeout(
                 CONNECT_TIMEOUT,
-                SessionHandle::new(node, endpoint.addr, endpoint.room, endpoint.password),
+                SessionHandle::new(node, endpoint.relay, endpoint.room, endpoint.password),
             )
             .await
-            .context("Connection timeout")?
+            .context(unreachable)?
         });
         Self {
             connect_task,
@@ -118,8 +120,8 @@ impl Connecting {
         match (&mut self.connect_task).await.map_err(Error::from) {
             Ok(Ok(session)) => Connection::Connected(Connected { session }),
             Err(error) | Ok(Err(error)) => {
-                error!(%error, "Connection error");
-                if error.is::<AuthDenied>() {
+                error!(error = format!("{error:#}"), "Connection error");
+                if error.is::<AuthDenied>() || error.is::<RelayOutdated>() {
                     Connection::Denied(Denied {
                         reason: Some(error),
                     })
@@ -151,7 +153,7 @@ impl Disconnected {
         let elapsed = self.when.map(|i| i.elapsed()).unwrap_or(Duration::MAX);
         let remaining = self.backoff.delay().saturating_sub(elapsed);
         if !remaining.is_zero() {
-            tokio::time::sleep(remaining).await;
+            n0_future::time::sleep(remaining).await;
         }
         Connection::Connecting(Connecting::new(
             endpoint.clone(),
@@ -161,8 +163,9 @@ impl Disconnected {
     }
 }
 
-/// The relay denied the room. Asking again would get the same answer, so
-/// the connection stays down until the core connects anew.
+/// The relay denied the room, or is older than this niketsu. Asking again
+/// would get the same answer, so the connection stays down until the core
+/// connects anew.
 #[derive(Debug)]
 pub struct Denied {
     /// Why, until the user has been told.
@@ -176,6 +179,9 @@ pub(crate) struct Node {
     pub(crate) keypair: Keypair,
     /// Whether peers on the local network are discovered through mDNS.
     pub(crate) mdns: bool,
+    /// Whether this peer is a browser, which listens nowhere and punches no
+    /// holes, and meets others over WebRTC.
+    pub(crate) browser: bool,
     pub(crate) chunk_routes: ChunkRoutes,
 }
 
@@ -196,7 +202,8 @@ impl P2PCommunicator {
             endpoint: None,
             node: Node {
                 keypair: Keypair::generate_ed25519(),
-                mdns: true,
+                mdns: !cfg!(target_arch = "wasm32"),
+                browser: cfg!(target_arch = "wasm32"),
                 chunk_routes: ChunkRoutes { fetch, provide },
             },
         }
@@ -205,6 +212,14 @@ impl P2PCommunicator {
     /// Reaches peers through the relay only, leaving the local network alone.
     pub fn without_mdns(mut self) -> Self {
         self.node.mdns = false;
+        self
+    }
+
+    /// Behaves as a browser does, for tests in a browser's place.
+    #[doc(hidden)]
+    pub fn as_browser(mut self) -> Self {
+        self.node.mdns = false;
+        self.node.browser = true;
         self
     }
 }
@@ -249,7 +264,11 @@ mod test {
     fn communicator() -> P2PCommunicator {
         let mut communicator = P2PCommunicator::new(FetchRoute::default(), ProvideRoute::default());
         communicator.endpoint = Some(EndpointInfo {
-            addr: "/ip4/127.0.0.1/udp/1/quic-v1".parse().unwrap(),
+            relay: Relay {
+                name: "127.0.0.1".into(),
+                port: 1,
+                peer: None,
+            },
             room: "room".into(),
             password: String::new(),
         });
@@ -264,25 +283,75 @@ mod test {
         }
     }
 
-    /// After a denial the user is told once, and no attempt follows.
+    /// After a denial the user is told once, and no attempt follows; as
+    /// after a relay older than this niketsu.
     #[tokio::test]
     async fn a_denied_room_is_not_asked_for_again() {
-        let mut communicator = communicator();
-        communicator.connection =
-            Connection::Connecting(attempt(Err(AuthDenied.into()), Backoff::default()));
+        let denials: [(fn() -> Error, String); 2] = [
+            (|| AuthDenied.into(), AuthDenied.to_string()),
+            (|| RelayOutdated.into(), RelayOutdated.to_string()),
+        ];
+        for (denial, reason) in denials {
+            let mut communicator = communicator();
+            communicator.connection =
+                Connection::Connecting(attempt(Err(denial()), Backoff::default()));
 
-        let IncomingMessage::Disconnected(told) = communicator.receive().await else {
-            panic!("the user was not told of the denial");
-        };
-        assert_eq!(told.reason, AuthDenied.to_string());
+            let IncomingMessage::Disconnected(told) = communicator.receive().await else {
+                panic!("the user was not told of the denial");
+            };
+            assert_eq!(told.reason, reason);
 
-        for _ in 0..2 {
-            let waited =
-                tokio::time::timeout(Backoff::default().next().delay(), communicator.receive())
-                    .await;
-            assert!(waited.is_err(), "a denied connection said more");
-            assert!(matches!(communicator.connection, Connection::Denied(_)));
+            for _ in 0..2 {
+                let waited =
+                    tokio::time::timeout(Backoff::default().next().delay(), communicator.receive())
+                        .await;
+                assert!(waited.is_err(), "a denied connection said more");
+                assert!(matches!(communicator.connection, Connection::Denied(_)));
+            }
         }
+    }
+
+    /// Every reason a room ends for, or is not had for, is an error, which
+    /// the user reads where the room was: a sentence, in a full stop
+    /// (`client/ui/DESIGN.md` §8).
+    #[test]
+    fn every_reason_a_room_ends_for_is_said_in_a_sentence() {
+        use strum::VariantArray;
+
+        let relay = Relay {
+            name: "autumnal.de".into(),
+            port: 7799,
+            peer: None,
+        };
+        let mut reasons: Vec<String> = p2p::Stop::VARIANTS
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        reasons.extend([
+            AuthDenied.to_string(),
+            RelayOutdated.to_string(),
+            RelayUnreachable::at(&relay).to_string(),
+            p2p::ANSWERED_BEFORE_THE_LINE.to_string(),
+            p2p::not_answered("Timeout while waiting for a response").to_string(),
+        ]);
+        for reason in reasons {
+            assert!(reason.starts_with(char::is_uppercase), "{reason}");
+            assert!(niketsu_core::ui::ends_as_an_error(&reason), "{reason}");
+        }
+    }
+
+    /// The user is told where the relay was looked for, which is theirs to
+    /// set, whether its name leads nowhere or nobody answers there.
+    #[test]
+    fn a_relay_that_cannot_be_reached_is_named() {
+        let relay = Relay {
+            name: "autumnal.de".into(),
+            port: 7799,
+            peer: None,
+        };
+        let said = RelayUnreachable::at(&relay).to_string();
+        let start = "The relay autumnal.de:7799 cannot be reached. ";
+        assert!(said.starts_with(start), "{said}");
     }
 
     /// Connecting again leaves the denial behind.

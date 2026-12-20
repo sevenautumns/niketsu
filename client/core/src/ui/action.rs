@@ -4,12 +4,13 @@
 //! [`label`](Action::label); it writes no word of its own. The words follow
 //! `client/ui/DESIGN.md` §4 and §8.
 
+use serde::Serialize;
 use strum::VariantArray;
 
 use crate::fuzzy::FuzzyEntry;
 
-/// Something a user can do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+/// Something a user can do. A page is told it by its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray, Serialize)]
 pub enum Action {
     // the room
     JoinRoom,
@@ -151,8 +152,8 @@ const fn optional(name: &'static str, kind: Kind) -> Parameter {
 /// Who has to offer an [`Action`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
-    /// Part of the core set of `client/ui/DESIGN.md` §3: both front ends
-    /// offer it.
+    /// Part of the core set of `client/ui/DESIGN.md` §3: every front end
+    /// offers it.
     CoreSet,
     /// An extra of the TUI. It uses core's words like any other.
     Ratatui,
@@ -428,6 +429,27 @@ impl Action {
             | Action::Complete
             | Action::EarlierLines => Scope::Movement,
         }
+    }
+}
+
+/// What a platform offers: every action but those it cannot do, which it
+/// says once, as niketsu is built for it. A page cannot share a video, for
+/// one. Nothing is offered of such an action, and core does nothing a user
+/// asks for by it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Offered {
+    cannot: &'static [Action],
+}
+
+impl Offered {
+    /// Every action but those of `cannot`.
+    pub const fn all_but(cannot: &'static [Action]) -> Self {
+        Self { cannot }
+    }
+
+    /// Whether `action` is offered here.
+    pub fn contains(self, action: Action) -> bool {
+        !self.cannot.contains(&action)
     }
 }
 

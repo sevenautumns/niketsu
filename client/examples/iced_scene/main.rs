@@ -3,7 +3,6 @@
 //! state of the window, or taking a picture of it. `SCENE` picks the
 //! state; `scene/mod.rs` lists them.
 use anyhow::Result;
-use niketsu_core::ui::UserInterfaceTrait;
 use niketsu_iced::IcedUI;
 
 #[path = "../scene/mod.rs"]
@@ -15,13 +14,9 @@ fn main() -> Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let (mut core, run) = IcedUI::create(scene::config(&picked));
-        scene::show(&mut core, &picked);
-        tokio::task::spawn(async move {
-            loop {
-                let _ = core.event().await;
-            }
-        });
-        run.await
+        // what the user asks for goes nowhere: the scene holds still
+        let (ui, shown, _asked) = scene::core(&picked);
+        scene::show(&shown, &picked);
+        IcedUI::start(ui).await
     })
 }

@@ -1,51 +1,36 @@
 use std::collections::BTreeMap;
-use std::ffi::OsStr;
-use std::fs::FileType;
-use std::path::{Path, PathBuf};
 
-use chrono::{Local, NaiveDateTime};
-use futures::future::BoxFuture;
+use chrono::NaiveDateTime;
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
-use once_cell::sync::Lazy;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use rayon::slice::ParallelSliceMut;
-use tokio::sync::Semaphore;
 
 use super::Video;
 use super::handler::PlaylistHandler;
-use crate::PROJECT_DIRS;
 use crate::room::RoomName;
 use crate::ui::LISTED_AT_MOST;
 use crate::util::FuzzyResult;
 
-static PLAYLIST_FOLDER: Lazy<Option<PathBuf>> =
-    Lazy::new(|| PROJECT_DIRS.as_ref().map(|p| p.data_dir().join("playlist")));
-
 /// How the name of a saved playlist's file says when it was saved.
-const STAMP: &str = "%Y-%m-%d_%H%M%S";
+pub(crate) const STAMP: &str = "%Y-%m-%d_%H%M%S";
 
-static TIMESTAMP: Lazy<String> = Lazy::new(|| Local::now().format(STAMP).to_string());
+pub(crate) const EXTENSION: &str = "yaml";
 
-static SAVE_PERMIT: Semaphore = Semaphore::const_new(1);
+/// What a run names the playlists it saves, one for each room: when it
+/// saved the first. A storage without files names them so as well, and
+/// [`NamedPlaylist::title`] reads it.
+pub fn run_name() -> String {
+    format!("{}.{EXTENSION}", chrono::Local::now().format(STAMP))
+}
 
-const EXTENSION: &str = "yaml";
-
+/// The saved playlists of every room.
 #[derive(Default, Debug, Clone)]
 pub struct PlaylistBrowser {
     playlist_map: BTreeMap<RoomName, Vec<NamedPlaylist>>,
 }
 
-/// Where the saved playlists are read from: [`PlaylistBrowser::read`],
-/// but in a test, which says its own.
-pub type SavedReader = fn() -> BoxFuture<'static, PlaylistBrowser>;
-
 impl PlaylistBrowser {
-    /// The saved playlists of every room, read from the data folder.
-    pub fn read() -> BoxFuture<'static, PlaylistBrowser> {
-        Box::pin(Self::get_all())
-    }
-
     pub fn playlist_map(&self) -> &BTreeMap<RoomName, Vec<NamedPlaylist>> {
         &self.playlist_map
     }
@@ -71,167 +56,6 @@ impl PlaylistBrowser {
         lists.par_sort_by_key(|r| -r.score);
         lists.truncate(LISTED_AT_MOST);
         lists
-    }
-
-    fn get_playlist_folder() -> Option<&'static PathBuf> {
-        let playlist = PLAYLIST_FOLDER.as_ref();
-        if playlist.is_none() {
-            tracing::error!("failed to get playlist folder")
-        }
-        playlist
-    }
-
-    async fn get_playlist_from_path(path: &Path) -> Option<PlaylistHandler> {
-        let playlist = tokio::fs::read_to_string(path)
-            .await
-            .inspect_err(|error| tracing::warn!(?path, %error, "failed reading file"))
-            .ok()?;
-        serde_yaml::from_str(&playlist)
-            .inspect_err(|error| tracing::warn!(?path, %error, "failed parsing playlist"))
-            .ok()
-    }
-
-    /// The most recently saved playlist of `room`. Blocking, but it reads a
-    /// single small file once per connection as host.
-    pub fn latest_for_room(room: &RoomName) -> Option<PlaylistHandler> {
-        let folder = Self::get_playlist_folder()?.join(room.as_str());
-        let read_dir = std::fs::read_dir(&folder)
-            .inspect_err(|error| tracing::warn!(?folder, %error, "failed to read folder"))
-            .ok()?;
-        let mut paths: Vec<PathBuf> = read_dir
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_type().as_ref().is_ok_and(FileType::is_file))
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|e| e.eq(EXTENSION)))
-            .collect();
-        paths.sort_by_cached_key(|path| path.file_name().map(OsStr::to_os_string));
-        for path in paths.iter().rev() {
-            let playlist = std::fs::read_to_string(path)
-                .inspect_err(|error| tracing::warn!(?path, %error, "failed reading file"))
-                .ok()
-                .and_then(|playlist| {
-                    serde_yaml::from_str(&playlist)
-                        .inspect_err(
-                            |error| tracing::warn!(?path, %error, "failed parsing playlist"),
-                        )
-                        .ok()
-                });
-            if playlist.is_some() {
-                return playlist;
-            }
-        }
-        tracing::warn!(%room, "No playlist found");
-        None
-    }
-
-    pub async fn get_all_paths_for_room(room: &RoomName) -> Vec<PathBuf> {
-        let mut names = vec![];
-        let Some(playlist_folder) = Self::get_playlist_folder() else {
-            return vec![];
-        };
-        let room_folder = playlist_folder.join(room.as_str());
-        let mut read_dir = match tokio::fs::read_dir(&room_folder).await {
-            Ok(read_dir) => read_dir,
-            Err(error) => {
-                tracing::error!(?room_folder, %error, "failed to read folder");
-                return vec![];
-            }
-        };
-        while let Ok(Some(entry)) = read_dir.next_entry().await {
-            let file_type = entry.file_type().await;
-            if !file_type.as_ref().is_ok_and(FileType::is_file) {
-                continue;
-            }
-            if entry.path().extension().is_some_and(|e| e.eq(EXTENSION)) {
-                names.push(entry.path());
-            }
-        }
-        names
-    }
-
-    pub async fn get_all_for_room(room: &RoomName) -> Vec<NamedPlaylist> {
-        let mut paths = Self::get_all_paths_for_room(room).await;
-        paths.sort_by_cached_key(|path| path.file_name().map(OsStr::to_os_string));
-        let mut playlists = Vec::with_capacity(paths.len());
-        for path in paths.iter().rev() {
-            if let Some(playlist) = Self::get_playlist_from_path(path).await {
-                let name = path
-                    .file_name()
-                    .and_then(OsStr::to_str)
-                    .map(str::to_string)
-                    .unwrap_or_else(|| room.to_string());
-                playlists.push(NamedPlaylist {
-                    name,
-                    room: room.clone(),
-                    playlist,
-                });
-            }
-        }
-        playlists.shrink_to_fit();
-        playlists
-    }
-
-    pub async fn get_all() -> PlaylistBrowser {
-        let mut playlist_map = BTreeMap::new();
-        let Some(playlist_folder) = Self::get_playlist_folder() else {
-            return PlaylistBrowser::default();
-        };
-        let mut read_dir = match tokio::fs::read_dir(playlist_folder).await {
-            Ok(read_dir) => read_dir,
-            Err(error) => {
-                tracing::warn!(%error, ?playlist_folder, "failed to read folder");
-                return PlaylistBrowser::default();
-            }
-        };
-        while let Ok(Some(entry)) = read_dir.next_entry().await {
-            let file_type = entry.file_type().await;
-            if !file_type.as_ref().is_ok_and(FileType::is_dir) {
-                continue;
-            }
-            let Some(room) = entry
-                .path()
-                .file_name()
-                .and_then(OsStr::to_str)
-                .map(RoomName::from)
-            else {
-                continue;
-            };
-            let playlists = Self::get_all_for_room(&room).await;
-            if !playlists.is_empty() {
-                playlist_map.insert(room, playlists);
-            }
-        }
-        PlaylistBrowser { playlist_map }
-    }
-
-    /// Writes `handler` down as the playlist of `room` for this run of
-    /// niketsu, in the background.
-    pub fn save(room: &RoomName, handler: &PlaylistHandler) {
-        let Ok(playlist) = serde_yaml::to_string(handler)
-            .inspect_err(|error| tracing::error!(%error, "failed to serialize the playlist"))
-        else {
-            return;
-        };
-        let Some(playlist_folder) = Self::get_playlist_folder() else {
-            return;
-        };
-        let mut filepath = playlist_folder.join(room.as_str()).join(TIMESTAMP.as_str());
-        filepath.set_extension(EXTENSION);
-
-        tokio::task::spawn(async move {
-            let permit = SAVE_PERMIT.acquire().await;
-
-            #[allow(clippy::collapsible_if)]
-            if let Some(parent) = filepath.parent() {
-                if let Err(error) = tokio::fs::create_dir_all(parent).await {
-                    tracing::error!(%error, "error creating directories");
-                };
-            }
-            if let Err(error) = tokio::fs::write(filepath, playlist).await {
-                tracing::error!(%error, "error saving playlist");
-            };
-            drop(permit);
-        });
     }
 }
 

@@ -20,7 +20,7 @@ use std::path::{MAIN_SEPARATOR, Path, PathBuf, is_separator};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use tokio::task::JoinHandle;
+use n0_future::task::JoinHandle;
 
 use crate::fuzzy::{self, FuzzyEntry};
 use crate::ui::LISTED_AT_MOST;
@@ -161,7 +161,7 @@ fn above_in(inside: &str, home: Option<&Path>) -> Option<String> {
 
 /// The home folder of the user, if there is one.
 fn home() -> Option<PathBuf> {
-    directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf())
+    std::env::home_dir().filter(|home| !home.as_os_str().is_empty())
 }
 
 /// `typed`, with a `~` it starts with as the home folder written out.

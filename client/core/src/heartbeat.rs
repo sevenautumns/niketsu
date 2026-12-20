@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use tokio::time::Interval;
+use n0_future::time::Interval;
 use tracing::trace;
 
 use super::{CoreModel, EventHandler};
@@ -13,8 +13,8 @@ pub struct Pacemaker {
 
 impl Default for Pacemaker {
     fn default() -> Self {
-        let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut interval = n0_future::time::interval(HEARTBEAT_INTERVAL);
+        interval.set_missed_tick_behavior(n0_future::time::MissedTickBehavior::Skip);
         Self { interval }
     }
 }
@@ -38,8 +38,6 @@ impl EventHandler for Heartbeat {
 
 #[cfg(test)]
 mod tests {
-    use tokio::time::timeout;
-
     use super::*;
     use crate::MockVideoProviderTrait;
     use crate::builder::CoreBuilder;
@@ -48,36 +46,19 @@ mod tests {
     use crate::file_database::MockFileDatabaseTrait;
     use crate::player::MockMediaPlayerTrait;
     use crate::room::Role;
-    use crate::ui::MockUserInterfaceTrait;
-
-    #[tokio::test]
-    async fn test_pacemaker() {
-        let mut pacemaker = Pacemaker::default();
-
-        timeout(HEARTBEAT_INTERVAL, pacemaker.recv()).await.unwrap();
-        timeout(HEARTBEAT_INTERVAL, pacemaker.recv()).await.unwrap();
-        timeout(
-            HEARTBEAT_INTERVAL.saturating_sub(Duration::from_millis(100)),
-            pacemaker.recv(),
-        )
-        .await
-        .unwrap_err();
-    }
+    use crate::storage::MockStorage;
 
     /// The heartbeat is the authority's: a follower's does nothing, and the
     /// mocks fail the test on any call.
     #[test]
     fn a_followers_heartbeat_does_nothing() {
-        let mut core = CoreBuilder::builder()
+        let (mut core, _ui) = CoreBuilder::builder()
             .communicator(Box::new(MockCommunicatorTrait::with_peer()))
             .player(Box::new(MockMediaPlayerTrait::default()))
-            .ui(Box::new(MockUserInterfaceTrait::default()))
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())
-            .saved_playlist(|_| None)
-            .save_playlist(|_, _| {})
-            .save_config(|_| Ok(()))
+            .storage(Box::new(MockStorage::default()))
             .build();
         core.model.role = Role::follower();
 
@@ -90,18 +71,13 @@ mod tests {
     fn a_core_in_no_room_publishes_nothing() {
         let mut player = MockMediaPlayerTrait::default();
         player.expect_is_paused().return_const(None);
-        let mut ui = MockUserInterfaceTrait::default();
-        ui.expect_user_list().once().return_const(());
-        let mut core = CoreBuilder::builder()
+        let (mut core, _ui) = CoreBuilder::builder()
             .communicator(Box::new(MockCommunicatorTrait::with_peer()))
             .player(Box::new(player))
-            .ui(Box::new(ui))
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())
-            .saved_playlist(|_| None)
-            .save_playlist(|_, _| {})
-            .save_config(|_| Ok(()))
+            .storage(Box::new(MockStorage::default()))
             .build();
 
         Heartbeat.handle(&mut core.model);

@@ -2,7 +2,7 @@
 //! and compared with the snapshot kept in `snapshots/`.
 //!
 //! The screens are reached the way a user reaches them: what core publishes
-//! comes in through `UserInterfaceTrait`, input comes in as key events. No
+//! comes in as a [`UiState`], input comes in as key events. No
 //! test writes a file of the user: the config is core's to save, and the
 //! theme goes to a saver of the test's own.
 //!
@@ -22,14 +22,13 @@
 use std::cell::RefCell;
 use std::fmt::Write;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use chrono::{Local, TimeZone};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use futures::FutureExt;
-use futures::future::BoxFuture;
 use niketsu_core::chunk::SharedFile;
 use niketsu_core::config::Config;
 use niketsu_core::file_database::{FileEntry, FileStore};
@@ -39,10 +38,10 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::ui::{
     Action, FileDatabaseChange, FileShareChange, FittingFolder, Join, LISTED_AT_MOST, LineError,
-    Listed, MessageLevel, MessageSource, PlayerMessage, PlayerMessageInner, PlaylistChange,
-    PlaylistStep, ReadyChange, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, TextField,
-    Timespan, Tone, UserChange, UserInterface, UserInterfaceEvent, UserInterfaceTrait, UserRow,
-    VideoChange, cut_off_note, nothing_listed, port_note, sharing_note,
+    Listed, MessageLevel, MessageSource, Offered, PlayerMessage, PlayerMessageInner, PlaylistStep,
+    ReadyToggle, RestoreDefaults, RoomChange, RoomStatus, SettingsChange, TextField, Timespan,
+    Tone, UiState, UserInterfaceEvent, UserMessage, UserRow, VideoChange, channel, cut_off_note,
+    nothing_listed, port_note, sharing_note,
 };
 use niketsu_core::user::UserStatus;
 use ratatui::Terminal;
@@ -50,6 +49,8 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::{Margin, Position, Rect};
 use ratatui::style::{Color, Modifier};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::watch;
 
 use super::{App, Panes, RatatuiView};
 use crate::config::RatatuiConfig;
@@ -80,10 +81,48 @@ const NOT_IN_LIBRARY: &str = "Lost Reel.mkv";
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// The TUI and the core end of its model.
+/// The core end of a front end's channels: the test says what core shows,
+/// and reads what it is asked for.
+struct Core {
+    ui: watch::Sender<UiState>,
+    events: UnboundedReceiver<UserInterfaceEvent>,
+    asked: Vec<UserInterfaceEvent>,
+    /// The playlists that are saved, which it reads when it is told to.
+    saved: PlaylistBrowser,
+}
+
+impl Core {
+    fn shows(&mut self, change: impl FnOnce(&mut UiState)) {
+        self.ui.send_modify(change);
+    }
+
+    /// Takes what the front end asks for. As core does, it shows a change of
+    /// the playlist at once, and passes over one that changes nothing. That
+    /// the saved playlists are read is not kept as asked for.
+    fn answer(&mut self) {
+        while let Ok(event) = self.events.try_recv() {
+            if let UserInterfaceEvent::PlaylistChange(change) = event.clone() {
+                let mut playlist = Playlist::clone(&self.ui.borrow().playlist);
+                change.apply(&mut playlist);
+                if playlist == *self.ui.borrow().playlist {
+                    continue;
+                }
+                self.shows(|ui| ui.playlist = Arc::new(playlist));
+            }
+            if let UserInterfaceEvent::ReadSavedPlaylists(_) = event {
+                let saved = Arc::new(self.saved.clone());
+                self.shows(|ui| ui.saved_playlists = saved);
+                continue;
+            }
+            self.asked.push(event);
+        }
+    }
+}
+
+/// The TUI and the core behind it.
 struct Tui {
     view: RatatuiView,
-    core: UserInterface,
+    core: Core,
 }
 
 impl Tui {
@@ -99,21 +138,21 @@ impl Tui {
     /// The TUI as it starts with `config`: core has published a room of
     /// one.
     fn started(config: Config) -> Self {
-        let core = UserInterface::new(&config);
+        let (model, ui, events) = channel(&config, Offered::default());
+        let core = Core {
+            ui,
+            events,
+            asked: Vec::new(),
+            saved: saved_playlists(),
+        };
         SAVED_THEMES.with_borrow_mut(Vec::clear);
-        SAVED_PLAYLISTS.set(saved_playlists());
-        let app = App::with(
-            config,
-            RatatuiConfig::default(),
-            save_theme,
-            None,
-            read_saved,
-        );
-        let view = RatatuiView::new(app, core.model().clone());
+        let app = App::with(config, RatatuiConfig::default(), save_theme, None);
+        let view = RatatuiView::new(app, model);
         let mut tui = Self { view, core };
-        tui.core
-            .user_list(UserList::new(Default::default(), [user(ME, false)]));
-        tui.view.handle_notify();
+        tui.core.shows(|ui| {
+            ui.user_list = Arc::new(UserList::new(Default::default(), [user(ME, false)]))
+        });
+        tui.view.follow_core();
         tui
     }
 
@@ -123,30 +162,30 @@ impl Tui {
     async fn in_room() -> Self {
         let mut tui = Self::not_in_a_room();
         let core = &mut tui.core;
-        core.user_list(UserList::new(
-            ROOM.into(),
-            [user(ME, false), host("bob", true), user("carol", false)],
-        ));
-        core.room_status(in_room(false));
-        core.file_database(library());
-        core.file_database_status(1.0);
-        core.playlist(playlist());
-        core.video_change(Some(Video::from(PLAYING)));
+        core.shows(|ui| {
+            ui.user_list = Arc::new(UserList::new(
+                ROOM.into(),
+                [user(ME, false), host("bob", true), user("carol", false)],
+            ))
+        });
+        core.shows(|ui| ui.room_status = in_room(false));
+        core.shows(|ui| ui.file_database = Arc::new(library()));
+        core.shows(|ui| ui.file_database_status = 1.0);
+        core.shows(|ui| ui.playlist = Arc::new(playlist()));
+        core.shows(|ui| ui.playing_video = Some(Video::from(PLAYING)));
         for (second, source, level, text) in chat() {
-            core.player_message(message(second, source, level, text));
+            core.shows(|ui| ui.say(message(second, source, level, text)));
         }
+        core.shows(|ui| ui.saved_playlists = Arc::new(saved_playlists()));
         tui.published().await;
-        tui.view
-            .app
-            .playlist_browser_widget_state
-            .set_playlist_browser(saved_playlists());
         tui
     }
 
-    /// Takes in what core published, as the event loop does on a notify,
+    /// Takes in what core shows, as the event loop does when that changed,
     /// and waits for the searches that started.
     async fn published(&mut self) {
-        self.view.handle_notify();
+        self.core.answer();
+        self.view.follow_core();
         self.searched().await;
     }
 
@@ -166,19 +205,6 @@ impl Tui {
         if let Some(search) = app.current_folder_search.take() {
             app.media_widget_state.set_fitting(search.await);
         }
-    }
-
-    /// Waits for the read of the saved playlists and shows them, as the
-    /// event loop does.
-    async fn saved_read(&mut self) {
-        let app = &mut self.view.app;
-        let read = app
-            .saved_read
-            .take()
-            .expect("a read of the saved playlists");
-        let saved = read.await.expect("the saved playlists");
-        app.playlist_browser_widget_state
-            .set_playlist_browser(saved);
     }
 
     fn press(&mut self, key: impl Into<KeyEvent>) -> &mut Self {
@@ -235,20 +261,19 @@ impl Tui {
 
     /// What the TUI has asked of core since this was last called.
     fn asked(&mut self) -> Vec<UserInterfaceEvent> {
-        std::iter::from_fn(|| self.core.event().now_or_never()).collect()
+        self.core.answer();
+        std::mem::take(&mut self.core.asked)
     }
 
-    /// The playlist core was last asked for.
+    /// The playlist as the change makes it that core was last asked for.
     fn asked_playlist(&mut self) -> Vec<String> {
         let asked = self.asked();
-        let Some(UserInterfaceEvent::PlaylistChange(PlaylistChange { playlist })) = asked.last()
-        else {
-            panic!("the last thing asked for is no playlist: {asked:?}");
+        let Some(UserInterfaceEvent::PlaylistChange(_)) = asked.last() else {
+            panic!("the last thing asked for is no change of the playlist: {asked:?}");
         };
-        playlist
-            .iter()
-            .map(|video| video.as_str().to_string())
-            .collect()
+        let shown = self.core.ui.borrow();
+        let playlist = shown.playlist.iter();
+        playlist.map(|video| video.as_str().to_string()).collect()
     }
 
     fn context(&self) -> Context {
@@ -347,19 +372,6 @@ fn saved_themes() -> Vec<String> {
     SAVED_THEMES.with_borrow(Vec::clone)
 }
 
-thread_local! {
-    /// The saved playlists the TUI of this test reads, in place of the
-    /// user's data folder.
-    static SAVED_PLAYLISTS: RefCell<PlaylistBrowser> = RefCell::default();
-}
-
-/// Reads the saved playlists of this test. It is called on the test's
-/// thread, and what it answers is read there.
-fn read_saved() -> BoxFuture<'static, PlaylistBrowser> {
-    let saved = SAVED_PLAYLISTS.with_borrow(Clone::clone);
-    Box::pin(async move { saved })
-}
-
 /// The room of the tests, hosted by their user or not.
 fn in_room(hosting: bool) -> RoomStatus {
     RoomStatus::InRoom {
@@ -369,11 +381,11 @@ fn in_room(hosting: bool) -> RoomStatus {
 }
 
 fn user(name: &str, ready: bool) -> UserStatus {
-    UserChange {
+    UserStatus {
         name: name.into(),
         ready,
+        ..Default::default()
     }
-    .into()
 }
 
 /// A user who hosts the room.
@@ -604,11 +616,13 @@ async fn pane_users() {
     assert!(shows(&mut tui));
 
     // the room got another host: this user
-    tui.core.room_status(in_room(true));
-    tui.core.user_list(UserList::new(
-        ROOM.into(),
-        [host(ME, false), user("bob", true), user("carol", false)],
-    ));
+    tui.core.shows(|ui| ui.room_status = in_room(true));
+    tui.core.shows(|ui| {
+        ui.user_list = Arc::new(UserList::new(
+            ROOM.into(),
+            [host(ME, false), user("bob", true), user("carol", false)],
+        ))
+    });
     tui.published().await;
     assert_screen("pane_users_hosting", tui.pane(|panes| panes.users));
 }
@@ -639,7 +653,7 @@ async fn pane_chat_input() {
 #[tokio::test]
 async fn pane_database() {
     let mut tui = Tui::in_room().await;
-    tui.core.file_database_status(0.4);
+    tui.core.shows(|ui| ui.file_database_status = 0.4);
     tui.published().await;
     assert_screen("pane_database_scanning", tui.pane(|panes| panes.database));
 }
@@ -654,7 +668,7 @@ async fn pane_playlist() {
     tui.press(KeyCode::Down).press(KeyCode::Char('x'));
     assert_screen("pane_playlist_selection", tui.pane(|panes| panes.playlist));
 
-    tui.core.video_share(true);
+    tui.core.shows(|ui| ui.video_share = true);
     tui.published().await;
     assert_screen("pane_playlist_sharing", tui.pane(|panes| panes.playlist));
 
@@ -751,10 +765,10 @@ async fn tab_fills_in_the_folders_a_typed_path_goes_on_to() {
 
     // and what is filled in is added as it reads
     tui.press(KeyCode::Tab).press(KeyCode::Enter);
-    let added = FileDatabaseChange::ChangePaths(
+    let added = FileDatabaseChange::ChangeFolders(
         ["/videos/shows", "/videos/films", videos.as_str()]
             .iter()
-            .map(PathBuf::from)
+            .map(ToString::to_string)
             .collect(),
     );
     assert_eq!(tui.asked(), [added.into()]);
@@ -799,7 +813,7 @@ fn under_cursor(tui: &Tui) -> Option<String> {
 /// `folder`.
 fn folders_with(folder: &str) -> UserInterfaceEvent {
     let paths = ["/videos/shows", "/videos/films", folder];
-    FileDatabaseChange::ChangePaths(paths.iter().map(PathBuf::from).collect()).into()
+    FileDatabaseChange::ChangeFolders(paths.iter().map(ToString::to_string).collect()).into()
 }
 
 /// The library folders opened, `path` typed, and browsed from.
@@ -1023,7 +1037,7 @@ async fn a_search_shows_what_core_gives_of_what_it_found_and_no_less() {
     };
     let mut tui = Tui::in_room().await;
     tui.core
-        .file_database(FileStore::from_iter((0..more).map(file)));
+        .shows(|ui| ui.file_database = Arc::new(FileStore::from_iter((0..more).map(file))));
     tui.published().await;
 
     // with nothing typed every video is found: the rule counts what is
@@ -1057,7 +1071,7 @@ async fn more_recently_added_videos_than_there_may_be_are_cut_off_with_a_note() 
     let mut tui = Tui::in_room().await;
     let at_most = LISTED_AT_MOST;
     tui.core
-        .file_database(FileStore::from_iter((0..=at_most).map(file)));
+        .shows(|ui| ui.file_database = Arc::new(FileStore::from_iter((0..=at_most).map(file))));
     tui.published().await;
 
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('a'));
@@ -1096,7 +1110,7 @@ async fn the_recently_added_videos_are_added_below_the_cursor_and_stay_open() {
     let mut tui = Tui::in_room().await;
     // a playlist of two videos, the cursor on the first
     tui.core
-        .playlist(Playlist::from_iter([URL, NOT_IN_LIBRARY]));
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([URL, NOT_IN_LIBRARY])));
     tui.published().await;
     tui.press(KeyCode::Enter);
 
@@ -1171,14 +1185,12 @@ async fn a_playlist_saved_meanwhile_is_listed_when_the_list_opens_again() {
     let title = later.title();
     assert!(!tui.overlay().contains(&title));
 
-    SAVED_PLAYLISTS.with_borrow_mut(|saved| {
-        let all = saved.playlist_map().values().flatten().cloned();
-        *saved = all.chain([later]).collect();
-    });
+    let all = tui.core.saved.playlist_map().values().flatten().cloned();
+    tui.core.saved = all.chain([later]).collect();
     tui.press(KeyCode::Esc)
         .press(KeyCode::Char(' '))
         .press(KeyCode::Char('b'));
-    tui.saved_read().await;
+    tui.published().await;
     assert!(tui.overlay().contains(&title));
 }
 
@@ -1417,9 +1429,10 @@ async fn command_line_writes_a_message_with_its_spaces() {
     tui.press(KeyCode::Char(':'))
         .type_text("say hello big world")
         .press(KeyCode::Enter);
-    let messages = tui.view.model.messages.get_inner_arc();
-    let last = messages.get(messages.len() - 1).expect("a message");
-    assert_eq!(last.message, "hello big world");
+    let message = UserMessage {
+        message: "hello big world".to_string(),
+    };
+    assert_eq!(tui.asked(), [message.into()]);
 }
 
 #[tokio::test]
@@ -1454,7 +1467,7 @@ async fn a_choice_from_the_menu_closes_it() {
 
     tui.press(KeyCode::Char('r'));
     assert_eq!(tui.context(), Context::Panes);
-    assert_eq!(tui.asked(), [ReadyChange { ready: true }.into()]);
+    assert_eq!(tui.asked(), [ReadyToggle.into()]);
 }
 
 #[tokio::test]
@@ -1532,7 +1545,7 @@ async fn sharing_starts_and_stops_by_a_key_of_its_own() {
     assert_eq!(tui.asked(), toggled);
 
     // sharing: it is not asked for a second time
-    tui.core.video_share(true);
+    tui.core.shows(|ui| ui.video_share = true);
     tui.published().await;
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('f'));
     assert_eq!(tui.asked(), []);
@@ -1545,13 +1558,9 @@ async fn an_action_typed_does_what_its_key_does() {
     let mut tui = Tui::in_room().await;
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('r'));
     let by_key = tui.asked();
-
-    // the same once more: ready, and not ready again
     tui.command("ready");
-    let typed = tui.asked();
-    assert!(matches!(by_key[..], [UserInterfaceEvent::ReadyChange(_)]));
-    assert!(matches!(typed[..], [UserInterfaceEvent::ReadyChange(_)]));
-    assert_ne!(typed, by_key);
+    assert_eq!(by_key, [ReadyToggle.into()]);
+    assert_eq!(tui.asked(), by_key);
     assert_eq!(tui.context(), Context::Panes);
 
     tui.command("search");
@@ -1585,6 +1594,7 @@ async fn a_typed_action_takes_what_it_is_done_to() {
         tui.asked_playlist(),
         [PLAYING, THIRD, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
     );
+    tui.published().await;
 
     // a position counts from 1; there is none before the first
     tui.command(&format!("mv {THIRD} 0"));
@@ -1594,6 +1604,7 @@ async fn a_typed_action_takes_what_it_is_done_to() {
         tui.asked_playlist(),
         [THIRD, PLAYING, ACCENTED, LONG, URL, NOT_IN_LIBRARY]
     );
+    tui.published().await;
 
     // below the cursor of the playlist, which is on its first video
     tui.command("add Winter Garden.mkv");
@@ -1622,18 +1633,15 @@ fn said(tui: &Tui) -> (String, bool) {
 #[tokio::test]
 async fn an_empty_line_does_nothing() {
     let mut tui = Tui::in_room().await;
-    let chat = tui.view.model.messages.get_inner_arc().len();
     tui.command("");
     tui.command("   ");
     assert_eq!(tui.asked(), []);
     assert_eq!(tui.context(), Context::Panes);
-    assert_eq!(tui.view.model.messages.get_inner_arc().len(), chat);
 }
 
 #[tokio::test]
 async fn a_line_that_names_no_action_says_so() {
     let mut tui = Tui::in_room().await;
-    let chat = tui.view.model.messages.get_inner_arc().len();
     tui.command("rescan library now");
     assert_eq!(tui.asked(), [FileDatabaseChange::StartUpdate.into()]);
     assert_eq!(said(&tui), ("rescan library now".to_string(), true));
@@ -1648,8 +1656,6 @@ async fn a_line_that_names_no_action_says_so() {
     tui.command("back");
     let error = LineError::NoAction("back".to_string()).sentence();
     assert_eq!(said(&tui), (error, false));
-    // nor is the chat told
-    assert_eq!(tui.view.model.messages.get_inner_arc().len(), chat);
 }
 
 #[tokio::test]
@@ -1691,11 +1697,8 @@ async fn every_action_that_is_about_something_takes_it_on_the_line() {
     let config = config();
 
     tui.command(&format!("play {THIRD}"));
-    assert_eq!(
-        tui.view.model.playing_video.get_inner(),
-        Some(Video::from(THIRD))
-    );
-    tui.asked();
+    let play = |name: &str| UserInterfaceEvent::from(VideoChange { video: name.into() });
+    assert_eq!(tui.asked(), [play(THIRD)]);
 
     let at = |tui: &Tui| tui.view.app.playlist_widget_state.selected();
     tui.command(&format!("goto {ACCENTED}"));
@@ -1712,7 +1715,7 @@ async fn every_action_that_is_about_something_takes_it_on_the_line() {
     );
 
     let folders = |folders: &[&str]| -> UserInterfaceEvent {
-        FileDatabaseChange::ChangePaths(folders.iter().map(PathBuf::from).collect()).into()
+        FileDatabaseChange::ChangeFolders(folders.iter().map(ToString::to_string).collect()).into()
     };
     tui.command("addfolder /videos/new");
     tui.command("rmfolder /videos/films");
@@ -1771,10 +1774,8 @@ async fn tab_completes_the_line_with_what_fits_and_enter_does_it() {
     tui.press(KeyCode::Tab).press(KeyCode::BackTab);
     assert_eq!(line(&tui), format!("play {ACCENTED}"));
     tui.press(KeyCode::Enter);
-    assert_eq!(
-        tui.view.model.playing_video.get_inner(),
-        Some(Video::from(ACCENTED))
-    );
+    let video = Video::from(ACCENTED);
+    assert_eq!(tui.asked(), [VideoChange { video }.into()]);
 }
 
 #[tokio::test]
@@ -1802,7 +1803,7 @@ async fn earlier_lines_come_back_with_up_and_down() {
         .press(KeyCode::Enter);
     assert!(matches!(
         tui.asked()[..],
-        [UserInterfaceEvent::ReadyChange(_)]
+        [UserInterfaceEvent::ReadyToggle(_)]
     ));
 }
 
@@ -1889,7 +1890,7 @@ async fn a_saved_playlist_is_added_below_the_cursor() {
     let mut tui = Tui::in_room().await;
     // a playlist of two videos, the cursor on the first
     tui.core
-        .playlist(Playlist::from_iter([URL, NOT_IN_LIBRARY]));
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter([URL, NOT_IN_LIBRARY])));
     tui.published().await;
     tui.press(KeyCode::Enter);
 
@@ -1928,6 +1929,7 @@ async fn removed_videos_are_pasted_below_the_cursor_and_selected() {
     );
 
     // the pasted videos are the selection: removing takes both off again
+    tui.published().await;
     tui.press(KeyCode::Char('d'));
     assert_eq!(
         tui.asked_playlist(),
@@ -2022,7 +2024,8 @@ async fn what_the_playlist_search_found_is_removed_wherever_it_is() {
 #[tokio::test]
 async fn a_video_is_added_at_the_end_of_a_playlist_without_a_cursor() {
     let mut tui = Tui::in_room().await;
-    tui.core.playlist(Playlist::default());
+    tui.core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::default()));
     tui.published().await;
     tui.view.app.playlist_widget_state.select(None);
 
@@ -2046,7 +2049,7 @@ async fn sharing_is_said_only_while_it_goes_on() {
     let (said, _) = sharing_note(true).expect("a note while sharing");
     assert!(!tui.pane(|panes| panes.playlist).contains(said));
 
-    tui.core.video_share(true);
+    tui.core.shows(|ui| ui.video_share = true);
     tui.published().await;
     assert!(tui.pane(|panes| panes.playlist).contains(said));
 }
@@ -2063,10 +2066,12 @@ async fn a_user_who_shares_the_playing_video_is_marked() {
         }),
         ..user("carol", false)
     };
-    tui.core.user_list(UserList::new(
-        ROOM.into(),
-        [user(ME, false), host("bob", true), sharing],
-    ));
+    tui.core.shows(|ui| {
+        ui.user_list = Arc::new(UserList::new(
+            ROOM.into(),
+            [user(ME, false), host("bob", true), sharing],
+        ))
+    });
     tui.published().await;
     let users = tui.pane(|panes| panes.users);
     assert!(
@@ -2165,7 +2170,7 @@ async fn the_join_form_drops_what_was_not_joined_with() {
 #[tokio::test]
 async fn a_switch_of_the_settings_is_saved_when_it_is_turned() {
     let mut tui = Tui::in_room().await;
-    let config = tui.view.model.config.get_inner();
+    let config = Config::clone(&tui.view.shown.config);
     // a port that is no port, then down onto the first switch
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
     tui.press(KeyCode::Down).type_text("x").press(KeyCode::Down);
@@ -2178,9 +2183,11 @@ async fn a_switch_of_the_settings_is_saved_when_it_is_turned() {
 
     // core takes it and says so: the port that was typed stays typed
     let typed = tui.overlay();
-    tui.core.config(Config {
-        auto_connect: true,
-        ..config.clone()
+    tui.core.shows(|ui| {
+        ui.config = Arc::new(Config {
+            auto_connect: true,
+            ..config.clone()
+        })
     });
     tui.published().await;
     assert_eq!(tui.overlay(), typed);
@@ -2196,7 +2203,7 @@ async fn a_switch_of_the_settings_is_saved_when_it_is_turned() {
 #[tokio::test]
 async fn the_relay_and_the_port_are_saved_when_confirmed() {
     let mut tui = Tui::in_room().await;
-    let config = tui.view.model.config.get_inner();
+    let config = Config::clone(&tui.view.shown.config);
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('c'));
     let opened = tui.overlay();
 
@@ -2272,12 +2279,14 @@ async fn the_theme_is_shown_and_saved_when_it_changes() {
 async fn restore_defaults_sets_back_the_settings_in_core_and_the_theme_here() {
     let mut tui = Tui::in_room().await;
     let before = tui.screen();
-    let config = tui.view.model.config.get_inner();
+    let config = Config::clone(&tui.view.shown.config);
     // core has a relay and a switch that are not the defaults
-    tui.core.config(Config {
-        relay: "relay.example.org".to_string(),
-        auto_share: true,
-        ..config.clone()
+    tui.core.shows(|ui| {
+        ui.config = Arc::new(Config {
+            relay: "relay.example.org".to_string(),
+            auto_share: true,
+            ..config.clone()
+        })
     });
     tui.published().await;
 
@@ -2298,7 +2307,7 @@ async fn restore_defaults_sets_back_the_settings_in_core_and_the_theme_here() {
     assert_eq!(tui.context(), Context::Settings);
 
     // core answers with the defaults, and the open form shows them
-    tui.core.config(config.clone());
+    tui.core.shows(|ui| ui.config = Arc::new(config.clone()));
     tui.published().await;
     assert!(tui.overlay().contains(&config.relay));
     assert!(!tui.overlay().contains("relay.example.org"));
@@ -2310,7 +2319,7 @@ async fn restore_defaults_sets_back_the_settings_in_core_and_the_theme_here() {
 async fn library_folders_are_saved_by_core_as_they_change() {
     let mut tui = Tui::in_room().await;
     let folders = |folders: &[&str]| -> UserInterfaceEvent {
-        FileDatabaseChange::ChangePaths(folders.iter().map(PathBuf::from).collect()).into()
+        FileDatabaseChange::ChangeFolders(folders.iter().map(ToString::to_string).collect()).into()
     };
     tui.press(KeyCode::Char(' ')).press(KeyCode::Char('m'));
     // an empty line adds nothing
@@ -2339,12 +2348,14 @@ async fn library_folders_are_saved_by_core_as_they_change() {
 #[tokio::test]
 async fn the_forms_show_the_config_core_publishes() {
     let mut tui = Tui::in_room().await;
-    let config = tui.view.model.config.get_inner();
-    tui.core.config(Config {
-        username: "alice_synergy".into(),
-        relay: "relay.example.org".to_string(),
-        media_dirs: vec!["/videos/archive".to_string()],
-        ..config
+    let config = Config::clone(&tui.view.shown.config);
+    tui.core.shows(|ui| {
+        ui.config = Arc::new(Config {
+            username: "alice_synergy".into(),
+            relay: "relay.example.org".to_string(),
+            media_dirs: vec!["/videos/archive".to_string()],
+            ..config
+        })
     });
     tui.published().await;
 
@@ -2382,13 +2393,15 @@ async fn scrollbar_only_where_the_content_overflows() {
         .collect();
     let names = || names.iter().map(String::as_str);
     let core = &mut tui.core;
-    core.user_list(UserList::new(
-        ROOM.into(),
-        names().map(|name| user(name, true)),
-    ));
-    core.playlist(Playlist::from_iter(names()));
+    core.shows(|ui| {
+        ui.user_list = Arc::new(UserList::new(
+            ROOM.into(),
+            names().map(|name| user(name, true)),
+        ))
+    });
+    core.shows(|ui| ui.playlist = Arc::new(Playlist::from_iter(names())));
     for name in names() {
-        core.player_message(message(0, MessageSource::Room, MessageLevel::Normal, name));
+        core.shows(|ui| ui.say(message(0, MessageSource::Room, MessageLevel::Normal, name)));
     }
     tui.published().await;
     let buffer = tui.draw();
@@ -2464,7 +2477,8 @@ async fn a_double_click_plays_the_video_under_the_pointer() {
     // more than the pane shows, scrolled to the end
     let names: Vec<String> = (0..90).map(|n| format!("number {n:02}.mkv")).collect();
     let names = || names.iter().map(String::as_str);
-    tui.core.playlist(Playlist::from_iter(names()));
+    tui.core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter(names())));
     tui.published().await;
     tui.press(KeyCode::Enter).press(KeyCode::End);
     let at = place(&mut tui, pane, "number 70.mkv");
@@ -2477,7 +2491,8 @@ async fn a_double_click_plays_the_video_under_the_pointer() {
 
     // another member takes a video away between two clicks
     let others = names().filter(|name| *name != "number 10.mkv");
-    tui.core.playlist(Playlist::from_iter(others));
+    tui.core
+        .shows(|ui| ui.playlist = Arc::new(Playlist::from_iter(others)));
     tui.published().await;
     tui.click(at);
     assert_eq!(tui.asked(), [], "it is another video than the one clicked");
@@ -2583,7 +2598,7 @@ async fn the_wheel_scrolls_a_chat_that_is_not_entered_at_once_and_back() {
     for n in 0..SCREEN.height.into() {
         let line = format!("number {n:02}");
         let line = message(0, MessageSource::Room, MessageLevel::Normal, &line);
-        tui.core.player_message(line);
+        tui.core.shows(|ui| ui.say(line));
         tui.published().await;
     }
     let newest = tui.pane(|panes| panes.chat);
