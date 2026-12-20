@@ -482,13 +482,19 @@ says it once it has answered, not while it looks.
   picture, to the playlist above it, to a video on its row. The three dots at
   the top right hold only what changes nothing of these, a page for each
   topic, and each entry says how it is now.
-- **Upright, one thing lies below the video: the chat, the playlist or the
-  users.** Three glyphs at the end of the row with the name of the playing
-  video choose it, each named for who does not see it (`Pane::title`), and
+- **Upright, below the video lie the video's row, the room's bar and one
+  thing more: the chat, the playlist or the users.** The video's row has the
+  name of the playing video, and at its end the Playback button, while a
+  video plays, and the switch Ready; it is there whether a video plays or
+  not. The room's bar has the room's name with "Sharing" beside it, below it
+  who the room waits for (`ui::waiting_note`) or why there is no room
+  (`UiState::room_failure`), and at its end three glyphs that choose what
+  lies below the bar, each named for who does not see it (`Pane::title`);
   the chosen one is marked. It is the chat until another is chosen, and
-  again after going back. Below that row the room's row says who the room
-  waits for (`ui::waiting_note`) and has the switch Ready; a touch on it
-  shows the users.
+  again after going back. **The room's bar stands over what tells of the
+  room**, on a narrow screen and on a wide one. Its words answer no touch:
+  the glyph beside them shows the users. In no room "Join room" stands
+  before the glyphs, plain text, and opens the form.
 - The picture is as wide as the phone. With a keyboard the two rows go, and
   the picture shrinks only as far as the chat needs (`LeastChat`).
 - A touch on the picture shows its controls, another hides them, and while
@@ -497,10 +503,13 @@ says it once it has answered, not while it looks.
   not the normal one.
 - The options of the playback are in two parts, what is "For the whole room"
   and what is "Only for you", the tracks, which are not there where the
-  player tells of none, as a page's does not. They lie below the video, and
-  their button is in the room's row, before Ready, while a video plays: it
-  opens them and closes them again, and no glyph is marked meanwhile. Where
-  the video is alone the button is on the picture, and they lie beside it.
+  player tells of none, as a page's does not. Whether they are open is apart
+  from what the room's bar chose. Their button is in the video's row, before
+  Ready, while a video plays: it opens them and closes them again. Upright
+  they lie in the place of what the room's bar chose, which no glyph marks
+  meanwhile, and closing them shows it again. A glyph that is touched closes
+  them, and Back does, before it goes back to the chat. Where the video is
+  alone the button is on the picture, and they lie beside it.
 - **Full screen is the video alone.** A phone held sideways shows that, and
   the button turns the screen for it. A window that is too low for more (a
   phone held sideways, a short browser window, an app beside another) shows
@@ -554,8 +563,13 @@ says it once it has answered, not while it looks.
   playback, and "Sharing" stands beside the name of the room.
 - "Stream from another user" stands on the empty picture, and only while core
   says there is something to stream and the player has nothing loaded.
-- A wide screen has the chat beside the video, where it stays, and the
-  playlist below it: the glyphs there are two, the playlist and the users.
+- **A wide screen has the playlist below the video, always**, and beside it
+  a column that the room's bar heads: its glyphs are two, the chat and the
+  users, and the column shows the one chosen. The users never lie below the
+  video there. The options of the playback lie in the playlist's place, and
+  leave the column alone. A window that grows wide or narrow keeps the
+  choice: the users are the users in either, and the playlist chosen narrow
+  is the chat in the column, and the playlist again once it is narrow.
 - **Who does not see the video does not play it.** A video that plays goes on
   in a small window when niketsu is left. Once that is closed, or the phone is
   locked, the user has paused. Where nothing plays they are not ready from then

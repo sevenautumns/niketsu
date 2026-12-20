@@ -25,9 +25,9 @@ class Pictures {
     fun `the screens as pictures`() {
         val folder = File(System.getenv("PICTURES") ?: return).apply { mkdirs() }
         val picture = Offset(60f, 250f)
-        // the glyphs at the end of the row with the video's name
-        val playlist = Offset(580f, 537f)
-        val users = Offset(668f, 537f)
+        // the glyphs at the end of the room's bar, below the row with the video's name
+        val playlist = Offset(580f, 625f)
+        val users = Offset(668f, 625f)
         // above the playlist
         val search = Offset(396f, 716f)
         val add = Offset(676f, 716f)
@@ -47,8 +47,8 @@ class Pictures {
             draw("playlist-picked", inRoom, listOf(playlist, null, Offset(300f, 800f), Offset(300f, 960f)))
             draw("users", inRoom, listOf(users))
             draw("controls", inRoom, listOf(picture))
-            // beside Ready
-            draw("playback", inRoom, listOf(Offset(458f, 625f)))
+            // beside Ready, in the row with the video's name
+            draw("playback", inRoom, listOf(Offset(458f, 537f)))
             draw("stream", inRoom, loaded = false)
             draw("no-room", keptOut)
             draw("joining", joins)

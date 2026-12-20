@@ -9,8 +9,10 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
@@ -131,7 +133,7 @@ class ScreensTest {
     }
 
     @Test
-    fun `below the video lies what its glyph chooses, the chat at first`() = screens {
+    fun `below the room's bar lies what its glyph chooses, the chat at first`() = screens {
         val place = onNodeWithText(words.message.placeholder)
         place.assertIsDisplayed()
         onNodeWithContentDescription(words.chat).assertIsSelected()
@@ -139,12 +141,24 @@ class ScreensTest {
         openPlaylist()
         onNodeWithText(FIRST).assertIsDisplayed()
         place.assertDoesNotExist()
-        // the room's row stays, and shows who is in it
-        onNodeWithText("Room lounge").performClick()
+        // the room's bar stays; its name answers no touch, its glyph shows who is in it
+        onNodeWithText("Room lounge").assertHasNoClickAction()
+        press(words.users)
         onNodeWithText("alice").assertIsDisplayed()
         onNodeWithContentDescription(words.users).assertIsSelected()
         press(words.chat)
         place.assertIsDisplayed()
+    }
+
+    @Test
+    fun `a room that is lost while the video plays is joined again from the room's bar`() {
+        shown.value = inRoom.copy(inRoom = false, room = keptOut.room, roomFailure = keptOut.roomFailure)
+        screens {
+            onNodeWithText(keptOut.roomFailure!!.text).assertIsDisplayed()
+            onNodeWithText(keptOut.room.text).assertHasNoClickAction()
+            onNodeWithText(words.joinRoom).performClick()
+            onNodeWithText(words.username.label).assertIsDisplayed()
+        }
     }
 
     @Test
@@ -322,9 +336,16 @@ class ScreensTest {
             onNodeWithText("English").assertIsSelected()
             val chosen = player.tracks().filter { it.chosen }.map { it.name }
             assertEquals(listOf("English"), chosen)
-            // the button that opened them closes them
+            // no glyph is marked while they lie where the chat did
+            onNodeWithContentDescription(words.chat).assertIsNotSelected()
+            // the button that opened them closes them, and so does a glyph
             press(words.playback)
             onNodeWithText(words.message.placeholder).assertIsDisplayed()
+            onNodeWithContentDescription(words.chat).assertIsSelected()
+            press(words.playback)
+            openPlaylist()
+            gone(words.speed)
+            onNodeWithText(FIRST).assertIsDisplayed()
         }
     }
 
@@ -663,18 +684,29 @@ class ScreensTest {
     }
 
     @Test
-    fun `on a tablet the chat stands beside the playlist, or the users`() = screens(window = Tablet) {
-        onNodeWithText(FIRST).assertIsDisplayed()
-        onNodeWithText(words.message.placeholder).assertIsDisplayed()
-        onNodeWithText("Room lounge").assertIsDisplayed()
-        // the chat has its place, and no glyph
-        onAllNodesWithContentDescription(words.chat).assertCountEquals(0)
-        press(words.users)
-        onNodeWithText("alice").assertIsDisplayed()
-        onNodeWithText(words.message.placeholder).assertIsDisplayed()
-        openPlaylist()
-        onNodeWithText(FIRST).assertIsDisplayed()
-    }
+    fun `on a tablet the playlist lies below the video, and beside it the chat or the users`() =
+        screens(window = Tablet) {
+            onNodeWithText(FIRST).assertIsDisplayed()
+            onNodeWithText(words.message.placeholder).assertIsDisplayed()
+            onNodeWithText("Room lounge").assertIsDisplayed()
+            // the playlist has its place, and no glyph; the room's bar heads the chat
+            onAllNodesWithContentDescription(words.playlist).assertCountEquals(0)
+            onNodeWithContentDescription(words.chat).assertIsSelected()
+            press(words.users)
+            onNodeWithText("alice").assertIsDisplayed()
+            gone(words.message.placeholder)
+            onNodeWithText(FIRST).assertIsDisplayed()
+            press(words.chat)
+            onNodeWithText(words.message.placeholder).assertIsDisplayed()
+            // the options lie in the playlist's place, and leave the chat alone
+            press(words.playback)
+            onNodeWithText(words.speed).assertIsDisplayed()
+            gone(FIRST)
+            onNodeWithText(words.message.placeholder).assertIsDisplayed()
+            onNodeWithContentDescription(words.chat).assertIsSelected()
+            press(words.playback)
+            onNodeWithText(FIRST).assertIsDisplayed()
+        }
 
     @Test
     fun `a small screen keeps room for the chat`() = screens(window = Small) {

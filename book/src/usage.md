@@ -243,13 +243,15 @@ over the screen:
 
 - A touch on the video shows its controls, with full screen at the bottom
   right.
-- Below the video lies the chat, the playlist or the users. The three glyphs
-  at the end of the row with the name of the playing video choose which; on a
-  wide screen the chat stays beside the video, and the glyphs are two.
-- The row below that says who the room waits for and has **Ready**; a touch
-  on it shows the users. While a video plays, the button before **Ready**
-  opens the playback's options, where you also share the video, and closes
-  them again. On a full screen that button is on the video.
+- Below the video is a row with the name of the playing video and **Ready**.
+  While a video plays, the button before **Ready** opens the playback's
+  options, where you also share the video, and closes them again. On a full
+  screen that button is on the video.
+- Below that, the room's bar says which room you are in and who it waits for.
+  The three glyphs at its end choose what lies below it: the chat, the
+  playlist or the users. On a wide screen the playlist stays below the video,
+  the room's bar heads the column beside it, and its two glyphs choose the
+  chat or the users there.
 - A touch on a video of the playlist plays it. Hold one to pick it, then touch
   others to pick more: you can remove them, or drag them by the grip at the
   end of their rows. To move a single video, hold it and drag it right away.

@@ -481,21 +481,45 @@ async function walk() {
   await resize(390, 780);
   await sleep(1000);
   await shot('narrow-390x780');
-  await step('the glyphs in the row of the film choose what lies below it', async () => {
+  await step("the glyphs of the room's bar choose what lies below it", async () => {
     await click(words.playlist);
-    await until('the playlist lies below the film', () => seen(words.searchPlaylist));
+    await until("the playlist lies below the room's bar", () => seen(words.searchPlaylist));
     await shot('narrow-playlist');
     await click(words.chat);
   }, inRoom);
   await step('the button beside Ready opens the options of the playback, and closes them', async () => {
     await click(words.playback);
-    await until('the options lie below the film', () => seen(words.speed));
+    await until("the options lie where the room's bar chose", async () => await seen(words.speed) && !(await seen(words.sendMessage)));
     await shot('narrow-playback');
     await click(words.playback);
   }, async () => !(await seen(words.speed)) && await inRoom());
+  // a wide window has the playlist below the film, always: chosen upright, it is the chat beside it
+  const users = async () => await seen('alice') && !(await seen(words.sendMessage));
+  await step('the playlist chosen upright is the chat beside a wide film, and the playlist upright again', async () => {
+    await click(words.playlist);
+    await resize(1280, 800);
+    await sleep(1000);
+    await until('wide, the playlist lies below the film and the chat beside it', async () =>
+      await seen(words.searchPlaylist) && await seen(words.sendMessage) && !(await seen(words.playlist)));
+    await shot('wide-1280x800');
+    await resize(390, 780);
+  }, async () => await seen(words.searchPlaylist) && !(await seen(words.sendMessage)));
+  // the tree the controls are found in follows the window a moment later
   await resize(1280, 800);
   await sleep(1000);
-  await shot('wide-1280x800');
+  await step("at 1280 x 800 the glyphs of the room's bar change its column between the chat and the users, and the playlist stays below the film", async () => {
+    await click(words.users);
+    await until('the users lie beside the film, the playlist below it', async () => await users() && await seen(words.searchPlaylist));
+    await shot('wide-users');
+    await click(words.chat);
+  }, async () => await inRoom() && !(await users()) && await seen(words.searchPlaylist));
+  await step("wide, the options lie in the playlist's place, and leave the chat alone", async () => {
+    await click(words.playback);
+    await until('the options lie below the film, beside the chat', async () =>
+      await seen(words.speed) && !(await seen(words.searchPlaylist)) && await inRoom());
+    await shot('wide-playback');
+    await click(words.playback);
+  }, async () => !(await seen(words.speed)) && await seen(words.searchPlaylist) && await inRoom());
 
   // and in the dark theme, which the menu offers and the browser keeps
   await step('a theme chosen in the menu is kept by the browser', async () => {

@@ -174,7 +174,7 @@ private fun BoxScope.Controls(
         if (speed != null && speed.speed != 1.0) {
             Toned(Said(speed.name, Tone.Accent), style = MaterialTheme.typography.labelLarge)
         }
-        // what is the room's stands at the top; with things around the video, the room's row has both
+        // what is the room's stands at the top; with things around the video, the video's row has both
         if (alone) {
             ReadySwitch(shown.ready, words, asks, Modifier.padding(horizontal = Size.M))
             if (playing != null) GlyphButton(Glyphs.Tune, words.playback, openPlayback)

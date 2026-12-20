@@ -34,8 +34,10 @@ internal enum class Page { Room, Menu, JoinRoom, Library, Themes, Settings, Help
 fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Display, look: Look) =
     Surface(Modifier.fillMaxSize()) {
         var page by rememberSaveable { mutableStateOf(Page.Room) }
-        // what is opened below the video still is after another page
+        // what is chosen below the room's bar still is after another page, and so
+        // are the options of the playback, which lie in its place while they are open
         var pane by rememberSaveable { mutableStateOf(Pane.Chat) }
+        var options by rememberSaveable { mutableStateOf(false) }
         // the time span of the recently added videos stays as it was picked
         var timespan by rememberSaveable { mutableStateOf(words.usualTimespan) }
         val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
@@ -78,7 +80,13 @@ fun Niketsu(shown: Shown, words: Words, asks: Asks, player: Player, display: Dis
                     player,
                     display,
                     pane,
-                    show = { pane = it },
+                    options,
+                    // a pane chosen by its glyph closes the options
+                    show = {
+                        pane = it
+                        options = false
+                    },
+                    open = { options = it },
                     joinRoom = { page = Page.JoinRoom },
                     add = { page = Page.Add },
                     menu = { page = Page.Menu },

@@ -1,7 +1,6 @@
 package de.autumnal.niketsu.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,9 +46,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.min
 
-/** What lies below the video. The chat does until another is chosen. */
-internal enum class Pane { Chat, Playlist, Users, Playback }
+/** What lies below the room's bar. The chat does until another is chosen. */
+internal enum class Pane { Chat, Playlist, Users }
 
+/**
+ * The room: the video, the row below it, the room's bar and what it chose.
+ * Whether the [options] of the playback are open is apart from the [pane]
+ * chosen: they lie in its place for a while.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun Room(
@@ -58,7 +63,9 @@ internal fun Room(
     player: Player,
     display: Display,
     pane: Pane,
+    options: Boolean,
     show: (Pane) -> Unit,
+    open: (options: Boolean) -> Unit,
     joinRoom: () -> Unit,
     add: () -> Unit,
     menu: () -> Unit,
@@ -79,20 +86,26 @@ internal fun Room(
     BackHandler(alone) { fill(false) }
 
     val wide = !alone && maxWidth >= Size.Wide
-    // a wide screen has the chat beside the video, and the playlist in its place below
-    val first = if (wide) Pane.Playlist else Pane.Chat
-    val lies = if (pane == Pane.Chat) first else pane
-    BackHandler(lies != first) { show(Pane.Chat) }
+    // A wide screen has the playlist below the video, always, and the chat or
+    // the users beside it: the playlist chosen on a narrow one is the chat
+    // there, and the playlist again once it is narrow.
+    val chosen = if (wide && pane == Pane.Playlist) Pane.Chat else pane
+    // the options close first, then the chat is what lies there
+    BackHandler(options || (!alone && chosen != Pane.Chat)) {
+        if (options) open(false) else show(Pane.Chat)
+    }
     // the same button opens the options of the playback and closes them
-    val playback = { show(if (pane == Pane.Playback) Pane.Chat else Pane.Playback) }
+    val playback = { open(!options) }
     val below = @Composable { modifier: Modifier, opened: Pane ->
         when (opened) {
             Pane.Chat -> Chat(shown.chat, words, asks, modifier)
             Pane.Playlist -> Playlist(shown, words, asks, add, modifier)
             Pane.Users -> Users(shown.users, modifier)
-            Pane.Playback -> Playback(shown, words, asks, player, modifier)
         }
     }
+    // narrow, the options lie where the chosen one did, and no glyph is marked meanwhile
+    val marked = chosen.takeUnless { options && !wide }
+    val bar = @Composable { panes: List<Pane> -> RoomBar(shown, words, joinRoom) { Tabs(words, panes, marked, show) } }
     // The video is at one place of this tree, whatever lies around it: where
     // it came to another, Android would make its surface anew, and mpv begin
     // to draw all over again.
@@ -119,89 +132,78 @@ internal fun Room(
                     }
                     if (!alone) {
                         if (!typing) {
-                            NowPlaying(shown.playing) { Tabs(words, chat = !wide, lies, show) }
-                            RoomRow(shown, words, asks, playback.takeIf { shown.playing != null }) {
-                                if (shown.inRoom) show(Pane.Users) else joinRoom()
-                            }
+                            VideoRow(shown, words, asks, playback.takeIf { shown.playing != null })
+                            if (!wide) bar(listOf(Pane.Chat, Pane.Playlist, Pane.Users))
                         }
-                        below(Modifier.weight(1f), lies)
+                        val rest = Modifier.weight(1f)
+                        if (options) Playback(shown, words, asks, player, rest)
+                        else below(rest, if (wide) Pane.Playlist else chosen)
                     }
                 }
                 if (wide) {
                     VerticalDivider()
-                    below(Modifier.weight(1f - Size.VIDEO_SIDE), Pane.Chat)
-                } else if (alone && pane == Pane.Playback && !display.small) {
-                    below(Modifier.fillMaxHeight().width(Size.Form), pane)
+                    // the room's bar stands over what tells of the room
+                    Column(Modifier.weight(1f - Size.VIDEO_SIDE)) {
+                        bar(listOf(Pane.Chat, Pane.Users))
+                        below(Modifier.weight(1f), chosen)
+                    }
+                } else if (alone && options && !display.small) {
+                    Playback(shown, words, asks, player, Modifier.fillMaxHeight().width(Size.Form))
                 }
             }
         }
     }
 }
 
-/** As wide as the screen is, unless too little is left for the chat then. */
+/**
+ * As wide as the screen is, unless too little is left for the chat then: the
+ * bars are the program's name, the video's row, the room's bar and the line a
+ * message is written in, and while a keyboard is open the first and the last.
+ */
 private fun pictureHeight(width: Dp, height: Dp, typing: Boolean): Dp {
     val bars = Size.Touch * if (typing) 2 else 4
     val left = (height - bars - Size.LeastChat).coerceAtLeast(Size.LeastPicture)
     return min(width / Size.PICTURE, left)
 }
 
-/** The name of the playing video, and at its [end] the choice of what lies below it. */
+/**
+ * The name of the playing video, and at its end whether the user is ready;
+ * before that the way to the options of the [playback], while a video plays.
+ */
 @Composable
-private fun NowPlaying(name: String?, end: @Composable () -> Unit) = Row(
+private fun VideoRow(shown: Shown, words: Words, asks: Asks, playback: (() -> Unit)?) = Row(
     Modifier.fillMaxWidth()
         .background(MaterialTheme.colorScheme.surfaceVariant)
         .heightIn(min = Size.Touch)
-        .padding(start = Size.L, end = Size.S),
-    verticalAlignment = Alignment.CenterVertically,
+        .padding(start = Size.L, end = Size.M),
+    Arrangement.spacedBy(Size.M),
+    Alignment.CenterVertically,
 ) {
     Text(
-        name.orEmpty(),
-        Modifier.weight(1f).padding(end = Size.M),
+        shown.playing.orEmpty(),
+        Modifier.weight(1f),
         style = MaterialTheme.typography.titleSmall,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
-    end()
+    playback?.let { GlyphButton(Glyphs.Tune, words.playback, it) }
+    ReadySwitch(shown.ready, words, asks)
 }
 
 /**
- * What can lie below the video, each a glyph that says its name to who does
- * not see it. The [chat] is not among them where it has a place of its own.
+ * The room, with "Sharing" beside it, and below who it waits for or why there
+ * is none; at its end the way into one while there is none, and the [tabs].
+ * The words answer no touch.
  */
 @Composable
-private fun Tabs(words: Words, chat: Boolean, chosen: Pane, choose: (Pane) -> Unit) =
-    Row(Modifier.selectableGroup()) {
-        val tabs = listOfNotNull(
-            Triple(Pane.Chat, Glyphs.Chat, words.chat).takeIf { chat },
-            Triple(Pane.Playlist, Glyphs.List, words.playlist),
-            Triple(Pane.Users, Glyphs.Users, words.users),
-        )
-        for ((tab, glyph, name) in tabs) {
-            val on = tab == chosen
-            val touch = Modifier.size(Size.Touch).clip(CircleShape).selectable(on, role = Role.Tab) { choose(tab) }
-            Box(touch, Alignment.Center) {
-                val ground = MaterialTheme.colorScheme.secondaryContainer
-                if (on) Box(Modifier.size(Size.XL).background(ground, CircleShape))
-                Icon(glyph, name, Modifier.size(Size.Glyph), (if (on) Tone.Accent else Tone.Muted).colour())
-            }
-        }
-    }
-
-/**
- * The room, who it waits for, and whether the user is ready; before that the
- * way to the options of the [playback], while a video plays.
- */
-@Composable
-private fun RoomRow(shown: Shown, words: Words, asks: Asks, playback: (() -> Unit)?, open: () -> Unit) = Column {
+private fun RoomBar(shown: Shown, words: Words, joinRoom: () -> Unit, tabs: @Composable () -> Unit) = Column {
     Row(
-        Modifier.padding(end = Size.M),
-        Arrangement.spacedBy(Size.M),
+        Modifier.padding(end = Size.S),
+        Arrangement.spacedBy(Size.S),
         Alignment.CenterVertically,
     ) {
-        val opens = if (shown.inRoom) words.users else words.joinRoom
         Column(
             Modifier.weight(1f)
-                .clickable(onClickLabel = opens, onClick = open)
                 .heightIn(min = Size.Touch)
                 .padding(start = Size.L, top = Size.S, bottom = Size.S),
             Arrangement.Center,
@@ -214,8 +216,28 @@ private fun RoomRow(shown: Shown, words: Words, asks: Asks, playback: (() -> Uni
             val note = if (shown.inRoom) shown.roomNote else shown.roomFailure
             note?.let { Toned(it, style = MaterialTheme.typography.labelMedium, lines = 3) }
         }
-        playback?.let { GlyphButton(Glyphs.Tune, words.playback, it) }
-        ReadySwitch(shown.ready, words, asks)
+        if (!shown.inRoom) TextButton(joinRoom) { Text(words.joinRoom) }
+        tabs()
     }
     HorizontalDivider()
 }
+
+/** What can lie below the room's bar, each a glyph that says its name to who does not see it. */
+@Composable
+private fun Tabs(words: Words, panes: List<Pane>, chosen: Pane?, choose: (Pane) -> Unit) =
+    Row(Modifier.selectableGroup()) {
+        for (tab in panes) {
+            val (glyph, name) = when (tab) {
+                Pane.Chat -> Glyphs.Chat to words.chat
+                Pane.Playlist -> Glyphs.List to words.playlist
+                Pane.Users -> Glyphs.Users to words.users
+            }
+            val on = tab == chosen
+            val touch = Modifier.size(Size.Touch).clip(CircleShape).selectable(on, role = Role.Tab) { choose(tab) }
+            Box(touch, Alignment.Center) {
+                val ground = MaterialTheme.colorScheme.secondaryContainer
+                if (on) Box(Modifier.size(Size.XL).background(ground, CircleShape))
+                Icon(glyph, name, Modifier.size(Size.Glyph), (if (on) Tone.Accent else Tone.Muted).colour())
+            }
+        }
+    }
