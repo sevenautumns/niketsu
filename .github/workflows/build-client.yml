@@ -9,6 +9,11 @@ on:
       - 'Cargo.*'
       - 'flake.*'
   workflow_call:
+    inputs:
+      release:
+        description: Build what a release holds, on whatever ref
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -25,7 +30,7 @@ jobs:
         package:
           - niketsu-desktop
         isMain:
-          - ${{ contains(github.ref, 'main') || startsWith(github.ref, 'refs/tags/v') }}
+          - ${{ inputs.release == true || contains(github.ref, 'main') }}
         exclude:
           - target: aarch64-linux
             package: niketsu-desktop

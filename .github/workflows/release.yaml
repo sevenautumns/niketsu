@@ -1,8 +1,11 @@
 name: Release
 
+# A tag makes a draft, which a maintainer tries and then publishes. Started by
+# hand it is the rehearsal: it checks and builds the same, and publishes nothing.
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
 
 # one run at a time, so that an older run never publishes over a newer one
 concurrency:
@@ -16,13 +19,33 @@ jobs:
   version:
     name: Version
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
-      - name: The tag is the version of the workspace
+        with:
+          # all of main, to find the tag's commit on it
+          fetch-depth: 0
+      - name: The version of the workspace has its text
+        id: version
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::the tag $GITHUB_REF_NAME is not v$version, the version in Cargo.toml"
+          tag=v$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          if [ ! -s ".github/release-notes/$tag.md" ]; then
+            echo "::error::there is no .github/release-notes/$tag.md, the text of the release"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: The tag is that version, on main
+        if: ${{ github.event_name == 'push' }}
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+            echo "::error::the tag $GITHUB_REF_NAME is not $TAG, the version in Cargo.toml"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::the commit of the tag $GITHUB_REF_NAME is not on main"
             exit 1
           fi
 
@@ -32,16 +55,26 @@ jobs:
     uses: ./.github/workflows/check.yaml
     secrets: inherit
 
+  lab:
+    name: Lab
+    needs: version
+    uses: ./.github/workflows/lab.yml
+    secrets: inherit
+
   client:
     name: Client
     needs: version
     uses: ./.github/workflows/build-client.yml
+    with:
+      release: true
     secrets: inherit
 
   android:
     name: Android
     needs: version
     uses: ./.github/workflows/build-android.yml
+    with:
+      release: true
     secrets: inherit
 
   web:
@@ -54,11 +87,13 @@ jobs:
     name: Relay
     needs: version
     uses: ./.github/workflows/build-relay.yml
+    with:
+      release: true
     secrets: inherit
 
   publish:
-    name: Publish release
-    needs: [check, client, android, web, relay]
+    name: Draft the release
+    needs: [version, check, lab, client, android, web, relay]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -69,12 +104,20 @@ jobs:
           pattern: nightly-*
           path: out
           merge-multiple: true
-      - name: Release
+      - name: Sum up the files
+        working-directory: out
+        run: |
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" .
+          cat SHA256SUMS
+      - name: Draft
+        if: ${{ github.event_name == 'push' }}
         uses: softprops/action-gh-release@v3
         with:
+          draft: true
           prerelease: false
           tag_name: ${{ github.ref_name }}
           name: niketsu ${{ github.ref_name }}
-          body_path: .github/release-notes.md
+          body_path: .github/release-notes/${{ needs.version.outputs.tag }}.md
           files: out/*
           fail_on_unmatched_files: true
