@@ -542,8 +542,11 @@
           ];
           # what draws the screens of the app in their tests
           LD_LIBRARY_PATH = lib.optionalString isLinux (lib.makeLibraryPath (libraries ++ [ pkgs.libGL ]));
-          # the aapt2 that Gradle would fetch does not run on NixOS
+          # An SDK or an NDK the machine has of its own, as GitHub's runner does,
+          # is not to be found beside the shell's: Gradle refuses two.
+          # The aapt2 that Gradle would fetch does not run on NixOS
           shellHook = ''
+            unset ANDROID_SDK_ROOT ANDROID_NDK_ROOT ANDROID_NDK
             export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)aapt2"
           '';
           NIKETSU_SHELL = "android";
