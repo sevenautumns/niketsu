@@ -61,6 +61,10 @@ impl std::fmt::Display for RelayOutdated {
 
 impl std::error::Error for RelayOutdated {}
 
+/// The relay answered for the room before the line to it was open, which a
+/// relay of this niketsu does not.
+pub(crate) const ANSWERED_BEFORE_THE_LINE: &str = "The relay answered before the line was open.";
+
 struct PeerInfo {
     relay: PeerId,
     host: Option<PeerId>,
@@ -246,7 +250,7 @@ impl Setup {
                         stun_port,
                     }),
                 )) => {
-                    let line = line.take().context("The relay answered before the line")?;
+                    let line = line.take().context(ANSWERED_BEFORE_THE_LINE)?;
                     return Ok(PeerInfo {
                         relay,
                         host,

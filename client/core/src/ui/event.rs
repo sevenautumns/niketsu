@@ -274,16 +274,12 @@ impl EventHandler for FileShareChange {
         }
 
         let Some(current_video) = model.state.video.clone() else {
-            model.tell(PlayerMessage::error(
-                "No video is playing, so there is nothing to share.",
-            ));
+            model.tell(PlayerMessage::error(Problem::NothingToShare));
             return;
         };
 
         let Some(file) = model.database.find_file(current_video.as_str()) else {
-            model.tell(PlayerMessage::error(
-                "This video is not in your library, so you cannot share it.",
-            ));
+            model.tell(PlayerMessage::error(Problem::NotInLibraryToShare));
             return;
         };
 
@@ -302,16 +298,12 @@ impl EventHandler for FileRequest {
             return;
         }
         let Some(current_video) = model.state.video.clone() else {
-            model.tell(PlayerMessage::error(
-                "No video is playing, so there is nothing to stream.",
-            ));
+            model.tell(PlayerMessage::error(Problem::NothingToStream));
             return;
         };
 
         if model.database.find_file(current_video.as_str()).is_some() {
-            model.tell(PlayerMessage::error(
-                "This video is in your library and plays from there.",
-            ));
+            model.tell(PlayerMessage::error(Problem::PlaysFromLibrary));
             return;
         };
 
@@ -321,9 +313,7 @@ impl EventHandler for FileRequest {
         let random = uuid::Uuid::new_v4().as_u128() as usize;
         let mut providers = model.providers_of(&current_video);
         if providers.is_empty() {
-            model.tell(PlayerMessage::error(
-                "Nobody in the room shares this video.",
-            ));
+            model.tell(PlayerMessage::error(Problem::NobodyShares));
             return;
         }
         let (provider, file) = providers.swap_remove(random % providers.len());

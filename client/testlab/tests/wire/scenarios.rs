@@ -8,7 +8,7 @@ use niketsu_core::ui;
 use niketsu_testlab::{Episode, Forwarder, Joiner, Net, Peer, Relay, eventually, select};
 
 /// What a viewer is told when the stream its player reads fails.
-const STREAM_FAILED: &str = "The stream of the video failed";
+const STREAM_FAILED: &str = "The stream of the video failed.";
 
 /// The first peer at the relay hosts the room, the second one joins it, and
 /// both end up with the same user list, in which the first is the host. The

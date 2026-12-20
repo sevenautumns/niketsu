@@ -280,7 +280,7 @@ pub fn recently_added(library: &FileStore, timespan: Timespan, now: SystemTime) 
 /// A list core makes for a front end that can be empty: what a search
 /// found, of the library, the playlist or the saved playlists, or the
 /// videos recently added.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumIter)]
 pub enum Listed {
     Found,
     RecentlyAdded,
@@ -597,7 +597,7 @@ pub fn port_note(typed: &str) -> Option<(&'static str, Tone)> {
 
 /// Why a line typed into the TUI's command line was not done. Each holds
 /// what was typed where something else was expected.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, strum::EnumIter)]
 pub enum LineError {
     /// The line does not start with the name of a command.
     NoAction(String),
@@ -786,7 +786,7 @@ mod tests {
     use chrono::{Local, TimeZone};
 
     use super::*;
-    use crate::ui::PlayerMessageInner;
+    use crate::ui::{PlayerMessageInner, ends_as_an_error};
 
     fn message(source: MessageSource, level: MessageLevel) -> PlayerMessage {
         let timestamp = Local
@@ -1043,6 +1043,28 @@ mod tests {
         }
         let port = LineError::NoPort("77x".to_string()).sentence();
         assert_eq!(Some(port.as_str()), port_note("77x").map(|(note, _)| note));
+        // every one, whatever was typed
+        for error in <LineError as strum::IntoEnumIterator>::iter() {
+            let sentence = error.sentence();
+            assert!(ends_as_an_error(&sentence), "{sentence}");
+        }
+    }
+
+    /// What a list or the library says of itself is a status, which is no
+    /// sentence and ends in no full stop (`client/ui/DESIGN.md` §8).
+    #[test]
+    fn a_status_ends_in_no_full_stop() {
+        let mut statuses = vec![
+            LibraryStatus::NO_FOLDERS.to_string(),
+            video_count(1),
+            video_count(3),
+        ];
+        statuses.extend(cut_off_note(LISTED_AT_MOST).map(|(note, _)| note));
+        let empty = <Listed as strum::IntoEnumIterator>::iter();
+        statuses.extend(empty.map(|list| nothing_listed(list).0.to_string()));
+        for status in statuses {
+            assert!(!ends_as_an_error(&status), "{status}");
+        }
     }
 
     #[test]

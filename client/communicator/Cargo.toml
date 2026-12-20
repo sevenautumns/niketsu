@@ -34,4 +34,5 @@ socket2 = "0.6"
 libp2p = { workspace = true, features = [ "websocket-websys" ] }
 
 [dev-dependencies]
+strum.workspace = true
 tokio = { workspace = true, features = ["full"] }

@@ -5037,6 +5037,7 @@ dependencies = [
  "serde_bytes",
  "sha256",
  "socket2",
+ "strum",
  "subtle",
  "tokio",
  "tracing",

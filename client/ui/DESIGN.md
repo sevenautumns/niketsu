@@ -772,6 +772,20 @@ says it once it has answered, not while it looks.
 - An error is a sentence and ends in a full stop. A status and what a user
   did are statements without one, like a label: "Library scan finished",
   "max paused playback".
+  - An error that ends in what is not niketsu's words, a name typed, a path
+    or the reason the system gave after a colon, ends in a full stop after
+    it all the same: "Your settings could not be saved: disk full."; a name
+    typed stands in double quotes before it.
+  - An error may be two sentences, each with its full stop, the second
+    saying what to do. A status is one statement, however long, and ends in
+    none: "The library has no folders yet".
+  - Why there is no room, which stands where the room was and in the chat,
+    is an error, and so is each reason a connection ends for.
+  - Not held to it are the words of others: a log line shown in the chat
+    (`--log-level-chat`), what the program prints when it cannot start, the
+    words of a library that end a connection before the relay was asked,
+    and what peers tell each other, as why a part of a video was not sent,
+    which only the log shows.
 - The program is `niketsu`, in lower case, in a sentence, in the title of
   its window and as the binary.
 - No greeting, no tagline, no exclamation, no emoji.
@@ -786,6 +800,14 @@ says it once it has answered, not while it looks.
   and §4, and names a control by the label it has on screen. The rest of
   the book is a joke on machine-written prose, on purpose, and is held to
   none of this but the facts and the spelling of the name.
+
+Tests hold the full stop where the sentences can be listed: every problem
+core tells the chat of (`ui::Problem`), every error of the command line
+(`LineError`) and every reason a room ends for or is not had for (the
+communicator's `Stop`, and why the relay could not be reached, is too old
+or refused the room) ends in one, as `ui::ends_as_an_error` says,
+and what an empty or a cut off list says and `LibraryStatus::NO_FOLDERS`
+end in none. A new error is a variant of one of them, and is held as well.
 
 ## 9. Changing the UI
 
@@ -819,6 +841,7 @@ says it once it has answered, not while it looks.
 |---|---|
 | Motivation | every border, colour and marker shows state or structure |
 | Words | no user-visible literal in `client/ui`; every word is in §4 |
+| Copy | an error ends in a full stop, a status in none (§8) |
 | Parity | the `Action` is answered in every UI; §3 is up to date |
 | Exception | the normal state shows no badge |
 | Signal | no meaning carried by colour alone |

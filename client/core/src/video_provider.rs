@@ -9,7 +9,7 @@ use tracing::{trace, warn};
 
 use crate::chunk::{CHUNK_SIZE, ChunkRequest, ProvideRoute, SharedFile};
 use crate::file_database::{OpenFile, OpeningFile};
-use crate::ui::PlayerMessage;
+use crate::ui::{PlayerMessage, Problem};
 use crate::{CoreModel, EventHandler};
 
 /// Chunk requests waiting for the shared file to be read. The communicator
@@ -66,9 +66,7 @@ impl EventHandler for SharingStopped {
     fn handle(self, model: &mut CoreModel) {
         trace!("video provider stopped sharing");
         model.stop_sharing();
-        model.tell(PlayerMessage::error(
-            "Stopped sharing: the video could not be read.",
-        ));
+        model.tell(PlayerMessage::error(Problem::SharingStopped));
     }
 }
 

@@ -311,6 +311,35 @@ mod test {
         }
     }
 
+    /// Every reason a room ends for, or is not had for, is an error, which
+    /// the user reads where the room was: a sentence, in a full stop
+    /// (`client/ui/DESIGN.md` §8).
+    #[test]
+    fn every_reason_a_room_ends_for_is_said_in_a_sentence() {
+        use strum::VariantArray;
+
+        let relay = Relay {
+            name: "autumnal.de".into(),
+            port: 7799,
+            peer: None,
+        };
+        let mut reasons: Vec<String> = p2p::Stop::VARIANTS
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        reasons.extend([
+            AuthDenied.to_string(),
+            RelayOutdated.to_string(),
+            RelayUnreachable::at(&relay).to_string(),
+            p2p::ANSWERED_BEFORE_THE_LINE.to_string(),
+            p2p::not_answered("Timeout while waiting for a response").to_string(),
+        ]);
+        for reason in reasons {
+            assert!(reason.starts_with(char::is_uppercase), "{reason}");
+            assert!(niketsu_core::ui::ends_as_an_error(&reason), "{reason}");
+        }
+    }
+
     /// The user is told where the relay was looked for, which is theirs to
     /// set, whether its name leads nowhere or nobody answers there.
     #[test]

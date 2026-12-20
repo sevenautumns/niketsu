@@ -9,7 +9,7 @@ use tracing::trace;
 use super::chunk::SharedFile;
 use super::communicator::Intent;
 use super::file_database::Location;
-use super::ui::PlayerMessage;
+use super::ui::{PlayerMessage, Problem};
 use super::{CoreModel, EventHandler};
 
 pub mod offset;
@@ -194,11 +194,11 @@ impl EventHandler for PlayerFailed {
         let Some(source) = model.followed.source.take() else {
             return;
         };
-        let message = match source {
-            Source::Stream { .. } => "The stream of the video failed",
-            Source::File(_) | Source::Url(_) => "The player could not play the video",
+        let problem = match source {
+            Source::Stream { .. } => Problem::StreamFailed,
+            Source::File(_) | Source::Url(_) => Problem::NotPlayable,
         };
-        model.tell(PlayerMessage::error(message));
+        model.tell(PlayerMessage::error(problem));
         if std::mem::take(&mut model.followed.loaded) {
             model.publish_status();
         }

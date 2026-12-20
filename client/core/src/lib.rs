@@ -83,8 +83,8 @@ impl CoreModel {
         let config = Arc::new(self.config.clone());
         self.ui.send_if_modified(|ui| set(&mut ui.config, config));
         if let Err(error) = self.storage.save_config(&self.config) {
-            let line = format!("Your settings could not be saved: {error}.");
-            self.tell(PlayerMessage::error(line));
+            let problem = Problem::SettingsNotSaved(error.to_string());
+            self.tell(PlayerMessage::error(problem));
         }
     }
 

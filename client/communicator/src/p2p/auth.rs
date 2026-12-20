@@ -32,11 +32,17 @@ pub(crate) struct AuthDenied;
 
 impl std::fmt::Display for AuthDenied {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Wrong password for the room")
+        f.write_str("Wrong password for the room.")
     }
 }
 
 impl std::error::Error for AuthDenied {}
+
+/// The relay did not answer whether this peer may have the room, for the
+/// reason libp2p gives, which is said after a colon.
+pub(crate) fn not_answered(error: impl std::fmt::Display) -> anyhow::Error {
+    anyhow!("Asking the relay for the room failed: {error}.")
+}
 
 #[derive(Debug)]
 pub(crate) enum AuthEvent {
@@ -176,7 +182,7 @@ impl NetworkBehaviour for AuthBehaviour {
                             }
                         }
                         request_response::Event::OutboundFailure { error, .. } => {
-                            AuthEvent::Failed(anyhow!("Auth request failed: {error}"))
+                            AuthEvent::Failed(not_answered(error))
                         }
                         _ => continue,
                     };

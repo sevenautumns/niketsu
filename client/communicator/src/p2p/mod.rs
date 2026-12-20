@@ -45,6 +45,11 @@ mod punch;
 mod stream;
 
 pub(crate) use auth::AuthDenied;
+// what the test of every reason a room ends for reads
+#[cfg(test)]
+pub(crate) use auth::not_answered;
+#[cfg(test)]
+pub(crate) use connecting::ANSWERED_BEFORE_THE_LINE;
 pub(crate) use connecting::{RelayOutdated, RelayUnreachable};
 use member::{Membership, Tagged};
 
@@ -72,8 +77,9 @@ enum LoopEvent {
 }
 
 /// Why the event loop of a connection ended. The core reconnects after
-/// each of them and shows the reason to the user.
+/// each of them and shows the reason to the user, as an error: a sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(strum::VariantArray))]
 pub(crate) enum Stop {
     /// The core dropped the connection.
     Dropped,
@@ -92,12 +98,12 @@ pub(crate) enum Stop {
 impl std::fmt::Display for Stop {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::Dropped => "Connection closed",
-            Self::HostUnreachable => "Could not establish a direct connection to the host",
-            Self::HostLost => "Lost the connection to the host",
+            Self::Dropped => "The connection was closed.",
+            Self::HostUnreachable => "Could not establish a direct connection to the host.",
+            Self::HostLost => "Lost the connection to the host.",
             Self::HostOutdated => "The host needs a newer version of niketsu.",
-            Self::RelayLost => "Lost the connection to the relay",
-            Self::Crashed => "The connection crashed",
+            Self::RelayLost => "Lost the connection to the relay.",
+            Self::Crashed => "The connection crashed.",
         })
     }
 }
