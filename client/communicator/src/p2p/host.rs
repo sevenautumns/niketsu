@@ -8,7 +8,7 @@ use niketsu_core::communicator::{
     ConnectedMsg, IncomingMessage, OutgoingMessage, PeerDisconnectedMsg, PeerIntentMsg,
 };
 use niketsu_protocol::introducer::Refused;
-use niketsu_protocol::punch::FromRelay;
+use niketsu_protocol::punch::FromIntroducer;
 use tracing::{debug, error, info, warn};
 
 use super::line::Line;
@@ -170,13 +170,13 @@ impl Role for HostRole {
 
     /// The relay asks this host to open its NAT for a guest. Without the
     /// line, nobody can meet the host: its room is gone.
-    fn on_line(&mut self, msg: Option<FromRelay>) {
+    fn on_line(&mut self, msg: Option<FromIntroducer>) {
         match msg {
-            Some(FromRelay::Open(guest)) => {
+            Some(FromIntroducer::Open(guest)) => {
                 self.session.punch_open(guest, Via::Relay);
                 self.dial_on_lan(guest.peer);
             }
-            Some(FromRelay::Offered { peer, offer }) => {
+            Some(FromIntroducer::Offered { peer, offer }) => {
                 self.session.meet_offered(peer, offer, Via::Relay)
             }
             Some(other) => debug!(?other, "Not for a host to hear from the relay"),

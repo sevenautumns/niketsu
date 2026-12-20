@@ -17,7 +17,7 @@ use libp2p::swarm::ConnectionId;
 use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
 use libp2p::{Multiaddr, PeerId};
 pub(crate) use niketsu_protocol::punch::BROWSER_AGENT as BROWSER;
-use niketsu_protocol::punch::{Description, ToRelay};
+use niketsu_protocol::punch::{Description, ToIntroducer};
 use niketsu_webrtc::{Control, PendingOffer};
 use tracing::{debug, info, warn};
 
@@ -150,11 +150,11 @@ impl Session {
         let (peer, error) = match made {
             Made::Offer(peer, via, Ok((offer, pending))) => {
                 self.meetings.offers.insert(peer, pending);
-                self.say(via, ToRelay::Offer { peer, offer });
+                self.say(via, ToIntroducer::Offer { peer, offer });
                 return None;
             }
             Made::Answer(peer, via, Ok(answer)) => {
-                self.say(via, ToRelay::Answer { peer, answer });
+                self.say(via, ToIntroducer::Answer { peer, answer });
                 return None;
             }
             // the offerer gives up in its own time

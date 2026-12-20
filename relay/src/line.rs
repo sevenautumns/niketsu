@@ -10,7 +10,7 @@ use futures::{AsyncReadExt, StreamExt};
 use libp2p::{PeerId, Stream};
 use libp2p_stream::IncomingStreams;
 use niketsu_protocol::frame;
-use niketsu_protocol::punch::{FromRelay, MESSAGE_MAXIMUM, ToRelay};
+use niketsu_protocol::punch::{FromIntroducer, MESSAGE_MAXIMUM, ToIntroducer};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tracing::debug;
 
@@ -21,11 +21,11 @@ use crate::timing::LINE_WRITE_TIMEOUT;
 pub(crate) type LineId = u64;
 
 /// What came on a line: a message, or `None` once it ended.
-pub(crate) type Heard = (PeerId, LineId, Option<ToRelay>);
+pub(crate) type Heard = (PeerId, LineId, Option<ToIntroducer>);
 
 pub(crate) struct Lines {
     arriving: IncomingStreams,
-    open: HashMap<PeerId, (LineId, UnboundedSender<FromRelay>)>,
+    open: HashMap<PeerId, (LineId, UnboundedSender<FromIntroducer>)>,
     next: LineId,
     heard: UnboundedReceiver<Heard>,
     hear: UnboundedSender<Heard>,
@@ -78,7 +78,7 @@ impl Lines {
     }
 
     /// Tells `peer` `msg` on its line, if it has one.
-    pub(crate) fn tell(&self, peer: PeerId, msg: FromRelay) {
+    pub(crate) fn tell(&self, peer: PeerId, msg: FromIntroducer) {
         match self.open.get(&peer) {
             Some((_, line)) => drop(line.send(msg)),
             None => debug!(%peer, ?msg, "No line to tell a peer on"),
@@ -93,7 +93,7 @@ async fn carry(
     peer: PeerId,
     id: LineId,
     stream: Stream,
-    mut told: UnboundedReceiver<FromRelay>,
+    mut told: UnboundedReceiver<FromIntroducer>,
     hear: UnboundedSender<Heard>,
 ) {
     let (mut read, mut write) = stream.split();

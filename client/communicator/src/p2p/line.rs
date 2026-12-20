@@ -9,7 +9,7 @@ use libp2p::{PeerId, Stream, StreamProtocol};
 use libp2p_stream::{Control, OpenStreamError};
 use n0_future::time::timeout;
 use niketsu_protocol::frame;
-use niketsu_protocol::punch::{FromRelay, LINE_PROTOCOL, MESSAGE_MAXIMUM, ToRelay};
+use niketsu_protocol::punch::{FromIntroducer, LINE_PROTOCOL, MESSAGE_MAXIMUM, ToIntroducer};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tracing::debug;
 
@@ -23,7 +23,12 @@ pub(super) async fn open(mut control: Control, relay: PeerId) -> Result<Stream, 
 }
 
 /// The session's ends of the line, which a task carries.
-pub(crate) struct Line(Option<(UnboundedSender<ToRelay>, UnboundedReceiver<FromRelay>)>);
+pub(crate) struct Line(
+    Option<(
+        UnboundedSender<ToIntroducer>,
+        UnboundedReceiver<FromIntroducer>,
+    )>,
+);
 
 impl Line {
     pub(super) fn carry(stream: Stream) -> Self {
@@ -38,7 +43,7 @@ impl Line {
         Self(None)
     }
 
-    pub(super) fn say(&self, msg: ToRelay) {
+    pub(super) fn say(&self, msg: ToIntroducer) {
         match &self.0 {
             Some((say, _)) => drop(say.send(msg)),
             None => debug!(?msg, "No line to say this on"),
@@ -47,7 +52,7 @@ impl Line {
 
     /// What the relay says next, or `None` once when the line ended. Never
     /// without a line.
-    pub(super) async fn next(&mut self) -> Option<FromRelay> {
+    pub(super) async fn next(&mut self) -> Option<FromIntroducer> {
         let heard = match &mut self.0 {
             Some((_, heard)) => heard.recv().await,
             None => return std::future::pending().await,
@@ -64,8 +69,8 @@ impl Line {
 /// it.
 async fn carry(
     stream: Stream,
-    mut said: UnboundedReceiver<ToRelay>,
-    hear: UnboundedSender<FromRelay>,
+    mut said: UnboundedReceiver<ToIntroducer>,
+    hear: UnboundedSender<FromIntroducer>,
 ) {
     let (mut read, mut write) = stream.split();
     let reading = async {

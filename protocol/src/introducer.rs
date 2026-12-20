@@ -14,7 +14,7 @@ use libp2p::{Multiaddr, PeerId};
 use tracing::debug;
 
 use crate::punch::{
-    BROWSER_AGENT, FromRelay, Introductions, Limiter, Seen, ToRelay, Told, quic_socket,
+    BROWSER_AGENT, FromIntroducer, Introductions, Limiter, Seen, ToIntroducer, Told, quic_socket,
 };
 
 /// Why a peer is not introduced to the one it asked for.
@@ -86,7 +86,7 @@ impl Introducer {
     pub fn heard(
         &mut self,
         asker: PeerId,
-        msg: ToRelay,
+        msg: ToIntroducer,
         may_meet: impl FnOnce(&PeerId) -> Result<(), Refused>,
         now: Duration,
     ) -> Told {
@@ -95,7 +95,7 @@ impl Introducer {
             return Vec::new();
         }
         match msg {
-            ToRelay::Meet(other) => {
+            ToIntroducer::Meet(other) => {
                 let refused = match other == asker {
                     true => Err(Refused::NoWay),
                     false => may_meet(&other),
@@ -105,8 +105,8 @@ impl Introducer {
                     return vec![(
                         asker,
                         match refused {
-                            Refused::NoWay => FromRelay::NoWay(other),
-                            Refused::Outdated => FromRelay::Outdated(other),
+                            Refused::NoWay => FromIntroducer::NoWay(other),
+                            Refused::Outdated => FromIntroducer::Outdated(other),
                         },
                     )];
                 }
@@ -115,9 +115,11 @@ impl Introducer {
                 let introductions = &mut self.introductions;
                 introductions.meet(asker, &asker_seen, other, &other_seen, now)
             }
-            ToRelay::Opened { peer, local } => self.introductions.opened(asker, peer, &local),
-            ToRelay::Offer { peer, offer } => self.introductions.offered(asker, peer, offer),
-            ToRelay::Answer { peer, answer } => self.introductions.answered(asker, peer, answer),
+            ToIntroducer::Opened { peer, local } => self.introductions.opened(asker, peer, &local),
+            ToIntroducer::Offer { peer, offer } => self.introductions.offered(asker, peer, offer),
+            ToIntroducer::Answer { peer, answer } => {
+                self.introductions.answered(asker, peer, answer)
+            }
         }
     }
 
@@ -152,13 +154,13 @@ mod tests {
             false => Err(Refused::NoWay),
         };
 
-        let told = introducer.heard(alice, ToRelay::Meet(bob), members, SECOND);
+        let told = introducer.heard(alice, ToIntroducer::Meet(bob), members, SECOND);
         let open = Other {
             peer: alice,
             addr: "198.51.100.1:4000".parse().unwrap(),
         };
-        assert_eq!(told, [(bob, FromRelay::Open(open))]);
-        let opened = ToRelay::Opened {
+        assert_eq!(told, [(bob, FromIntroducer::Open(open))]);
+        let opened = ToIntroducer::Opened {
             peer: alice,
             local: Vec::new(),
         };
@@ -168,12 +170,12 @@ mod tests {
             addr: "203.0.113.1:4000".parse().unwrap(),
         };
         let local = Vec::new();
-        assert_eq!(told, [(alice, FromRelay::Dial { other, local })]);
+        assert_eq!(told, [(alice, FromIntroducer::Dial { other, local })]);
 
-        let told = introducer.heard(alice, ToRelay::Meet(stranger), members, SECOND);
-        assert_eq!(told, [(alice, FromRelay::NoWay(stranger))]);
-        let told = introducer.heard(alice, ToRelay::Meet(alice), members, SECOND);
-        assert_eq!(told, [(alice, FromRelay::NoWay(alice))]);
+        let told = introducer.heard(alice, ToIntroducer::Meet(stranger), members, SECOND);
+        assert_eq!(told, [(alice, FromIntroducer::NoWay(stranger))]);
+        let told = introducer.heard(alice, ToIntroducer::Meet(alice), members, SECOND);
+        assert_eq!(told, [(alice, FromIntroducer::NoWay(alice))]);
     }
 
     /// A browser is met over WebRTC, and a member the host sees over a
@@ -188,16 +190,16 @@ mod tests {
         introducer.connected(carol, ConnectionId::new_unchecked(2), &tcp);
         let members = |_: &PeerId| Ok(());
 
-        let told = introducer.heard(alice, ToRelay::Meet(bob), members, SECOND);
-        assert_eq!(told, [(alice, FromRelay::Offer(bob))]);
-        let told = introducer.heard(alice, ToRelay::Meet(carol), members, SECOND);
-        assert_eq!(told, [(alice, FromRelay::NoWay(carol))]);
+        let told = introducer.heard(alice, ToIntroducer::Meet(bob), members, SECOND);
+        assert_eq!(told, [(alice, FromIntroducer::Offer(bob))]);
+        let told = introducer.heard(alice, ToIntroducer::Meet(carol), members, SECOND);
+        assert_eq!(told, [(alice, FromIntroducer::NoWay(carol))]);
 
         introducer.closed(alice, ConnectionId::new_unchecked(1));
-        let told = introducer.heard(alice, ToRelay::Meet(carol), members, SECOND);
+        let told = introducer.heard(alice, ToIntroducer::Meet(carol), members, SECOND);
         assert_eq!(
             told,
-            [(alice, FromRelay::NoWay(carol))],
+            [(alice, FromIntroducer::NoWay(carol))],
             "alice is seen nowhere"
         );
     }
@@ -209,8 +211,8 @@ mod tests {
         let mut introducer = Introducer::default();
         introducer.connected(alice, ConnectionId::new_unchecked(1), &quic("198.51.100.1"));
         introducer.connected(bob, ConnectionId::new_unchecked(2), &quic("203.0.113.1"));
-        introducer.heard(alice, ToRelay::Meet(bob), |_| Ok(()), SECOND);
-        assert_eq!(introducer.gone(bob), [(alice, FromRelay::NoWay(bob))]);
+        introducer.heard(alice, ToIntroducer::Meet(bob), |_| Ok(()), SECOND);
+        assert_eq!(introducer.gone(bob), [(alice, FromIntroducer::NoWay(bob))]);
     }
 
     /// A peer that came over a WebSocket is a browser though identify has
@@ -227,19 +229,23 @@ mod tests {
         introducer.connected(alice, first, &quic("198.51.100.1"));
         let websocket = "/ip4/203.0.113.1/tcp/4000/ws".parse().unwrap();
         introducer.connected(bob, second, &websocket);
-        let told = introducer.heard(bob, ToRelay::Meet(alice), |_| Ok(()), SECOND);
-        assert_eq!(told, [(bob, FromRelay::Offer(alice))]);
+        let told = introducer.heard(bob, ToIntroducer::Meet(alice), |_| Ok(()), SECOND);
+        assert_eq!(told, [(bob, FromIntroducer::Offer(alice))]);
 
         introducer.closed(bob, second);
         introducer.connected(bob, second, &quic("203.0.113.1"));
         introducer.identified(bob, BROWSER_AGENT);
         introducer.gone(bob);
-        let told = introducer.heard(alice, ToRelay::Meet(bob), |_| Ok(()), SECOND);
-        assert_eq!(told, [(alice, FromRelay::Offer(bob))], "bob left the room");
+        let told = introducer.heard(alice, ToIntroducer::Meet(bob), |_| Ok(()), SECOND);
+        assert_eq!(
+            told,
+            [(alice, FromIntroducer::Offer(bob))],
+            "bob left the room"
+        );
         introducer.closed(bob, second);
         introducer.connected(bob, second, &quic("203.0.113.1"));
-        let told = introducer.heard(alice, ToRelay::Meet(bob), |_| Ok(()), SECOND);
-        assert!(matches!(told[..], [(peer, FromRelay::Open(_))] if peer == bob));
+        let told = introducer.heard(alice, ToIntroducer::Meet(bob), |_| Ok(()), SECOND);
+        assert!(matches!(told[..], [(peer, FromIntroducer::Open(_))] if peer == bob));
     }
 
     /// Whoever introduces says why a peer may not meet another.
@@ -247,10 +253,15 @@ mod tests {
     fn a_peer_is_told_why_it_may_not_meet_another() {
         let (alice, bob) = (PeerId::random(), PeerId::random());
         let mut introducer = Introducer::default();
-        let told = introducer.heard(alice, ToRelay::Meet(bob), |_| Err(Refused::NoWay), SECOND);
-        assert_eq!(told, [(alice, FromRelay::NoWay(bob))]);
+        let told = introducer.heard(
+            alice,
+            ToIntroducer::Meet(bob),
+            |_| Err(Refused::NoWay),
+            SECOND,
+        );
+        assert_eq!(told, [(alice, FromIntroducer::NoWay(bob))]);
         let outdated = |_: &PeerId| Err(Refused::Outdated);
-        let told = introducer.heard(alice, ToRelay::Meet(bob), outdated, SECOND);
-        assert_eq!(told, [(alice, FromRelay::Outdated(bob))]);
+        let told = introducer.heard(alice, ToIntroducer::Meet(bob), outdated, SECOND);
+        assert_eq!(told, [(alice, FromIntroducer::Outdated(bob))]);
     }
 }

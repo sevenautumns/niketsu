@@ -38,7 +38,7 @@ pub const MESSAGE_MAXIMUM: u64 = 4 * 1024;
 
 /// What a peer tells whoever introduces it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ToRelay {
+pub enum ToIntroducer {
     /// Introduce me to this peer: the host of the room the relay let me
     /// into, or, over the room's stream, another member.
     Meet(PeerId),
@@ -57,7 +57,7 @@ pub enum ToRelay {
 
 /// What whoever introduces tells a peer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum FromRelay {
+pub enum FromIntroducer {
     /// To the one that was asked for: open your NAT for this peer, and say
     /// so.
     Open(Other),
@@ -244,7 +244,7 @@ pub fn is_private(ip: IpAddr) -> bool {
 }
 
 /// What is told to whom.
-pub type Told = Vec<(PeerId, FromRelay)>;
+pub type Told = Vec<(PeerId, FromIntroducer)>;
 
 /// How long an introduction may take before it is forgotten. The asker
 /// gives up well before.
@@ -303,10 +303,10 @@ impl Introductions {
             let way = Way::WebRtc { offered: false };
             self.under_way
                 .insert((asker, other), Meeting { since: now, way });
-            return vec![(asker, FromRelay::Offer(other))];
+            return vec![(asker, FromIntroducer::Offer(other))];
         };
         let Some((asker_at, other_at)) = pair(asker_seen, other_seen) else {
-            return vec![(asker, FromRelay::NoWay(other))];
+            return vec![(asker, FromIntroducer::NoWay(other))];
         };
         let way = Way::Punch { asker_at, other_at };
         self.under_way
@@ -315,7 +315,7 @@ impl Introductions {
             peer: asker,
             addr: asker_at,
         };
-        vec![(other, FromRelay::Open(open))]
+        vec![(other, FromIntroducer::Open(open))]
     }
 
     /// `other` opened its NAT for `asker`, which it was asked to, and
@@ -343,7 +343,7 @@ impl Introductions {
             peer: other,
             addr: other_at,
         };
-        vec![(asker, FromRelay::Dial { other, local })]
+        vec![(asker, FromIntroducer::Dial { other, local })]
     }
 
     /// `asker` offers to meet `other` over WebRTC, which it was told to,
@@ -361,7 +361,7 @@ impl Introductions {
             return Vec::new();
         }
         *offered = true;
-        vec![(other, FromRelay::Offered { peer: asker, offer })]
+        vec![(other, FromIntroducer::Offered { peer: asker, offer })]
     }
 
     /// `other` answers the offer of `asker`, once.
@@ -380,7 +380,7 @@ impl Introductions {
         self.under_way.remove(&key);
         vec![(
             asker,
-            FromRelay::Answered {
+            FromIntroducer::Answered {
                 peer: other,
                 answer,
             },
@@ -392,7 +392,7 @@ impl Introductions {
         let mut told = Vec::new();
         self.under_way.retain(|(asker, other), _| {
             if *other == peer {
-                told.push((*asker, FromRelay::NoWay(peer)));
+                told.push((*asker, FromIntroducer::NoWay(peer)));
             }
             *asker != peer && *other != peer
         });
@@ -471,9 +471,9 @@ mod tests {
             peer: guest,
             addr: guest_at,
         };
-        assert_eq!(told, [(host, FromRelay::Open(open))]);
+        assert_eq!(told, [(host, FromIntroducer::Open(open))]);
         let local = [at("192.168.1.2:5000")];
-        let dial = FromRelay::Dial {
+        let dial = FromIntroducer::Dial {
             other: Other {
                 peer: host,
                 addr: host_at,
@@ -517,7 +517,7 @@ mod tests {
         ];
         let mut introductions = Introductions::default();
         let dialed = |told: Told| match told.as_slice() {
-            [(_, FromRelay::Dial { local, .. })] => local.clone(),
+            [(_, FromIntroducer::Dial { local, .. })] => local.clone(),
             _ => panic!("{told:?}"),
         };
         introductions.meet(
@@ -551,7 +551,7 @@ mod tests {
         let (v4, v6) = (at("198.51.100.1:4000"), at("[2001:db8::1]:4000"));
         let (host_v4, host_v6) = (at("203.0.113.1:5000"), at("[2001:db8::2]:5000"));
         let opened = |told: Told| match told.as_slice() {
-            [(_, FromRelay::Open(Other { addr, .. }))] => Some(*addr),
+            [(_, FromIntroducer::Open(Other { addr, .. }))] => Some(*addr),
             _ => None,
         };
         let both = introductions.meet(
@@ -565,7 +565,7 @@ mod tests {
         let six = introductions.meet(guest, &quic(&[v6, v4]), host, &quic(&[host_v6]), SECOND);
         assert_eq!(opened(six), Some(v6));
         let none = introductions.meet(guest, &quic(&[v6]), host, &quic(&[host_v4]), SECOND);
-        assert_eq!(none, [(guest, FromRelay::NoWay(host))]);
+        assert_eq!(none, [(guest, FromIntroducer::NoWay(host))]);
         assert_eq!(
             introductions.opened(host, guest, &[]),
             [],
@@ -587,13 +587,13 @@ mod tests {
             (&browser, &browser),
         ] {
             let told = introductions.meet(guest, guest_seen, host, host_seen, SECOND);
-            assert_eq!(told, [(guest, FromRelay::Offer(host))]);
+            assert_eq!(told, [(guest, FromIntroducer::Offer(host))]);
         }
         let tcp = quic(&[]);
         let told = introductions.meet(guest, &tcp, host, &desktop, SECOND);
         assert_eq!(
             told,
-            [(guest, FromRelay::NoWay(host))],
+            [(guest, FromIntroducer::NoWay(host))],
             "no QUIC, no browser"
         );
     }
@@ -645,7 +645,7 @@ mod tests {
             "too many candidates"
         );
         let told = introductions.offered(guest, host, offer.clone());
-        let offered = FromRelay::Offered {
+        let offered = FromIntroducer::Offered {
             peer: guest,
             offer: offer.clone(),
         };
@@ -653,7 +653,7 @@ mod tests {
         assert_eq!(introductions.offered(guest, host, offer), [], "once");
         assert_eq!(introductions.opened(host, guest, &[]), [], "no punch");
         let told = introductions.answered(host, guest, answer.clone());
-        let answered = FromRelay::Answered {
+        let answered = FromIntroducer::Answered {
             peer: host,
             answer: answer.clone(),
         };
@@ -685,7 +685,10 @@ mod tests {
         let (guest_at, host_at) = (at("198.51.100.1:4000"), at("203.0.113.1:5000"));
         let mut introductions = Introductions::default();
         introductions.meet(guest, &quic(&[guest_at]), host, &quic(&[host_at]), SECOND);
-        assert_eq!(introductions.gone(host), [(guest, FromRelay::NoWay(host))]);
+        assert_eq!(
+            introductions.gone(host),
+            [(guest, FromIntroducer::NoWay(host))]
+        );
         assert_eq!(introductions.opened(host, guest, &[]), []);
 
         introductions.meet(guest, &quic(&[guest_at]), host, &quic(&[host_at]), SECOND);
@@ -762,37 +765,37 @@ mod tests {
             addr: at("[2001:db8:ffff:ffff:ffff:ffff:ffff:ffff]:65535"),
         };
         let to = [
-            ToRelay::Meet(peer),
-            ToRelay::Opened {
+            ToIntroducer::Meet(peer),
+            ToIntroducer::Opened {
                 peer,
                 local: vec![other.addr; LOCAL_MAXIMUM],
             },
-            ToRelay::Offer {
+            ToIntroducer::Offer {
                 peer,
                 offer: description(),
             },
-            ToRelay::Answer {
+            ToIntroducer::Answer {
                 peer,
                 answer: description(),
             },
         ];
         let from = [
-            FromRelay::Open(other),
-            FromRelay::Dial {
+            FromIntroducer::Open(other),
+            FromIntroducer::Dial {
                 other,
                 local: vec![other.addr; LOCAL_MAXIMUM],
             },
-            FromRelay::Offer(peer),
-            FromRelay::Offered {
+            FromIntroducer::Offer(peer),
+            FromIntroducer::Offered {
                 peer,
                 offer: description(),
             },
-            FromRelay::Answered {
+            FromIntroducer::Answered {
                 peer,
                 answer: description(),
             },
-            FromRelay::NoWay(peer),
-            FromRelay::Outdated(peer),
+            FromIntroducer::NoWay(peer),
+            FromIntroducer::Outdated(peer),
         ];
         for msg in &to {
             assert!(size(msg) < MESSAGE_MAXIMUM, "{msg:?}");

@@ -5,7 +5,7 @@ use libp2p::{PeerId, ping};
 use niketsu_core::communicator::{
     ConnectedMsg, HostRoundTripMsg, IncomingMessage, OutgoingMessage,
 };
-use niketsu_protocol::punch::{FromRelay, ToRelay};
+use niketsu_protocol::punch::{FromIntroducer, ToIntroducer};
 use tracing::{debug, info, warn};
 
 use super::line::Line;
@@ -39,7 +39,7 @@ impl ClientRole {
         // A client starts out asking the relay to meet its host, and is
         // connected once that led to a direct connection and its stream to
         // the host is open on it.
-        line.say(ToRelay::Meet(host));
+        line.say(ToIntroducer::Meet(host));
         let session = Session::new(
             swarm,
             meetings,
@@ -80,24 +80,26 @@ impl ClientRole {
 
     /// What the relay says of meeting the host. Without the host there is no
     /// room; the relay introduces this peer to nobody else.
-    fn on_relay_said(&mut self, msg: FromRelay) {
+    fn on_relay_said(&mut self, msg: FromIntroducer) {
         let host = self.session.net.host;
         if self.session.links.is_linked(&host) {
             return debug!(?msg, "Linked to the host already");
         }
         match msg {
-            FromRelay::Dial { other, local } if other.peer == host => {
+            FromIntroducer::Dial { other, local } if other.peer == host => {
                 self.session.punch_dial(other, local)
             }
-            FromRelay::Offer(peer) if peer == host => self.session.meet_offer(host, Via::Relay),
-            FromRelay::Answered { peer, answer } if peer == host => {
+            FromIntroducer::Offer(peer) if peer == host => {
+                self.session.meet_offer(host, Via::Relay)
+            }
+            FromIntroducer::Answered { peer, answer } if peer == host => {
                 self.session.meet_answered(host, answer)
             }
-            FromRelay::NoWay(peer) if peer == host => {
+            FromIntroducer::NoWay(peer) if peer == host => {
                 warn!(%host, "The relay knows no way to the host");
                 self.session.net.stop(Stop::HostUnreachable);
             }
-            FromRelay::Outdated(peer) if peer == host => {
+            FromIntroducer::Outdated(peer) if peer == host => {
                 warn!(%host, "The host keeps no line: it is an older niketsu");
                 self.session.net.stop(Stop::HostOutdated);
             }
@@ -181,7 +183,7 @@ impl Role for ClientRole {
     }
 
     /// A line that ends before the host is linked takes the way to it along.
-    fn on_line(&mut self, msg: Option<FromRelay>) {
+    fn on_line(&mut self, msg: Option<FromIntroducer>) {
         match msg {
             Some(msg) => self.on_relay_said(msg),
             None if self.session.links.is_linked(&self.session.net.host) => {}

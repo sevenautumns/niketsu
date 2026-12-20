@@ -22,7 +22,7 @@ use niketsu_core::communicator::{IncomingMessage, OutgoingMessage, Relay};
 use niketsu_core::log_err_msg;
 use niketsu_core::room::RoomName;
 use niketsu_protocol::introducer::Introducer;
-use niketsu_protocol::punch::FromRelay;
+use niketsu_protocol::punch::FromIntroducer;
 use punch::{Punched, Punches};
 use stream::{StreamEvent, Streams};
 use tracing::{debug, warn};
@@ -66,7 +66,7 @@ enum LoopEvent {
     /// An offer or an answer is ready.
     Meet(Made),
     /// The relay said something on the line, or the line ended.
-    Line(Option<FromRelay>),
+    Line(Option<FromIntroducer>),
     /// A punch moves on.
     Punch(Punched),
 }
@@ -235,7 +235,7 @@ pub(crate) trait Role: Send {
     /// An attempt to meet a peer over WebRTC came to nothing.
     fn on_missed(&mut self, missed: Missed);
     /// The relay said something on the line, or the line ended.
-    fn on_line(&mut self, msg: Option<FromRelay>);
+    fn on_line(&mut self, msg: Option<FromIntroducer>);
 
     async fn run(&mut self) -> Stop {
         loop {

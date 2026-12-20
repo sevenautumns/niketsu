@@ -17,7 +17,9 @@ use libp2p::{
     Multiaddr, PeerId, Stream, StreamProtocol, Swarm, Transport, identify, noise, tcp, websocket,
     yamux,
 };
-use niketsu_protocol::punch::{FromRelay, LINE_PROTOCOL, MESSAGE_MAXIMUM, Other, ToRelay};
+use niketsu_protocol::punch::{
+    FromIntroducer, LINE_PROTOCOL, MESSAGE_MAXIMUM, Other, ToIntroducer,
+};
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus, frame};
 use niketsu_relay::config::Config;
 use niketsu_relay::relay::Relay;
@@ -188,12 +190,12 @@ async fn joined(relay: PeerId, relay_addr: &Multiaddr, room: &str, keeps_line: b
     Member { id, at, line, host }
 }
 
-async fn say(member: &mut Member, msg: ToRelay) {
+async fn say(member: &mut Member, msg: ToIntroducer) {
     let line = member.line.as_mut().unwrap();
     frame::write(line, &msg, MESSAGE_MAXIMUM).await.unwrap();
 }
 
-async fn hear(member: &mut Member) -> FromRelay {
+async fn hear(member: &mut Member) -> FromIntroducer {
     let heard = frame::read(member.line.as_mut().unwrap(), MESSAGE_MAXIMUM);
     tokio::time::timeout(PATIENCE, heard)
         .await
@@ -208,18 +210,18 @@ async fn the_host_opens_its_nat_for_the_guest_before_the_guest_dials() {
     let mut bob = member(relay, &addr, "room").await;
     assert_eq!((alice.host, bob.host), (None, Some(alice.id)));
 
-    say(&mut bob, ToRelay::Meet(alice.id)).await;
+    say(&mut bob, ToIntroducer::Meet(alice.id)).await;
     let open = Other {
         peer: bob.id,
         addr: bob.at,
     };
-    assert_eq!(hear(&mut alice).await, FromRelay::Open(open));
+    assert_eq!(hear(&mut alice).await, FromIntroducer::Open(open));
     let early = tokio::time::timeout(Duration::from_millis(300), hear(&mut bob)).await;
     assert!(early.is_err(), "bob heard before alice opened: {early:?}");
 
     // both are seen at 127.0.0.1, as behind one router
     let local = vec!["192.168.1.2:5000".parse().unwrap()];
-    let opened = ToRelay::Opened {
+    let opened = ToIntroducer::Opened {
         peer: bob.id,
         local: local.clone(),
     };
@@ -228,7 +230,7 @@ async fn the_host_opens_its_nat_for_the_guest_before_the_guest_dials() {
         peer: alice.id,
         addr: alice.at,
     };
-    assert_eq!(hear(&mut bob).await, FromRelay::Dial { other, local });
+    assert_eq!(hear(&mut bob).await, FromIntroducer::Dial { other, local });
 }
 
 /// A guest is introduced to the host of its own room alone.
@@ -239,8 +241,8 @@ async fn a_guest_meets_the_host_of_its_room_and_nobody_else() {
     let carol = member(relay, &addr, "another room").await;
     let mut bob = member(relay, &addr, "room").await;
     for other in [carol.id, bob.id] {
-        say(&mut bob, ToRelay::Meet(other)).await;
-        assert_eq!(hear(&mut bob).await, FromRelay::NoWay(other));
+        say(&mut bob, ToIntroducer::Meet(other)).await;
+        assert_eq!(hear(&mut bob).await, FromIntroducer::NoWay(other));
     }
     drop(alice);
 }
@@ -252,8 +254,8 @@ async fn a_guest_is_told_that_a_host_without_a_line_is_older() {
     let (relay, addr) = relay();
     let alice = joined(relay, &addr, "room", false).await;
     let mut bob = member(relay, &addr, "room").await;
-    say(&mut bob, ToRelay::Meet(alice.id)).await;
-    assert_eq!(hear(&mut bob).await, FromRelay::Outdated(alice.id));
+    say(&mut bob, ToIntroducer::Meet(alice.id)).await;
+    assert_eq!(hear(&mut bob).await, FromIntroducer::Outdated(alice.id));
 }
 
 /// A guest that comes over a WebSocket is a browser, also while it has not
@@ -264,8 +266,8 @@ async fn a_guest_over_a_websocket_is_told_to_offer_before_it_says_what_it_is() {
     let (relay, addr, websocket) = relay_with_websocket();
     let alice = member(relay, &addr, "room").await;
     let mut bob = member(relay, &websocket, "room").await;
-    say(&mut bob, ToRelay::Meet(alice.id)).await;
-    assert_eq!(hear(&mut bob).await, FromRelay::Offer(alice.id));
+    say(&mut bob, ToIntroducer::Meet(alice.id)).await;
+    assert_eq!(hear(&mut bob).await, FromIntroducer::Offer(alice.id));
 }
 
 /// A frame larger than a message of the line ends the line.
@@ -277,7 +279,7 @@ async fn a_frame_larger_than_a_message_ends_the_line() {
     let len = u32::try_from(MESSAGE_MAXIMUM + 1).unwrap();
     line.write_all(&len.to_be_bytes()).await.unwrap();
     line.flush().await.unwrap();
-    let heard = frame::read::<FromRelay>(&mut line, MESSAGE_MAXIMUM);
+    let heard = frame::read::<FromIntroducer>(&mut line, MESSAGE_MAXIMUM);
     let heard = tokio::time::timeout(PATIENCE, heard)
         .await
         .expect("the line stayed open");

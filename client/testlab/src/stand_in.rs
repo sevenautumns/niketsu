@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use futures::StreamExt;
 use libp2p::Multiaddr;
 use libp2p::swarm::SwarmEvent;
-use niketsu_protocol::punch::{FromRelay, LINE_PROTOCOL, MESSAGE_MAXIMUM, ToRelay};
+use niketsu_protocol::punch::{FromIntroducer, LINE_PROTOCOL, MESSAGE_MAXIMUM, ToIntroducer};
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, frame};
 use tokio::task::JoinHandle;
 
@@ -153,8 +153,8 @@ async fn fake_host(relay: SocketAddr, offers: Option<Arc<AtomicUsize>>) -> JoinH
             let Some((mut line, offers)) = line.zip(offers) else {
                 return std::future::pending().await;
             };
-            while let Ok(heard) = frame::read::<FromRelay>(&mut line, MESSAGE_MAXIMUM).await {
-                let FromRelay::Offered { peer, offer } = heard else {
+            while let Ok(heard) = frame::read::<FromIntroducer>(&mut line, MESSAGE_MAXIMUM).await {
+                let FromIntroducer::Offered { peer, offer } = heard else {
                     continue;
                 };
                 offers.fetch_add(1, Ordering::Relaxed);
@@ -163,7 +163,7 @@ async fn fake_host(relay: SocketAddr, offers: Option<Arc<AtomicUsize>>) -> JoinH
                 };
                 // another certificate's
                 answer.fingerprint[0] ^= 1;
-                let msg = ToRelay::Answer { peer, answer };
+                let msg = ToIntroducer::Answer { peer, answer };
                 frame::write(&mut line, &msg, MESSAGE_MAXIMUM).await.ok();
             }
         };

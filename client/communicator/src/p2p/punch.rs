@@ -17,7 +17,7 @@ use libp2p::multiaddr::Protocol;
 use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
 use libp2p::{Multiaddr, PeerId};
 use niketsu_protocol::punch::{
-    FromRelay, LOCAL_MAXIMUM, Other, ToRelay, Told, is_private, quic_socket,
+    FromIntroducer, LOCAL_MAXIMUM, Other, ToIntroducer, Told, is_private, quic_socket,
 };
 use tracing::{debug, info, warn};
 
@@ -193,7 +193,7 @@ impl Session {
         match punched {
             Punched::Ready(peer, via) => {
                 let local = self.local_addrs();
-                self.say(via, ToRelay::Opened { peer, local })
+                self.say(via, ToIntroducer::Opened { peer, local })
             }
             Punched::Again(peer) => self.dial_punched(peer),
             Punched::TooLate(peer) if !self.links.is_linked(&peer) => {
@@ -209,20 +209,20 @@ impl Session {
     /// waits for its host.
     pub(super) fn punch_meet(&mut self, peer: PeerId) {
         info!(%peer, "Asking the host to meet a member");
-        self.say(Via::Host, ToRelay::Meet(peer));
+        self.say(Via::Host, ToIntroducer::Meet(peer));
         self.punches
             .after(DIRECT_CONNECT_TIMEOUT, Punched::TooLate(peer));
     }
 
     /// What the host of the room says of meeting another member.
-    pub(super) fn introduced(&mut self, msg: FromRelay) {
+    pub(super) fn introduced(&mut self, msg: FromIntroducer) {
         match msg {
-            FromRelay::Open(other) => self.punch_open(other, Via::Host),
-            FromRelay::Dial { other, local } => self.punch_dial(other, local),
-            FromRelay::Offer(peer) => self.meet_offer(peer, Via::Host),
-            FromRelay::Offered { peer, offer } => self.meet_offered(peer, offer, Via::Host),
-            FromRelay::Answered { peer, answer } => self.meet_answered(peer, answer),
-            FromRelay::NoWay(peer) | FromRelay::Outdated(peer) => {
+            FromIntroducer::Open(other) => self.punch_open(other, Via::Host),
+            FromIntroducer::Dial { other, local } => self.punch_dial(other, local),
+            FromIntroducer::Offer(peer) => self.meet_offer(peer, Via::Host),
+            FromIntroducer::Offered { peer, offer } => self.meet_offered(peer, offer, Via::Host),
+            FromIntroducer::Answered { peer, answer } => self.meet_answered(peer, answer),
+            FromIntroducer::NoWay(peer) | FromIntroducer::Outdated(peer) => {
                 info!(%peer, "The host knows no way to a member");
                 self.punches.linked(&peer);
                 self.fs_unmet(peer);
@@ -258,7 +258,7 @@ impl Session {
     }
 
     /// Tells whoever introduced this peer `msg`.
-    pub(super) fn say(&mut self, via: Via, msg: ToRelay) {
+    pub(super) fn say(&mut self, via: Via, msg: ToIntroducer) {
         match via {
             Via::Relay => self.line.say(msg),
             Via::Host => {
