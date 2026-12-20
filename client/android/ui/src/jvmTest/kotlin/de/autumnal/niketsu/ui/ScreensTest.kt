@@ -546,6 +546,7 @@ class ScreensTest {
         waitForIdle()
         assertEquals(true, display.sideways)
         assertEquals(false, display.bars)
+        assertEquals(true, display.filled)
         gone("Room lounge")
         touchPicture()
         gone(words.menu)
@@ -555,6 +556,7 @@ class ScreensTest {
         waitForIdle()
         assertEquals(false, display.sideways)
         assertEquals(true, display.bars)
+        assertEquals(false, display.filled)
         onNodeWithText("Room lounge").assertIsDisplayed()
     }
 
@@ -601,6 +603,8 @@ class ScreensTest {
 
     @Test
     fun `a window too low for more has the menu over its video`() = screens(window = Sideways) {
+        // low, and not filled by the user: it is not asked to be more than it is
+        assertEquals(false, display.filled)
         touchPicture()
         gone(words.leaveFullScreen)
         press(words.menu)

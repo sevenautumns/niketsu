@@ -62,6 +62,9 @@ internal class PhoneDisplay(
         if (shown) bars.show(all) else bars.hide(all)
     }
 
+    // turned and without its bars, a phone's screen is the video's already
+    override fun fill(on: Boolean) = Unit
+
     override fun picture(place: Rect) = placed(place)
 
     override fun ground(light: Boolean) {

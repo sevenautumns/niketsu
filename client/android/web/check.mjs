@@ -513,7 +513,8 @@ async function walk() {
 
   await resize(900, 400);
   await step('a low window has the menu over its film, and no way out of a full screen', controls,
-    async () => await seen(words.menu) && !(await seen(words.leaveFullScreen)) && await seen(words.position));
+    async () => await seen(words.menu) && !(await seen(words.leaveFullScreen)) && await seen(words.position)
+      && !(await page('!!document.fullscreenElement')));
   await shot('low');
   await resize(1280, 800);
   log(`     pictures in ${shots}`);

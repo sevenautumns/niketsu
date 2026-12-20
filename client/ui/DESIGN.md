@@ -463,8 +463,9 @@ says it once it has answered, not while it looks.
   Restore defaults sets it back to; every colour is moved until it reads on
   every ground. What stands on a picture has Dark's colours in every theme.
 - The screens (`client/android/ui`) know nothing of Android: they are handed
-  what they show and the words, and what they can ask for. Turning the screen
-  and hiding the system's bars is asked of a `Display`.
+  what they show and the words, and what they can ask for. Turning the screen,
+  hiding the system's bars and taking the whole screen is asked of a
+  `Display`.
 - **The screens are one for Android, the page and iOS.** The layout is theirs
   alone: a platform draws nothing but the picture of the video
   (`Player.Picture`), no size, colour, word, screen or control of its own.
@@ -573,7 +574,9 @@ says it once it has answered, not while it looks.
 - Rows of a list are 40 high with text of 14, less than Material's 48: they
   lie together. A button that shows a glyph is 44.
 - In a page, Esc and the browser's Back go back where a phone's back does,
-  and the browser leaving its full screen leaves the video's.
+  and the browser leaving its full screen leaves the video's. The browser is
+  asked for its full screen only where the user filled the screen
+  (`Display.fill`): a window that is low stays a window.
 
 ### ratatui
 

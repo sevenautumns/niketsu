@@ -73,6 +73,9 @@ internal fun Room(
         if (phone) display.turn(sideways = on)
     }
     LaunchedEffect(alone) { display.bars(shown = !alone) }
+    // the user's own doing, which a window that is merely low is not
+    val whole = shown.playing != null && filled
+    LaunchedEffect(whole) { display.fill(whole) }
     BackHandler(alone) { fill(false) }
 
     val wide = !alone && maxWidth >= Size.Wide

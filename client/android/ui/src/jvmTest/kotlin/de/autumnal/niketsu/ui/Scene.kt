@@ -348,6 +348,7 @@ internal class StillPlayer(loaded: Boolean, tracks: Boolean = true, private val 
 internal class StillDisplay : Display {
     var sideways: Boolean? = null
     var bars = true
+    var filled = false
     var light: Boolean? = null
     override var small by mutableStateOf(false)
 
@@ -357,6 +358,10 @@ internal class StillDisplay : Display {
 
     override fun bars(shown: Boolean) {
         bars = shown
+    }
+
+    override fun fill(on: Boolean) {
+        filled = on
     }
 
     override fun picture(place: Rect) = Unit

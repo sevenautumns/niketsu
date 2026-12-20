@@ -251,6 +251,12 @@ interface Display {
     /** Shows the bars of the system, or hides them. */
     fun bars(shown: Boolean)
 
+    /**
+     * Takes the whole screen for the video, as the user asked, or gives it
+     * back. A window too low for more than its video has asked for nothing.
+     */
+    fun fill(on: Boolean)
+
     /** Where the video is in the window, which the small window grows out of. */
     fun picture(place: Rect)
 

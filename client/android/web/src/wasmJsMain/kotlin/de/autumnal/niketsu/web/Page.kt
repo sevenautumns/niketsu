@@ -79,16 +79,17 @@ private class KeptLook(themes: List<Theme>) : Look {
 
 /**
  * The window of a browser: nothing of it is turned, and it has no small one.
- * Its full screen is the bars hidden, and the browser leaving it, on Esc, is
- * going [back] from the video alone.
+ * Its full screen is the browser's, asked for where the user filled the
+ * screen and not where the window is low, which then would be low no more;
+ * the browser leaving it, on Esc, is going [back] from the video alone.
  */
 private class Window(back: () -> Unit) : Display {
-    private var hidden = false
+    private var filled = false
 
     init {
         whenFullScreenLeft {
-            if (hidden) {
-                hidden = false
+            if (filled) {
+                filled = false
                 back()
             }
         }
@@ -98,9 +99,11 @@ private class Window(back: () -> Unit) : Display {
 
     override fun turn(sideways: Boolean) = Unit
 
-    override fun bars(shown: Boolean) {
-        hidden = !shown
-        fullScreen(!shown)
+    override fun bars(shown: Boolean) = Unit
+
+    override fun fill(on: Boolean) {
+        filled = on
+        fullScreen(on)
     }
 
     override fun picture(place: Rect) = Unit
