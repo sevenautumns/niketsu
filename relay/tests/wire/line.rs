@@ -9,10 +9,14 @@ use std::pin::pin;
 use std::time::Duration;
 
 use futures::{AsyncWriteExt, StreamExt};
+use libp2p::core::upgrade::Version;
 use libp2p::multiaddr::Protocol;
 use libp2p::request_response::{self, ProtocolSupport};
 use libp2p::swarm::SwarmEvent;
-use libp2p::{Multiaddr, PeerId, Stream, StreamProtocol, Swarm, identify};
+use libp2p::{
+    Multiaddr, PeerId, Stream, StreamProtocol, Swarm, Transport, identify, noise, tcp, websocket,
+    yamux,
+};
 use niketsu_protocol::punch::{FromRelay, LINE_PROTOCOL, MESSAGE_MAXIMUM, Other, ToRelay};
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus, frame};
 use niketsu_relay::config::Config;
@@ -39,7 +43,14 @@ use derived::{Peer, PeerEvent};
 
 /// A relay on a free port of loopback, and where its QUIC is.
 fn relay() -> (PeerId, Multiaddr) {
-    let (port, mut relay) = (0..10)
+    let (id, addr, _) = relay_with_websocket();
+    (id, addr)
+}
+
+/// A relay on free ports of loopback, and where its QUIC and its WebSocket
+/// are.
+fn relay_with_websocket() -> (PeerId, Multiaddr, Multiaddr) {
+    let (port, websocket_port, mut relay) = (0..10)
         .find_map(|_| {
             let port = UdpSocket::bind("127.0.0.1:0")
                 .ok()?
@@ -47,14 +58,15 @@ fn relay() -> (PeerId, Multiaddr) {
                 .ok()?
                 .port();
             let free = || UdpSocket::bind("127.0.0.1:0").ok()?.local_addr().ok();
+            let websocket_port = free()?.port();
             let config = Config {
                 port,
                 stun_port: 0,
-                websocket_port: free()?.port(),
+                websocket_port,
                 ..Config::default()
             };
             let keypair = libp2p::identity::Keypair::generate_ed25519();
-            Some((port, Relay::new(keypair, &config).ok()?))
+            Some((port, websocket_port, Relay::new(keypair, &config).ok()?))
         })
         .expect("the relay never started");
     let id = *relay.peer_id();
@@ -63,7 +75,11 @@ fn relay() -> (PeerId, Multiaddr) {
         .with(Protocol::Udp(port))
         .with(Protocol::QuicV1)
         .with(Protocol::P2p(id));
-    (id, addr)
+    let websocket = Multiaddr::from(Ipv4Addr::LOCALHOST)
+        .with(Protocol::Tcp(websocket_port))
+        .with(Protocol::Ws("/".into()))
+        .with(Protocol::P2p(id));
+    (id, addr, websocket)
 }
 
 /// Polls `swarm` until `until` is done.
@@ -87,7 +103,7 @@ struct Member {
     host: Option<PeerId>,
 }
 
-/// A peer that listens on QUIC, reaches the relay from there, opens its
+/// A peer that listens on QUIC, reaches the relay at `relay_addr`, opens its
 /// line, and then asks for `room`.
 async fn member(relay: PeerId, relay_addr: &Multiaddr, room: &str) -> Member {
     joined(relay, relay_addr, room, true).await
@@ -98,6 +114,13 @@ async fn joined(relay: PeerId, relay_addr: &Multiaddr, room: &str, keeps_line: b
     let mut swarm = libp2p::SwarmBuilder::with_new_identity()
         .with_tokio()
         .with_quic()
+        .with_other_transport(|key| {
+            Ok(websocket::Config::new(tcp::tokio::Transport::default())
+                .upgrade(Version::V1Lazy)
+                .authenticate(noise::Config::new(key)?)
+                .multiplex(yamux::Config::default()))
+        })
+        .unwrap()
         .with_behaviour(|key| Peer {
             identify: identify::Behaviour::new(identify::Config::new(
                 "/niketsu-identify/1".into(),
@@ -231,6 +254,18 @@ async fn a_guest_is_told_that_a_host_without_a_line_is_older() {
     let mut bob = member(relay, &addr, "room").await;
     say(&mut bob, ToRelay::Meet(alice.id)).await;
     assert_eq!(hear(&mut bob).await, FromRelay::Outdated(alice.id));
+}
+
+/// A guest that comes over a WebSocket is a browser, also while it has not
+/// said so in identify (this one never does): it is told to offer to meet
+/// its host over WebRTC, and no NAT is opened for it.
+#[tokio::test]
+async fn a_guest_over_a_websocket_is_told_to_offer_before_it_says_what_it_is() {
+    let (relay, addr, websocket) = relay_with_websocket();
+    let alice = member(relay, &addr, "room").await;
+    let mut bob = member(relay, &websocket, "room").await;
+    say(&mut bob, ToRelay::Meet(alice.id)).await;
+    assert_eq!(hear(&mut bob).await, FromRelay::Offer(alice.id));
 }
 
 /// A frame larger than a message of the line ends the line.

@@ -1,6 +1,6 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use anyhow::Result;
 use futures::StreamExt;
@@ -9,14 +9,12 @@ use libp2p::core::multiaddr::Protocol;
 use libp2p::core::upgrade::Version;
 use libp2p::identity::Keypair;
 use libp2p::request_response::{self, ProtocolSupport, ResponseChannel};
-use libp2p::swarm::{ConnectionId, NetworkBehaviour, SwarmEvent};
+use libp2p::swarm::{NetworkBehaviour, SwarmEvent};
 use libp2p::{
     PeerId, StreamProtocol, Swarm, Transport, identify, noise, ping, tcp, websocket, yamux,
 };
-use niketsu_protocol::punch::{
-    BROWSER_AGENT, FromRelay, Introductions, LINE_PROTOCOL, Limiter, Seen, ToRelay, Told,
-    quic_socket,
-};
+use niketsu_protocol::introducer::{Introducer, Refused};
+use niketsu_protocol::punch::{LINE_PROTOCOL, Told};
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus};
 use subtle::ConstantTimeEq;
 use tracing::{debug, warn};
@@ -158,12 +156,8 @@ pub struct Relay {
     swarm: Swarm<Behaviour>,
     rooms: Rooms,
     lines: Lines,
-    introductions: Introductions,
-    limiter: Limiter,
-    /// Where each connection of a peer comes from, as the relay sees it.
-    seen: HashMap<PeerId, HashMap<ConnectionId, Multiaddr>>,
-    /// The peers that said in identify that they are browsers.
-    browsers: HashSet<PeerId>,
+    /// What the relay knows to introduce a guest to its host.
+    introducer: Introducer,
     /// What the introductions count time from.
     started: Instant,
     stun: Option<stun::Server>,
@@ -242,10 +236,7 @@ impl Relay {
             swarm,
             rooms,
             lines: Lines::new(arriving),
-            introductions: Introductions::default(),
-            limiter: Limiter::default(),
-            seen: HashMap::new(),
-            browsers: HashSet::new(),
+            introducer: Introducer::default(),
             started: Instant::now(),
             stun,
         })
@@ -293,20 +284,15 @@ impl Relay {
                 peer_id,
                 info: identify::Info { agent_version, .. },
                 ..
-            })) => {
-                if agent_version == BROWSER_AGENT {
-                    self.browsers.insert(peer_id);
-                }
-            }
+            })) => self.introducer.identified(peer_id, &agent_version),
             SwarmEvent::ConnectionEstablished {
                 peer_id,
                 connection_id,
                 endpoint,
                 ..
             } => {
-                let addr = endpoint.get_remote_address().clone();
-                let seen = self.seen.entry(peer_id).or_default();
-                seen.insert(connection_id, addr);
+                let remote = endpoint.get_remote_address();
+                self.introducer.connected(peer_id, connection_id, remote);
             }
             // A host is gone with its last connection; a peer may hold
             // several, e.g. over TCP and QUIC.
@@ -318,9 +304,7 @@ impl Relay {
                 ..
             } => {
                 debug!(%peer_id, ?cause, num_established, "Connection closed");
-                if let Some(seen) = self.seen.get_mut(&peer_id) {
-                    seen.remove(&connection_id);
-                }
+                self.introducer.closed(peer_id, connection_id);
                 if num_established == 0 {
                     self.left(peer_id);
                 }
@@ -353,67 +337,35 @@ impl Relay {
     /// meet it is told.
     fn left(&mut self, peer: PeerId) {
         self.rooms.left(&peer);
-        self.seen.remove(&peer);
-        self.browsers.remove(&peer);
-        self.limiter.forget(&peer);
-        let told = self.introductions.gone(peer);
+        let told = self.introducer.gone(peer);
         self.tell(told);
     }
 
-    /// What a peer said on its line, or that the line ended.
+    /// What a peer said on its line, or that the line ended. A guest may
+    /// meet the host of the room it was let into. A host that keeps no line
+    /// is an older niketsu: it opens its line before it asks for its room.
     fn on_line(&mut self, (peer, line, msg): Heard) {
         if !self.lines.is_current(&peer, line) {
             return;
         }
         let Some(msg) = msg else {
             self.lines.ended(&peer);
-            let told = self.introductions.gone(peer);
+            let told = self.introducer.gone(peer);
             return self.tell(told);
         };
-        let now = self.started.elapsed();
-        if !self.limiter.allows(peer, now) {
-            return debug!(%peer, ?msg, "Dropped what a peer said too often");
-        }
-        let told = match msg {
-            ToRelay::Meet(host) => self.meet(peer, host, now),
-            ToRelay::Opened { peer: guest, local } => {
-                self.introductions.opened(peer, guest, &local)
+        let (rooms, lines) = (&self.rooms, &self.lines);
+        let may_meet = |host: &PeerId| {
+            if rooms.host_for(&peer) != Some(*host) {
+                return Err(Refused::NoWay);
             }
-            ToRelay::Offer { peer: host, offer } => self.introductions.offered(peer, host, offer),
-            ToRelay::Answer {
-                peer: guest,
-                answer,
-            } => self.introductions.answered(peer, guest, answer),
+            match lines.has(host) {
+                true => Ok(()),
+                false => Err(Refused::Outdated),
+            }
         };
+        let now = self.started.elapsed();
+        let told = self.introducer.heard(peer, msg, may_meet, now);
         self.tell(told);
-    }
-
-    /// `guest` asks to meet `host`, which it may if that hosts the room it
-    /// was let into. A host that keeps no line is an older niketsu: it
-    /// opens its line before it asks for its room.
-    fn meet(&mut self, guest: PeerId, host: PeerId, now: Duration) -> Told {
-        if self.rooms.host_for(&guest) != Some(host) {
-            debug!(%guest, %host, "Asked to meet a peer that hosts no room of the guest's");
-            return vec![(guest, FromRelay::NoWay(host))];
-        }
-        if !self.lines.has(&host) {
-            debug!(%guest, %host, "Asked to meet a host that keeps no line");
-            return vec![(guest, FromRelay::Outdated(host))];
-        }
-        let (guest_seen, host_seen) = (self.seen(&guest), self.seen(&host));
-        debug!(%guest, ?guest_seen, %host, ?host_seen, "Introducing a guest to its host");
-        let introductions = &mut self.introductions;
-        introductions.meet(guest, &guest_seen, host, &host_seen, now)
-    }
-
-    /// How the relay sees `peer`: a browser, whatever it reaches the relay
-    /// over, or where it speaks QUIC.
-    fn seen(&self, peer: &PeerId) -> Seen {
-        if self.browsers.contains(peer) {
-            return Seen::Browser;
-        }
-        let seen = self.seen.get(peer).into_iter().flat_map(HashMap::values);
-        Seen::Quic(seen.filter_map(quic_socket).collect())
     }
 
     fn tell(&self, told: Told) {

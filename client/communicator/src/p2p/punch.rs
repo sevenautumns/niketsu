@@ -4,7 +4,7 @@
 //! dials it, and again after a while, until they are linked. QUIC only.
 //!
 //! The relay introduces a guest to its host over their lines, the host two
-//! members of its room over their streams (see [`super::introduce`]).
+//! members of its room over their streams (see [`niketsu_protocol::introducer`]).
 
 use std::collections::HashMap;
 use std::net::SocketAddr;

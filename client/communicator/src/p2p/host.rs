@@ -7,6 +7,7 @@ use libp2p::{Multiaddr, PeerId, Swarm, ping};
 use niketsu_core::communicator::{
     ConnectedMsg, IncomingMessage, OutgoingMessage, PeerDisconnectedMsg, PeerIntentMsg,
 };
+use niketsu_protocol::introducer::Refused;
 use niketsu_protocol::punch::FromRelay;
 use tracing::{debug, error, info, warn};
 
@@ -218,10 +219,11 @@ impl Role for HostRole {
                 let session = &mut self.session;
                 let now = session.started.elapsed();
                 let streams = &session.streams;
-                let told =
-                    session
-                        .introducer
-                        .heard(peer, *punch, |member| streams.is_open(member), now);
+                let is_member = |other: &PeerId| match streams.is_open(other) {
+                    true => Ok(()),
+                    false => Err(Refused::NoWay),
+                };
+                let told = session.introducer.heard(peer, *punch, is_member, now);
                 session.introduce(told);
             }
             StreamEvent::Received(peer, other) => {

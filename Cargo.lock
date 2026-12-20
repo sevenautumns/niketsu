@@ -5183,6 +5183,7 @@ dependencies = [
  "futures",
  "libp2p",
  "serde",
+ "tracing",
 ]
 
 [[package]]

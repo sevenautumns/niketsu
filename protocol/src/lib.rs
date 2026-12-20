@@ -6,6 +6,7 @@ use libp2p::PeerId;
 use serde::{Deserialize, Serialize};
 
 pub mod frame;
+pub mod introducer;
 pub mod punch;
 
 /// The request-response protocol the messages below travel on.
