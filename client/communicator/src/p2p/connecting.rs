@@ -20,8 +20,7 @@ use super::line::{self, Line};
 use super::meet::Meetings;
 use super::member::Membership;
 use super::{
-    Behaviour, BehaviourEvent, ChunkRoutes, Role, SwarmExt, TransportBehaviourEvent, host_relay,
-    platform,
+    Behaviour, BehaviourEvent, ChunkRoutes, Role, SwarmExt, TransportBehaviourEvent, platform,
 };
 use crate::timing::LISTENER_PATIENCE;
 
@@ -122,10 +121,6 @@ impl Setup {
         });
         self.meetings.set_stun(stun);
 
-        let relay_with_peer = relay_addr
-            .with_p2p(peer_info.relay)
-            .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-
         let membership = Membership::new(self.room, self.password, &local_peer_id);
         let line = Line::carry(peer_info.line);
 
@@ -138,21 +133,14 @@ impl Setup {
                     line,
                     membership,
                     host_peer_id,
+                    peer_info.relay,
                     self.core_receiver,
                     self.message_sender,
                     self.chunk_routes,
                 ))
             }
             None => {
-                info!(%local_peer_id, "Listening on relay circuit as host");
-                let reservation = self
-                    .swarm
-                    .listen_on(relay_with_peer.with(Protocol::P2pCircuit))
-                    .context("Failed to listen on relay circuit")?;
-                // before the reservation confirms the host's address, which
-                // the host relay hands out
-                self.swarm.behaviour_mut().transport.relay_server =
-                    host_relay::serve(local_peer_id);
+                info!(%local_peer_id, "Hosting the room; the relay introduces its guests");
                 Box::new(HostRole::new(
                     self.swarm,
                     self.meetings,
@@ -160,7 +148,6 @@ impl Setup {
                     membership,
                     local_peer_id,
                     peer_info.relay,
-                    reservation,
                     self.core_receiver,
                     self.message_sender,
                     self.chunk_routes,
@@ -176,10 +163,9 @@ impl Setup {
     ///
     /// A transport only dials from a listener's port once that listener has
     /// reported its address; until then the dial goes out from a fresh
-    /// ephemeral port. The relay would then observe that port, and it is the
-    /// only address DCUtR can hole-punch to — nobody listens there, so every
-    /// punch fails and host and client never get the direct connection that
-    /// messaging needs.
+    /// ephemeral port. The relay would then see this peer at that port, and
+    /// introduce it there to the other of a punch: nobody listens there, and
+    /// the NAT the punch opens is opened from another port.
     async fn await_listeners(&mut self, mut pending: HashSet<ListenerId>) {
         let reported = async {
             while !pending.is_empty() {
@@ -208,12 +194,7 @@ impl Setup {
     /// the line is open: by the time the relay names this peer as a host to
     /// anyone, it has the line to introduce them on.
     async fn connect(&mut self) -> Result<PeerInfo> {
-        let control = self
-            .swarm
-            .behaviour_mut()
-            .messaging
-            .inner_mut()
-            .new_control();
+        let control = self.swarm.behaviour_mut().messaging.new_control();
         let mut opening: Option<(PeerId, BoxFuture<'static, _>)> = None;
         let mut line = None;
         loop {

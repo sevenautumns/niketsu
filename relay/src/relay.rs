@@ -1,8 +1,5 @@
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::num::NonZeroU32;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -11,11 +8,10 @@ use libp2p::core::Multiaddr;
 use libp2p::core::multiaddr::Protocol;
 use libp2p::core::upgrade::Version;
 use libp2p::identity::Keypair;
-use libp2p::relay::RateLimiter;
 use libp2p::request_response::{self, ProtocolSupport, ResponseChannel};
 use libp2p::swarm::{ConnectionId, NetworkBehaviour, SwarmEvent};
 use libp2p::{
-    PeerId, StreamProtocol, Swarm, Transport, identify, noise, ping, relay, tcp, websocket, yamux,
+    PeerId, StreamProtocol, Swarm, Transport, identify, noise, ping, tcp, websocket, yamux,
 };
 use niketsu_protocol::punch::{
     BROWSER_AGENT, FromRelay, Introductions, LINE_PROTOCOL, Limiter, Seen, ToRelay, Told,
@@ -29,8 +25,7 @@ use crate::config::Config;
 use crate::line::{Heard, Lines};
 use crate::stun;
 use crate::timing::{
-    CIRCUIT_DURATION, IDLE_CONNECTION_TIMEOUT, PING_INTERVAL, PING_TIMEOUT, QUIC_HANDSHAKE_TIMEOUT,
-    QUIC_IDLE_TIMEOUT,
+    IDLE_CONNECTION_TIMEOUT, PING_INTERVAL, PING_TIMEOUT, QUIC_HANDSHAKE_TIMEOUT, QUIC_IDLE_TIMEOUT,
 };
 
 /// The code `NetworkBehaviour` derives has calls that are never reached, which
@@ -42,7 +37,6 @@ mod derived {
 
     #[derive(NetworkBehaviour)]
     pub(super) struct Behaviour {
-        pub(super) relay: relay::Behaviour,
         pub(super) ping: ping::Behaviour,
         pub(super) identify: identify::Behaviour,
         pub(super) auth: request_response::cbor::Behaviour<AuthRequest, AuthResponse>,
@@ -153,69 +147,6 @@ impl Rooms {
     }
 }
 
-/// How often a peer may reserve a circuit, or open one, as libp2p has it:
-/// after 30 at once, one in 2 minutes; and from one address, after 60 at
-/// once, one a minute. Behind the server in front, every browser comes from
-/// its address, which would share that among all of them: a browser that
-/// comes through it is limited per peer alone here, and by its own address
-/// by that server.
-fn limits() -> relay::Config {
-    let (burst, every) = (NonZeroU32::new(30), Duration::from_secs(2 * 60));
-    let (address_burst, address_every) = (NonZeroU32::new(60), Duration::from_secs(60));
-    let (Some(burst), Some(address_burst)) = (burst, address_burst) else {
-        unreachable!("neither is zero")
-    };
-    let by_address = relay::Config {
-        reservation_rate_limiters: Vec::new(),
-        circuit_src_rate_limiters: Vec::new(),
-        ..Default::default()
-    }
-    .reservation_rate_per_ip(address_burst, address_every)
-    .circuit_src_per_ip(address_burst, address_every);
-    let but_browsers = |limiters: Vec<Box<dyn RateLimiter>>| {
-        limiters
-            .into_iter()
-            .map(|mut limiter| -> Box<dyn RateLimiter> {
-                Box::new(move |peer, addr: &Multiaddr, now| {
-                    through_server(addr) || limiter.try_next(peer, addr, now)
-                })
-            })
-    };
-    let mut config = relay::Config {
-        reservation_rate_limiters: Vec::new(),
-        circuit_src_rate_limiters: Vec::new(),
-        ..Default::default()
-    }
-    .reservation_rate_per_peer(burst, every)
-    .circuit_src_per_peer(burst, every);
-    config
-        .reservation_rate_limiters
-        .extend(but_browsers(by_address.reservation_rate_limiters));
-    config
-        .circuit_src_rate_limiters
-        .extend(but_browsers(by_address.circuit_src_rate_limiters));
-    config
-}
-
-/// Whether a peer came over a WebSocket from this machine or its network,
-/// where the server in front is. One from anywhere else reached the plain
-/// port directly, and is limited by its address as any other.
-fn through_server(addr: &Multiaddr) -> bool {
-    let near = |ip: Ipv4Addr| ip.is_loopback() || ip.is_private();
-    let websocket = addr
-        .iter()
-        .any(|p| matches!(p, Protocol::Ws(_) | Protocol::Wss(_)));
-    let from_near = addr.iter().any(|p| match p {
-        Protocol::Ip4(ip) => near(ip),
-        Protocol::Ip6(ip) => match ip.to_ipv4_mapped() {
-            Some(ip) => near(ip),
-            None => ip.is_loopback() || ip.is_unique_local(),
-        },
-        _ => false,
-    });
-    websocket && from_near
-}
-
 /// What the relay's loop handles next.
 #[allow(clippy::large_enum_variant)]
 enum Next {
@@ -235,11 +166,7 @@ pub struct Relay {
     browsers: HashSet<PeerId>,
     /// What the introductions count time from.
     started: Instant,
-    /// Who asked for a room before the relay knew an address of its own, in
-    /// the order they asked.
-    waiting: Vec<(PeerId, AuthRequest, ResponseChannel<AuthResponse>)>,
     stun: Option<stun::Server>,
-    circuits: Arc<AtomicUsize>,
 }
 
 impl Relay {
@@ -267,45 +194,21 @@ impl Relay {
                     .authenticate(noise::Config::new(key)?)
                     .multiplex(yamux::Config::default()))
             })?
-            .with_behaviour(|key| {
-                let mut relay = relay::Behaviour::new(
-                    key.public().to_peer_id(),
-                    // Circuits through the public relay are only a hole-punch
-                    // rendezvous: the client keeps all niketsu protocols off
-                    // relayed connections (see DirectOnly in the communicator), so
-                    // nothing but identify/DCUtR/ping ever flows here, for no
-                    // longer than a client waits for its punch (see
-                    // CIRCUIT_DURATION). The byte cap guards against peers
-                    // that don't play by DirectOnly's rules.
-                    relay::Config {
-                        max_circuits: 128,
-                        max_circuits_per_peer: 4,
-                        max_circuit_duration: CIRCUIT_DURATION,
-                        max_circuit_bytes: 128 * 1024,
-                        ..limits()
-                    },
-                );
-                // A relay serves from the start. On its own it would only once
-                // it knows an external address, which it first learns from a
-                // peer that may already be asking for a reservation.
-                relay.set_status(Some(relay::Status::Enable));
-                Behaviour {
-                    relay,
-                    ping: ping::Behaviour::new(
-                        ping::Config::new()
-                            .with_interval(PING_INTERVAL)
-                            .with_timeout(PING_TIMEOUT),
-                    ),
-                    identify: identify::Behaviour::new(identify::Config::new(
-                        "/identify/1".to_string(),
-                        key.public(),
-                    )),
-                    auth: request_response::cbor::Behaviour::new(
-                        [(StreamProtocol::new(AUTH_PROTOCOL), ProtocolSupport::Full)],
-                        request_response::Config::default(),
-                    ),
-                    lines: libp2p_stream::Behaviour::new(),
-                }
+            .with_behaviour(|key| Behaviour {
+                ping: ping::Behaviour::new(
+                    ping::Config::new()
+                        .with_interval(PING_INTERVAL)
+                        .with_timeout(PING_TIMEOUT),
+                ),
+                identify: identify::Behaviour::new(identify::Config::new(
+                    "/identify/1".to_string(),
+                    key.public(),
+                )),
+                auth: request_response::cbor::Behaviour::new(
+                    [(StreamProtocol::new(AUTH_PROTOCOL), ProtocolSupport::Full)],
+                    request_response::Config::default(),
+                ),
+                lines: libp2p_stream::Behaviour::new(),
             })?
             .with_swarm_config(|c| c.with_idle_connection_timeout(IDLE_CONNECTION_TIMEOUT))
             .build();
@@ -344,19 +247,12 @@ impl Relay {
             seen: HashMap::new(),
             browsers: HashSet::new(),
             started: Instant::now(),
-            waiting: Vec::new(),
             stun,
-            circuits: Arc::default(),
         })
     }
 
     pub fn peer_id(&self) -> &PeerId {
         self.swarm.local_peer_id()
-    }
-
-    /// How many circuits are open, as long as the relay runs.
-    pub fn circuits(&self) -> Arc<AtomicUsize> {
-        self.circuits.clone()
     }
 
     /// Where STUN is answered, if it is.
@@ -393,43 +289,13 @@ impl Relay {
 
     fn on_swarm_event(&mut self, event: SwarmEvent<BehaviourEvent>) {
         match event {
-            SwarmEvent::Behaviour(BehaviourEvent::Relay(event)) => match event {
-                relay::Event::CircuitReqAccepted {
-                    src_peer_id,
-                    dst_peer_id,
-                } => {
-                    let open = self.circuits.fetch_add(1, Ordering::Relaxed) + 1;
-                    debug!(%src_peer_id, %dst_peer_id, open, "Circuit opened");
-                }
-                relay::Event::CircuitClosed {
-                    src_peer_id,
-                    dst_peer_id,
-                    ..
-                } => {
-                    let open = self.circuits.fetch_sub(1, Ordering::Relaxed) - 1;
-                    debug!(%src_peer_id, %dst_peer_id, open, "Circuit closed");
-                }
-                _ => {}
-            },
             SwarmEvent::Behaviour(BehaviourEvent::Identify(identify::Event::Received {
                 peer_id,
-                info:
-                    identify::Info {
-                        observed_addr,
-                        agent_version,
-                        ..
-                    },
+                info: identify::Info { agent_version, .. },
                 ..
             })) => {
                 if agent_version == BROWSER_AGENT {
                     self.browsers.insert(peer_id);
-                }
-                debug!(%observed_addr, "Added external address");
-                // reaches the relay's behaviour at once, so the
-                // reservations of those answered now carry it
-                self.swarm.add_external_address(observed_addr);
-                for (peer, request, channel) in std::mem::take(&mut self.waiting) {
-                    self.answer(peer, request, channel);
                 }
             }
             SwarmEvent::ConnectionEstablished {
@@ -474,22 +340,7 @@ impl Relay {
             })) => match message {
                 request_response::Message::Request {
                     request, channel, ..
-                } => {
-                    // A host asks for its reservation once it is
-                    // answered, and refuses one without an address of
-                    // the relay's. The relay learns its address from a
-                    // peer's identify, which may come after the request:
-                    // until then it waits. A peer that never identifies
-                    // waits for another's, or until its request times
-                    // out; every niketsu identifies.
-                    if self.swarm.external_addresses().next().is_none() {
-                        debug!(%peer, "Auth request waits for an address of the relay's");
-                        self.waiting.retain(|(_, _, channel)| channel.is_open());
-                        self.waiting.push((peer, request, channel));
-                    } else {
-                        self.answer(peer, request, channel);
-                    }
-                }
+                } => self.answer(peer, request, channel),
                 request_response::Message::Response { .. } => {
                     debug!(%peer, "Ignored an auth response: the relay asks nothing");
                 }
@@ -620,54 +471,6 @@ mod tests {
             granted(Some(alice))
         );
         assert_eq!(rooms.answer(alice, ask("room", "secret")), granted(None));
-    }
-
-    #[test]
-    fn browsers_through_the_server_in_front_share_no_limit_of_its_address() {
-        let now = std::time::Instant::now();
-        // how many of `n` a peer is let through, each a peer of its own, or
-        // all the same
-        let through = |limiters: &mut Vec<Box<dyn RateLimiter>>, addr: &str, one: bool| {
-            let addr: Multiaddr = addr.parse().unwrap();
-            let same = PeerId::random();
-            (0..100)
-                .filter(|_| {
-                    let peer = if one { same } else { PeerId::random() };
-                    limiters.iter_mut().all(|l| l.try_next(peer, &addr, now))
-                })
-                .count()
-        };
-        let desktop = "/ip4/192.0.2.1/udp/4000/quic-v1";
-        let through_server = [
-            "/ip4/127.0.0.1/tcp/4000/ws",
-            "/ip4/10.1.2.3/tcp/4000/ws",
-            "/ip4/172.16.0.1/tcp/4000/ws",
-            "/ip4/192.168.1.2/tcp/4000/ws",
-            "/ip6/::1/tcp/4000/ws",
-            "/ip6/fd00::1/tcp/4000/ws",
-            "/ip6/::ffff:127.0.0.1/tcp/4000/ws",
-        ];
-        // the plain port, reached directly
-        let directly = [
-            "/ip4/192.0.2.2/tcp/4000/ws",
-            "/ip4/172.32.0.1/tcp/4000/ws",
-            "/ip6/2001:db8::1/tcp/4000/ws",
-            "/ip6/::ffff:192.0.2.3/tcp/4000/ws",
-        ];
-        let config = limits();
-        for mut limiters in [
-            config.reservation_rate_limiters,
-            config.circuit_src_rate_limiters,
-        ] {
-            assert_eq!(through(&mut limiters, desktop, false), 60);
-            for browser in through_server {
-                assert_eq!(through(&mut limiters, browser, false), 100, "{browser}");
-                assert_eq!(through(&mut limiters, browser, true), 30, "{browser}");
-            }
-            for browser in directly {
-                assert_eq!(through(&mut limiters, browser, false), 60, "{browser}");
-            }
-        }
     }
 
     #[test]

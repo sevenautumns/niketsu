@@ -11,11 +11,9 @@ use futures::stream::FuturesUnordered;
 use introduce::Introducer;
 use libp2p::core::ConnectedPoint;
 use libp2p::identity::Keypair;
-use libp2p::multiaddr::Protocol;
 use libp2p::request_response::{self, OutboundRequestId, ProtocolSupport, ResponseChannel};
-use libp2p::swarm::behaviour::toggle::Toggle;
 use libp2p::swarm::{ConnectionError, ConnectionId, NetworkBehaviour, Swarm, SwarmEvent};
-use libp2p::{Multiaddr, PeerId, StreamProtocol, identify, ping, relay};
+use libp2p::{PeerId, StreamProtocol, identify, ping};
 use line::Line;
 use links::{Closed, Links, Opened};
 use meet::{Made, Meetings, Missed};
@@ -34,10 +32,6 @@ use crate::timing::{DIRECT_CONNECT_TIMEOUT, FILE_REQUEST_TIMEOUT, PING_INTERVAL,
 
 mod auth;
 mod connecting;
-mod direct_only;
-#[cfg(test)]
-mod direct_only_swarm_tests;
-mod host_relay;
 
 mod client;
 mod file_share;
@@ -53,7 +47,6 @@ mod stream;
 
 pub(crate) use auth::AuthDenied;
 pub(crate) use connecting::RelayUnreachable;
-use direct_only::DirectOnly;
 use member::{Membership, Tagged};
 
 /// Result of one iteration of the shared event loop in
@@ -69,8 +62,8 @@ enum LoopEvent {
     FetchChunk(ChunkFetch),
     /// The local video provider read a chunk for another peer.
     ChunkRead(ResponseChannel<FileShareResponseResult>, Option<Vec<u8>>),
-    /// The rendezvous with the host took too long.
-    RendezvousExpired,
+    /// The host was not met in time.
+    MeetingExpired,
     /// An offer or an answer is ready.
     Meet(Made),
     /// The relay said something on the line, or the line ended.
@@ -114,37 +107,27 @@ impl std::fmt::Display for Stop {
 enum HostLink {
     /// This peer hosts the room.
     Local,
-    /// Reachable only through the relay circuit, the rendezvous for the hole
-    /// punch. The run loop gives up at `deadline`.
-    Rendezvous {
+    /// The relay introduces this peer to the host, who has not been met
+    /// yet. The run loop gives up at `deadline`.
+    Meeting {
         deadline: Pin<Box<n0_future::time::Sleep>>,
     },
-    /// Linked by a direct connection, on which the host has `addr`.
-    Direct { addr: Multiaddr },
+    /// Linked by a direct connection.
+    Direct,
 }
 
 impl HostLink {
-    fn rendezvous() -> Self {
-        Self::Rendezvous {
+    fn meeting() -> Self {
+        Self::Meeting {
             deadline: Box::pin(n0_future::time::sleep(DIRECT_CONNECT_TIMEOUT)),
         }
     }
 
-    /// The host's address without a trailing `/p2p/…`, so
-    /// [`Net::host_circuit`] can build on it.
-    fn direct(addr: &Multiaddr) -> Self {
-        let mut addr = addr.clone();
-        if let Some(Protocol::P2p(_)) = addr.iter().last() {
-            addr.pop();
-        }
-        Self::Direct { addr }
-    }
-
-    /// Resolves when the rendezvous took too long, otherwise never.
-    async fn rendezvous_expired(&mut self) {
+    /// Resolves when the host was not met in time, otherwise never.
+    async fn meeting_expired(&mut self) {
         match self {
-            Self::Rendezvous { deadline } => deadline.as_mut().await,
-            Self::Local | Self::Direct { .. } => std::future::pending().await,
+            Self::Meeting { deadline } => deadline.as_mut().await,
+            Self::Local | Self::Direct => std::future::pending().await,
         }
     }
 }
@@ -160,13 +143,9 @@ pub(crate) type MessagingBehaviour = libp2p_stream::Behaviour;
 mod derived {
     use super::*;
 
-    /// Connection setup: relay, identify, keepalive, room auth, and meeting
-    /// a browser. `relay_server` is off until this peer
-    /// turns out to host the room (see [`host_relay`]).
+    /// Connection setup: identify, keepalive and room auth.
     #[derive(NetworkBehaviour)]
     pub(crate) struct TransportBehaviour {
-        pub(super) relay_client: relay::client::Behaviour,
-        pub(super) relay_server: Toggle<relay::Behaviour>,
         pub(super) identify: identify::Behaviour,
         pub(super) ping: ping::Behaviour,
         pub(super) auth: auth::AuthBehaviour,
@@ -184,8 +163,8 @@ mod derived {
     #[derive(NetworkBehaviour)]
     pub(crate) struct Behaviour {
         pub(super) transport: TransportBehaviour,
-        pub(super) messaging: DirectOnly<MessagingBehaviour>,
-        pub(super) file_share: DirectOnly<FileShareBehaviour>,
+        pub(super) messaging: MessagingBehaviour,
+        pub(super) file_share: FileShareBehaviour,
     }
 }
 pub(crate) use derived::{
@@ -194,12 +173,7 @@ pub(crate) use derived::{
 };
 
 impl Behaviour {
-    fn new(
-        key: &Keypair,
-        relay_client: relay::client::Behaviour,
-        local_network: bool,
-        browser: bool,
-    ) -> Result<Self> {
+    fn new(key: &Keypair, local_network: bool, browser: bool) -> Result<Self> {
         let peer_id = key.public().to_peer_id();
         let mut identify = identify::Config::new("/niketsu-identify/1".to_string(), key.public());
         if browser {
@@ -207,8 +181,6 @@ impl Behaviour {
         }
         Ok(Behaviour {
             transport: TransportBehaviour {
-                relay_client,
-                relay_server: None.into(),
                 identify: identify::Behaviour::new(identify),
                 ping: ping::Behaviour::new(
                     ping::Config::new()
@@ -217,14 +189,14 @@ impl Behaviour {
                 ),
                 auth: auth::AuthBehaviour::new(),
             },
-            messaging: DirectOnly::new(MessagingBehaviour::new()),
-            file_share: DirectOnly::new(FileShareBehaviour {
+            messaging: MessagingBehaviour::new(),
+            file_share: FileShareBehaviour {
                 request_response: request_response::cbor::Behaviour::new(
                     [(StreamProtocol::new("/fileshare/1"), ProtocolSupport::Full)],
                     request_response::Config::default().with_request_timeout(FILE_REQUEST_TIMEOUT),
                 ),
                 local_network: platform::local_network(local_network, peer_id)?,
-            }),
+            },
         })
     }
 }
@@ -288,7 +260,7 @@ pub(crate) trait Role: Send {
                     Some((channel, bytes)) = net.chunk_reads.next() => {
                         LoopEvent::ChunkRead(channel, bytes)
                     }
-                    _ = net.host_link.rendezvous_expired() => LoopEvent::RendezvousExpired,
+                    _ = net.host_link.meeting_expired() => LoopEvent::MeetingExpired,
                     made = meetings.next() => LoopEvent::Meet(made),
                     msg = line.next() => LoopEvent::Line(msg),
                     punched = punches.next() => LoopEvent::Punch(punched),
@@ -318,7 +290,7 @@ pub(crate) trait Role: Send {
                     debug!("The core dropped the connection");
                     return Stop::Dropped;
                 }
-                LoopEvent::RendezvousExpired => {
+                LoopEvent::MeetingExpired => {
                     warn!("No direct connection to host within timeout");
                     return Stop::HostUnreachable;
                 }
@@ -369,20 +341,15 @@ pub(crate) trait Role: Send {
                 ..
             } => {
                 let session = self.session();
-                let opened = session
-                    .links
-                    .opened(peer_id, connection_id, endpoint.is_relayed());
-                if !endpoint.is_relayed() {
-                    let remote = endpoint.get_remote_address();
-                    session.introducer.connected(peer_id, connection_id, remote);
-                }
+                let opened = session.links.opened(peer_id, connection_id);
+                let remote = endpoint.get_remote_address();
+                session.introducer.connected(peer_id, connection_id, remote);
                 match opened {
-                    Opened::Linked { .. } => {
+                    Opened::Linked => {
                         session.punches.linked(&peer_id);
                         session.fs_linked(peer_id);
                     }
                     Opened::AnotherDirect => session.close_if_spare(peer_id, connection_id),
-                    Opened::Rendezvous | Opened::SpareCircuit => {}
                 }
                 session.meet_on_opened(peer_id, connection_id);
                 self.on_opened(peer_id, connection_id, endpoint, opened);
@@ -423,7 +390,7 @@ impl SwarmExt for Swarm<Behaviour> {
         channel: ResponseChannel<FileShareResponseResult>,
         msg: FileShareResponseResult,
     ) -> Result<()> {
-        let req_resp = &mut self.behaviour_mut().file_share.inner_mut().request_response;
+        let req_resp = &mut self.behaviour_mut().file_share.request_response;
         let res = req_resp.send_response(channel, msg);
 
         match res {
@@ -546,19 +513,21 @@ impl Session {
         membership: Membership,
         host: PeerId,
         host_link: HostLink,
+        relay: PeerId,
         core_receiver: tokio::sync::mpsc::UnboundedReceiver<OutgoingMessage>,
         message_sender: tokio::sync::mpsc::UnboundedSender<IncomingMessage>,
         chunk_routes: ChunkRoutes,
     ) -> Self {
-        let control = swarm.behaviour_mut().messaging.inner_mut().new_control();
+        let control = swarm.behaviour_mut().messaging.new_control();
         let streams = Streams::new(control, membership.clone());
-        let file_share = swarm.behaviour_mut().file_share.inner_mut();
+        let file_share = &swarm.behaviour().file_share;
         let local_network = file_share.local_network.is_enabled();
         let net = Net {
             swarm,
             membership,
             host,
             host_link,
+            relay,
             stop: None,
             core_receiver,
             message_sender,
@@ -587,6 +556,9 @@ impl Session {
     /// that the room's stream may be opening on either, which libp2p-stream
     /// picks at random, so both stay.
     fn close_if_spare(&mut self, peer: PeerId, connection: ConnectionId) {
+        if peer == self.net.relay {
+            return;
+        }
         let hosting = self.net.host == *self.net.swarm.local_peer_id();
         let carries_room = hosting || peer == self.net.host;
         if carries_room && !self.streams.is_open(&peer) {
@@ -614,6 +586,8 @@ pub(crate) struct Net {
     membership: Membership,
     host: PeerId,
     host_link: HostLink,
+    /// The relay, which introduced this peer.
+    relay: PeerId,
     /// Set to end the run loop.
     stop: Option<Stop>,
     core_receiver: tokio::sync::mpsc::UnboundedReceiver<OutgoingMessage>,
@@ -635,25 +609,8 @@ impl Net {
 
     pub fn send_file_request(&mut self, peer: &PeerId, msg: FileShareRequest) -> OutboundRequestId {
         let msg = self.membership.tag(msg);
-        let file_share = self.swarm.behaviour_mut().file_share.inner_mut();
+        let file_share = &mut self.swarm.behaviour_mut().file_share;
         file_share.request_response.send_request(peer, msg)
-    }
-
-    /// The host's relay circuit, `<host addr>/p2p/HOST/p2p-circuit`: where
-    /// clients reserve a slot and reach each other for file-share hole
-    /// punches. The relay transport rejects a circuit address without the
-    /// relay's address (`MissingRelayAddr`), even though it reuses the
-    /// existing connection to the host; hence only a client linked to the
-    /// host has one.
-    pub fn host_circuit(&self) -> Option<Multiaddr> {
-        let HostLink::Direct { addr } = &self.host_link else {
-            return None;
-        };
-        Some(
-            addr.clone()
-                .with(Protocol::P2p(self.host))
-                .with(Protocol::P2pCircuit),
-        )
     }
 }
 

@@ -5032,7 +5032,6 @@ dependencies = [
  "n0-future",
  "niketsu-core",
  "niketsu-protocol",
- "niketsu-relay",
  "niketsu-webrtc",
  "serde",
  "serde_bytes",

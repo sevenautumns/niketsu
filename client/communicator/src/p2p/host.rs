@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use libp2p::core::ConnectedPoint;
-use libp2p::core::transport::ListenerId;
 use libp2p::swarm::{ConnectionError, ConnectionId, SwarmEvent};
 use libp2p::{Multiaddr, PeerId, Swarm, ping};
 use niketsu_core::communicator::{
@@ -28,10 +27,6 @@ use crate::messages::NiketsuMessage;
 /// the moment the host admitted its stream until that stream ends.
 pub(crate) struct HostRole {
     session: Session,
-    relay_peer_id: PeerId,
-    /// The listener on the relay's circuit, which lives as long as the
-    /// reservation there does. Peers reach the host through it.
-    reservation: ListenerId,
     /// Where a peer was found on the local network.
     lan_addrs: HashMap<PeerId, Multiaddr>,
 }
@@ -44,8 +39,7 @@ impl HostRole {
         line: Line,
         membership: Membership,
         host: PeerId,
-        relay_peer_id: PeerId,
-        reservation: ListenerId,
+        relay: PeerId,
         core_receiver: tokio::sync::mpsc::UnboundedReceiver<OutgoingMessage>,
         message_sender: tokio::sync::mpsc::UnboundedSender<IncomingMessage>,
         chunk_routes: ChunkRoutes,
@@ -58,6 +52,7 @@ impl HostRole {
             membership,
             host,
             HostLink::Local,
+            relay,
             core_receiver,
             message_sender,
             chunk_routes,
@@ -65,19 +60,16 @@ impl HostRole {
         session.streams.accept();
         Self {
             session,
-            relay_peer_id,
-            reservation,
             lan_addrs: HashMap::default(),
         }
     }
 
-    /// Dials a peer that waits for a direct connection, on its circuit or
-    /// to be let through the NAT, if it was found on the local network: no
-    /// hole to punch there.
+    /// Dials a peer that this host opened its NAT for and that is not
+    /// linked yet, if it was found on the local network: no hole to punch
+    /// there.
     fn dial_on_lan(&mut self, peer_id: PeerId) {
         let session = &self.session;
-        let waits = session.links.awaits_direct(&peer_id)
-            || (session.punches.opens(&peer_id) && !session.links.is_linked(&peer_id));
+        let waits = session.punches.opens(&peer_id) && !session.links.is_linked(&peer_id);
         if !waits {
             return;
         }
@@ -93,8 +85,8 @@ impl HostRole {
     fn on_local_network(&mut self, seen: (HashMap<PeerId, Multiaddr>, Vec<PeerId>)) {
         let (there, gone) = seen;
         for (peer, addr) in there {
-            // A peer that has not dialed the host's circuit yet is
-            // dialed from on_opened.
+            // A peer the host is not asked to meet yet is dialed once it
+            // is.
             self.lan_addrs.insert(peer, addr);
             self.dial_on_lan(peer);
         }
@@ -108,7 +100,7 @@ impl HostRole {
     /// that stays open to it would keep its stream open: nothing fails on
     /// a stream to a peer that went silent until much was written to it.
     fn on_ping(&mut self, event: ping::Event) {
-        if event.peer == self.relay_peer_id {
+        if event.peer == self.session.net.relay {
             return;
         }
         match event.result {
@@ -135,19 +127,12 @@ impl Role for HostRole {
         endpoint: ConnectedPoint,
         opened: Opened,
     ) {
-        if peer_id == self.relay_peer_id {
+        if peer_id == self.session.net.relay {
             return;
         }
-        // A circuit is the client's to close: the client gives up on a host
-        // whose circuit closes before the direct connection shows up there.
         // A connection makes no member; a peer joins with its stream.
         match opened {
-            Opened::Rendezvous => {
-                debug!(%peer_id, "Client connected via relay; awaiting direct connection");
-                self.dial_on_lan(peer_id);
-            }
-            Opened::SpareCircuit => debug!(%peer_id, "Relay circuit beside a direct connection"),
-            Opened::Linked { .. } | Opened::AnotherDirect => {
+            Opened::Linked | Opened::AnotherDirect => {
                 info!(%peer_id, ?endpoint, "Direct connection established");
             }
         }
@@ -160,10 +145,9 @@ impl Role for HostRole {
         cause: Option<ConnectionError>,
         closed: Closed,
     ) {
-        if peer_id == self.relay_peer_id {
+        if peer_id == self.session.net.relay {
             // The swarm is asked, as the connection to the relay is older
-            // than the session and its links. Every connection to the relay
-            // is a direct one.
+            // than the session and its links.
             if !self.session.net.swarm.is_connected(&peer_id) {
                 error!(?cause, "Connection of host to relay server closed");
                 self.session.net.stop(Stop::RelayLost);
@@ -172,12 +156,7 @@ impl Role for HostRole {
         }
         match closed {
             // a member's stream ends with the connection it is on
-            Closed::Unlinked => {
-                debug!(%peer_id, ?cause, "Peer disconnected");
-                // a circuit it left open is a peer starting over
-                self.dial_on_lan(peer_id);
-            }
-            Closed::RendezvousLost => debug!(%peer_id, "Client left before a direct connection"),
+            Closed::Unlinked => debug!(%peer_id, ?cause, "Peer disconnected"),
             Closed::Unchanged => {}
         }
     }
@@ -218,16 +197,6 @@ impl Role for HostRole {
                 self.on_local_network(platform::seen(e))
             }
             SwarmEvent::Behaviour(Transport(T::Ping(e))) => self.on_ping(e),
-            // Without the reservation nobody can join the room, also when
-            // the connection to the relay is still up.
-            SwarmEvent::ListenerClosed {
-                listener_id,
-                reason,
-                ..
-            } if listener_id == self.reservation => {
-                error!(?reason, "Reservation of host on relay server closed");
-                self.session.net.stop(Stop::RelayLost);
-            }
             other => debug!(event = ?other, "Received not captured event"),
         }
     }
@@ -377,15 +346,11 @@ mod tests {
                     .multiplex(yamux::Config::default()))
             })
             .unwrap()
-            .with_relay_client(noise::Config::new, yamux::Config::default)
-            .unwrap()
-            .with_behaviour(|key, relay_client| {
-                Ok(Behaviour::new(key, relay_client, false, false)?)
-            })
+            .with_behaviour(|key| Ok(Behaviour::new(key, false, false)?))
             .unwrap()
             .build();
         let host = *swarm.local_peer_id();
-        let listener = swarm.listen_on("/memory/0".parse().unwrap()).unwrap();
+        swarm.listen_on("/memory/0".parse().unwrap()).unwrap();
         let addr = loop {
             if let SwarmEvent::NewListenAddr { address, .. } = swarm.select_next_some().await {
                 break address.with(Protocol::P2p(host));
@@ -406,7 +371,6 @@ mod tests {
             membership,
             host,
             relay,
-            listener,
             core_receiver,
             message_sender,
             routes,

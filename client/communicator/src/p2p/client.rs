@@ -1,8 +1,7 @@
 use async_trait::async_trait;
 use libp2p::core::ConnectedPoint;
-use libp2p::core::transport::ListenerId;
 use libp2p::swarm::{ConnectionError, ConnectionId, DialError, Swarm, SwarmEvent};
-use libp2p::{Multiaddr, PeerId, ping};
+use libp2p::{PeerId, ping};
 use niketsu_core::communicator::{
     ConnectedMsg, HostRoundTripMsg, IncomingMessage, OutgoingMessage,
 };
@@ -22,9 +21,6 @@ use crate::messages::NiketsuMessage;
 
 pub(crate) struct ClientRole {
     session: Session,
-    /// The listener on the host's circuit, which lives as long as the
-    /// reservation on the host's relay does.
-    host_reservation: Option<ListenerId>,
 }
 
 impl ClientRole {
@@ -35,6 +31,7 @@ impl ClientRole {
         line: Line,
         membership: Membership,
         host: PeerId,
+        relay: PeerId,
         core_receiver: tokio::sync::mpsc::UnboundedReceiver<OutgoingMessage>,
         message_sender: tokio::sync::mpsc::UnboundedSender<IncomingMessage>,
         chunk_routes: ChunkRoutes,
@@ -49,15 +46,13 @@ impl ClientRole {
             line,
             membership,
             host,
-            HostLink::rendezvous(),
+            HostLink::meeting(),
+            relay,
             core_receiver,
             message_sender,
             chunk_routes,
         );
-        Self {
-            session,
-            host_reservation: None,
-        }
+        Self { session }
     }
 
     fn on_ping(&mut self, event: ping::Event) {
@@ -67,11 +62,7 @@ impl ClientRole {
         }
 
         match event.result {
-            // a circuit's round trip includes the detour over the relay
-            Ok(rtt) if self.session.links.is_direct(&host, event.connection) => {
-                self.session.forward(HostRoundTripMsg { rtt });
-            }
-            Ok(_) => {}
+            Ok(rtt) => self.session.forward(HostRoundTripMsg { rtt }),
             Err(error) => {
                 warn!(%error, "Ping to host failed, closing connection");
                 self.session.net.swarm.close_connection(event.connection);
@@ -81,11 +72,10 @@ impl ClientRole {
 
     /// Joins the room: opens the stream to the host on the direct
     /// connection that exists now. The line has served its purpose.
-    fn on_host_linked(&mut self, addr: &Multiaddr) {
-        self.session.net.host_link = HostLink::direct(addr);
+    fn on_host_linked(&mut self) {
+        self.session.net.host_link = HostLink::Direct;
         self.session.streams.join(self.session.net.host);
         self.session.line = Line::none();
-        self.reserve_host_circuit();
     }
 
     /// What the relay says of meeting the host. Without the host there is no
@@ -115,43 +105,6 @@ impl ClientRole {
         }
     }
 
-    /// Reserves a slot on the host's relay, where other clients reach us
-    /// for file-share hole punches. One reservation at a time: every
-    /// `listen_on` of the circuit spawns a listener whose renewals count
-    /// against the host relay's per-peer rate limit.
-    fn reserve_host_circuit(&mut self) {
-        let Some(host_circuit) = self.session.net.host_circuit() else {
-            return;
-        };
-        match self.session.net.swarm.listen_on(host_circuit.clone()) {
-            Ok(listener) => {
-                info!(%host_circuit, "Reserving slot on host relay");
-                self.host_reservation = Some(listener);
-            }
-            Err(err) => warn!(?err, %host_circuit, "Failed to listen on host relay circuit"),
-        }
-    }
-
-    /// A reservation belongs to the connection it was made on, and its
-    /// listener closes with it. While another direct connection keeps the
-    /// host linked, the slot is reserved again there. A reservation the
-    /// host's relay ended itself is not asked for again.
-    fn on_listener_closed(&mut self, listener: ListenerId, reason: std::io::Result<()>) {
-        if self.host_reservation != Some(listener) {
-            return debug!(?listener, ?reason, "Listener closed");
-        }
-        self.host_reservation = None;
-        let host = self.session.net.host;
-        match reason {
-            Ok(()) if self.session.links.is_linked(&host) => {
-                info!("Reservation on host relay closed with its connection");
-                self.reserve_host_circuit();
-            }
-            Ok(()) => debug!("Reservation on host relay closed with the link to the host"),
-            Err(error) => warn!(%error, "Host relay ended the reservation"),
-        }
-    }
-
     /// Without the host there is no room; another member is not needed for
     /// it, but what waits for it fails.
     fn on_missed_meeting(&mut self, missed: Missed) {
@@ -174,7 +127,7 @@ impl ClientRole {
         let host = self.session.net.host;
         // a punch dials again, until the time a guest waits is up
         let punching = self.session.punches.dials(&host);
-        if peer_id == Some(host) && !self.session.links.is_connected(&host) && !punching {
+        if peer_id == Some(host) && !self.session.links.is_linked(&host) && !punching {
             warn!(%error, %host, %connection_id, "Failed to reach the host");
             self.session.net.stop(Stop::HostUnreachable);
         } else {
@@ -196,20 +149,11 @@ impl Role for ClientRole {
         endpoint: ConnectedPoint,
         opened: Opened,
     ) {
-        let swarm = &mut self.session.net.swarm;
         match opened {
-            Opened::Rendezvous => debug!(%peer_id, "Relay circuit established"),
-            Opened::SpareCircuit => {
-                debug!(%peer_id, "Closing relay circuit, direct connection already exists");
-                swarm.close_connection(connection_id);
-            }
-            Opened::Linked { circuits } => {
-                info!(%peer_id, ?endpoint, "Direct connection established");
-                for circuit in circuits {
-                    swarm.close_connection(circuit);
-                }
+            Opened::Linked => {
+                info!(%peer_id, %connection_id, ?endpoint, "Direct connection established");
                 if peer_id == self.session.net.host {
-                    self.on_host_linked(endpoint.get_remote_address());
+                    self.on_host_linked();
                 }
             }
             Opened::AnotherDirect => debug!(%peer_id, "Another direct connection established"),
@@ -224,13 +168,11 @@ impl Role for ClientRole {
         closed: Closed,
     ) {
         if peer_id == self.session.net.host {
-            let stop = match closed {
-                Closed::Unlinked => Stop::HostLost,
-                Closed::RendezvousLost => Stop::HostUnreachable,
-                Closed::Unchanged => return,
-            };
+            if closed == Closed::Unchanged {
+                return;
+            }
             warn!(?cause, %peer_id, %connection_id, "Connection to host closed");
-            self.session.net.stop(stop);
+            self.session.net.stop(Stop::HostLost);
         }
     }
 
@@ -260,11 +202,6 @@ impl Role for ClientRole {
                 peer_id,
                 error,
             } => self.on_outgoing_connection_error(connection_id, peer_id, error),
-            SwarmEvent::ListenerClosed {
-                listener_id,
-                reason,
-                ..
-            } => self.on_listener_closed(listener_id, reason),
             other => debug!(event = ?other, "Received not captured event"),
         }
     }
@@ -315,7 +252,7 @@ mod tests {
     use libp2p::core::transport::MemoryTransport;
     use libp2p::core::upgrade::Version;
     use libp2p::swarm::NetworkBehaviour;
-    use libp2p::{Stream, Transport, identify, noise, relay, yamux};
+    use libp2p::{Multiaddr, Stream, Transport, identify, noise, yamux};
     use libp2p_stream::IncomingStreams;
     use niketsu_core::chunk::ChunkRoute;
     use niketsu_core::communicator::{Intent, RoomStateMsg};
@@ -323,13 +260,32 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
-    use crate::p2p::direct_only_swarm_tests::listen;
     use crate::p2p::member::MemberTag;
     use crate::p2p::stream::{PROTOCOL, read_frame, write_frame};
 
     const ROOM: &str = "room";
     const PASSWORD: &str = "secret";
     const PATIENCE: Duration = Duration::from_secs(5);
+
+    /// Where `swarm` listens once it listens at `addr`.
+    async fn listen(swarm: &mut Swarm<impl NetworkBehaviour>, addr: Multiaddr) -> Multiaddr {
+        let listener = swarm.listen_on(addr).expect("listen_on failed");
+        let listening = async {
+            loop {
+                if let SwarmEvent::NewListenAddr {
+                    listener_id,
+                    address,
+                } = swarm.select_next_some().await
+                    && listener_id == listener
+                {
+                    return address;
+                }
+            }
+        };
+        timeout(PATIENCE, listening)
+            .await
+            .expect("no listen address within timeout")
+    }
 
     /// In a module of its own for the `allow`: the streams have no events,
     /// and what the derive makes of that rustc reports as unreachable (see
@@ -339,20 +295,19 @@ mod tests {
         use super::*;
 
         /// What the host's side needs for the client to keep its
-        /// connection: the room's streams, and pings. It is reached over a
-        /// relay as well and tells where it listens, but punches no holes.
+        /// connection: the room's streams, and pings. It tells where it
+        /// listens, but punches no holes.
         #[derive(NetworkBehaviour)]
         pub(super) struct HostSide {
             pub(super) streams: libp2p_stream::Behaviour,
             pub(super) ping: ping::Behaviour,
-            pub(super) relay_client: relay::client::Behaviour,
             pub(super) identify: identify::Behaviour,
         }
     }
     use host_side::HostSide;
 
     fn swarm<B: NetworkBehaviour>(
-        behaviour: impl FnOnce(&libp2p::identity::Keypair, libp2p::relay::client::Behaviour) -> B,
+        behaviour: impl FnOnce(&libp2p::identity::Keypair) -> B,
     ) -> Swarm<B> {
         libp2p::SwarmBuilder::with_new_identity()
             .with_tokio()
@@ -363,9 +318,7 @@ mod tests {
                     .multiplex(yamux::Config::default()))
             })
             .unwrap()
-            .with_relay_client(noise::Config::new, yamux::Config::default)
-            .unwrap()
-            .with_behaviour(|key, relay_client| behaviour(key, relay_client))
+            .with_behaviour(|key| behaviour(key))
             .unwrap()
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(60)))
             .build()
@@ -424,10 +377,9 @@ mod tests {
 
     /// A host side and the address it listens on.
     async fn host_side() -> (Swarm<HostSide>, Multiaddr) {
-        let mut host_side = swarm(|key, relay_client| HostSide {
+        let mut host_side = swarm(|key| HostSide {
             streams: libp2p_stream::Behaviour::new(),
             ping: ping::Behaviour::default(),
-            relay_client,
             identify: identify::Behaviour::new(identify::Config::new(
                 "/test/1".into(),
                 key.public(),
@@ -457,8 +409,7 @@ mod tests {
             }
         });
 
-        let mut client =
-            swarm(|key, relay_client| Behaviour::new(key, relay_client, false, false).unwrap());
+        let mut client = swarm(|key| Behaviour::new(key, false, false).unwrap());
         let peer = *client.local_peer_id();
         client.dial(addr).unwrap();
         let (core, core_receiver) = unbounded_channel();
@@ -474,6 +425,7 @@ mod tests {
             Line::none(),
             membership,
             host,
+            PeerId::random(),
             core_receiver,
             message_sender,
             routes,

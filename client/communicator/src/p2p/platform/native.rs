@@ -59,8 +59,7 @@ pub(crate) fn swarm(
                 .multiplex(yamux::Config::default()))
         })?
         .with_dns()?
-        .with_relay_client(noise::Config::new, yamux::Config::default)?
-        .with_behaviour(|key, relay| Ok(Behaviour::new(key, relay, local_network, browser)?))?
+        .with_behaviour(|key| Ok(Behaviour::new(key, local_network, browser)?))?
         .with_swarm_config(|c| c.with_idle_connection_timeout(IDLE_CONNECTION_TIMEOUT))
         .build();
     Ok((swarm, control))

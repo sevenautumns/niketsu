@@ -32,13 +32,6 @@ pub(crate) const AUTH_TIMEOUT: Duration = CONNECT_TIMEOUT;
 /// [`REDIALS`], each dial taking up to a QUIC handshake.
 pub(crate) const DIRECT_CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// A browser meets its host over WebRTC, over a circuit of the public relay,
-/// which must not cut the circuit before the browser gives up.
-#[cfg(test)]
-const _: () = assert!(
-    DIRECT_CONNECT_TIMEOUT.as_millis() < niketsu_relay::timing::CIRCUIT_DURATION.as_millis()
-);
-
 /// When a peer dials another again whose NAT was opened for it, counted from
 /// its first dial, as long as no direct connection came about: by then the
 /// other's packets go further (see [`HOPS`]), in case a NAT on that side was
@@ -83,19 +76,9 @@ pub(crate) const ALL_THE_WAY: (u32, Duration) = (20, Duration::from_millis(200))
 /// before it says the NAT is open: libp2p does not say when it has sent.
 pub(crate) const LIBP2P_OPENS: Duration = Duration::from_millis(50);
 
-/// How long a file request may take. It is sent right away and waits for
-/// the hole punch to the provider, so this is the punch budget of a file
-/// share.
+/// How long a file request may take, once the provider is linked: a
+/// request waits for that apart, at most [`DIRECT_CONNECT_TIMEOUT`].
 pub(crate) const FILE_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// How long a circuit over the host's relay may live. Such a circuit is
-/// only the rendezvous for a file share's hole punch, so it only needs to
-/// outlast the punch budget.
-pub(crate) const HOST_CIRCUIT_DURATION: Duration = FILE_REQUEST_TIMEOUT.saturating_mul(2);
-
-/// How long a reservation on the host's relay lasts before the client
-/// renews it.
-pub(crate) const HOST_RESERVATION_DURATION: Duration = Duration::from_secs(3600);
 
 /// How long the room's stream may take to open, to present its tag, and
 /// to take one message. A stream that takes longer ends.

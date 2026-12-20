@@ -1,6 +1,6 @@
-//! The first host of a relay that has just started is given a reservation
-//! with the relay's address in it, though the relay learns that address
-//! only from a peer's identify.
+//! A peer is answered as soon as it asks for a room, whether it identified
+//! or not, and the relay carries nothing between two peers: it reserves no
+//! circuit.
 
 use std::time::Duration;
 
@@ -11,9 +11,7 @@ use libp2p::core::upgrade::Version;
 use libp2p::multiaddr::Protocol;
 use libp2p::request_response::{self, ProtocolSupport};
 use libp2p::swarm::SwarmEvent;
-use libp2p::{
-    Multiaddr, PeerId, StreamProtocol, Transport, identify, noise, relay, tcp, websocket, yamux,
-};
+use libp2p::{Multiaddr, PeerId, StreamProtocol, Transport, noise, relay, tcp, websocket, yamux};
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus};
 use niketsu_relay::config::Config;
 use niketsu_relay::relay::Relay;
@@ -24,8 +22,8 @@ use niketsu_relay::relay::Relay;
 mod derived {
     use super::*;
 
-    /// A host that does not identify, so that the relay cannot learn its
-    /// address from it.
+    /// A host that does not identify, and asks for a circuit, as niketsu
+    /// did before the relay introduced peers over their lines.
     #[derive(libp2p::swarm::NetworkBehaviour)]
     pub(super) struct Silent {
         pub(super) relay_client: relay::client::Behaviour,
@@ -34,8 +32,6 @@ mod derived {
 }
 use derived::{Silent, SilentEvent};
 
-/// How long the relay is given to answer when it must not.
-const UNANSWERED: Duration = Duration::from_millis(500);
 const PATIENCE: Duration = Duration::from_secs(10);
 
 /// A port of TCP that was free a moment ago.
@@ -54,7 +50,7 @@ fn websocket(key: &libp2p::identity::Keypair) -> Boxed<(PeerId, StreamMuxerBox)>
 }
 
 #[tokio::test]
-async fn the_first_host_is_answered_once_the_relay_has_an_address_to_hand_out() {
+async fn a_peer_is_answered_at_once_and_given_no_circuit() {
     let port = free_port();
     let config = Config {
         port: 0,
@@ -91,9 +87,7 @@ async fn the_first_host_is_answered_once_the_relay_has_an_address_to_hand_out() 
         .build();
     host.dial(addr.clone()).unwrap();
 
-    // alone, it asks for the room and is not answered: the relay knows no
-    // address of its own yet
-    let alone = async {
+    let refused = async {
         loop {
             match host.select_next_some().await {
                 SwarmEvent::ConnectionEstablished { peer_id, .. } => {
@@ -103,45 +97,6 @@ async fn the_first_host_is_answered_once_the_relay_has_an_address_to_hand_out() 
                     };
                     host.behaviour_mut().auth.send_request(&peer_id, request);
                 }
-                SwarmEvent::Behaviour(SilentEvent::Auth(request_response::Event::Message {
-                    message: request_response::Message::Response { response, .. },
-                    ..
-                })) => return response,
-                SwarmEvent::Behaviour(SilentEvent::Auth(
-                    request_response::Event::OutboundFailure { error, .. },
-                )) => panic!("{error}"),
-                _ => {}
-            }
-        }
-    };
-    if let Ok(response) = tokio::time::timeout(UNANSWERED, alone).await {
-        panic!("answered before the relay knew its address: {response:?}");
-    }
-
-    // a peer that identifies tells the relay where it is
-    let mut other = libp2p::SwarmBuilder::with_new_identity()
-        .with_tokio()
-        .with_other_transport(|key| Ok(websocket(key)))
-        .unwrap()
-        .with_behaviour(|key| {
-            identify::Behaviour::new(identify::Config::new(
-                "/niketsu-identify/1".into(),
-                key.public(),
-            ))
-        })
-        .unwrap()
-        .with_swarm_config(|c| c.with_idle_connection_timeout(PATIENCE))
-        .build();
-    other.dial(addr.clone()).unwrap();
-    tokio::spawn(async move {
-        loop {
-            other.select_next_some().await;
-        }
-    });
-
-    let reserved = async {
-        loop {
-            match host.select_next_some().await {
                 SwarmEvent::Behaviour(SilentEvent::Auth(request_response::Event::Message {
                     message: request_response::Message::Response { response, .. },
                     ..
@@ -156,15 +111,14 @@ async fn the_first_host_is_answered_once_the_relay_has_an_address_to_hand_out() 
                 )) => panic!("{error}"),
                 SwarmEvent::Behaviour(SilentEvent::RelayClient(
                     relay::client::Event::ReservationReqAccepted { .. },
-                )) => return,
-                SwarmEvent::ListenerClosed { reason, .. } => {
-                    panic!("the reservation was refused: {reason:?}")
-                }
+                )) => panic!("the relay reserved a circuit"),
+                SwarmEvent::ListenerClosed { reason, .. } => return reason,
                 _ => {}
             }
         }
     };
-    tokio::time::timeout(PATIENCE, reserved)
+    let reason = tokio::time::timeout(PATIENCE, refused)
         .await
-        .expect("the host never had its reservation");
+        .expect("the host was never answered, or never refused a circuit");
+    assert!(reason.is_err(), "{reason:?}");
 }

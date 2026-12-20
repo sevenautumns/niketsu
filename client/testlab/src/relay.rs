@@ -1,8 +1,6 @@
 //! The real relay server on a free loopback port.
 
 use std::net::{SocketAddr, UdpSocket};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use libp2p::identity::Keypair;
 use tokio::task::JoinHandle;
@@ -13,7 +11,6 @@ pub struct Relay {
     /// Where peers reach it.
     pub(crate) addr: SocketAddr,
     task: JoinHandle<()>,
-    circuits: Arc<AtomicUsize>,
 }
 
 impl Relay {
@@ -64,12 +61,10 @@ impl Relay {
             })
             .expect("relay failed to start");
         assert_eq!(relay.stun_port().is_some(), stun);
-        let circuits = relay.circuits();
         let task = tokio::spawn(async move { relay.run().await });
         Self {
             addr: SocketAddr::from(([127, 0, 0, 1], port)),
             task,
-            circuits,
         }
     }
 
@@ -79,11 +74,6 @@ impl Relay {
     pub(crate) fn at(mut self, ip: std::net::Ipv4Addr) -> Self {
         self.addr.set_ip(ip.into());
         self
-    }
-
-    /// How many circuits through the relay are open.
-    pub fn circuits(&self) -> usize {
-        self.circuits.load(Ordering::Relaxed)
     }
 }
 

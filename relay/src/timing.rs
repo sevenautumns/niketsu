@@ -2,12 +2,6 @@
 
 use std::time::Duration;
 
-/// How long a circuit between two peers may live. A circuit is only the
-/// rendezvous for a hole punch, so it has to outlast the time a client
-/// gives a punch and nothing more. The client checks that against its own
-/// deadline.
-pub const CIRCUIT_DURATION: Duration = Duration::from_secs(60);
-
 /// How long a QUIC handshake may take.
 pub(crate) const QUIC_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 

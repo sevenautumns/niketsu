@@ -11,32 +11,23 @@ use niketsu_testlab::{
 
 use crate::scenarios::everyone_shows_once;
 
-/// A circuit nobody needs closes after 10 s by itself, one a peer closes
-/// at once.
-const CLOSED_AT_ONCE: Duration = Duration::from_secs(5);
+/// Well before the 20 s a guest waits for its host.
+const TOLD_AT_ONCE: Duration = Duration::from_secs(5);
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_browser_joins_a_desktops_room_and_no_circuit_stays() {
+async fn a_browser_joins_a_desktops_room() {
     let net = Net::loopback().await;
     let alice = net.home().desktop("alice", &[]).await.hosting().await;
     let bob = net.home().browser("bob", vec![]).await;
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
-    within(CLOSED_AT_ONCE, "the circuit closes", || {
-        net.relay().circuits() == 0
-    })
-    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_desktop_joins_a_browsers_room_and_no_circuit_stays() {
+async fn a_desktop_joins_a_browsers_room() {
     let net = Net::loopback().await;
     let alice = net.home().browser("alice", vec![]).await.hosting().await;
     let bob = net.home().desktop("bob", &[]).await;
     all_see(&[&alice, &bob], &["alice", "bob"]).await;
-    within(CLOSED_AT_ONCE, "the circuit closes", || {
-        net.relay().circuits() == 0
-    })
-    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -159,14 +150,14 @@ async fn a_browser_is_told_that_an_older_host_needs_a_newer_niketsu() {
 }
 
 /// A browser that fails to meet its host over WebRTC is told so once the
-/// dial fails, not once the circuit to the host idles out.
+/// dial fails, not once the time it waits for its host is up.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_browser_is_told_at_once_that_it_cannot_reach_the_host() {
     let net = Net::loopback().await;
     let alice = net.home().misleading_host().await;
     let bob = net.home().browser("bob", vec![]).await;
     eventually("bob offers", || alice.offers() == 1).await;
-    within(CLOSED_AT_ONCE, "bob is told", || {
+    within(TOLD_AT_ONCE, "bob is told", || {
         bob.ui.state().told(UNREACHABLE)
     })
     .await;

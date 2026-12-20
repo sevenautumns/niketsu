@@ -13,8 +13,7 @@ use niketsu_relay::relay::Relay;
 
 type Auth = request_response::cbor::Behaviour<AuthRequest, AuthResponse>;
 
-/// A peer that identifies, as every niketsu does: the relay answers only
-/// once a peer told it where it is.
+/// A peer that identifies, as every niketsu does.
 #[derive(libp2p::swarm::NetworkBehaviour)]
 struct Peer {
     identify: identify::Behaviour,
