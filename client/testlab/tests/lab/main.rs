@@ -12,15 +12,17 @@ use std::time::Duration;
 
 use niketsu_core::playlist::Video;
 use niketsu_testlab::{
-    Episode, HOST_LOST, Joiner, Link, Nat, Net, RELAY_LOST, UNREACHABLE, all_see, eventually,
+    Episode, HOST_LOST, Home, Joiner, Link, Nat, Net, RELAY_LOST, UNREACHABLE, all_see, eventually,
     playback_control_reaches_the_other_peer, select, two_peers_meet_in_a_room, within,
 };
 
-/// A client gives up on a direct connection to its host after 30 s at the
-/// latest (the communicator's `DIRECT_CONNECT_TIMEOUT`). In the lab its
-/// user is told after 20 s: the circuit it waits on closes for being idle
-/// before that time is up, and the client begins again.
-const PUNCH_GIVEN_UP: Duration = Duration::from_secs(40);
+/// A guest gives up on a direct connection to its host 20 s after it asked
+/// the relay to meet it (the communicator's `DIRECT_CONNECT_TIMEOUT`), and
+/// its user is told so; with the time it takes to join, at most this.
+const PUNCH_GIVEN_UP: Duration = Duration::from_secs(30);
+
+/// What the relay tells at once, well before a guest would give up.
+const TOLD_AT_ONCE: Duration = Duration::from_secs(10);
 
 /// Before the test runner starts its threads: a user namespace is entered
 /// by a process of one thread only.
@@ -130,8 +132,8 @@ async fn a_browser_joins_over_a_slow_link_that_loses_packets() {
 /// destination sees another port, so a hole punched to where the relay saw
 /// bob leads nowhere, and his punch to alice comes from a port her router
 /// was not sent to. Bob never gets a direct connection to alice, the host:
-/// once the circuit he waits on has closed he is told so and is in no room,
-/// and alice never sees him. Takes 21 s.
+/// once he has waited 20 s for one he is told so and is in no room, and
+/// alice never sees him. Takes 21 s.
 #[tokio::test]
 async fn a_peer_behind_a_symmetric_nat_is_told_that_no_direct_connection_came_about() {
     let net = Net::lab().await;
@@ -351,7 +353,8 @@ async fn two_desktops_with_mdns_meet_in_one_home() {
 /// In one home a client that looks for others by mDNS meets a host that
 /// does not: mDNS finds nobody, and the router does not turn a punch to
 /// its own address back in, but the client dials the host where the host
-/// says it listens, which it learned through the relay. Takes about 2 s.
+/// listens in the home, which the relay passed on to it, as both are seen
+/// at one address. Takes about 2 s.
 #[tokio::test]
 async fn a_client_with_mdns_meets_a_host_without_it_where_the_host_listens() {
     let net = Net::lab().await;
@@ -365,9 +368,10 @@ async fn a_client_with_mdns_meets_a_host_without_it_where_the_host_listens() {
 
 /// Two desktops in one home without mDNS, as on an iPhone that may not
 /// look for others nearby: the client then does not dial where the host
-/// listens either, and a punch to the router's address does not turn back
-/// in. Bob never gets a direct connection to alice and is told so once the
-/// circuit he waits on has closed. Takes 21 s.
+/// listens in the home, though the relay passed it on, and a punch to the
+/// router's address does not turn back in. Bob never gets a direct
+/// connection to alice and is told so once he has waited 20 s for one.
+/// Takes 21 s.
 #[tokio::test]
 async fn two_desktops_without_mdns_in_one_home_are_told_that_no_direct_connection_came_about() {
     let net = Net::lab().await;
@@ -428,6 +432,164 @@ async fn a_video_streams_byte_for_byte_over_a_slow_line_and_the_room_keeps_in_st
     assert!(received == ep1.content, "the stream differs from the file");
     assert!(!bob.ui.state().told(HOST_LOST), "bob lost the room");
     assert_eq!(alice.ui.state().user_names(), ["alice", "bob"]);
+}
+
+/// The lab has routers between two homes, as the internet has, where a
+/// home says so: a packet with a TTL of 4, as the first that open a NAT
+/// for a guest, dies on the way to the other home's router, and one that
+/// goes all the way arrives. Without them the first arrive.
+#[tokio::test]
+async fn a_packet_with_a_short_ttl_dies_on_the_way_to_a_home_some_routers_away() {
+    let net = Net::lab().await;
+    let (alices, bobs) = (net.home().hops(2), net.home().hops(2));
+    for (from, to) in [(&alices, &bobs), (&bobs, &alices)] {
+        assert!(from.reaches_the_relay().await, "a home reaches the relay");
+        assert!(
+            !to.is_reached_by_a_packet_from(from, 4).await,
+            "a packet with a TTL of 4 crossed five routers"
+        );
+        assert!(
+            to.is_reached_by_a_packet_from(from, 64).await,
+            "a packet that goes all the way did not arrive"
+        );
+    }
+    let (near, nearby) = (net.home(), net.home());
+    assert!(
+        nearby.is_reached_by_a_packet_from(&near, 4).await,
+        "a packet with a TTL of 4 died between two routers at the internet"
+    );
+}
+
+/// The lab has a router that remembers a packet that came to it unasked,
+/// as some routers do: what its device sends afterwards to where that came
+/// from leaves from another port. A home's router as most are does not.
+#[tokio::test]
+async fn a_router_that_remembers_an_early_packet_gives_its_device_another_port() {
+    let net = Net::lab().await;
+    let remembering = net.home().behind(Nat::Remembering);
+    assert!(
+        remembering.reaches_the_relay().await,
+        "a home reaches the relay"
+    );
+    assert!(
+        remembering.is_seen_at_one_port().await,
+        "a router that remembers gives one port for every destination"
+    );
+    assert!(
+        remembering.remembers_an_early_packet().await,
+        "the router forgot the early packet"
+    );
+    assert!(
+        !net.home().remembers_an_early_packet().await,
+        "a home's router remembered an early packet"
+    );
+}
+
+/// What a guest behind a router that remembers relies on: its home and its
+/// host's stand some routers away from each other, and its router
+/// remembers an early packet.
+async fn far_apart_and_remembering(hosts: &Home, guests: &Home, remembering: &Home) {
+    for home in [hosts, guests] {
+        assert!(home.reaches_the_relay().await, "a home reaches the relay");
+    }
+    assert!(
+        !remembering.is_reached_by_a_packet_from(hosts, 4).await,
+        "a packet with a TTL of 4 reached the router that remembers"
+    );
+    assert!(
+        remembering.remembers_an_early_packet().await,
+        "the router forgot the early packet"
+    );
+}
+
+/// Bob, the guest, stands behind a router that remembers what comes to it
+/// unasked (G18), some routers from alice: had what opens alice's NAT for
+/// him reached his router before he dialed her, he would dial her from a
+/// port her NAT was not opened for. The first of it dies on the way, and
+/// they meet. Takes about 2 s.
+#[tokio::test]
+async fn a_desktop_joins_from_behind_a_router_that_remembers_early_packets() {
+    let net = Net::lab().await;
+    let alices = net.home().hops(2);
+    let bobs = net.home().behind(Nat::Remembering).hops(2);
+    far_apart_and_remembering(&alices, &bobs, &bobs).await;
+    two_peers_meet_in_a_room(&alices, &bobs, Joiner::Desktop).await;
+}
+
+/// The same over a line that loses one packet in twenty and varies its
+/// delay, so that a dial may be lost and come again after what opens
+/// alice's NAT went further. Takes about 3 s, some seconds more where a
+/// dial is lost.
+#[tokio::test]
+async fn a_desktop_joins_from_behind_a_router_that_remembers_over_a_line_that_loses_and_jitters() {
+    let net = Net::lab().await;
+    let wifi = Link {
+        delay: Duration::from_millis(20),
+        jitter: Duration::from_millis(15),
+        loss: 5.0,
+        rate: None,
+    };
+    let alices = net.home().hops(2);
+    let bobs = net.home().behind(Nat::Remembering).hops(2).over(wifi);
+    far_apart_and_remembering(&alices, &bobs, &bobs).await;
+    two_peers_meet_in_a_room(&alices, &bobs, Joiner::Desktop).await;
+}
+
+/// The same where the router that remembers is the building's, which bob's
+/// flat's router stands behind: two NATs in a row on his side. What opens
+/// alice's NAT dies before it reaches the outer one. Takes about 2 s.
+#[tokio::test]
+async fn a_desktop_joins_from_behind_two_nats_in_a_row_the_outer_of_which_remembers() {
+    let net = Net::lab().await;
+    let alices = net.home().hops(2);
+    let building = net.home().behind(Nat::Remembering).hops(2);
+    let bobs = net.home().within(&building);
+    far_apart_and_remembering(&alices, &bobs, &building).await;
+    assert!(
+        bobs.is_seen_at_the_router_of(&building).await,
+        "a home within another is seen at the outer router's address"
+    );
+    two_peers_meet_in_a_room(&alices, &bobs, Joiner::Desktop).await;
+}
+
+/// Two homes on IPv6 alone, each behind a router that lets in only what
+/// answers what went out: they reach the relay on IPv6, neither reaches
+/// the other unasked, and they meet. Takes about 2 s.
+#[tokio::test]
+async fn a_desktop_joins_a_desktops_room_across_two_ipv6_routers() {
+    let net = Net::lab_with_ipv6().await;
+    let (alices, bobs) = (net.home().on_ipv6(), net.home().on_ipv6());
+    for (from, to) in [(&alices, &bobs), (&bobs, &alices)] {
+        assert!(!from.has_ipv4().await, "a home on IPv6 alone has IPv4");
+        assert!(from.reaches_the_relay().await, "a home reaches the relay");
+        assert!(
+            !from.reaches(to).await,
+            "a home on IPv6 is reached at its own address unasked"
+        );
+    }
+    two_peers_meet_in_a_room(&alices, &bobs, Joiner::Desktop).await;
+}
+
+/// Bob is on IPv6 alone, alice, the host, on IPv4 alone: the relay sees
+/// them in no family in common, and bob is told at once that he cannot
+/// reach her, and is in no room.
+#[tokio::test]
+async fn a_guest_on_ipv6_alone_is_told_at_once_that_it_cannot_reach_a_host_on_ipv4() {
+    let net = Net::lab_with_ipv6().await;
+    let (alices, bobs) = (net.home(), net.home().on_ipv6());
+    assert!(alices.reaches_the_relay().await, "a home reaches the relay");
+    assert!(bobs.reaches_the_relay().await, "a home reaches the relay");
+    assert!(!bobs.has_ipv4().await, "a home on IPv6 alone has IPv4");
+    let alice = alices.desktop("alice", &[]).await.hosting().await;
+    let bob = bobs.desktop("bob", &[]).await;
+    within(
+        TOLD_AT_ONCE,
+        "bob is told that he cannot reach alice",
+        || bob.ui.state().told(UNREACHABLE),
+    )
+    .await;
+    assert_eq!(bob.ui.state().hosts(), None, "bob is shown a room");
+    assert_eq!(alice.ui.state().user_names(), ["alice"]);
 }
 
 /// What discovery in a local network needs of the lab: two devices of one

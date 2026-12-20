@@ -6,14 +6,14 @@
 
 use std::fmt;
 use std::future::Future;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use patchbay::{Device, LinkCondition, LinkDirection, Router};
+use patchbay::{Device, Firewall, IpSupport, LinkCondition, LinkDirection, Router};
 use tokio::net::UdpSocket;
 use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
 use tokio::time::timeout;
@@ -34,6 +34,12 @@ pub enum Nat {
     /// A router of a company or of a phone's carrier: each destination sees
     /// another port, so no hole is punched through two of them.
     Symmetric,
+    /// A home's router as [`Nat::Home`], which also remembers a packet that
+    /// came to it unasked, as some do: what its device sends afterwards to
+    /// where that packet came from leaves from another port, which the NAT
+    /// on the other side was not opened for. So what opens the NAT of the
+    /// other side must die before it gets here, see [`Home::hops`].
+    Remembering,
 }
 
 impl Nat {
@@ -42,7 +48,7 @@ impl Nat {
     fn of_patchbay(self) -> Option<patchbay::Nat> {
         match self {
             Nat::Open => None,
-            Nat::Home => Some(patchbay::Nat::Moderate),
+            Nat::Home | Nat::Remembering => Some(patchbay::Nat::Moderate),
             Nat::Symmetric => Some(patchbay::Nat::Strict),
         }
     }
@@ -200,6 +206,8 @@ fn on_path(tool: &str) -> bool {
 pub(super) struct Lab {
     lab: patchbay::Lab,
     relay: Device,
+    /// Where the relay is on IPv6, in [`Net::lab_with_ipv6`].
+    relay_v6: Option<Ipv6Addr>,
     homes: AtomicUsize,
 }
 
@@ -211,6 +219,8 @@ impl Lab {
             nat: Nat::Home,
             link: Link::default(),
             outer: None,
+            hops: 0,
+            ipv6: false,
             built: Arc::default(),
         }
     }
@@ -233,6 +243,17 @@ impl Net {
     /// Like [`Net::lab`], with the relay over `link` to every home: a
     /// relay far away, as one on another continent.
     pub async fn lab_with_the_relay_over(link: Link) -> Self {
+        Self::made(link, false).await
+    }
+
+    /// Like [`Net::lab`], whose internet carries IPv6 as well: the relay
+    /// has an address of either family, and a home may be on IPv6 alone,
+    /// see [`Home::on_ipv6`].
+    pub async fn lab_with_ipv6() -> Self {
+        Self::made(Link::default(), true).await
+    }
+
+    async fn made(link: Link, ipv6: bool) -> Self {
         if let Some(why) = cannot() {
             panic!("{why}");
         }
@@ -241,7 +262,11 @@ impl Net {
             .await
             .unwrap_or_else(|error| panic!("the lab could not be made: {error:#}"));
         keep_the_bridges("the internet", |ip| lab.ix().spawn_command_sync(ip));
-        let internet = lab.add_router("internet").build().await.unwrap();
+        let mut internet = lab.add_router("internet");
+        if ipv6 {
+            internet = internet.ip_support(IpSupport::DualStack);
+        }
+        let internet = internet.build().await.unwrap();
         keep_the_bridges("the internet's router", |ip| {
             internet.spawn_command_sync(ip)
         });
@@ -254,18 +279,27 @@ impl Net {
                 .unwrap_or_else(|error| panic!("the relay's link: {error:#}"));
         }
         let ip = device.ip().unwrap();
+        let relay_v6 = match ipv6 {
+            true => Some(device.ip6().expect("the relay has no IPv6 address")),
+            false => None,
+        };
         let start = move |_| async move {
             named("relay");
             Relay::start().at(ip)
         };
         let relay = device.spawn(start).unwrap().await.unwrap();
+        let v6 = match relay_v6 {
+            Some(v6) => format!(" and {v6}"),
+            None => String::new(),
+        };
         eprintln!(
-            "lab: the relay in the open at {}, its link {link}",
+            "lab: the relay in the open at {}{v6}, its link {link}",
             relay.addr
         );
         let lab = Lab {
             lab,
             relay: device,
+            relay_v6,
             homes: AtomicUsize::new(0),
         };
         Self {
@@ -289,15 +323,7 @@ static BRIDGES: AtomicU16 = AtomicU16::new(0);
 /// that was no longer there, one time in three, and was cut off from the
 /// relay for longer than a scenario waits.
 fn keep_the_bridges<E: fmt::Display>(of: &str, run: impl Fn(Command) -> Result<Child, E>) {
-    let ip = |args: &[&str]| {
-        let mut ip = Command::new("ip");
-        ip.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let child = run(ip).unwrap_or_else(|error| panic!("{of}: ip did not start: {error:#}"));
-        let output = child.wait_with_output().unwrap();
-        let said = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{of}: ip {args:?}: {said}");
-        String::from_utf8_lossy(&output.stdout).into_owned()
-    };
+    let ip = |args: &[&str]| command(of, "ip", args, &run);
     let bridges = ip(&["-br", "link", "show", "type", "bridge"]);
     let bridges: Vec<_> = bridges
         .lines()
@@ -310,6 +336,27 @@ fn keep_the_bridges<E: fmt::Display>(of: &str, run: impl Fn(Command) -> Result<C
         let address = format!("02:00:00:00:{high:02x}:{low:02x}");
         ip(&["link", "set", "dev", bridge, "address", &address]);
     }
+}
+
+/// Runs `program` with `args` where `run` starts it, in the namespace of
+/// `of`, and gives what it wrote; panics with what it said where it fails.
+fn command<E: fmt::Display>(
+    of: &str,
+    program: &str,
+    args: &[&str],
+    run: impl Fn(Command) -> Result<Child, E>,
+) -> String {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let child =
+        run(command).unwrap_or_else(|error| panic!("{of}: {program} did not start: {error:#}"));
+    let output = child.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{of}: {program} {args:?}: {said}");
+    String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
 /// From here on what this thread logs is `name`'s.
@@ -327,6 +374,10 @@ pub(super) struct Place {
     /// The home whose router this one's stands behind; the internet's
     /// router if none.
     outer: Option<Box<Place>>,
+    /// How many routers stand between the home's router and the internet.
+    hops: usize,
+    /// Whether the home is on IPv6 alone.
+    ipv6: bool,
     built: Arc<Mutex<Option<Built>>>,
 }
 
@@ -351,7 +402,13 @@ impl Place {
         let lab = &self.lab;
         let name = format!("home{}", lab.homes.fetch_add(1, Ordering::Relaxed) + 1);
         let mut router = lab.lab.add_router(&name);
-        if let Some(nat) = self.nat.of_patchbay() {
+        if self.ipv6 {
+            assert_eq!(self.nat, Nat::Home, "a home on IPv6 has no NAT");
+            // what a router for IPv6 does in place of a NAT
+            router = router
+                .ip_support(IpSupport::V6Only)
+                .firewall(Firewall::BlockInbound);
+        } else if let Some(nat) = self.nat.of_patchbay() {
             router = router.nat(nat);
         }
         let mut within = String::new();
@@ -360,19 +417,70 @@ impl Place {
             let outer = Box::pin(outer.built()).await;
             router = router.upstream(outer.router.id());
             within = format!(" within {}", outer.name);
+        } else if self.hops > 0 {
+            let hop = self.hops_before(&name).await;
+            router = router.upstream(hop.id());
+            within = format!(", {} routers from the internet", self.hops);
         }
         let router = router.build().await;
         let router = router.unwrap_or_else(|error| panic!("{name}'s router: {error:#}"));
         keep_the_bridges(&name, |ip| router.spawn_command_sync(ip));
-        let outside = router.uplink_ip().unwrap();
+        let outside = match self.ipv6 {
+            true => IpAddr::from(router.uplink_ip_v6().unwrap()),
+            false => IpAddr::from(router.uplink_ip().unwrap()),
+        };
+        if self.nat == Nat::Remembering {
+            remember_early_packets(&name, &router, outside);
+        }
         let (nat, link) = (self.nat, self.link);
-        eprintln!("lab: {name} behind Nat::{nat:?} at {outside}{within}, its link {link}");
+        let nat = match self.ipv6 {
+            true => "no NAT, on IPv6 alone,".to_string(),
+            false => format!("Nat::{nat:?}"),
+        };
+        eprintln!("lab: {name} behind {nat} at {outside}{within}, its link {link}");
         Built {
             name,
             router,
             devices: Vec::new(),
             peers: 0,
         }
+    }
+
+    /// `self.hops` routers in a row, without NAT, between the internet and
+    /// the router of the home `name`, and the last of them, behind which
+    /// that router stands. Each takes one from the TTL of what passes it.
+    async fn hops_before(&self, name: &str) -> Router {
+        assert!(!self.ipv6, "the routers in a row are for IPv4");
+        let lab = &self.lab.lab;
+        let mut row: Vec<Router> = Vec::new();
+        for n in 1..=self.hops {
+            let hop_name = format!("{name}-hop{n}");
+            let mut hop = lab.add_router(&hop_name);
+            if let Some(before) = row.last() {
+                hop = hop.upstream(before.id());
+            }
+            let hop = hop.build().await;
+            let hop = hop.unwrap_or_else(|error| panic!("{hop_name}: {error:#}"));
+            keep_the_bridges(&hop_name, |ip| hop.spawn_command_sync(ip));
+            // patchbay routes to what stands behind a router only from the
+            // router before it, and from the internet only to what stands
+            // behind the first of the row: the rest of the way back
+            if let Some(first) = row.first() {
+                let behind = hop.downstream_cidr().unwrap().to_string();
+                let via = first.uplink_ip().unwrap().to_string();
+                let route = ["route", "add", &behind, "via", &via];
+                command(&hop_name, "ip", &route, |ip| {
+                    lab.ix().spawn_command_sync(ip)
+                });
+                for (router, next) in row.iter().zip(row.iter().skip(1)) {
+                    let via = next.uplink_ip().unwrap().to_string();
+                    let route = ["route", "add", &behind, "via", &via];
+                    command(&hop_name, "ip", &route, |ip| router.spawn_command_sync(ip));
+                }
+            }
+            row.push(hop);
+        }
+        row.pop().expect("a row of no routers")
     }
 
     /// The `n`th device of the home, made with those before it.
@@ -451,6 +559,29 @@ impl Home {
         self
     }
 
+    /// The same home, whose router stands `n` routers from the internet,
+    /// as most homes do: each takes one from the TTL of what passes it, so
+    /// a packet sent with a short one dies on the way to another home.
+    /// Without them a home's router stands right at the internet.
+    pub fn hops(mut self, n: usize) -> Self {
+        let place = self.in_lab_mut("routers in a row");
+        place.hops = n;
+        self
+    }
+
+    /// The same home on IPv6 alone, as some carriers' are: its devices have
+    /// no IPv4 address and reach the relay at its IPv6 one. IPv6 has no
+    /// NAT: the router lets in only what answers what went out, as one for
+    /// IPv6 does. Only in [`Net::lab_with_ipv6`].
+    pub fn on_ipv6(mut self) -> Self {
+        let place = self.in_lab_mut("IPv6");
+        let relay = place.lab.relay_v6;
+        let relay = relay.unwrap_or_else(|| panic!("IPv6 is the lab's of Net::lab_with_ipv6()"));
+        place.ipv6 = true;
+        self.relay.set_ip(relay.into());
+        self
+    }
+
     /// The same home, whose router stands in `outer`, behind its router:
     /// two NATs in a row, as a flat's router behind the building's or a
     /// phone carrier's.
@@ -508,11 +639,61 @@ impl Home {
         }
     }
 
-    /// Whether what a device of this home sends reaches the relay.
+    /// Whether what a device of this home sends reaches the relay, on
+    /// IPv6 where the home is on IPv6.
     pub async fn reaches_the_relay(&self) -> bool {
-        let lab = &self.in_lab("the relay's address").lab;
-        let from = self.in_lab("a datagram").device(0).await;
-        reaches(&from, &lab.relay, lab.relay.ip().unwrap()).await
+        let place = self.in_lab("the relay's address");
+        let from = place.device(0).await;
+        let relay = &place.lab.relay;
+        let at = match place.ipv6 {
+            true => IpAddr::from(relay.ip6().unwrap()),
+            false => IpAddr::from(relay.ip().unwrap()),
+        };
+        reaches(&from, relay, at).await
+    }
+
+    /// Whether a device of this home has an address of IPv4.
+    pub async fn has_ipv4(&self) -> bool {
+        let place = self.in_lab("an address");
+        place.device(0).await.ip().is_some()
+    }
+
+    /// Whether a packet that a device of `from` sends with a TTL of `ttl`
+    /// arrives at the router of this home, at its address on the internet:
+    /// one that dies on the way does not.
+    pub async fn is_reached_by_a_packet_from(&self, from: &Home, ttl: u32) -> bool {
+        let router = self.in_lab("a TTL").built().await.router.clone();
+        let outside = router.uplink_ip().unwrap();
+        let bind = move |_| async move { UdpSocket::bind((outside, 0)).await.unwrap() };
+        let listening = router.spawn(bind).unwrap().await.unwrap();
+        let at = listening.local_addr().unwrap();
+        let (socket, _) = socket_on(&from.in_lab("a TTL").device(0).await).await;
+        socket.set_ttl(ttl).unwrap();
+        knock(&socket, &[at]).await;
+        heard(&listening).await.is_some()
+    }
+
+    /// Whether the router of this home remembers a packet that came to it
+    /// unasked, at the port it opened for its device: what the device sends
+    /// afterwards to where that packet came from leaves from another port.
+    pub async fn remembers_an_early_packet(&self) -> bool {
+        let place = self.in_lab("an early packet");
+        let relay = &place.lab.relay;
+        let (first, at_first) = socket_on(relay).await;
+        let (early, at_early) = socket_on(relay).await;
+        let (from, _) = socket_on(&place.device(0).await).await;
+        knock(&from, &[at_first]).await;
+        let opened = heard(&first).await;
+        let opened = opened.unwrap_or_else(|| panic!("the relay did not hear the home"));
+        knock(&early, &[opened]).await;
+        // on the same way after the early packets, so it comes after them
+        knock(&first, &[opened]).await;
+        let answered = heard(&from).await;
+        answered.unwrap_or_else(|| panic!("the home did not hear the relay's answer"));
+        knock(&from, &[at_early]).await;
+        let later = heard(&early).await;
+        let later = later.unwrap_or_else(|| panic!("the relay did not hear the home"));
+        later.port() != opened.port()
     }
 
     /// Whether what one socket of a device of this home sends to two
@@ -561,11 +742,17 @@ impl Home {
     }
 
     /// Whether what a device of this home sends to a device of `other`, at
-    /// that device's own address, reaches it.
+    /// that device's own address, reaches it; on IPv6 where `other` is on
+    /// IPv6.
     pub async fn reaches(&self, other: &Home) -> bool {
         let from = self.in_lab("a datagram").device(0).await;
-        let to = other.in_lab("a datagram").device(0).await;
-        reaches(&from, &to, to.ip().unwrap()).await
+        let place = other.in_lab("a datagram");
+        let to = place.device(0).await;
+        let at = match place.ipv6 {
+            true => IpAddr::from(to.ip6().unwrap()),
+            false => IpAddr::from(to.ip().unwrap()),
+        };
+        reaches(&from, &to, at).await
     }
 
     /// Whether what a device of this home sends to the address that the
@@ -575,7 +762,7 @@ impl Home {
         let place = other.in_lab("a datagram");
         let to = place.device(0).await;
         let outside = place.built().await.router.uplink_ip().unwrap();
-        reaches(&from, &to, outside).await
+        reaches(&from, &to, outside.into()).await
     }
 
     /// Whether what one device of this home sends to the group of mDNS
@@ -644,21 +831,61 @@ async fn set_link(device: &Device, link: Link) {
 }
 
 /// Whether a datagram that `from` sends to `at` arrives at a socket of
-/// `to`, on the port that socket has.
-async fn reaches(from: &Device, to: &Device, at: Ipv4Addr) -> bool {
-    let (listening, own) = socket_on(to).await;
-    let (socket, _) = socket_on(from).await;
-    knock(&socket, &[SocketAddr::from((at, own.port()))]).await;
+/// `to`, on the port that socket has, in the family of `at`.
+async fn reaches(from: &Device, to: &Device, at: IpAddr) -> bool {
+    let (listening, own) = socket_of(to, at.is_ipv6()).await;
+    let (socket, _) = socket_of(from, at.is_ipv6()).await;
+    knock(&socket, &[SocketAddr::new(at, own.port())]).await;
     heard(&listening).await.is_some()
 }
 
 /// A socket in `device`'s network, and where it is at its device's own
-/// address. It is used from any thread: it stays in that network.
+/// address: of IPv4, or of IPv6 where the device has none of IPv4. It is
+/// used from any thread: it stays in that network.
 async fn socket_on(device: &Device) -> (UdpSocket, SocketAddr) {
-    let bind = |_| async { UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap() };
+    socket_of(device, device.ip().is_none()).await
+}
+
+/// A socket of IPv6 or of IPv4 in `device`'s network, and where it is at
+/// its device's own address of that family.
+async fn socket_of(device: &Device, ipv6: bool) -> (UdpSocket, SocketAddr) {
+    let any = match ipv6 {
+        true => IpAddr::from(Ipv6Addr::UNSPECIFIED),
+        false => IpAddr::from(Ipv4Addr::UNSPECIFIED),
+    };
+    let bind = move |_| async move { UdpSocket::bind((any, 0)).await.unwrap() };
     let socket = device.spawn(bind).unwrap().await.unwrap();
     let port = socket.local_addr().unwrap().port();
-    (socket, SocketAddr::from((device.ip().unwrap(), port)))
+    let own = match ipv6 {
+        true => IpAddr::from(device.ip6().unwrap()),
+        false => IpAddr::from(device.ip().unwrap()),
+    };
+    (socket, SocketAddr::new(own, port))
+}
+
+/// Makes `router`, a home's router at `outside`, remember a packet that
+/// comes to it unasked, as [`Nat::Remembering`] says: it is no longer
+/// handed on to the device the port was opened for, where the router
+/// drops it as unasked and forgets it, but taken by the router itself,
+/// which keeps it in its table of connections. What the device sends later
+/// to where it came from then finds its port taken, and gets another.
+fn remember_early_packets(name: &str, router: &Router, outside: IpAddr) {
+    let outside = outside.to_string();
+    let rule = [
+        "insert",
+        "rule",
+        "ip",
+        "nat",
+        "prerouting",
+        "ip",
+        "daddr",
+        &outside,
+        "meta",
+        "l4proto",
+        "udp",
+        "return",
+    ];
+    command(name, "nft", &rule, |nft| router.spawn_command_sync(nft));
 }
 
 /// Sends a few datagrams from `socket` to each of `to`.
