@@ -23,13 +23,34 @@ mod updater;
 
 const MAX_UPDATE_FREQUENCY: Duration = Duration::from_millis(100);
 
+/// What the name of a file mpv plays ends in: `--video-exts`, then
+/// `--audio-exts` of mpv 0.42 (`mpv --list-options`), and from `mts` on
+/// what it plays and leaves out of them. mpv itself looks into a file, not
+/// at its name.
+const PLAYABLE: &[&str] = &[
+    "3g2", "3gp", "avi", "flv", "ivf", "m2ts", "m4v", "mj2", "mkv", "mov", "mp4", "mpeg", "mpg",
+    "mxf", "ogv", "rmvb", "ts", "webm", "wmv", "y4m", "aac", "ac3", "aiff", "ape", "au", "dff",
+    "dsf", "dts", "eac3", "flac", "m4a", "mka", "mp1", "mp2", "mp3", "mpc", "oga", "ogg", "ogm",
+    "opus", "tak", "thd", "tta", "wav", "wma", "wv", "mts", "vob", "divx", "asf", "f4v", "m2v",
+];
+
+/// Whether a file called `name` is one mpv plays, as video or audio.
+pub(crate) fn is_playable(name: &Path) -> bool {
+    name.extension().is_some_and(|extension| {
+        let is_it = |playable: &&str| extension.eq_ignore_ascii_case(playable);
+        PLAYABLE.iter().any(is_it)
+    })
+}
+
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait FileDatabaseTrait: std::fmt::Debug + Send {
-    fn add_path(&mut self, path: PathBuf);
-    fn del_path(&mut self, path: &Path);
-    fn clear_paths(&mut self);
     fn get_paths(&self) -> Vec<PathBuf>;
+    /// The library folders are `paths` from now on. What was found in a
+    /// folder that is none of them any more leaves the library at once,
+    /// and only the folders that are new are scanned.
+    fn change_paths(&mut self, paths: Vec<PathBuf>);
+    /// Scans every library folder anew.
     fn start_update(&mut self);
     fn stop_update(&mut self);
     fn find_file(&self, filename: &str) -> Option<FileEntry>;
@@ -44,13 +65,19 @@ pub enum FileDatabaseEvent {
     UpdateProgress,
 }
 
+/// The library is as it will stay until the next change of it.
 #[derive(Debug, Clone, Copy)]
-pub struct UpdateComplete;
+pub struct UpdateComplete {
+    /// Whether a scan of the folders came to its end. Not when a scan was
+    /// stopped, or when the library only lost the folders that were
+    /// removed: nothing was scanned, and the chat says nothing of it.
+    pub scanned: bool,
+}
 
 impl From<UpdateComplete> for PlayerMessage {
     fn from(_: UpdateComplete) -> Self {
         PlayerMessage::new(
-            "Filedatabase update complete",
+            "Library scan finished",
             MessageSource::Internal,
             MessageLevel::Normal,
         )
@@ -63,7 +90,9 @@ impl EventHandler for UpdateComplete {
         let database = model.database.all_files();
         model.ui.file_database_status(1.0);
         model.ui.file_database(database.clone());
-        model.ui.player_message(PlayerMessage::from(self));
+        if self.scanned {
+            model.ui.player_message(PlayerMessage::from(self));
+        }
         model.files_changed();
     }
 }
@@ -182,6 +211,9 @@ pub struct FileDatabase {
     paths: BTreeSet<PathBuf>,
     last_progress_event: Option<Instant>,
     stopped: bool,
+    /// Whether what the running scan finds is added to the library, where
+    /// a scan of every folder takes its place.
+    adds: bool,
 }
 
 impl FileDatabase {
@@ -192,6 +224,22 @@ impl FileDatabase {
         };
         db.start_update();
         db
+    }
+
+    /// Starts a scan of `folders`. What it finds is added to the library
+    /// if it `adds`, and is the library otherwise.
+    fn scan(&mut self, folders: impl Iterator<Item = PathBuf> + Send + 'static, adds: bool) {
+        let progress = self.progress.clone();
+        let update = FileDatabaseUpdater::update_all(folders, progress);
+        self.last_progress_event = None;
+        self.update = Some(tokio::task::spawn(update));
+        self.stopped = false;
+        self.adds = adds;
+    }
+
+    /// Whether `file` lies in a library folder.
+    fn holds(&self, file: &Path) -> bool {
+        self.paths.iter().any(|folder| file.starts_with(folder))
     }
 }
 
@@ -222,20 +270,30 @@ impl UpdateProgressTracker {
 
 #[async_trait]
 impl FileDatabaseTrait for FileDatabase {
-    fn add_path(&mut self, path: PathBuf) {
-        self.paths.insert(path);
-    }
-
-    fn del_path(&mut self, path: &Path) {
-        self.paths.remove(path);
-    }
-
-    fn clear_paths(&mut self) {
-        self.paths.clear();
-    }
-
     fn get_paths(&self) -> Vec<PathBuf> {
         self.paths.iter().cloned().collect()
+    }
+
+    fn change_paths(&mut self, paths: Vec<PathBuf>) {
+        let paths: BTreeSet<PathBuf> = paths.into_iter().collect();
+        let new: Vec<PathBuf> = paths.difference(&self.paths).cloned().collect();
+        let fewer = self.paths.difference(&paths).next().is_some();
+        self.paths = paths;
+        if fewer {
+            let stays = |file: &&FileEntry| self.holds(file.path());
+            self.store = self.store.iter().filter(stays).cloned().collect();
+        }
+        if self.update.is_some() {
+            // a scan is running, of the folders as they were: it starts
+            // over with the folders as they are
+            self.stop_update();
+            self.start_update();
+        } else if !new.is_empty() {
+            self.scan(new.into_iter(), true);
+        } else if fewer {
+            // nothing to scan: the library is told as changed at once
+            self.stopped = true;
+        }
     }
 
     fn start_update(&mut self) {
@@ -243,12 +301,7 @@ impl FileDatabaseTrait for FileDatabase {
             warn!("update already in progress");
             return;
         }
-        let paths = self.paths.clone().into_iter();
-        let progress = self.progress.clone();
-        let update = FileDatabaseUpdater::update_all(paths, progress);
-        self.last_progress_event = None;
-        self.update = Some(tokio::task::spawn(update));
-        self.stopped = false;
+        self.scan(self.paths.clone().into_iter(), false);
     }
 
     fn stop_update(&mut self) {
@@ -271,7 +324,7 @@ impl FileDatabaseTrait for FileDatabase {
         // TODO REFACTOR
         if self.stopped {
             self.stopped = false;
-            return Some(UpdateComplete.into());
+            return Some(UpdateComplete { scanned: false }.into());
         }
 
         use crate::file_database::UpdateProgress as Prog;
@@ -299,11 +352,15 @@ impl FileDatabaseTrait for FileDatabase {
         tokio::select! {
             update = updater => {
                 match update {
-                    Ok(data) => self.store = FileStore::from_iter(data),
+                    Ok(found) if self.adds => {
+                        let held = self.store.iter().cloned();
+                        self.store = held.chain(found).collect();
+                    }
+                    Ok(found) => self.store = FileStore::from_iter(found),
                     Err(error) => warn!(%error, "update error"),
                 };
                 self.update.take();
-                Some(UpdateComplete.into())
+                Some(UpdateComplete { scanned: true }.into())
             }
             _ = tokio::time::sleep(remaining_time) => {
                 self.last_progress_event = Some(Instant::now());
@@ -404,67 +461,6 @@ mod tests {
 
     //TODO more test cases
     #[test]
-    fn test_add_path() {
-        let mut file_db = FileDatabase {
-            update: Default::default(),
-            progress: Arc::new(UpdateProgressTracker {
-                dirs_queued: AtomicUsize::new(0),
-                dirs_finished: AtomicUsize::new(0),
-            }),
-            store: Default::default(),
-            paths: Default::default(),
-            last_progress_event: Default::default(),
-            stopped: false,
-        };
-        let test_path = PathBuf::from("test/path/");
-        file_db.add_path(test_path.clone());
-        let expected = BTreeSet::from([test_path.clone()]);
-        assert_eq!(expected, file_db.paths);
-
-        let another_test_path = PathBuf::from("another/test/path/");
-        file_db.add_path(another_test_path.clone());
-        let expected = BTreeSet::from([test_path.clone(), another_test_path.clone()]);
-        assert_eq!(expected, file_db.paths);
-    }
-
-    #[test]
-    fn test_del_path() {
-        let test_path = PathBuf::from("test/path/");
-        let mut file_db = FileDatabase {
-            update: Default::default(),
-            progress: Arc::new(UpdateProgressTracker {
-                dirs_queued: AtomicUsize::new(0),
-                dirs_finished: AtomicUsize::new(0),
-            }),
-            store: Default::default(),
-            paths: BTreeSet::from([test_path.clone()]),
-            last_progress_event: Default::default(),
-            stopped: false,
-        };
-        file_db.del_path(Path::new("test/path"));
-        let expected: BTreeSet<PathBuf> = Default::default();
-        assert_eq!(expected, file_db.paths);
-    }
-
-    #[test]
-    fn test_clear_path() {
-        let mut file_db = FileDatabase {
-            update: Default::default(),
-            progress: Arc::new(UpdateProgressTracker {
-                dirs_queued: AtomicUsize::new(0),
-                dirs_finished: AtomicUsize::new(0),
-            }),
-            store: Default::default(),
-            paths: BTreeSet::from([PathBuf::from("test/path/"), PathBuf::from("test/path2/")]),
-            last_progress_event: Default::default(),
-            stopped: false,
-        };
-        file_db.clear_paths();
-        let expected: BTreeSet<PathBuf> = Default::default();
-        assert_eq!(expected, file_db.paths);
-    }
-
-    #[test]
     fn test_get_paths() {
         let paths: Vec<PathBuf> = vec!["test/path/".into(), "test/path2/".into()];
         let file_db = FileDatabase {
@@ -477,6 +473,7 @@ mod tests {
             paths: paths.iter().cloned().collect(),
             last_progress_event: Default::default(),
             stopped: false,
+            adds: false,
         };
         let actual = file_db.get_paths();
         assert_eq!(paths, actual);
@@ -487,10 +484,121 @@ mod tests {
         let subdir = tempdir.path().join("TestFolder");
         std::fs::create_dir(&subdir)?;
         for i in 0..size {
-            File::create(tempdir.path().join(format!("File_{i}_{fix}")))?;
-            File::create(subdir.join(format!("{fix}_SubFile_{i}")))?;
+            File::create(tempdir.path().join(format!("File_{i}_{fix}.mkv")))?;
+            File::create(subdir.join(format!("{fix}_SubFile_{i}.mkv")))?;
         }
         Ok(tempdir)
+    }
+
+    /// A folder that holds the files `names`.
+    fn folder(names: &[&str]) -> Result<TempDir> {
+        let folder = tempdir()?;
+        for name in names {
+            File::create(folder.path().join(name))?;
+        }
+        Ok(folder)
+    }
+
+    /// Waits until the running scan is taken into the library, or the
+    /// library is told as changed without one, and says which.
+    async fn told(library: &mut FileDatabase) -> UpdateComplete {
+        loop {
+            match library.event().await {
+                Some(FileDatabaseEvent::UpdateComplete(told)) => return told,
+                Some(FileDatabaseEvent::UpdateProgress(_)) => {}
+                None => panic!("nothing is scanned and nothing has changed"),
+            }
+        }
+    }
+
+    /// A library that has scanned `folders`.
+    async fn scanned(folders: &[&Path]) -> FileDatabase {
+        let folders = folders.iter().map(|folder| folder.to_path_buf());
+        let mut library = FileDatabase::new(folders.collect());
+        told(&mut library).await;
+        library
+    }
+
+    fn names(library: &FileDatabase) -> Vec<&str> {
+        let files = library.all_files().iter();
+        files.map(|file| file.file_name()).collect()
+    }
+
+    #[tokio::test]
+    async fn a_new_library_folder_is_scanned_and_the_others_are_not() -> Result<()> {
+        let (shows, films) = (folder(&["a.mkv"])?, folder(&["b.mkv"])?);
+        let mut library = scanned(&[shows.path()]).await;
+        assert_eq!(names(&library), ["a.mkv"]);
+
+        // gone from the disk: a scan of its folder would lose it
+        std::fs::remove_file(shows.path().join("a.mkv"))?;
+        library.change_paths(vec![shows.path().into(), films.path().into()]);
+        assert!(told(&mut library).await.scanned);
+        assert_eq!(names(&library), ["a.mkv", "b.mkv"]);
+
+        // a scan of every folder is what finds it gone
+        library.start_update();
+        told(&mut library).await;
+        assert_eq!(names(&library), ["b.mkv"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_removed_library_folder_leaves_the_library_at_once() -> Result<()> {
+        let (shows, films) = (folder(&["a.mkv"])?, folder(&["b.mkv"])?);
+        let mut library = scanned(&[shows.path(), films.path()]).await;
+        assert_eq!(names(&library), ["a.mkv", "b.mkv"]);
+
+        library.change_paths(vec![films.path().into()]);
+        assert_eq!(names(&library), ["b.mkv"], "before anything is scanned");
+        assert!(library.update.is_none(), "there is nothing to scan");
+        // the library is told as changed, once, and not as scanned
+        assert!(!told(&mut library).await.scanned);
+        assert!(library.event().await.is_none());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_same_library_folders_again_are_nothing_to_do() -> Result<()> {
+        let shows = folder(&["a.mkv"])?;
+        let mut library = scanned(&[shows.path()]).await;
+        library.change_paths(vec![shows.path().into()]);
+        assert!(library.update.is_none());
+        assert!(library.event().await.is_none());
+        assert_eq!(names(&library), ["a.mkv"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_file_stays_while_any_library_folder_holds_it() -> Result<()> {
+        let shows = folder(&["a.mkv"])?;
+        let season = shows.path().join("season");
+        std::fs::create_dir(&season)?;
+        File::create(season.join("s.mkv"))?;
+
+        // found through both folders, and in the library once
+        let mut library = scanned(&[shows.path(), &season]).await;
+        assert_eq!(names(&library), ["a.mkv", "s.mkv"]);
+
+        library.change_paths(vec![shows.path().into()]);
+        assert_eq!(names(&library), ["a.mkv", "s.mkv"]);
+        library.change_paths(vec![season.clone()]);
+        assert_eq!(names(&library), ["s.mkv"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn folders_that_change_during_a_scan_are_all_scanned_anew() -> Result<()> {
+        let (shows, films) = (folder(&["a.mkv"])?, folder(&["b.mkv"])?);
+        // a scan of the first folder runs, and is not taken in yet
+        let mut library = FileDatabase::new(vec![shows.path().into()]);
+        library.change_paths(vec![shows.path().into(), films.path().into()]);
+        assert!(!library.adds, "what the new scan finds is the library");
+
+        // what is told of is the scan that runs now
+        told(&mut library).await;
+        assert_eq!(names(&library), ["a.mkv", "b.mkv"]);
+        Ok(())
     }
 
     #[tokio::test]
@@ -508,6 +616,7 @@ mod tests {
             paths: BTreeSet::from([dir.keep(), dir2.keep(), dir3.keep()]),
             last_progress_event: Default::default(),
             stopped: true,
+            adds: false,
         };
         file_db.start_update();
         let result = file_db.update.expect("failed to create join handle").await;
@@ -528,6 +637,7 @@ mod tests {
             paths: Default::default(),
             last_progress_event: Default::default(),
             stopped: false,
+            adds: false,
         };
         file_db.update = Some(tokio::spawn(async move {
             sleep(Duration::from_secs(1)).await;
@@ -539,6 +649,8 @@ mod tests {
             "update handle should have stopped early"
         );
         assert!(file_db.stopped, "stop variable should be set");
+        // a stopped scan did not finish, and says nothing of finishing
+        assert!(!told(&mut file_db).await.scanned);
     }
 
     // #[test]

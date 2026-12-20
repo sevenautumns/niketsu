@@ -1,19 +1,23 @@
-use niketsu_core::fuzzy::FuzzyEntry;
-use niketsu_core::util::FuzzyResult;
+use niketsu_core::ui::{Listed, TextField, Tone, cut_off_note, nothing_listed};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Flex, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::layout::{Margin, Rect, Size};
+use ratatui::style::{Modifier, Style};
+use ratatui::symbols::scrollbar;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, ListItem, ListState, Widget};
-use tui_textarea::{Input, TextArea};
+use ratatui::widgets::{
+    Block, Borders, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget, Widget,
+};
+use tui_textarea::{CursorMove, Input, TextArea};
 
-use crate::theme::Theme;
+use self::size::Anchor;
+use crate::theme::{CURSOR, Theme, ThemeWrapper};
 
 pub(crate) mod chat;
 pub(crate) mod chat_input;
-pub(crate) mod command;
+pub(crate) mod cut;
 pub(crate) mod database;
 pub(crate) mod footer;
+pub(crate) mod full_name;
 pub(crate) mod help;
 pub(crate) mod login;
 pub(crate) mod media;
@@ -24,131 +28,39 @@ pub(crate) mod playlist_browser;
 pub(crate) mod recently;
 pub(crate) mod search;
 pub(crate) mod settings;
+pub(crate) mod size;
 pub(crate) mod users;
 
+/// What stands in front of a row the cursor is not on: as wide as the
+/// cursor's mark.
+const NO_CURSOR: &str = "  ";
+
+/// How far the value of a form's row is from the widest label.
+const FORM_GAP: usize = 2;
+
+/// What is drawn above the panes. How big it is and where it lies is
+/// worked out in [`size`], by one rule for every overlay.
 pub trait OverlayWidgetState {
-    fn area(&self, r: Rect) -> Rect;
-    fn default_area(&self, r: Rect) -> Rect {
-        let height = self.default_height(r);
-        let width = self.default_width(r);
+    /// The size the overlay asks for, its border included, where `room` is
+    /// free on the screen.
+    fn size(&self, room: Size) -> Size;
 
-        let [area] = Layout::vertical([Constraint::Length(height)])
-            .flex(Flex::SpaceAround)
-            .areas(r);
+    /// Where on the screen the overlay lies.
+    fn anchor(&self) -> Anchor {
+        Anchor::default()
+    }
 
-        let [popup_layout] = Layout::horizontal([Constraint::Length(width)])
-            .flex(Flex::SpaceAround)
-            .areas(area);
-        popup_layout
-    }
-    fn extended_area(&self, r: Rect) -> Rect {
-        let [area] = Layout::vertical([Constraint::Percentage(80)])
-            .flex(Flex::Center)
-            .areas(r);
-
-        let [popup_layout] = Layout::horizontal([Constraint::Percentage(80)])
-            .flex(Flex::Center)
-            .areas(area);
-        popup_layout
-    }
-    fn default_width(&self, r: Rect) -> u16 {
-        r.width / 2
-    }
-    fn default_height(&self, r: Rect) -> u16 {
-        match r.height {
-            0..=40 => r.height,
-            _ => r.height / 2,
-        }
+    /// The area of the overlay on `screen`.
+    fn area(&self, screen: Rect) -> Rect {
+        let room = size::room(screen).as_size();
+        size::place(self.size(room), self.anchor(), screen)
     }
 }
 
-#[derive(Debug, Default, Clone)]
-pub struct ListStateWrapper {
-    inner: ListState,
-}
-
-impl ListStateWrapper {
-    fn next(&mut self) {
-        let i = match self.inner.selected() {
-            Some(i) => i.saturating_sub(1),
-            None => 0,
-        };
-        self.inner.select(Some(i));
-    }
-
-    fn overflowing_next(&mut self, len: usize) {
-        let index = match self.inner.selected() {
-            Some(i) => {
-                if i == 0 {
-                    len.saturating_sub(1)
-                } else {
-                    i - 1
-                }
-            }
-            None => 0,
-        };
-        self.inner.select(Some(index));
-    }
-
-    fn jump_next(&mut self, offset: usize) {
-        if let Some(i) = self.selected() {
-            self.inner.select(Some(i.saturating_sub(offset)));
-        }
-    }
-
-    fn overflowing_previous(&mut self, len: usize) {
-        let index = match self.inner.selected() {
-            Some(i) => {
-                if i >= len.saturating_sub(1) {
-                    0
-                } else {
-                    i.saturating_add(1)
-                }
-            }
-            None => 0,
-        };
-        self.inner.select(Some(index));
-    }
-
-    fn limited_previous(&mut self, len: usize) {
-        let index = match self.inner.selected() {
-            Some(i) => {
-                if i >= len.saturating_sub(1) {
-                    len.saturating_sub(1)
-                } else {
-                    i.saturating_add(1)
-                }
-            }
-            None => 0,
-        };
-        self.inner.select(Some(index));
-    }
-
-    fn limited_jump_previous(&mut self, offset: usize, len: usize) {
-        if let Some(i) = self.selected() {
-            let jump_index = usize::min(i.saturating_add(offset), len.saturating_sub(1));
-            self.inner.select(Some(jump_index));
-        }
-    }
-
-    fn select(&mut self, index: Option<usize>) {
-        self.inner.select(index);
-    }
-
-    fn selected(&self) -> Option<usize> {
-        self.inner.selected()
-    }
-
-    fn inner(&mut self) -> &mut ListState {
-        &mut self.inner
-    }
-}
-
-#[derive(Default)]
+/// A field the user types into: one row of text, without a frame.
+#[derive(Default, Clone)]
 pub struct TextAreaWrapper {
     inner: TextArea<'static>,
-    title: Option<String>,
-    borders: bool,
 }
 
 impl std::fmt::Debug for TextAreaWrapper {
@@ -157,105 +69,22 @@ impl std::fmt::Debug for TextAreaWrapper {
     }
 }
 
-impl Clone for TextAreaWrapper {
-    fn clone(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-            title: self.title.clone(),
-            borders: self.borders,
-        }
-    }
-}
-
-impl From<(Option<String>, Option<String>, bool)> for TextAreaWrapper {
-    fn from(value: (Option<String>, Option<String>, bool)) -> Self {
-        TextAreaWrapper {
-            inner: TextArea::from(value.1),
-            title: value.0,
-            borders: value.2,
-        }
-    }
-}
-
 impl TextAreaWrapper {
-    pub fn new(
-        title: Option<String>,
-        content: Option<String>,
-        theme: Theme,
-        borders: bool,
-    ) -> Self {
-        let mut text_area = Self::from((title.clone(), content, borders));
-        text_area.with_style(theme);
-        text_area
+    /// A field that holds `content`. The cursor is behind it: what is typed
+    /// carries it on, and Backspace takes its end away.
+    pub fn filled(content: &str) -> Self {
+        let mut inner = TextArea::from([content]);
+        inner.move_cursor(CursorMove::End);
+        Self { inner }
     }
 
-    pub fn borderless(theme: Theme) -> Self {
-        let mut text_area = Self::default();
-        text_area.with_style(theme);
-        text_area
-    }
-
-    pub fn bordered(theme: Theme) -> Self {
-        let mut text_area = Self::from((Some("".to_string()), None, true));
-        text_area.with_style(theme);
-        text_area
-    }
-
-    fn highlight(&mut self, block_style: Style, cursor_style: Style) {
-        self.inner.set_tab_length(2);
-        self.inner.set_style(
-            self.inner
-                .style()
-                .remove_modifier(ratatui::style::Modifier::DIM),
-        );
-        self.inner.set_cursor_style(cursor_style);
-        self.with_block_style(block_style);
-    }
-
-    fn with_style(&mut self, theme: Theme) -> &mut Self {
-        self.inner.set_tab_length(2);
-        self.inner
-            .set_style(theme.base().add_modifier(Modifier::DIM));
-        self.inner.set_cursor_line_style(theme.base());
-        self.inner.set_cursor_style(theme.base());
-        self.with_block_style(theme.base());
-        self
-    }
-
-    fn with_block_style(&mut self, style: Style) {
-        let block = self.inner.block();
-        let borders = match self.borders {
-            true => Borders::ALL,
-            false => Borders::NONE,
-        };
-
-        match block {
-            Some(b) => self.inner.set_block(b.clone().style(style)),
-            _ => {
-                let b = match &self.title {
-                    Some(t) => Block::default()
-                        .title(t.clone())
-                        .borders(borders)
-                        .style(style),
-                    _ => Block::default().borders(borders).style(style),
-                };
-                self.inner.set_block(b);
-            }
-        }
-    }
-
-    fn with_placeholder(&mut self, placeholder_text: &str) -> &mut Self {
-        self.inner.set_placeholder_text(placeholder_text);
-        self
-    }
-
-    fn with_mask(&mut self, placeholder_text: &str) -> &mut Self {
-        self.inner.set_placeholder_text(placeholder_text);
+    /// Shows a dot for every character of the field.
+    fn masked(mut self) -> Self {
         self.inner.set_mask_char('\u{2022}');
         self
     }
 
-    fn get_input(&self) -> String {
+    pub(crate) fn get_input(&self) -> String {
         self.inner.lines().join("")
     }
 
@@ -263,31 +92,206 @@ impl TextAreaWrapper {
         self.inner.lines()
     }
 
-    fn render(&self, area: Rect, buf: &mut Buffer) {
-        self.inner.render(area, buf)
+    pub(crate) fn input(&mut self, input: impl Into<Input>) -> bool {
+        self.inner.input(input)
     }
 
-    fn input(&mut self, input: impl Into<Input>) -> bool {
-        self.inner.input(input)
+    /// Draws the field. While it is empty it says what `field` takes; its
+    /// cursor shows while the user is `typing` into it.
+    pub(crate) fn render(
+        &mut self,
+        area: Rect,
+        buf: &mut Buffer,
+        theme: Theme,
+        field: TextField,
+        typing: bool,
+    ) {
+        let cursor = match typing {
+            true => theme.text_cursor(),
+            false => theme.base(),
+        };
+        self.inner.set_tab_length(2);
+        self.inner.set_style(theme.base());
+        self.inner.set_cursor_line_style(theme.base());
+        self.inner.set_cursor_style(cursor);
+        self.inner.set_placeholder_text(field.placeholder());
+        self.inner.set_placeholder_style(theme.tone(Tone::Muted));
+        self.inner.render(area, buf)
     }
 }
 
-fn color_hits<E>(result: &'_ FuzzyResult<E>, style: Style) -> ListItem<'_>
-where
-    E: FuzzyEntry,
-{
-    let mut text = Vec::new();
-    let name = result.entry.key();
-    let hits = &result.hits;
-    let mut hits_index = 0;
-    let hits_len = hits.len();
-    for (index, char) in name.char_indices() {
-        if hits_index < hits_len && index == hits[hits_index] {
-            text.push(Span::styled(char.to_string(), style.fg(Color::Yellow)));
-            hits_index += 1;
-        } else {
-            text.push(Span::styled(char.to_string(), style));
-        }
+/// The frame of a pane. Its border has the accent while the focus is on the
+/// pane, and its title is bold as well while the user is inside.
+fn pane(title: &'static str, theme: &ThemeWrapper) -> Block<'static> {
+    Block::bordered()
+        .style(theme.base())
+        .border_style(theme.border())
+        .title(Line::styled(title, theme.title()))
+}
+
+/// The frame of an overlay. The user is inside it for as long as it shows.
+pub(crate) fn overlay(title: &'static str, theme: Theme) -> Block<'static> {
+    Block::bordered()
+        .style(theme.base())
+        .border_style(theme.tone(Tone::Accent))
+        .title(Line::styled(title, theme.here()))
+}
+
+/// A rule across an overlay, between two of its sections. `note` is said
+/// at its right end.
+pub(crate) fn rule(note: String, theme: Theme) -> Block<'static> {
+    Block::default()
+        .style(theme.base())
+        .borders(Borders::TOP)
+        .title_top(note_line(note, Tone::Muted, theme).right_aligned())
+}
+
+/// What a frame says besides its title, in `tone`.
+fn note_line(note: impl Into<String>, tone: Tone, theme: Theme) -> Line<'static> {
+    Line::styled(note.into(), theme.tone(tone))
+}
+
+/// How many of something a list holds, for the lower right of its frame.
+pub(crate) fn count_line(count: usize, theme: Theme) -> Line<'static> {
+    note_line(format!("({count})"), Tone::Muted, theme).right_aligned()
+}
+
+/// What core says of a list of `shown` entries if it cut the list off,
+/// for the left end of the line that counts the list. Empty for a list
+/// that was not cut off.
+pub(crate) fn cut_off_line(shown: usize, theme: Theme) -> Line<'static> {
+    match cut_off_note(shown) {
+        Some((note, tone)) => note_line(note, tone, theme).left_aligned(),
+        None => Line::default(),
     }
-    ListItem::new(Line::from(text))
+}
+
+/// Says what core says of an empty `list` in the first row of `area`,
+/// the rows of a list inside its frame. Drawn after the list, which drew
+/// its frame and no row.
+pub(crate) fn render_nothing_listed(list: Listed, area: Rect, buf: &mut Buffer, theme: Theme) {
+    let (note, tone) = nothing_listed(list);
+    let row = Rect {
+        height: area.height.min(1),
+        ..area
+    };
+    note_line(note, tone, theme).render(row, buf);
+}
+
+/// A row of a form: the cursor's mark if the cursor is on it, and its
+/// label, `width` cells wide in all.
+fn form_label(label: &str, on_it: bool, width: usize, theme: Theme) -> Line<'static> {
+    let (mark, style) = match on_it {
+        true => (CURSOR, theme.here()),
+        false => (NO_CURSOR, theme.base()),
+    };
+    Line::styled(format!("{mark}{label:<width$}"), style)
+}
+
+/// How wide the labels of a form are drawn: the cursor's mark, the widest
+/// of them, and the gap to the value.
+fn form_label_width(labels: &[&str]) -> u16 {
+    let widest = labels.iter().map(|label| Line::raw(*label).width()).max();
+    (CURSOR.len() + widest.unwrap_or(0) + FORM_GAP) as u16
+}
+
+/// Draws a scrollbar on the right border of the bordered `area`, unless all
+/// `rows` of its content fit between its borders.
+pub(crate) fn render_scrollbar(
+    area: Rect,
+    buf: &mut Buffer,
+    mut state: ScrollbarState,
+    rows: usize,
+) {
+    let track = area.inner(Margin::new(0, 1));
+    if rows <= track.height as usize {
+        return;
+    }
+    Scrollbar::default()
+        .orientation(ScrollbarOrientation::VerticalRight)
+        .symbols(scrollbar::VERTICAL)
+        .begin_symbol(None)
+        .end_symbol(None)
+        .render(track, buf, &mut state);
+}
+
+/// `name` with the characters a search matched underlined. `hits` counts
+/// characters, in rising order, as the matcher gives them.
+///
+/// The underline is all that marks a match, and it stays on the row under
+/// the cursor, where the list sets the colours.
+pub(crate) fn mark_hits(name: &str, hits: &[usize], style: Style) -> Line<'static> {
+    let hit_style = style.add_modifier(Modifier::UNDERLINED);
+    let mut hits = hits.iter().copied().peekable();
+    let spans = name
+        .chars()
+        .enumerate()
+        .map(|(index, char)| match hits.next_if_eq(&index) {
+            Some(_) => Span::styled(char.to_string(), hit_style),
+            None => Span::styled(char.to_string(), style),
+        });
+    Line::from_iter(spans)
+}
+
+#[cfg(test)]
+mod tests {
+    use tui_textarea::Key;
+
+    use super::*;
+
+    fn marked(line: &Line) -> String {
+        line.spans
+            .iter()
+            .filter(|span| span.style.add_modifier.contains(Modifier::UNDERLINED))
+            .map(|span| span.content.as_ref())
+            .collect()
+    }
+
+    fn filled(content: &str) -> TextAreaWrapper {
+        TextAreaWrapper::filled(content)
+    }
+
+    #[test]
+    fn a_filled_field_is_typed_into_behind_its_text() {
+        let mut field = filled("autumnal.de");
+        field.input(Input {
+            key: Key::Char('x'),
+            ..Default::default()
+        });
+        assert_eq!(field.get_input(), "autumnal.dex");
+
+        field.input(Input {
+            key: Key::Backspace,
+            ..Default::default()
+        });
+        field.input(Input {
+            key: Key::Backspace,
+            ..Default::default()
+        });
+        assert_eq!(field.get_input(), "autumnal.d");
+    }
+
+    #[test]
+    fn an_empty_field_is_typed_into_from_its_start() {
+        let mut field = filled("");
+        field.input(Input {
+            key: Key::Char('x'),
+            ..Default::default()
+        });
+        assert_eq!(field.get_input(), "x");
+    }
+
+    #[test]
+    fn hits_are_counted_in_characters() {
+        // ñ and Ō take two bytes each
+        let line = mark_hits("Señorita Ōkami - 01.mkv", &[17, 18], Style::default());
+        assert_eq!(marked(&line), "01");
+        assert_eq!(line.to_string(), "Señorita Ōkami - 01.mkv");
+    }
+
+    #[test]
+    fn no_hits_mark_nothing() {
+        let line = mark_hits("Winter Garden.mkv", &[], Style::default());
+        assert_eq!(marked(&line), "");
+    }
 }

@@ -1,14 +1,21 @@
+// clippy.toml bans literal colours, the button styles that show a state, and
+// a button made anywhere but widget/control.rs.
+// Only `styling` names them: a view takes a tone or a role from there.
+#![deny(clippy::disallowed_types, clippy::disallowed_methods)]
+
 use iced::Executor;
-use niketsu_core::util::RingBuffer;
 
 mod config;
 mod main_window;
 mod message;
+mod perform;
+mod shortcuts;
+#[allow(clippy::disallowed_types, clippy::disallowed_methods)]
 mod styling;
+#[cfg(test)]
+mod tests;
 mod view;
 mod widget;
-
-pub const TEXT_SIZE: f32 = 14.0;
 
 pub use self::view::View as IcedUI;
 

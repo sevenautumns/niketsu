@@ -66,7 +66,7 @@ impl EventHandler for SharingStopped {
         trace!("video provider stopped sharing");
         model.stop_sharing();
         model.ui.player_message(PlayerMessage::error(
-            "Stopped sharing: failed to read the shared file",
+            "Stopped sharing: the video could not be read.",
         ));
     }
 }

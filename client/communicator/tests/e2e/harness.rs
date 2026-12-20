@@ -1,5 +1,6 @@
-use std::net::UdpSocket;
-use std::path::{Path, PathBuf};
+use std::net::{SocketAddr, UdpSocket};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -19,7 +20,7 @@ use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::room::UserList;
 use niketsu_core::stream::{Cancel, ReadError, Reader};
 use niketsu_core::ui::{
-    PlayerMessage, UserChange, UserInterfaceEvent, UserInterfaceTrait, UserMessage,
+    PlayerMessage, RoomStatus, UserChange, UserInterfaceEvent, UserInterfaceTrait, UserMessage,
 };
 use niketsu_core::user::UserStatus;
 use niketsu_core::video_provider::VideoProvider;
@@ -100,6 +101,57 @@ impl Relay {
 impl Drop for Relay {
     fn drop(&mut self) {
         self.task.abort();
+    }
+}
+
+// ------------------------------------------------------------------
+// NAT: what a router does to the port of a peer behind it.
+// ------------------------------------------------------------------
+
+/// Stands between one peer and the relay, which sees the peer at a port the
+/// peer does not listen on. Only the relay gets through to the peer.
+pub struct Nat {
+    /// The relay, as the peer behind the NAT reaches it.
+    pub relay: Relay,
+    knocked: Arc<AtomicBool>,
+}
+
+impl Nat {
+    pub async fn before(relay: &Relay) -> Self {
+        let bind = || tokio::net::UdpSocket::bind("127.0.0.1:0");
+        let (inside, outside) = (bind().await.unwrap(), bind().await.unwrap());
+        let relay = SocketAddr::from(([127, 0, 0, 1], relay.port));
+        let port = inside.local_addr().unwrap().port();
+        let knocked = Arc::new(AtomicBool::new(false));
+        let knock = knocked.clone();
+        let task = tokio::spawn(async move {
+            let (mut sent, mut received) = (vec![0; 65_536], vec![0; 65_536]);
+            let mut peer = None;
+            loop {
+                tokio::select! {
+                    Ok((len, from)) = inside.recv_from(&mut sent) => {
+                        peer = Some(from);
+                        outside.send_to(&sent[..len], relay).await.ok();
+                    }
+                    Ok((len, from)) = outside.recv_from(&mut received) => match peer {
+                        Some(peer) if from == relay => {
+                            inside.send_to(&received[..len], peer).await.ok();
+                        }
+                        _ => knock.store(true, Ordering::Relaxed),
+                    },
+                }
+            }
+        });
+        Self {
+            relay: Relay { port, task },
+            knocked,
+        }
+    }
+
+    /// Whether anyone but the relay sent something to the port the NAT
+    /// opened for the peer, as a hole punch does.
+    pub fn knocked(&self) -> bool {
+        self.knocked.load(Ordering::Relaxed)
     }
 }
 
@@ -269,9 +321,9 @@ impl MediaPlayerTrait for FakePlayer {
 pub struct UiState {
     pub playlist: Playlist,
     pub playing_video: Option<Video>,
-    /// `None` until the core has reported a role, i.e. before the first
-    /// connection.
-    pub is_host: Option<bool>,
+    pub playlist_steps: niketsu_core::room::HistorySteps,
+    /// The room the user is shown, and whether they host it.
+    pub room: RoomStatus,
     pub video_share: bool,
     pub users: UserList,
     /// The lines of the chat, oldest first.
@@ -279,6 +331,21 @@ pub struct UiState {
 }
 
 impl UiState {
+    /// Whether the user hosts the room they are shown; `None` while they
+    /// are shown none.
+    pub fn hosts(&self) -> Option<bool> {
+        match self.room {
+            RoomStatus::NotInRoom => None,
+            RoomStatus::InRoom { hosting, .. } => Some(hosting),
+        }
+    }
+
+    /// The names of the users shown as the room's host.
+    pub fn host_names(&self) -> Vec<String> {
+        let hosts = self.users.iter().filter(|u| u.hosts);
+        hosts.map(|u| u.name.to_string()).collect()
+    }
+
     /// The names in the user list, sorted.
     pub fn user_names(&self) -> Vec<String> {
         let mut names: Vec<_> = self.users.iter().map(|u| u.name.to_string()).collect();
@@ -368,6 +435,10 @@ impl UserInterfaceTrait for FakeUi {
         self.lock().playing_video = video;
     }
 
+    fn playlist_steps(&mut self, steps: niketsu_core::room::HistorySteps) {
+        self.lock().playlist_steps = steps;
+    }
+
     fn user_list(&mut self, user_list: UserList) {
         self.lock().users = user_list;
     }
@@ -385,9 +456,11 @@ impl UserInterfaceTrait for FakeUi {
         self.lock().video_share = video_share;
     }
 
-    fn is_host(&mut self, is_host: bool) {
-        self.lock().is_host = Some(is_host);
+    fn room_status(&mut self, status: RoomStatus) {
+        self.lock().room = status;
     }
+
+    fn config(&mut self, _config: Config) {}
 
     async fn event(&mut self) -> UserInterfaceEvent {
         match self.events.recv().await {
@@ -416,14 +489,11 @@ impl FakeDatabase {
 
 #[async_trait]
 impl FileDatabaseTrait for FakeDatabase {
-    fn add_path(&mut self, _path: PathBuf) {}
-    fn del_path(&mut self, _path: &Path) {}
-    fn clear_paths(&mut self) {}
-
     fn get_paths(&self) -> Vec<PathBuf> {
         vec![]
     }
 
+    fn change_paths(&mut self, _paths: Vec<PathBuf>) {}
     fn start_update(&mut self) {}
     fn stop_update(&mut self) {}
 
@@ -505,6 +575,7 @@ impl Peer {
             .config(config)
             .saved_playlist(|_| None)
             .save_playlist(|_, _| {})
+            .save_config(|_| Ok(()))
             .build();
         Self {
             player: player_handle,
@@ -552,7 +623,7 @@ impl Peer {
     /// the first peer to arrive.
     pub async fn hosting(self) -> Self {
         eventually(&format!("{} hosts the room", self.name), || {
-            self.ui.state().is_host == Some(true)
+            self.ui.state().hosts() == Some(true)
         })
         .await;
         self

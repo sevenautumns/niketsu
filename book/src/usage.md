@@ -1,95 +1,250 @@
-# Usage Guide 🚀
+# Usage
 
-## Bootstrapping Your Journey 🛠️
+niketsu plays a video in [mpv](https://mpv.io) for everyone in a room at the
+same position. Each user plays their own copy of the video; niketsu keeps the
+players together.
 
-<img src="./images/witch-learning.svg" alt="Learning Gopher" style="height: 10rem;"/>
+## What you need
 
-Just landed? Here's the 411 on how to get your `niketsu-client` game on point.
+- [mpv](https://mpv.io/installation/), installed. niketsu loads it as a
+  library when it starts and does not bring its own.
+- The videos you want to watch, or someone in the room who shares theirs.
 
-### The Client-Side of Things 👨‍💻
+## Start
 
-#### Pre-requisites
+```bash
+niketsu
+```
 
-- [mpv](https://mpv.io/installation/): Yup, it's dynamically linked, not static. Make sure you've got this bad boy installed.
+niketsu opens its window and a second one of mpv for the video.
 
-#### The Grand Entrance 🌟
+<img src="./images/niketsu_iced.png" alt="The window of niketsu in a room with three users" style="max-width: 100%;"/>
 
-After installing, you're greeted by this UI:
+To run it in a terminal instead:
 
-<img src="./images/niketsu_iced.png" alt="Client" style="height: 40rem;"/>
+```bash
+niketsu --ui ratatui
+```
 
-Use `niketsu-client` to binge content in real-time with your crew. Whether you're into YouTube or good ol' offline videos, we got you covered. Just make sure the source names match across clients. The room runs on its host's clock and every player follows it; a player that has to buffer pauses the room for everyone, so no lag-advantage here.
+<img src="./images/niketsu_ratatui.png" alt="niketsu in a terminal, in the same room" style="max-width: 100%;"/>
 
-#### Let's Dive Deep 🌊
+Both show the same room in the same words. The window is worked with the
+mouse, the terminal with keys, and [with the mouse](#the-mouse-in-the-terminal)
+where that is quicker.
 
-Most parameters are now moved to the configuration file, typically found at `~/.config/niketsu/config.toml`:
+## Join a room
+
+When it starts, niketsu asks for a username, a room and a password. **Join
+room** enters the room. The first user to join a room opens it with the
+password they chose; everyone after them needs that password.
+
+The first user in a room is its host: the room follows their clock, and the
+user list marks them `host`. When the host leaves, another user takes over and
+the video plays on.
+
+niketsu remembers what you typed. Turn on **Join on start** in the settings to
+enter the same room whenever it starts, without being asked.
+
+## Library
+
+Your library is the videos niketsu found in your library folders: the files,
+audio too, whose names end in what mpv plays, like `.mkv`, `.mp4` or `.flac`.
+Subtitles, pictures and other files are left out. Add a folder
+under **Library folders** in the settings (**Choose library folders** in the
+terminal's menu, `folders` on its command line); niketsu scans it at once.
+**Rescan library** scans again after you have added or moved videos.
+
+While you type a folder, the folders it can go on to are listed below the
+field: `~/vid` lists the folders of your home folder whose names fit `vid`,
+those that start with it first.
+`Tab` fills in the next of them; in the window a click fills one in as well,
+and in the terminal `Shift+Tab` fills in the one before. A folder whose name
+starts with a dot is listed once you type the dot.
+
+**Browse** picks a folder without typing it. In the window it opens your
+system's dialog for a folder. In the terminal it is `Ctrl+B` in the library
+folders, or `browse` on the command line: the folders of the one you typed,
+or of your home folder, are listed below the field, the cursor on the first.
+`Up` and `Down` move through them, `Right` goes into a folder and `Left` out of
+it, the cursor back on the folder you left. `Enter` adds the folder under the
+cursor, or, in a folder with none in it, that folder. `Esc` goes back to
+typing, with the folder you were in in the field.
+
+A video is known by its file name. Two users watch the same video when each
+has a file of that name in their library, whatever folder it is in.
+
+## Playlist
+
+The room has one playlist, and every user can change it. In the window the
+searches are in the list **Search** at the top: of the library and of the
+playlist, the recently added videos, the saved playlists, and the way to the
+playing video.
+
+- **Search library** finds a video by a part of its name and adds it to the
+  playlist.
+- **Show recently added** lists the videos that came into your library in
+  the past day, week or month, the newest first, to add them to the playlist.
+  Of more than a thousand it lists the newest.
+- **Open saved playlist** lists the playlists niketsu saved from your rooms, each
+  by its room and when it was saved, with the videos it holds. **Add to playlist**
+  adds all videos of the one you chose.
+- The name of a video or a URL in the clipboard is added by pasting it; any
+  other text is not. A URL is played by mpv directly, so it needs no file.
+- **Play** plays a video for the room, **Remove** takes it off the playlist.
+- **Search playlist** finds a video of the playlist by a part of its name,
+  and **Go to video** moves to it. **Go to playing video** moves to the one
+  the room plays. In the window the playlist also scrolls to a video when
+  the room starts playing it.
+- Several videos are selected to remove, move or add them together: in the
+  window by a click with `Shift` held, or with `Shift+Down` and `Shift+Up`; in
+  the terminal by **Extend selection down** and **Extend selection up**: `x`
+  and `X`, and `Shift+Down` and `Shift+Up` where you type, or by a click with
+  `Ctrl` held, which xterm keeps for its own menu.
+- **Undo** sets the playlist back to how it was before its last change,
+  whoever made it, and **Redo** makes that change again. Both are for the
+  whole room, and the chat says who did it. niketsu keeps the last 500
+  changes, until it closes. In a room whose host runs a version of niketsu
+  from before undo, both stay disabled.
+
+A name too long for its row ends in `…`. **Show full name** shows the
+whole name of the video under the cursor: in the window `Ctrl+I`; in the
+terminal `f`, and `Ctrl+F` where you type. It works in the searches and
+the other lists as well.
+
+An added video lands below the selected one, or at the end when none is
+selected. A search lists the 1,000 videos that match best and says so when
+there are more: type more of the name to find one that is not among them.
+
+A video whose name is in the warning colour, with a `!` at the end of its
+row, is not in your library: you have no file for it. The playlist says how
+many of its videos are not in your library. You can still watch one when
+someone shares it.
+
+## Watch together
+
+Set yourself **Ready** when you are. Playback starts once every user is ready
+and has the video loaded. Pausing, starting and jumping to another position
+apply to the whole room, and the chat says who did it. A player that has to
+buffer pauses the room until it has caught up.
+
+## Share a video
+
+**Share this video** offers your copy of the playing video to the room.
+A user who does not have it chooses **Stream from another user** and watches
+your copy as it plays. **Stop sharing** ends the offer.
+
+Sharing ends when the room plays another video, unless **Keep sharing** is
+on.
+
+## Settings
+
+A setting takes effect when you change it and is saved at the same time; what
+you type as Relay or Port, when you press `Enter`, or **Confirm** in the
+window. There is nothing to apply
+and no file to edit, but the file is there:
+`~/.config/niketsu/config.toml` on Linux, and the place your system keeps
+configuration in elsewhere.
+
+| Setting | In `config.toml` | What it is |
+|---|---|---|
+| Username | `username` | The name the room knows you by. If it is taken, the room gives you another for as long as you stay. |
+| Room | `room` | The room you join. |
+| Password | `password` | The password of that room. It is kept in your system's keyring (the Secret Service on Linux, the Keychain on macOS, the Credential Manager on Windows) and in `config.toml` only where there is none, as plain text. A password already in the file moves to the keyring the next time niketsu starts. |
+| Relay | `relay` | The address of the relay that rooms are found through. `autumnal.de` unless you change it. |
+| Port | `port` | The port of the relay. `7766` unless you change it. |
+| Join on start | `auto_connect` | Join the last room when niketsu starts. |
+| Keep sharing | `auto_share` | Go on sharing with each new playing video that is in your library. |
+| Library folders | `media_dirs` | The folders your library is scanned from. |
+
+**Restore defaults** sets the relay, the port and the two switches back. Your
+library folders and what you typed to join a room stay.
+
+The theme is kept apart from these, for the window in `iced.toml` and for the
+terminal in `ratatui.toml`, next to `config.toml`.
+
+## Help
+
+In the window, **Help** (`F1`) lists every action, what it does, and what
+triggers it besides its button: a key, a double click, a drag. Each part of
+the window is a tab on its left. What you type into its filter shows the
+actions of every part that fit: by a part of their name, a key, or words of
+what they do. Resting the pointer on a button says its key.
+
+Every button of the window has a key that works while you type in a field:
+
+| Key | Does |
+|---|---|
+| `F1` | Help |
+| `Ctrl+P` | Settings |
+| `Ctrl+F` | Search library |
+| `Ctrl+Shift+F` | Search playlist |
+| `Ctrl+G` | Go to playing video |
+| `Ctrl+R` | Show recently added |
+| `Ctrl+O` | Open saved playlist |
+| `F5` | Rescan library, or stop the scan |
+| `Ctrl+Space` | Ready |
+| `Ctrl+Shift+S` | Share this video, or stop sharing |
+| `Ctrl+Shift+X` | Stream from another user |
+
+On macOS it is `Cmd` in place of `Ctrl`, and **Ready** is `Space` alone.
+
+In the terminal the bottom row lists the keys of the pane you are in. `?`
+opens the help, which lists every action and its key; `/` in it filters them
+as the window's does, `Enter` keeps the filter and `Esc` drops it. `Space`
+opens the menu.
+
+`:` opens the command line, where an action is typed by its short name and
+what it is done to follows: `rescan`, `play Harbour Lights - 01.mkv`, `join
+"movie night" secret`, `mv "Harbour Lights - 01.mkv" 3`. The help's tab of
+the command line lists every command as it is typed. A word with a space in
+it goes in double quotes where something follows it; positions count from 1.
+Above the line is a table of the commands that fit what you typed. Once you
+have chosen one, it shows what the command takes, like `mv <video>
+<position>`, what it does, and below what fits what you are typing. `Tab`
+fills in the next of them, `Shift+Tab` the one before; `Up` and `Down` bring
+back the lines you typed before. Once you press `Enter`, the bottom row shows
+briefly that the command ran, or why it did not.
+
+## The mouse in the terminal
+
+A click enters a pane and puts the cursor on the row under the pointer. A
+double click plays a video of the playlist, adds what a search found, the
+recently added videos or the saved playlists list, and goes to a video of the
+playlist that you searched for. A right click opens the menu. The wheel moves
+through the list under the pointer, also while you write a message. In an
+overlay a click goes to a field, turns a switch or does an entry of the menu;
+beside it, it closes the overlay. In the help a click on the line that names a
+tab turns to the next, or, on its left half, to the one before.
+
+While niketsu runs, your terminal selects text with `Shift` held: `Shift` and
+drag. In iTerm2 and the Terminal of macOS it is `Option`. In tmux the mouse
+reaches niketsu only with tmux's own option on: `set -g mouse on`.
+
+## When something does not work
+
+What niketsu could not do, it says in the chat. For more detail start it with
+`--log-level-chat debug`; `niketsu --help` lists the other options.
+
+## Run your own relay
+
+Users find each other through a relay. niketsu uses the one at `autumnal.de`
+unless you set another. To run your own, [build](./building.md) or
+[download](./downloads.md) `niketsu-relay` and start it:
+
+```bash
+niketsu-relay
+```
+
+It listens on port `7766`; `--port` sets another. Everyone who wants to meet
+through your relay then sets **Relay** and **Port** in their settings to its
+address.
+
+The relay keeps its configuration in `~/.config/niketsu-relay/config.toml`:
 
 ```toml
-username = "karl"
-media_dirs = ["/mnt/point"]
-room = "someverylongroomname"
-password = "1234"
-auto_connect = false
-auto_share = false
-relay = "autumnal.de"
+keypair = [] # the relay's identity, written on its first start
 port = 7766
 ```
 
-#### Other options
-Set auto-login (`auto_connect = true`) to directly dive into your adventure without a boring login screen.
-The save buttons will apply your login data and save it for future calls.
-
-Set auto-share (`auto_share = true`) to continue sharing videos even if a new video is selected. This does not overwrite video sharing inside the application.
-
-If you host your own relay server, make sure to set `relay` to the IP/domain of your relay and `port` to the corresponding port of the service.
-
-#### Video Time 🎬
-Hit "Start," connect, and enjoy dual-window magic with [mpv](https://mpv.io).
-
-#### Got Issues? 🐛
-Debug through the chat box.
-
-##### What's on the GUI? 🖼️
-
-- **Chat Box**: Left side, for system and user messages.
-- **File Database**: Top-right, update when your file system changes.
-- **Room Overview**: Shows who's in what room.
-- **Playlist**: Bottom-right. Syncs based on the room you're in.
-
-##### New Additions 🆕
-- **Settings**: Top-left corner.
-- **File Search**: Beside Settings, for quicker video additions.
-
-
-#### Terminal Junkies 🤓
-Opt for our text-based UI using `--ui ratatui`. Keybindings? Checkout the bottom row or press `?`/`space + h`.
-
-Simple and intuitive design.
-
-<img src="./images/niketsu_ratatui.png" alt="GUI" style="height: 40rem"/>
-
-### The Server-Side Saga 🖥️
-
-You can host your own relay server, so connections are not made via our external relay hosted at autumnal.de.
-
-Do not forget to update your `~/.config/niketsu/config.toml` in your clients to direct traffic to your domain.
-
-For the DIY gods, check out [building page](./building.md) or snag our [precompiled binaries](./downloads.md).
-
-#### Customizing Your Realm 🌍
-
-Configurations can be set via toml or cli found at .`~/.config/niketsu-relay/config.toml` if available.
-
-##### Parameters 📋
-```toml
-keypair = [] # byte array of the relay's keypair in its protobuf encoding
-port = 7766
-```
-
-If `keypair` is not set, it will be randomly generated. This is required for the relay to obtain a peer id. Its only purpose is to uniquely identify the relay.
-
-
-<br>
-<hr>
-
-**Stay updated, we're always in flux.** 🔄
+Leave `keypair` to the relay. It is made on the first start and saved, so the
+relay keeps its identity when it restarts.

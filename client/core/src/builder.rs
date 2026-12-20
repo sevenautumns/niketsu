@@ -6,12 +6,11 @@ use crate::config::Config;
 use crate::file_database::FileDatabaseTrait;
 use crate::logging::ChatLogger;
 use crate::player::MediaPlayerTrait;
-use crate::playlist::file::PlaylistBrowser;
 use crate::room::{Authority, Followed, Role, RoomState};
 use crate::ui::UserInterfaceTrait;
 use crate::user::User;
 use crate::video_provider::VideoProviderTrait;
-use crate::{Core, CoreModel, PlaylistSaver, SavedPlaylistLoader};
+use crate::{ConfigSaver, Core, CoreModel, PlaylistSaver, SavedPlaylistLoader};
 
 #[derive(TypedBuilder)]
 #[builder(build_method(into = Core))]
@@ -24,10 +23,14 @@ pub struct CoreBuilder {
     #[builder(default)]
     chat_logger: Option<ChatLogger>,
     config: Config,
-    #[builder(default = PlaylistBrowser::latest_for_room)]
+    /// None of the three below has a default, so that whoever builds a
+    /// core says where its files are: the user's in the program
+    /// (`PlaylistBrowser::latest_for_room`, `PlaylistBrowser::save`,
+    /// [`Config::save`]), nowhere in a test. A test cannot read or write
+    /// the user's data by leaving one out.
     saved_playlist: SavedPlaylistLoader,
-    #[builder(default = PlaylistBrowser::save)]
     save_playlist: PlaylistSaver,
+    save_config: ConfigSaver,
 }
 
 impl From<CoreBuilder> for CoreModel {
@@ -48,8 +51,10 @@ impl From<CoreBuilder> for CoreModel {
             player: builder.player,
             ui: builder.ui,
             config: builder.config,
+            given_name: None,
             saved_playlist: builder.saved_playlist,
             save_playlist: builder.save_playlist,
+            save_config: builder.save_config,
             chat_logger: builder.chat_logger,
             video_provider: builder.video_provider,
             ready: false,

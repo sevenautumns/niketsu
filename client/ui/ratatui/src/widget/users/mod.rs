@@ -1,142 +1,107 @@
-use niketsu_core::room::UserList;
-use niketsu_core::user::UserStatus;
+use std::iter;
+
+use niketsu_core::ui::{Pane, RoomStatus, Tone, UserRow};
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Margin, Rect};
-use ratatui::symbols::scrollbar;
-use ratatui::text::Line;
-use ratatui::widgets::{
-    Block, Borders, List, ListItem, Scrollbar, ScrollbarOrientation, ScrollbarState, StatefulWidget,
-};
+use ratatui::layout::Rect;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{List, ListItem, ListState, ScrollbarState, StatefulWidget};
 
-use super::ListStateWrapper;
-use crate::theme::{Theme, ThemeWrapper, ThemedWidget};
+use super::nav::{Drawn, Navigate};
+use super::{count_line, note_line, pane, render_scrollbar};
+use crate::theme::{Theme, ThemeWrapper};
 
-#[derive(Debug, Default, Clone)]
-pub struct UsersWidget;
+/// How far a user's status is from the widest name.
+const STATUS_GAP: usize = 2;
+
+#[derive(Debug, Clone)]
+pub struct UsersWidget {
+    pub theme: ThemeWrapper,
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct UsersWidgetState {
-    user_list: UserList,
-    user: UserStatus,
-    is_host: bool,
-    list_state: ListStateWrapper,
+    rows: Vec<UserRow>,
+    room: RoomStatus,
+    list_state: ListState,
     vertical_scroll_state: ScrollbarState,
-    scroll_length: usize,
-    theme: ThemeWrapper,
-    active: bool,
-}
-
-impl ThemedWidget for UsersWidgetState {
-    fn theme(&mut self) -> &mut ThemeWrapper {
-        &mut self.theme
-    }
+    drawn: Drawn,
 }
 
 impl UsersWidgetState {
-    pub fn new(theme: Theme) -> Self {
-        Self {
-            theme: ThemeWrapper::new(theme),
-            ..Default::default()
+    /// Shows the users of the room as core describes them, and the room.
+    /// The cursor is on the first of them until it is moved, so that a
+    /// pane that is entered has one, as the playlist has.
+    pub fn set_users(&mut self, rows: Vec<UserRow>, room: RoomStatus) {
+        self.rows = rows;
+        self.room = room;
+        if !self.rows.is_empty() && self.list_state.selected().is_none() {
+            self.list_state.select(Some(0));
         }
     }
+}
 
-    pub fn set_user_list(&mut self, user_list: UserList) {
-        self.user_list = user_list;
-        self.scroll_length = self.scroll_length()
+impl Navigate for UsersWidgetState {
+    fn cursor(&self) -> Option<usize> {
+        self.list_state.selected()
     }
 
-    fn scroll_length(&self) -> usize {
-        self.user_list.len()
+    fn rows(&self) -> usize {
+        self.rows.len()
     }
 
-    pub fn set_user(&mut self, user: UserStatus) {
-        self.user = user;
+    fn go_to(&mut self, row: usize) {
+        self.list_state.select(Some(row));
+        self.vertical_scroll_state = self.vertical_scroll_state.position(row);
     }
 
-    pub fn set_is_host(&mut self, is_host: bool) {
-        self.is_host = is_host;
+    fn drawn(&self) -> &Drawn {
+        &self.drawn
     }
+}
 
-    pub fn toggle_ready(&mut self) {
-        self.user.ready = !self.user.ready;
+/// The name of a user and what marks them: `alice (you, host)`.
+fn name(row: &UserRow, theme: Theme) -> Line<'static> {
+    let mut name = Line::from(Span::styled(row.name.to_string(), theme.base()));
+    let markers: Vec<&str> = row.markers().collect();
+    if !markers.is_empty() {
+        let markers = format!(" ({})", markers.join(", "));
+        name.push_span(Span::styled(markers, theme.tone(Tone::Muted)));
     }
-
-    pub fn next(&mut self) {
-        self.list_state.next();
-        if let Some(i) = self.list_state.selected() {
-            self.vertical_scroll_state = self.vertical_scroll_state.position(i);
-        }
-        self.set_active(true);
-    }
-
-    pub fn previous(&mut self) {
-        self.list_state.limited_previous(self.scroll_length);
-        if let Some(i) = self.list_state.selected() {
-            self.vertical_scroll_state = self.vertical_scroll_state.position(i);
-        }
-        self.set_active(true);
-    }
-
-    pub fn set_active(&mut self, active: bool) {
-        self.active = active;
-    }
+    name
 }
 
 impl StatefulWidget for UsersWidget {
     type State = UsersWidgetState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        let style = state.theme.style();
+        let theme = self.theme.inner();
 
-        let rooms: Vec<ListItem> = state
-            .user_list
-            .iter()
-            .map(|u| {
-                let name = match u.eq(&state.user) {
-                    true => arcstr::format!("{} (me)", u.name),
-                    false => u.name.clone(),
-                };
+        // ready or not is said in a column of its own, behind the names
+        let names: Vec<Line> = state.rows.iter().map(|row| name(row, theme)).collect();
+        let widest = names.iter().map(Line::width).max().unwrap_or(0);
+        let users = names.into_iter().zip(&state.rows).map(|(mut line, row)| {
+            let gap = widest - line.width() + STATUS_GAP;
+            line.push_span(Span::styled(" ".repeat(gap), theme.base()));
+            line.push_span(Span::styled(row.status(), theme.tone(row.tone())));
+            ListItem::new(line)
+        });
 
-                match u.ready {
-                    true => ListItem::new(vec![Line::styled(name.to_string(), style.green())]),
-                    false => ListItem::new(vec![Line::styled(name.to_string(), style.red())]),
-                }
-            })
-            .collect();
+        let room = note_line(state.room.phrase(), state.room.tone(), theme);
+        let block = pane(Pane::Users.title(), &self.theme)
+            .title_top(room.right_aligned())
+            .title_bottom(count_line(state.rows.len(), theme));
 
-        let messages_block = Block::default()
-            .style(style)
-            .title(format!(
-                "Users in room {} [{}]",
-                state.user_list.get_room_name(),
-                if state.is_host { "HOST" } else { "CLIENT" }
-            ))
-            .title_bottom(Line::from(format!("({})", state.user_list.len())).right_aligned())
-            .borders(Borders::ALL);
-
-        let mut rooms_list = List::new(rooms).block(messages_block);
-
-        if state.active {
-            rooms_list = rooms_list.highlight_style(state.theme.highlight());
+        let inside = block.inner(area);
+        let mut users = List::new(users).block(block);
+        // the cursor shows while the user is inside the pane
+        if self.theme.entered() {
+            users = users.highlight_style(theme.cursor());
         }
+        StatefulWidget::render(users, area, buf, &mut state.list_state);
+        let heights = iter::repeat_n(1, state.rows.len());
+        state.drawn = Drawn::new(inside, state.list_state.offset(), heights);
 
-        let scrollbar = Scrollbar::default()
-            .orientation(ScrollbarOrientation::VerticalRight)
-            .symbols(scrollbar::VERTICAL)
-            .begin_symbol(None)
-            .end_symbol(None);
-
-        StatefulWidget::render(rooms_list, area, buf, state.list_state.inner());
-
-        let mut scroll_state = state.vertical_scroll_state;
-        scroll_state = scroll_state.content_length(state.scroll_length);
-        scrollbar.render(
-            area.inner(Margin {
-                vertical: 1,
-                horizontal: 0,
-            }),
-            buf,
-            &mut scroll_state,
-        );
+        let scroll_state = state.vertical_scroll_state.content_length(state.rows.len());
+        render_scrollbar(area, buf, scroll_state, state.rows.len());
     }
 }

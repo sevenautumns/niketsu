@@ -48,7 +48,6 @@ mod tests {
     use crate::file_database::MockFileDatabaseTrait;
     use crate::player::MockMediaPlayerTrait;
     use crate::room::Role;
-    use crate::sync::ClientSync;
     use crate::ui::MockUserInterfaceTrait;
 
     #[tokio::test]
@@ -76,8 +75,11 @@ mod tests {
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())
+            .saved_playlist(|_| None)
+            .save_playlist(|_, _| {})
+            .save_config(|_| Ok(()))
             .build();
-        core.model.role = Role::Follower(ClientSync::default());
+        core.model.role = Role::follower();
 
         Heartbeat.handle(&mut core.model);
     }
@@ -97,6 +99,9 @@ mod tests {
             .file_database(Box::new(MockFileDatabaseTrait::default()))
             .video_provider(Box::new(MockVideoProviderTrait::default()))
             .config(Config::default())
+            .saved_playlist(|_| None)
+            .save_playlist(|_, _| {})
+            .save_config(|_| Ok(()))
             .build();
 
         Heartbeat.handle(&mut core.model);

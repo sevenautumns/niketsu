@@ -1,0 +1,10 @@
+---
+source: client/ui/ratatui/src/view/tests.rs
+---
+┌Library──────────────────────────────────────────────────────────────────┐
+│ Scanning 40% ────────────────────────────────────────────────────────── │
+└─────────────────────────────────────────────────────────────────────────┘
+ Tab: Next, Enter: Open, Space: Menu, ?: Help, q: Quit
+
+styles, by row and columns
+    1  15..38 fg:Magenta | 38..73 fg:DarkGray
