@@ -1,14 +1,10 @@
 name: Github Pages
 
+# A pull request builds the book in build.yml.
 on:
   push:
     branches:
       - main
-  pull_request:
-    paths:
-      - '.github/workflows/book.yaml'
-      - 'book/**'
-      - 'flake.*'
 
 jobs:
   deploy:
@@ -26,17 +22,13 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build site
-        working-directory: ./book
-        run: nix develop --command mdbook build
+        run: nix build .#niketsu-book --fallback
       - name: Setup Pages
-        if: ${{ github.ref == 'refs/heads/main' }}
         uses: actions/configure-pages@v6
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
-        if: ${{ github.ref == 'refs/heads/main' }}
         with:
-          path: book/book
+          path: result
       - name: Deploy to GitHub Pages
         id: deployment
-        if: ${{ github.ref == 'refs/heads/main' }}
         uses: actions/deploy-pages@v5

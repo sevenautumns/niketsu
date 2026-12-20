@@ -203,7 +203,7 @@ that a symmetric NAT gives each destination another port.
 
 | Id | Behaviour | Level | Proven by |
 |---|---|---|---|
-| K1 | The library and the bindings build for a browser | script | the two wasm `cargo check`s of `CLAUDE.md`; CI's `build-web` (its page builds `niketsu-ffi` for wasm32) |
+| K1 | The library and the bindings build for a browser | script | the two wasm `cargo check`s of `CLAUDE.md`; CI's build of `niketsu-web-zip` (its page builds `niketsu-ffi` for wasm32) |
 | K2 | The Kotlin bindings work on a JVM and on Android | script | `smoke.sh`, `android.sh` |
 | K3 | Clippy has nothing to say | script | `nix flake check` |
 

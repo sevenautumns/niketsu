@@ -26,8 +26,8 @@ treefmt                                    # rustfmt + nixfmt across the tree �
 nix build .#niketsu-desktop
 nix build .#niketsu-relay
 nix build .#niketsu-book                   # the book, as the folder to serve
-nix build .#niketsu-web                    # the page, as the folder to serve
-nix flake check                            # what CI runs: clippy, the format, the tests of Rust and of the app's screens (`checks` in flake.nix)
+nix build .#niketsu-web                    # the page, as the folder to serve; .#niketsu-web-zip is the one file that is released
+nix flake check                            # what CI runs: clippy, the format, the tests of Rust and of the app's screens, the workflows (`checks` in flake.nix)
 book/pictures.sh window terminal           # the book's pictures of the window and the TUI, taken anew
 ```
 
@@ -69,7 +69,7 @@ nix develop .#android -c gradle -p client/android :ui:jvmTest     # its screens,
 
 niketsu's log on an Android is `adb logcat -s niketsu`.
 
-Both shells hold Google's SDK, under its own licence; the default shell does not. CI builds the app in the shell `.#android` (`.github/workflows/build-android.yml`), and on `main` signs it with the secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEYSTORE_PASSWORD`; without them the nightly has no app, and a release fails. A workflow that enters that shell must not push the SDK to cachix (`skipPush`). The emulator is several GB: keep it out of every other shell and of what CI runs.
+Both shells hold Google's SDK, under its own licence; the default shell does not. CI builds the app in the shell `.#android` (`.github/workflows/build-android.yml`), and for the nightly and a release signs it with the secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEYSTORE_PASSWORD`; without them the nightly has no app, and a release fails. A workflow that enters that shell must not push the SDK to cachix (`skipPush`). The emulator is several GB: keep it out of every other shell and of what CI runs.
 
 The library builds for a browser (WebAssembly) as well, which has no files:
 
@@ -78,7 +78,7 @@ nix develop .#web -c cargo check -p niketsu --target wasm32-unknown-unknown --no
 nix develop .#web -c cargo check -p niketsu-ffi --target wasm32-unknown-unknown   # the bindings' face for a page
 ```
 
-CI runs neither as such: the page's build (`.github/workflows/build-web.yml`) builds `niketsu-ffi` for wasm32, and with it the library with its default features off, which is what both check. `.#web` also holds the `wasm-bindgen` of the version in `Cargo.lock`; the two change together.
+CI runs neither as such: the page's build (`.#niketsu-web-zip`) builds `niketsu-ffi` for wasm32, and with it the library with its default features off, which is what both check. `.#web` also holds the `wasm-bindgen` of the version in `Cargo.lock`; the two change together.
 
 `client/webrtc` has a half for each side; nextest tests the native one. Its browser half is tested by a page in a headless Firefox against a native peer.
 
@@ -92,7 +92,7 @@ The face of `client/ffi` for a page is tested the same way: a page with a `<vide
 nix develop .#web -c client/ffi/browser.sh   # needs firefox and node (22 or later) on the PATH
 ```
 
-The page is the app's screens in a browser, on niketsu's own WebAssembly (`client/android/web`). `.#web` has what builds it, without Google's SDK, and the fonts it fetches for Japanese and emoji, and for what is bold (`NIKETSU_FONTS`); CI builds it as `niketsu-web.zip`. A room in a browser is checked by `check.sh` beside it: without drawing always, through a probe that is never shipped and asks through the Kotlin the screens ask through; drawn where Firefox has WebGL (not in a sandbox), walking the page by clicks at the places it tells of, with pictures in `client/android/web/build/check/shots`. It says which it did. The browser's own full screen is checked only in a window (`WINDOW=1`): a headless Firefox is granted none.
+The page is the app's screens in a browser, on niketsu's own WebAssembly (`client/android/web`). `.#web` has what builds it, without Google's SDK, and the fonts it fetches for Japanese and emoji, and for what is bold (`NIKETSU_FONTS`); CI builds it as `niketsu-web.zip` (`.#niketsu-web-zip`). A room in a browser is checked by `check.sh` beside it: without drawing always, through a probe that is never shipped and asks through the Kotlin the screens ask through; drawn where Firefox has WebGL (not in a sandbox), walking the page by clicks at the places it tells of, with pictures in `client/android/web/build/check/shots`. It says which it did. The browser's own full screen is checked only in a window (`WINDOW=1`): a headless Firefox is granted none.
 
 ```bash
 nix develop .#web -c gradle -p client/android :web:page   # web/build/page, to serve as it is; :web:zip packs it
@@ -108,6 +108,10 @@ client/android/update-deps.sh   # builds the page with the network open; a new f
 
 In Nix's sandbox the tests of Rust have loopback and no `/etc/resolv.conf`, which libp2p reads as it starts: the check hands them one through `libredirect`. A test that needs more of the machine than that fails there alone.
 
+### What CI builds
+
+CI builds through the flake: a workflow chooses, signs, uploads and publishes, and calls no tool that builds. `.github/workflows/build.yml` builds the list `release` in `flake.nix` (package, system, the file's name in a release, the paths that make a pull request build it), so a package is added there and in no workflow. Its `channel` says how much of it: `check`, `nightly` or `release`. The check `workflows` of the flake runs `actionlint` and fails on a workflow that calls `nix develop`, `cargo`, `gradle` or `mdbook`, unless `ownCommands` in `flake.nix` names it with its reason: the app for Android, the lab and the coverage.
+
 ### A release
 
 A tag `vX.Y.Z` on a commit of `main` starts `.github/workflows/release.yaml`. The tag has to be the version in the workspace's `Cargo.toml`, and that version needs its text, `.github/release-notes/vX.Y.Z.md`. Once the checks, the lab and the builds have passed it makes a draft with `SHA256SUMS`, which a maintainer tries and then publishes. Started by hand, on any branch, it is a rehearsal: it builds the same, signs the app, and publishes nothing.
@@ -122,11 +126,12 @@ Run a check after a change of what its row names. The whole commands, with the s
 | the TUI's screens | `cargo insta review` | a screen of the TUI, once nextest says a snapshot changed | a snapshot not reviewed fails the tests | — |
 | format | `treefmt` | any file | every pull request and `main`, by `nix flake check` (`check.yaml`) | — |
 | clippy, and the tests, the format and the app's screens as CI runs them | `nix flake check` | anything, before a pull request | every pull request and `main` (`check.yaml`) | — |
+| the workflows | `nix flake check` | `.github/workflows`, the list `release` in `flake.nix` | every pull request and `main` (`check.yaml`) | — |
 | the lab | `client/testlab/lab.sh` | how peers reach each other: core, communicator, webrtc, the library, relay, protocol, the testlab | `main`, a release, and a pull request within its paths (`lab.yml`) | Linux with user namespaces (not in a session's sandbox) and the kernel's modules |
-| the library and the bindings for a browser | the two `cargo check`s for wasm32 | core or communicator (both); `client/ffi` (the second) | in effect, by the page's build (`build-web.yml`) | `.#web` |
+| the library and the bindings for a browser | the two `cargo check`s for wasm32 | core or communicator (both); `client/ffi` (the second) | in effect, by the page's build (`build.yml`) | `.#web` |
 | the browser half of WebRTC | `client/webrtc/browser.sh` | `client/webrtc`, `web-sys`, `wasm-bindgen` | no | `.#web`, firefox |
 | the bindings in a page | `client/ffi/browser.sh` | `client/ffi`, how a page reaches the relay and its peers | no | `.#web`, firefox, node 22 or later |
-| the app's screens in a page | `client/android/web/check.sh` | the screens (`client/android/ui`), `client/android/web`, the names `client/ffi/src/web/json.rs` hands over | no; the page is built (`build-web.yml`) | `.#web`, firefox; WebGL to draw |
+| the app's screens in a page | `client/android/web/check.sh` | the screens (`client/android/ui`), `client/android/web`, the names `client/ffi/src/web/json.rs` hands over | no; the page is built (`build.yml`) | `.#web`, firefox; WebGL to draw |
 | the Kotlin bindings on the JVM | `client/ffi/kotlin/smoke.sh` | `client/ffi`, UniFFI's version, `niketsu-mpv` | no | `.#android` |
 | the same on Android | `client/ffi/kotlin/android.sh`, without a phone inside `emulator.sh` | what is Android's own: `client/ffi/src/android.rs`, `client/ffi/kotlin/android` (`SurfaceScreen`, `AndroidContext`), the NDK, mpv for Android | no | `.#android`; a phone over adb, or `.#emulator` and KVM |
 | the app's screens | `gradle -p client/android :ui:jvmTest` | `client/android/ui` | every pull request and `main`, by `nix flake check` (`check.yaml`) | `.#android` |

@@ -1,0 +1,99 @@
+name: Build Action
+
+# Builds the packages of the list `release` in flake.nix and uploads the files
+# it names. Nothing here knows a package: one is added to the list.
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      channel:
+        description: >-
+          What is built: `nightly` and `release` the whole list, `check` what
+          an x86_64 runner builds of it
+        type: string
+        default: check
+
+jobs:
+  choose:
+    name: Choose what to build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      packages: ${{ steps.choose.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # a pull request is checked out merged into its base, the first parent
+          fetch-depth: 2
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Choose from the list in flake.nix
+        id: choose
+        env:
+          # a pull request calls nobody and so has no input
+          CHANNEL: ${{ inputs.channel || 'check' }}
+        run: |
+          case "$CHANNEL" in
+            check | nightly | release) ;;
+            *) echo "::error::there is no channel $CHANNEL"; exit 1 ;;
+          esac
+          nix eval --json .#release > "$RUNNER_TEMP/release.json"
+          # what a pull request touches; anything else builds whatever it touched
+          touched=null
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/touched"
+            touched=$(jq --raw-input --null-input --compact-output '[inputs]' "$RUNNER_TEMP/touched")
+          fi
+          packages=$(jq --compact-output --arg channel "$CHANNEL" --argjson touched "$touched" '
+            def under($starts): . as $path | any($starts[]; . as $start | $path | startswith($start));
+            map(
+              select($channel != "check" or .system == "x86_64-linux")
+              | . as $entry
+              | select($touched == null or any($touched[];
+                  . == ".github/workflows/build.yml"
+                  or (under($entry.paths) and (under($entry.except) | not))))
+              | {package, system, file, built}
+            )' "$RUNNER_TEMP/release.json")
+          echo "$packages" | jq .
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.package }} (${{ matrix.system }})
+    needs: choose
+    # a matrix of nothing is an error
+    if: ${{ needs.choose.outputs.packages != '[]' }}
+    runs-on: ${{ matrix.system == 'aarch64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.choose.outputs.packages) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: cachix/cachix-action@v17
+        with:
+          name: niketsu
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+      - name: Build
+        run: nix build ".#packages.${{ matrix.system }}.${{ matrix.package }}" --fallback --print-build-logs
+      - name: Give the file its name
+        if: ${{ matrix.file }}
+        env:
+          BUILT: ${{ matrix.built }}
+          FILE: ${{ matrix.file }}
+        run: mkdir out && cp "$BUILT" "out/$FILE"
+      - uses: actions/upload-artifact@v7
+        if: ${{ matrix.file }}
+        with:
+          # both publish jobs take what begins with nightly-
+          name: nightly-${{ matrix.file }}
+          path: out/*
+          if-no-files-found: error

@@ -61,12 +61,12 @@ jobs:
     uses: ./.github/workflows/lab.yml
     secrets: inherit
 
-  client:
-    name: Client
+  build:
+    name: Build
     needs: version
-    uses: ./.github/workflows/build-client.yml
+    uses: ./.github/workflows/build.yml
     with:
-      release: true
+      channel: release
     secrets: inherit
 
   android:
@@ -74,26 +74,12 @@ jobs:
     needs: version
     uses: ./.github/workflows/build-android.yml
     with:
-      release: true
-    secrets: inherit
-
-  web:
-    name: Web
-    needs: version
-    uses: ./.github/workflows/build-web.yml
-    secrets: inherit
-
-  relay:
-    name: Relay
-    needs: version
-    uses: ./.github/workflows/build-relay.yml
-    with:
-      release: true
+      channel: release
     secrets: inherit
 
   publish:
     name: Draft the release
-    needs: [version, check, lab, client, android, web, relay]
+    needs: [version, check, lab, build, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

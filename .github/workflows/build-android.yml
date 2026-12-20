@@ -16,10 +16,12 @@ on:
       - 'flake.*'
   workflow_call:
     inputs:
-      release:
-        description: Build and sign for a release, on whatever ref; fails without the key
-        type: boolean
-        default: false
+      channel:
+        description: >-
+          `check` builds without the key; `nightly` signs, and goes without the
+          app when there is no key; `release` fails without it
+        type: string
+        default: check
 
 jobs:
   build:
@@ -46,20 +48,20 @@ jobs:
           # build outputs refer to nix store paths, which change with the flake
           key: ${{ hashFiles('flake.nix', 'flake.lock') }}
       - name: Build without the key
-        if: ${{ github.ref != 'refs/heads/main' && !inputs.release }}
+        if: ${{ inputs.channel != 'nightly' && inputs.channel != 'release' }}
         run: $GRADLE lintRelease assembleRelease
       # The key is the same for every release: a phone takes an update only then.
       # While there is none the APK is of no use to anyone: the nightly goes
       # without it, and a release is not made.
       - name: Build and sign
-        if: ${{ github.ref == 'refs/heads/main' || inputs.release }}
+        if: ${{ inputs.channel == 'nightly' || inputs.channel == 'release' }}
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           NIKETSU_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          RELEASE: ${{ inputs.release }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
           if [ -z "$KEYSTORE" ]; then
-            if [ "$RELEASE" = true ]; then
+            if [ "$CHANNEL" = release ]; then
               echo "::error::no secret ANDROID_KEYSTORE: a release has to hold the app"
               exit 1
             fi
@@ -74,7 +76,7 @@ jobs:
           mkdir out
           cp client/android/app/build/outputs/apk/release/app-release.apk out/arm64-niketsu-android.apk
       - uses: actions/upload-artifact@v7
-        if: ${{ github.ref == 'refs/heads/main' || inputs.release }}
+        if: ${{ inputs.channel == 'nightly' || inputs.channel == 'release' }}
         with:
           name: nightly-client-android
           path: out/*

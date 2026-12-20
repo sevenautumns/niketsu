@@ -19,24 +19,18 @@ jobs:
     uses: ./.github/workflows/check.yaml
     secrets: inherit
 
-  client:
-    name: Client
-    uses: ./.github/workflows/build-client.yml
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+    with:
+      channel: ${{ github.ref == 'refs/heads/main' && 'nightly' || 'check' }}
     secrets: inherit
 
   android:
     name: Android
     uses: ./.github/workflows/build-android.yml
-    secrets: inherit
-
-  web:
-    name: Web
-    uses: ./.github/workflows/build-web.yml
-    secrets: inherit
-
-  relay:
-    name: Relay
-    uses: ./.github/workflows/build-relay.yml
+    with:
+      channel: ${{ github.ref == 'refs/heads/main' && 'nightly' || 'check' }}
     secrets: inherit
 
   # not among what the nightly waits for, until the lab has run on GitHub's
@@ -48,7 +42,7 @@ jobs:
 
   publish:
     name: Publish nightly
-    needs: [check, client, android, web, relay]
+    needs: [check, build, android]
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:

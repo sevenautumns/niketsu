@@ -11,6 +11,7 @@
 
   outputs =
     {
+      self,
       nixpkgs,
       devshell,
       utils,
@@ -18,6 +19,95 @@
       naersk,
       ...
     }:
+    let
+      # What CI builds, uploads and releases: the matrix of
+      # .github/workflows/build.yml, which reads it with
+      # `nix eval --json .#release`. A package is added here and in no workflow.
+      #   file    the name it is released under; null is built and not released
+      #   built   where the build leaves that file
+      #   paths   what a pull request has to touch for it to be built there, by
+      #           how the paths begin; `except` takes from them
+      release =
+        let
+          rust = [
+            "protocol/"
+            "Cargo."
+            "flake."
+          ];
+        in
+        map
+          (
+            entry:
+            {
+              file = null;
+              built = "result";
+              except = [ ];
+            }
+            // entry
+          )
+          [
+            {
+              package = "niketsu-desktop";
+              system = "x86_64-linux";
+              paths = rust ++ [ "client/" ];
+            }
+            {
+              package = "niketsu-desktop";
+              system = "aarch64-linux";
+              paths = rust ++ [ "client/" ];
+            }
+            {
+              package = "niketsu-desktop-windows";
+              system = "x86_64-linux";
+              file = "x86_64-niketsu-desktop-windows.zip";
+              paths = rust ++ [ "client/" ];
+            }
+            {
+              package = "niketsu-relay";
+              system = "x86_64-linux";
+              file = "x86_64-linux-niketsu-relay";
+              built = "result/bin/niketsu-relay";
+              paths = rust ++ [ "relay/" ];
+            }
+            {
+              package = "niketsu-relay";
+              system = "aarch64-linux";
+              file = "aarch64-linux-niketsu-relay";
+              built = "result/bin/niketsu-relay";
+              paths = rust ++ [ "relay/" ];
+            }
+            {
+              package = "niketsu-web-zip";
+              system = "x86_64-linux";
+              file = "niketsu-web.zip";
+              paths = rust ++ [ "client/" ];
+              # the desktop's binary and front ends, and the testlab: the page
+              # holds none of them (it builds niketsu-ffi)
+              except = [
+                "client/ui/"
+                "client/src/"
+                "client/examples/"
+                "client/testlab/"
+              ];
+            }
+            # book.yaml puts it on GitHub Pages
+            {
+              package = "niketsu-book";
+              system = "x86_64-linux";
+              paths = [
+                "book/"
+                "flake."
+              ];
+            }
+          ];
+      # The workflows that may build by commands of their own, and why. Every
+      # other builds what is an output of this flake (`checks.workflows`)
+      ownCommands = {
+        "build-android.yml" = "Google's SDK may not go to cachix, so a package would cache nothing";
+        "lab.yml" = "the lab needs network namespaces and the kernel's modules";
+        "coverage.yml" = "its result goes to Coveralls, and is no output";
+      };
+    in
     utils.lib.eachSystem [ "aarch64-linux" "x86_64-linux" "aarch64-darwin" ] (
       system:
       let
@@ -345,6 +435,19 @@
             allowedReferences = [ ];
             dontFixup = true;
           };
+          # the same folder as the one file that is released, to unpack and
+          # serve. Its files are of the commit's time: a web server tells a
+          # browser by time and size whether a file is a new one
+          niketsu-web-zip =
+            pkgs.runCommand "niketsu-web-${VERSION}.zip" { nativeBuildInputs = [ pkgs.zip ]; }
+              ''
+                cp -r ${packages.niketsu-web} page
+                chmod -R u+w page
+                find page -exec touch -d @${toString self.lastModified} {} +
+                cd page
+                find . -type f | LC_ALL=C sort | TZ=UTC zip -X -q -@ page.zip
+                mv page.zip $out
+              '';
         };
         devShells.default = pkgs.mkShell {
           inputsFrom = [ packages.niketsu-desktop ];
@@ -484,6 +587,52 @@
           }
         );
         checks = {
+          # actionlint, and the rule that CI builds through the flake: a
+          # workflow chooses, signs, uploads and publishes, and calls no tool
+          # that builds. A line that is all comment may name one
+          workflows =
+            let
+              unknown = lib.filter (entry: entry.system == system && !(packages ? ${entry.package})) release;
+              files = lib.filter (file: file != null) (map (entry: entry.file) release);
+            in
+            assert lib.assertMsg (unknown == [ ])
+              "release in flake.nix names no package: ${
+                lib.concatMapStringsSep ", " (entry: entry.package) unknown
+              }";
+            assert lib.assertMsg (lib.allUnique files) "release in flake.nix has two files of one name";
+            pkgs.runCommand "niketsu-workflows"
+              {
+                src = lib.fileset.toSource {
+                  root = ./.;
+                  fileset = ./.github/workflows;
+                };
+                nativeBuildInputs = [ pkgs.actionlint ];
+                ownCommands = lib.attrNames ownCommands;
+              }
+              ''
+                cp -r $src tree
+                chmod -R u+w tree
+                cd tree
+                # what actionlint knows a repository by: without it, it does
+                # not look at how one workflow calls another
+                mkdir .git
+                actionlint
+                cd .github/workflows
+                for file in $ownCommands; do
+                  if [ ! -e "$file" ]; then
+                    echo "ownCommands in flake.nix names $file, which is no workflow" >&2
+                    exit 1
+                  fi
+                  rm "$file"
+                done
+                if grep -HnvE '^[[:space:]]*#' -- * \
+                  | grep -E '(^|[^[:alnum:]_.-])(nix +(develop|shell|run)|nix-shell|cargo|gradlew?|mdbook)($|[^[:alnum:]_.])'; then
+                  echo "These lines build by a command of their own. Make it a package or a check of" >&2
+                  echo "flake.nix, or name the workflow in its ownCommands, with the reason." >&2
+                  exit 1
+                fi
+                touch $out
+              '';
           cargo-clippy = naersk-lib.buildPackage {
             src = ./.;
             nativeBuildInputs = with pkgs; [ rustPlatform.bindgenHook ];
@@ -542,5 +691,8 @@
           inherit (gradleBuild) screens;
         };
       }
-    );
+    )
+    // {
+      inherit release;
+    };
 }

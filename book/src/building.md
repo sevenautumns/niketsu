@@ -103,7 +103,7 @@ The screens of the app, in a page, on niketsu's own WebAssembly. A shell of its 
 # Into client/android/web/build/page, to serve as it is
 nix develop .#web -c gradle -p client/android :web:page
 # The same as niketsu-web.zip, the one that is released
-nix develop .#web -c gradle -p client/android :web:zip
+nix build .#niketsu-web-zip
 ```
 
 Where to put it is in [Run your own relay](./usage.md#run-your-own-relay).
