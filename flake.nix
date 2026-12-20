@@ -155,6 +155,15 @@
             # compiler does not do.
             TARGET_CC = "${pkgs.pkgsStatic.stdenv.cc}/bin/${pkgs.pkgsStatic.stdenv.cc.targetPrefix}cc";
           };
+          niketsu-book = pkgs.stdenvNoCC.mkDerivation {
+            pname = "niketsu-book";
+            version = VERSION;
+            src = ./book;
+            nativeBuildInputs = [ pkgs.mdbook ];
+            buildPhase = "mdbook build --dest-dir $out";
+            dontInstall = true;
+            dontFixup = true;
+          };
         };
         devShells.default = pkgs.mkShell {
           inputsFrom = [ packages.niketsu-client ];

@@ -1,0 +1,84 @@
+name: Github Pages
+
+# The whole site: the book from main, the page for browsers of the latest
+# release at app/, and the nightly's at app/nightly/. A deploy replaces all of
+# it, so every one puts together all three, and always on main, the branch
+# that may deploy. A pull request builds the book and the page in build.yml.
+on:
+  push:
+    branches:
+      - main
+  release:
+    types: [published]
+  # by hand, and by nightly.yaml once it has published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # a release runs on its tag
+  again:
+    name: Start on main
+    if: ${{ github.event_name == 'release' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yaml --ref main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+
+  deploy:
+    name: Deploy
+    if: ${{ github.event_name != 'release' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the book
+        run: nix build .#niketsu-book --fallback
+      - name: Put the site together
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp -r result/. site
+          chmod -R u+w site
+          # the page of the release $1 into site/$2. A release may hold none:
+          # the first with one is 1.0.0
+          put() {
+            if [ -z "$1" ]; then
+              echo "::notice::there is no release for $2"
+              return
+            fi
+            files=$(gh release view "$1" --json assets --jq '.assets[].name')
+            if ! grep -qxF niketsu-web.zip <<<"$files"; then
+              echo "::notice::the release $1 holds no page for $2"
+              return
+            fi
+            gh release download "$1" --pattern niketsu-web.zip --dir "$RUNNER_TEMP/$1"
+            mkdir -p "site/$2"
+            unzip -q "$RUNNER_TEMP/$1/niketsu-web.zip" -d "site/$2"
+          }
+          releases=$(gh release list --exclude-drafts --limit 100 --json tagName,isLatest)
+          put "$(jq -r '.[] | select(.isLatest).tagName' <<<"$releases")" app
+          put "$(jq -r '.[] | select(.tagName == "nightly").tagName' <<<"$releases")" app/nightly
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
