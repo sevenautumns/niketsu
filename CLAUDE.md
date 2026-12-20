@@ -25,6 +25,8 @@ cargo insta review                         # look at and accept changed TUI scre
 treefmt                                    # rustfmt + nixfmt across the tree — use this instead of `cargo fmt`
 nix build .#niketsu-desktop
 nix build .#niketsu-relay
+nix build .#niketsu-book                   # the book, as the folder to serve
+nix build .#niketsu-web                    # the page, as the folder to serve
 nix flake check                            # what CI runs (clippy lives here)
 book/pictures.sh window terminal           # the book's pictures of the window and the TUI, taken anew
 ```
@@ -96,6 +98,12 @@ The page is the app's screens in a browser, on niketsu's own WebAssembly (`clien
 nix develop .#web -c gradle -p client/android :web:page   # web/build/page, to serve as it is; :web:zip packs it
 nix develop .#web -c client/android/web/check.sh          # needs firefox on the PATH; WINDOW=1 shows it
 nix develop .#web -c client/android/web/room.sh           # the page in the same room, served for your own browser, until Ctrl+C
+```
+
+`nix build .#niketsu-web` builds the same page without the shell: naersk builds the Rust (`web.rust` in `flake.nix`, as `client/android/web/rust.sh` does in the shell; a flag that changes is changed in both), and Gradle takes it ready-made (`NIKETSU_WEB_RUST`) and downloads nothing but what `client/android/deps.json` names by its hash. After a change of a Kotlin dependency, of Gradle or of one of its plugins that file is written anew, and committed with the change:
+
+```bash
+client/android/update-deps.sh   # builds the page with the network open; a new file has to be known to git first
 ```
 
 ### A release

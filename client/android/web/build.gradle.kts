@@ -31,8 +31,9 @@ kotlin {
 }
 
 // niketsu's own WebAssembly, built for size. Cargo knows what is up to date,
-// so it is always asked.
-val rust = tasks.register<Exec>("rust") {
+// so it is always asked. The flake's package builds it itself, and names where
+// it is.
+val rust: Any = System.getenv("NIKETSU_WEB_RUST")?.let(::File) ?: tasks.register<Exec>("rust") {
     val out = layout.buildDirectory.dir("rust")
     outputs.dir(out)
     outputs.upToDateWhen { false }
@@ -41,6 +42,9 @@ val rust = tasks.register<Exec>("rust") {
 
 val page = tasks.register<Sync>("page") {
     into(layout.buildDirectory.dir("page"))
+    // what comes from Nix's store cannot be written, and the next build could
+    // not put another in its place
+    filePermissions { unix("rw-r--r--") }
     from(rust)
     from(tasks.named("wasmJsProductionExecutableCompileSync")) {
         include("screens.uninstantiated.mjs", "screens.wasm", "skiko.mjs", "skiko.wasm")
@@ -51,12 +55,7 @@ val page = tasks.register<Sync>("page") {
     // shell names where they are, each beside its licence. Without them the
     // page draws with the one face Compose brings.
     System.getenv("NIKETSU_FONTS")?.let { fonts ->
-        from(fonts) {
-            into("fonts")
-            // as the store has them they cannot be written, and the next
-            // build could not put another in their place
-            filePermissions { unix("rw-r--r--") }
-        }
+        from(fonts) { into("fonts") }
     }
 }
 

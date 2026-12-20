@@ -131,6 +131,89 @@
             cp -r * $out/
           '';
         };
+        # what builds niketsu for a browser, for the shell `.#web` and for the
+        # package of the page
+        web = rec {
+          rust-toolchain = fenix.packages.${system}.combine (
+            rust-parts ++ [ fenix.packages.${system}.targets.wasm32-unknown-unknown.stable.rust-std ]
+          );
+          # of the version of the crate in Cargo.lock, which it has to match
+          wasm-bindgen = pkgs.wasm-bindgen-cli_0_2_108;
+          # the screens of the app, built by Gradle, which takes Node and
+          # Binaryen from here and fetches neither
+          gradleTools = with pkgs; [
+            jdk_headless
+            gradle_8
+            nodejs
+            binaryen
+          ];
+          # what compiles the C of our dependencies for a browser: a wrapped
+          # compiler brings the flags of this machine
+          cc = {
+            CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
+            AR_wasm32_unknown_unknown = "${pkgs.llvmPackages.bintools-unwrapped}/bin/llvm-ar";
+          };
+          # the fonts the page fetches, for Japanese and emoji, which Skia in a
+          # browser has none of, and Roboto's bold face, of which it has the
+          # regular one alone: they are in no git, and `:web:page` copies
+          # them from here. Each goes with the licence it is passed on under,
+          # which its package leaves out and the source of the package has;
+          # IPA's asks that its font keeps its name, the file's too.
+          # Roboto's source has no licence either: the font names its
+          # copyright, which is checked here, and the Open Font License,
+          # whose text the emoji font comes with, under its own copyright
+          fonts = pkgs.runCommand "niketsu-web-fonts" { } ''
+            mkdir -p $out
+            japanese=$(find ${pkgs.ipaexfont} -name 'ipaexg.ttf' | head -n 1)
+            emoji=$(find ${pkgs.noto-fonts-monochrome-emoji} -name 'NotoEmoji*.ttf' | head -n 1)
+            bold=$(find ${pkgs.roboto} -name 'Roboto-Bold.ttf' | head -n 1)
+            japanese_licence=$(find ${pkgs.ipaexfont.src} -name 'IPA_Font_License_Agreement*.txt' | head -n 1)
+            emoji_licence=$(find ${pkgs.noto-fonts-monochrome-emoji.src} -name 'OFL.txt' | head -n 1)
+            test -n "$japanese" && test -n "$emoji" && test -n "$bold"
+            test -n "$japanese_licence" && test -n "$emoji_licence"
+            cp "$japanese" $out/ipaexg.ttf
+            cp "$emoji" $out/emoji.ttf
+            cp "$bold" $out/roboto-bold.ttf
+            cp "$japanese_licence" $out/LICENSE-ipaexg.txt
+            cp "$emoji_licence" $out/LICENSE-emoji.txt
+            roboto_copyright='Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)'
+            tr -d '\0' < "$bold" | grep -a -c -F "$roboto_copyright" > /dev/null
+            { echo "$roboto_copyright"; tail -n +2 "$emoji_licence"; } > $out/LICENSE-roboto.txt
+          '';
+          # niketsu's own WebAssembly and its JavaScript, as rust.sh of
+          # client/android/web builds them in the shell
+          rust =
+            (naersk.lib.${system}.override {
+              cargo = rust-toolchain;
+              rustc = rust-toolchain;
+            }).buildPackage
+              (
+                cc
+                // {
+                  name = "niketsu-ffi-web";
+                  version = VERSION;
+                  root = ./.;
+                  CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
+                  # the profile `web` in place of --release
+                  release = false;
+                  cargoBuildOptions = lib.concat [ "-p niketsu-ffi --profile web" ];
+                  copyBins = false;
+                  copyLibs = true;
+                  nativeBuildInputs = [
+                    wasm-bindgen
+                    pkgs.removeReferencesTo
+                  ];
+                  postInstall = ''
+                    wasm-bindgen --target web --no-typescript --remove-name-section \
+                      --out-dir $out $out/lib/niketsu_ffi.wasm
+                    rm -r $out/lib
+                    # its panics name the files of std in the toolchain, which
+                    # would be kept and cached along with the page
+                    remove-references-to -t ${rust-toolchain} $out/*.wasm
+                  '';
+                }
+              );
+        };
       in
       rec {
         packages = {
@@ -205,6 +288,45 @@
             # compiler does not do.
             TARGET_CC = "${pkgs.pkgsStatic.stdenv.cc}/bin/${pkgs.pkgsStatic.stdenv.cc.targetPrefix}cc";
           };
+          niketsu-book = pkgs.stdenvNoCC.mkDerivation {
+            pname = "niketsu-book";
+            version = VERSION;
+            src = ./book;
+            nativeBuildInputs = [ pkgs.mdbook ];
+            buildPhase = "mdbook build --dest-dir $out";
+            dontInstall = true;
+            dontFixup = true;
+          };
+          # the page, as the folder to serve
+          niketsu-web = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
+            pname = "niketsu-web";
+            version = VERSION;
+            src = lib.fileset.toSource {
+              root = ./client/android;
+              fileset = lib.fileset.unions [
+                ./client/android/build.gradle.kts
+                ./client/android/settings.gradle.kts
+                ./client/android/gradle.properties
+                ./client/android/ui
+                ./client/android/web
+              ];
+            };
+            nativeBuildInputs = web.gradleTools;
+            # what Gradle downloads, by its hash: written anew by
+            # client/android/update-deps.sh when a dependency changes
+            mitmCache = pkgs.gradle_8.fetchDeps {
+              pkg = finalAttrs.finalPackage;
+              data = ./client/android/deps.json;
+            };
+            NIKETSU_FONTS = web.fonts;
+            NIKETSU_WEB_RUST = web.rust;
+            gradleBuildTask = ":web:page";
+            # the page itself is built to learn what it needs
+            gradleUpdateTask = ":web:page";
+            installPhase = "cp -r web/build/page $out";
+            allowedReferences = [ ];
+            dontFixup = true;
+          });
         };
         devShells.default = pkgs.mkShell {
           inputsFrom = [ packages.niketsu-desktop ];
@@ -329,55 +451,20 @@
         # the default shell, and what builds niketsu for a browser, the page
         # among it (client/android/web). A shell of its own, so that no other
         # build downloads more; without Google's SDK
-        devShells.web = pkgs.mkShell {
-          inputsFrom = [ devShells.default ];
-          # first, and so ahead of the toolchain of the default shell
-          nativeBuildInputs = [
-            (fenix.packages.${system}.combine (
-              rust-parts ++ [ fenix.packages.${system}.targets.wasm32-unknown-unknown.stable.rust-std ]
-            ))
-            # of the version of the crate in Cargo.lock, which it has to match
-            pkgs.wasm-bindgen-cli_0_2_108
-            # the screens of the app, built by Gradle, which takes Node and
-            # Binaryen from here and fetches neither
-            pkgs.jdk_headless
-            pkgs.gradle_8
-            pkgs.nodejs
-            pkgs.binaryen
-          ];
-          NIKETSU_SHELL = "web";
-          # the fonts the page fetches, for Japanese and emoji, which Skia in a
-          # browser has none of, and Roboto's bold face, of which it has the
-          # regular one alone: they are in no git, and `:web:page` copies
-          # them from here. Each goes with the licence it is passed on under,
-          # which its package leaves out and the source of the package has;
-          # IPA's asks that its font keeps its name, the file's too.
-          # Roboto's source has no licence either: the font names its
-          # copyright, which is checked here, and the Open Font License,
-          # whose text the emoji font comes with, under its own copyright
-          NIKETSU_FONTS = pkgs.runCommand "niketsu-web-fonts" { } ''
-            mkdir -p $out
-            japanese=$(find ${pkgs.ipaexfont} -name 'ipaexg.ttf' | head -n 1)
-            emoji=$(find ${pkgs.noto-fonts-monochrome-emoji} -name 'NotoEmoji*.ttf' | head -n 1)
-            bold=$(find ${pkgs.roboto} -name 'Roboto-Bold.ttf' | head -n 1)
-            japanese_licence=$(find ${pkgs.ipaexfont.src} -name 'IPA_Font_License_Agreement*.txt' | head -n 1)
-            emoji_licence=$(find ${pkgs.noto-fonts-monochrome-emoji.src} -name 'OFL.txt' | head -n 1)
-            test -n "$japanese" && test -n "$emoji" && test -n "$bold"
-            test -n "$japanese_licence" && test -n "$emoji_licence"
-            cp "$japanese" $out/ipaexg.ttf
-            cp "$emoji" $out/emoji.ttf
-            cp "$bold" $out/roboto-bold.ttf
-            cp "$japanese_licence" $out/LICENSE-ipaexg.txt
-            cp "$emoji_licence" $out/LICENSE-emoji.txt
-            roboto_copyright='Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)'
-            tr -d '\0' < "$bold" | grep -a -c -F "$roboto_copyright" > /dev/null
-            { echo "$roboto_copyright"; tail -n +2 "$emoji_licence"; } > $out/LICENSE-roboto.txt
-          '';
-          # what compiles the C of our dependencies for a browser: a wrapped
-          # compiler brings the flags of this machine
-          CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
-          AR_wasm32_unknown_unknown = "${pkgs.llvmPackages.bintools-unwrapped}/bin/llvm-ar";
-        };
+        devShells.web = pkgs.mkShell (
+          web.cc
+          // {
+            inputsFrom = [ devShells.default ];
+            # first, and so ahead of the toolchain of the default shell
+            nativeBuildInputs = [
+              web.rust-toolchain
+              web.wasm-bindgen
+            ]
+            ++ web.gradleTools;
+            NIKETSU_SHELL = "web";
+            NIKETSU_FONTS = web.fonts;
+          }
+        );
         checks = {
           cargo-clippy = naersk-lib.buildPackage {
             src = ./.;
