@@ -107,10 +107,13 @@ mod tests {
                 punch: Box::new(ToRelay::Meet(PeerId::random())),
             },
             NiketsuMessage::Punched {
-                punched: Box::new(FromRelay::Dial(niketsu_protocol::punch::Other {
-                    peer: PeerId::random(),
-                    addr: "198.51.100.1:4000".parse().unwrap(),
-                })),
+                punched: Box::new(FromRelay::Dial {
+                    other: niketsu_protocol::punch::Other {
+                        peer: PeerId::random(),
+                        addr: "198.51.100.1:4000".parse().unwrap(),
+                    },
+                    local: vec!["192.168.1.2:4000".parse().unwrap()],
+                }),
             },
         ];
         for msg in messages {

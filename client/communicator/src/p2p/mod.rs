@@ -341,7 +341,7 @@ pub(crate) trait Role: Send {
         use BehaviourEvent::*;
         use FileShareBehaviourEvent as F;
         use TransportBehaviourEvent as T;
-        // looked at and passed on: a client also dials where its host listens
+        // looked at and passed on
         match &event {
             SwarmEvent::Behaviour(Transport(T::Identify(identify::Event::Received {
                 peer_id,
@@ -548,6 +548,8 @@ impl Session {
     ) -> Self {
         let control = swarm.behaviour_mut().messaging.inner_mut().new_control();
         let streams = Streams::new(control, membership.clone());
+        let file_share = swarm.behaviour_mut().file_share.inner_mut();
+        let local_network = file_share.local_network.is_enabled();
         let net = Net {
             swarm,
             membership,
@@ -568,7 +570,7 @@ impl Session {
             pending_chunks: PendingChunks::default(),
             meetings,
             line,
-            punches: Punches::default(),
+            punches: Punches::new(local_network),
             introducer: Introducer::default(),
             waiting_chunks: WaitingChunks::default(),
             started: n0_future::time::Instant::now(),

@@ -194,12 +194,18 @@ async fn the_host_opens_its_nat_for_the_guest_before_the_guest_dials() {
     let early = tokio::time::timeout(Duration::from_millis(300), hear(&mut bob)).await;
     assert!(early.is_err(), "bob heard before alice opened: {early:?}");
 
-    say(&mut alice, ToRelay::Opened(bob.id)).await;
-    let dial = Other {
+    // both are seen at 127.0.0.1, as behind one router
+    let local = vec!["192.168.1.2:5000".parse().unwrap()];
+    let opened = ToRelay::Opened {
+        peer: bob.id,
+        local: local.clone(),
+    };
+    say(&mut alice, opened).await;
+    let other = Other {
         peer: alice.id,
         addr: alice.at,
     };
-    assert_eq!(hear(&mut bob).await, FromRelay::Dial(dial));
+    assert_eq!(hear(&mut bob).await, FromRelay::Dial { other, local });
 }
 
 /// A guest is introduced to the host of its own room alone.

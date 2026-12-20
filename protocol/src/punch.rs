@@ -42,8 +42,13 @@ pub enum ToRelay {
     /// Introduce me to this peer: the host of the room the relay let me
     /// into, or, over the room's stream, another member.
     Meet(PeerId),
-    /// My NAT is open for this peer, which may dial me now.
-    Opened(PeerId),
+    /// My NAT is open for this peer, which may dial me now; and where I
+    /// listen in my own network, in case the two of us share it.
+    Opened {
+        peer: PeerId,
+        #[serde(with = "texts")]
+        local: Vec<SocketAddr>,
+    },
     /// My offer to meet this peer over WebRTC, as I was told to make.
     Offer { peer: PeerId, offer: Description },
     /// My answer to this peer's offer.
@@ -56,8 +61,14 @@ pub enum FromRelay {
     /// To the one that was asked for: open your NAT for this peer, and say
     /// so.
     Open(Other),
-    /// To the one that asked: the other's NAT is open, dial it.
-    Dial(Other),
+    /// To the one that asked: the other's NAT is open, dial it; and, if
+    /// the two are seen at one address, where it listens in its own
+    /// network, private addresses alone.
+    Dial {
+        other: Other,
+        #[serde(with = "texts")]
+        local: Vec<SocketAddr>,
+    },
     /// To the one that asked: one of the two is a browser, so they meet
     /// over WebRTC, and the asker offers.
     Offer(PeerId),
@@ -79,6 +90,27 @@ pub struct Other {
     pub peer: PeerId,
     #[serde(with = "text")]
     pub addr: SocketAddr,
+}
+
+/// Addresses as their text, see [`text`].
+mod texts {
+    use std::net::SocketAddr;
+
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(addrs: &[SocketAddr], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(addrs.iter().map(ToString::to_string))
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Vec<SocketAddr>, D::Error> {
+        let texts = Vec::<String>::deserialize(d)?;
+        let parsed = texts.iter().map(|text| text.parse());
+        parsed
+            .collect::<Result<_, _>>()
+            .map_err(serde::de::Error::custom)
+    }
 }
 
 /// An address as its text, the same in every format: serde's buffering of
@@ -200,6 +232,17 @@ pub enum Seen {
     Quic(Vec<SocketAddr>),
 }
 
+/// The most addresses in its own network a peer is told of another.
+pub const LOCAL_MAXIMUM: usize = 4;
+
+/// Whether `ip` is of a private network, which leads nowhere but inside it.
+pub fn is_private(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => ip.is_private(),
+        IpAddr::V6(ip) => ip.is_unique_local(),
+    }
+}
+
 /// What is told to whom.
 pub type Told = Vec<(PeerId, FromRelay)>;
 
@@ -223,8 +266,11 @@ struct Meeting {
 
 #[derive(Debug, Clone, Copy)]
 enum Way {
-    /// A punch: where the other is seen, in a family of the asker's.
-    Punch { other_at: SocketAddr },
+    /// A punch: where each is seen, in a family both have.
+    Punch {
+        asker_at: SocketAddr,
+        other_at: SocketAddr,
+    },
     /// Over WebRTC, until the other answered; whether the asker offered.
     WebRtc { offered: bool },
 }
@@ -262,7 +308,7 @@ impl Introductions {
         let Some((asker_at, other_at)) = pair(asker_seen, other_seen) else {
             return vec![(asker, FromRelay::NoWay(other))];
         };
-        let way = Way::Punch { other_at };
+        let way = Way::Punch { asker_at, other_at };
         self.under_way
             .insert((asker, other), Meeting { since: now, way });
         let open = Other {
@@ -272,18 +318,32 @@ impl Introductions {
         vec![(other, FromRelay::Open(open))]
     }
 
-    /// `other` opened its NAT for `asker`, which it was asked to.
-    pub fn opened(&mut self, other: PeerId, asker: PeerId) -> Told {
+    /// `other` opened its NAT for `asker`, which it was asked to, and
+    /// listens at `local` in its own network. Those go to an asker seen at
+    /// the other's address, which is behind the same router: a few, and
+    /// private ones alone, so that nobody is sent where somebody else
+    /// listens.
+    pub fn opened(&mut self, other: PeerId, asker: PeerId, local: &[SocketAddr]) -> Told {
         let key = (asker, other);
-        let Some(Way::Punch { other_at }) = self.under_way.get(&key).map(|m| m.way) else {
+        let Some(Way::Punch { asker_at, other_at }) = self.under_way.get(&key).map(|m| m.way)
+        else {
             return Vec::new();
         };
         self.under_way.remove(&key);
-        let dial = Other {
+        let local = match asker_at.ip() == other_at.ip() {
+            true => local
+                .iter()
+                .copied()
+                .filter(|addr| is_private(addr.ip()))
+                .take(LOCAL_MAXIMUM)
+                .collect(),
+            false => Vec::new(),
+        };
+        let other = Other {
             peer: other,
             addr: other_at,
         };
-        vec![(asker, FromRelay::Dial(dial))]
+        vec![(asker, FromRelay::Dial { other, local })]
     }
 
     /// `asker` offers to meet `other` over WebRTC, which it was told to,
@@ -412,17 +472,16 @@ mod tests {
             addr: guest_at,
         };
         assert_eq!(told, [(host, FromRelay::Open(open))]);
-        assert_eq!(
-            introductions.opened(host, guest),
-            [(
-                guest,
-                FromRelay::Dial(Other {
-                    peer: host,
-                    addr: host_at
-                })
-            )]
-        );
-        assert_eq!(introductions.opened(host, guest), [], "told once");
+        let local = [at("192.168.1.2:5000")];
+        let dial = FromRelay::Dial {
+            other: Other {
+                peer: host,
+                addr: host_at,
+            },
+            local: Vec::new(),
+        };
+        assert_eq!(introductions.opened(host, guest, &local), [(guest, dial)]);
+        assert_eq!(introductions.opened(host, guest, &local), [], "told once");
     }
 
     /// A peer that opens its NAT for one it was not asked to tells nobody
@@ -438,8 +497,49 @@ mod tests {
             &quic(&[at("203.0.113.1:5000")]),
             SECOND,
         );
-        assert_eq!(introductions.opened(other, guest), []);
-        assert_eq!(introductions.opened(guest, host), []);
+        assert_eq!(introductions.opened(other, guest, &[]), []);
+        assert_eq!(introductions.opened(guest, host, &[]), []);
+    }
+
+    /// Where the host listens in its own network goes to a guest seen at the
+    /// host's address alone: a few addresses, private ones alone.
+    #[test]
+    fn a_guest_behind_the_hosts_router_hears_where_it_listens_at_home() {
+        let (guest, host) = (PeerId::random(), PeerId::random());
+        let home = at("203.0.113.1:5000");
+        let local = [
+            at("192.168.1.2:5000"),
+            at("198.51.100.7:5000"),
+            at("[fd00::2]:5000"),
+            at("10.0.0.2:5000"),
+            at("172.16.0.2:5000"),
+            at("10.0.0.3:5000"),
+        ];
+        let mut introductions = Introductions::default();
+        let dialed = |told: Told| match told.as_slice() {
+            [(_, FromRelay::Dial { local, .. })] => local.clone(),
+            _ => panic!("{told:?}"),
+        };
+        introductions.meet(
+            guest,
+            &quic(&[at("203.0.113.1:4000")]),
+            host,
+            &quic(&[home]),
+            SECOND,
+        );
+        let told = dialed(introductions.opened(host, guest, &local));
+        let private = [local[0], local[2], local[3], local[4]];
+        assert_eq!(told, private, "four, and private ones alone");
+
+        introductions.meet(
+            guest,
+            &quic(&[at("198.51.100.1:4000")]),
+            host,
+            &quic(&[home]),
+            SECOND,
+        );
+        let told = dialed(introductions.opened(host, guest, &local));
+        assert_eq!(told, [], "seen elsewhere");
     }
 
     /// Two peers meet in a family of addresses they both have, IPv4 first;
@@ -466,7 +566,11 @@ mod tests {
         assert_eq!(opened(six), Some(v6));
         let none = introductions.meet(guest, &quic(&[v6]), host, &quic(&[host_v4]), SECOND);
         assert_eq!(none, [(guest, FromRelay::NoWay(host))]);
-        assert_eq!(introductions.opened(host, guest), [], "nothing under way");
+        assert_eq!(
+            introductions.opened(host, guest, &[]),
+            [],
+            "nothing under way"
+        );
     }
 
     /// Where one of the two is a browser, the asker offers to meet over
@@ -547,7 +651,7 @@ mod tests {
         };
         assert_eq!(told, [(host, offered)]);
         assert_eq!(introductions.offered(guest, host, offer), [], "once");
-        assert_eq!(introductions.opened(host, guest), [], "no punch");
+        assert_eq!(introductions.opened(host, guest, &[]), [], "no punch");
         let told = introductions.answered(host, guest, answer.clone());
         let answered = FromRelay::Answered {
             peer: host,
@@ -582,7 +686,7 @@ mod tests {
         let mut introductions = Introductions::default();
         introductions.meet(guest, &quic(&[guest_at]), host, &quic(&[host_at]), SECOND);
         assert_eq!(introductions.gone(host), [(guest, FromRelay::NoWay(host))]);
-        assert_eq!(introductions.opened(host, guest), []);
+        assert_eq!(introductions.opened(host, guest, &[]), []);
 
         introductions.meet(guest, &quic(&[guest_at]), host, &quic(&[host_at]), SECOND);
         introductions.meet(
@@ -592,7 +696,7 @@ mod tests {
             &quic(&[host_at]),
             SECOND + MEETING_LIFETIME,
         );
-        assert_eq!(introductions.opened(host, guest), [], "forgotten");
+        assert_eq!(introductions.opened(host, guest, &[]), [], "forgotten");
         assert_eq!(introductions.gone(late), [], "nobody waits for the asker");
     }
 
@@ -659,7 +763,10 @@ mod tests {
         };
         let to = [
             ToRelay::Meet(peer),
-            ToRelay::Opened(peer),
+            ToRelay::Opened {
+                peer,
+                local: vec![other.addr; LOCAL_MAXIMUM],
+            },
             ToRelay::Offer {
                 peer,
                 offer: description(),
@@ -671,7 +778,10 @@ mod tests {
         ];
         let from = [
             FromRelay::Open(other),
-            FromRelay::Dial(other),
+            FromRelay::Dial {
+                other,
+                local: vec![other.addr; LOCAL_MAXIMUM],
+            },
             FromRelay::Offer(peer),
             FromRelay::Offered {
                 peer,

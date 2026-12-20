@@ -16,7 +16,9 @@ use futures::{FutureExt, StreamExt};
 use libp2p::multiaddr::Protocol;
 use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
 use libp2p::{Multiaddr, PeerId};
-use niketsu_protocol::punch::{FromRelay, Other, ToRelay, Told, quic_socket};
+use niketsu_protocol::punch::{
+    FromRelay, LOCAL_MAXIMUM, Other, ToRelay, Told, is_private, quic_socket,
+};
 use tracing::{debug, info, warn};
 
 use super::{Session, platform};
@@ -44,8 +46,10 @@ pub(crate) enum Punched {
 }
 
 /// The punches of this peer that are under way.
-#[derive(Default)]
 pub(crate) struct Punches {
+    /// Whether this peer dials another where that listens in its own
+    /// network, as it looks for others there with mDNS.
+    local_network: bool,
     /// The peers this one opened its NAT for, until they are linked, with
     /// the packets that open it. None where libp2p opens it.
     opening: HashMap<PeerId, Option<platform::Opening>>,
@@ -55,6 +59,15 @@ pub(crate) struct Punches {
 }
 
 impl Punches {
+    pub(super) fn new(local_network: bool) -> Self {
+        Self {
+            local_network,
+            opening: HashMap::new(),
+            dialing: HashMap::new(),
+            waiting: FuturesUnordered::new(),
+        }
+    }
+
     /// What comes next of the punches; never while none waits.
     pub(crate) async fn next(&mut self) -> Punched {
         match self.waiting.next().await {
@@ -141,10 +154,32 @@ impl Session {
         self.punches.after(wait, Punched::Ready(peer, via));
     }
 
+    /// Where this peer's QUIC listens in its own network, for a peer behind
+    /// the same router.
+    fn local_addrs(&self) -> Vec<SocketAddr> {
+        let listeners = self.net.swarm.listeners().filter_map(quic_socket);
+        let private = listeners.filter(|addr| is_private(addr.ip()));
+        private.take(LOCAL_MAXIMUM).collect()
+    }
+
     /// Dials `other`, whose NAT is open for this peer, now and after each
-    /// of [`REDIALS`] while they are not linked.
-    pub(super) fn punch_dial(&mut self, other: Other) {
+    /// of [`REDIALS`] while they are not linked; and beside that where it
+    /// listens in its own network, which it shares with this peer.
+    pub(super) fn punch_dial(&mut self, other: Other, local: Vec<SocketAddr>) {
         let Other { peer, addr } = other;
+        if self.punches.local_network && !local.is_empty() {
+            info!(%peer, ?local, "Dialing a peer where it listens in its own network");
+            let dial = DialOpts::peer_id(peer)
+                .addresses(local.into_iter().map(quic).collect())
+                .condition(PeerCondition::Always)
+                // from the listeners' ports it could meet the punch, and
+                // neither would be the listener
+                .allocate_new_port()
+                .build();
+            if let Err(error) = self.net.swarm.dial(dial) {
+                warn!(%peer, %error, "Failed to dial a peer in its own network");
+            }
+        }
         info!(%peer, %addr, "Dialing a peer whose NAT is open");
         let addr = quic(addr).with(Protocol::P2p(peer));
         self.punches.dialing.insert(peer, addr);
@@ -156,7 +191,10 @@ impl Session {
 
     pub(super) fn punched(&mut self, punched: Punched) {
         match punched {
-            Punched::Ready(peer, via) => self.say(via, ToRelay::Opened(peer)),
+            Punched::Ready(peer, via) => {
+                let local = self.local_addrs();
+                self.say(via, ToRelay::Opened { peer, local })
+            }
             Punched::Again(peer) => self.dial_punched(peer),
             Punched::TooLate(peer) if !self.links.is_linked(&peer) => {
                 self.punches.linked(&peer);
@@ -180,7 +218,7 @@ impl Session {
     pub(super) fn introduced(&mut self, msg: FromRelay) {
         match msg {
             FromRelay::Open(other) => self.punch_open(other, Via::Host),
-            FromRelay::Dial(other) => self.punch_dial(other),
+            FromRelay::Dial { other, local } => self.punch_dial(other, local),
             FromRelay::Offer(peer) => self.meet_offer(peer, Via::Host),
             FromRelay::Offered { peer, offer } => self.meet_offered(peer, offer, Via::Host),
             FromRelay::Answered { peer, answer } => self.meet_answered(peer, answer),

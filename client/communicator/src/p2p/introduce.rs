@@ -77,7 +77,7 @@ impl Introducer {
                 let introductions = &mut self.introductions;
                 introductions.meet(asker, &asker_seen, other, &other_seen, now)
             }
-            ToRelay::Opened(other) => self.introductions.opened(asker, other),
+            ToRelay::Opened { peer, local } => self.introductions.opened(asker, peer, &local),
             ToRelay::Offer { peer, offer } => self.introductions.offered(asker, peer, offer),
             ToRelay::Answer { peer, answer } => self.introductions.answered(asker, peer, answer),
         }
@@ -119,12 +119,17 @@ mod tests {
             addr: "198.51.100.1:4000".parse().unwrap(),
         };
         assert_eq!(told, [(bob, FromRelay::Open(open))]);
-        let told = introducer.heard(bob, ToRelay::Opened(alice), members, SECOND);
-        let dial = Other {
+        let opened = ToRelay::Opened {
+            peer: alice,
+            local: Vec::new(),
+        };
+        let told = introducer.heard(bob, opened, members, SECOND);
+        let other = Other {
             peer: bob,
             addr: "203.0.113.1:4000".parse().unwrap(),
         };
-        assert_eq!(told, [(alice, FromRelay::Dial(dial))]);
+        let local = Vec::new();
+        assert_eq!(told, [(alice, FromRelay::Dial { other, local })]);
 
         let told = introducer.heard(alice, ToRelay::Meet(stranger), members, SECOND);
         assert_eq!(told, [(alice, FromRelay::NoWay(stranger))]);

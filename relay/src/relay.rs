@@ -525,7 +525,9 @@ impl Relay {
         }
         let told = match msg {
             ToRelay::Meet(host) => self.meet(peer, host, now),
-            ToRelay::Opened(guest) => self.introductions.opened(peer, guest),
+            ToRelay::Opened { peer: guest, local } => {
+                self.introductions.opened(peer, guest, &local)
+            }
             ToRelay::Offer { peer: host, offer } => self.introductions.offered(peer, host, offer),
             ToRelay::Answer {
                 peer: guest,
