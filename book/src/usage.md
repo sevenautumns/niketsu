@@ -285,7 +285,8 @@ with your name, the room and its password, and choose **Library folders** in
 the menu, the three dots at the top. **Add folder** opens the browser's
 dialog: pick the folder with the videos of the playlist. The page looks and
 works as the app on Android does, with a click for a touch; `Esc` and the
-browser's **Back** go back. With the mouse over a video of the playlist, its
+browser's **Back** go back. Rest the mouse on a button that shows only a
+glyph to read its name. With the mouse over a video of the playlist, its
 grip shows at the end of the row: click it to pick the video, or drag it to
 move the video right away.
 

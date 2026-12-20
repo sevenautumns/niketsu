@@ -492,6 +492,15 @@ says it once it has answered, not while it looks.
   found video, a choice among the options or the themes, an entry of the
   menu, and a switch among such rows, as "Share this video" and those of the
   settings.
+- **What shows only a glyph says its name to a pointer that rests on it**
+  (`Named`, `Hints.kt`): the name it has for who does not see it, and
+  nothing more, below the control or above it where there is no room, after
+  half a second, and gone with a press. Every button that is a glyph has it,
+  the glyphs of the room's bar and the grip of a video; what has its word
+  beside it has none (§8). It is drawn in the picture of the screens, not in
+  a window over them, which would take the click from its control, and is
+  told to nobody who does not see it: the control says the same. A finger
+  rests on nothing, so a phone shows none.
 - **Upright, below the video lie the video's row, the room's bar and one
   thing more: the chat, the playlist or the users.** The video's row has the
   name of the playing video, and at its end the Playback button, while a

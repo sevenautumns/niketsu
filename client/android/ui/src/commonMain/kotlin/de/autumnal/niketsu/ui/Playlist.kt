@@ -339,7 +339,7 @@ private fun Video(
                     true
                 }
             }
-            Icon(Glyphs.Grip, words.move, grip, Tone.Muted.colour())
+            Named(words.move) { Icon(Glyphs.Grip, words.move, grip, Tone.Muted.colour()) }
         }
     }
 }

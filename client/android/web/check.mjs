@@ -550,6 +550,19 @@ async function walk() {
   await resize(1280, 800);
   await sleep(1000);
 
+  // What shows only a glyph says its name to the pointer that rests on it:
+  // that is for the picture, as the control says it only once to who does not
+  // see it. What is held here is that the hint takes no click from its control.
+  await step('a glyph that the pointer rests on, and that shows its name, still takes the click', async () => {
+    const at = await place(words.users);
+    await act([{ ...mouse, actions: [{ type: 'pointerMove', x: Math.round(at.x), y: Math.round(at.y), duration: 30 }] }]);
+    await sleep(1200);
+    await shot('hint');
+    await clickAt(at);
+    await until('the users lie beside the film', users);
+    await click(words.chat);
+  }, async () => await inRoom() && !(await users()));
+
   // A mouse finds how videos are picked: the grip at the end of a row shows
   // under the pointer. The last steps in the room, as a video goes.
   await step('the pointer over a video shows its grip', async () => {

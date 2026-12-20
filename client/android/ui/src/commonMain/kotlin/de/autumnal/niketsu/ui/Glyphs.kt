@@ -88,7 +88,10 @@ internal fun GlyphButton(
     enabled: Boolean = true,
     size: Dp = Size.Glyph,
     colour: Color = LocalContentColor.current,
-) = IconButton(press, modifier.size(Size.Touch), enabled) {
-    val faded = if (enabled) colour else colour.faded()
-    Icon(glyph, name, Modifier.size(size), faded)
+) = Named(name, modifier) {
+    IconButton(press, Modifier.size(Size.Touch), enabled) {
+        val faded = if (enabled) colour else colour.faded()
+        Icon(glyph, name, Modifier.size(size), faded)
+    }
 }
+

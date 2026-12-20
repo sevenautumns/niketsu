@@ -234,10 +234,12 @@ private fun Tabs(words: Words, panes: List<Pane>, chosen: Pane?, choose: (Pane) 
             }
             val on = tab == chosen
             val touch = Modifier.size(Size.Touch).clip(CircleShape).selectable(on, role = Role.Tab) { choose(tab) }
-            Box(touch, Alignment.Center) {
-                val ground = MaterialTheme.colorScheme.secondaryContainer
-                if (on) Box(Modifier.size(Size.XL).background(ground, CircleShape))
-                Icon(glyph, name, Modifier.size(Size.Glyph), (if (on) Tone.Accent else Tone.Muted).colour())
+            Named(name) {
+                Box(touch, Alignment.Center) {
+                    val ground = MaterialTheme.colorScheme.secondaryContainer
+                    if (on) Box(Modifier.size(Size.XL).background(ground, CircleShape))
+                    Icon(glyph, name, Modifier.size(Size.Glyph), (if (on) Tone.Accent else Tone.Muted).colour())
+                }
             }
         }
     }
