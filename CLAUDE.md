@@ -112,6 +112,10 @@ In Nix's sandbox the tests of Rust have loopback and no `/etc/resolv.conf`, whic
 
 CI builds through the flake: a workflow chooses, signs, uploads and publishes, and calls no tool that builds. `.github/workflows/build.yml` builds the list `release` in `flake.nix` (package, system, the file's name in a release, the paths that make a pull request build it), so a package is added there and in no workflow. Its `channel` says how much of it: `check`, `nightly` or `release`. The check `workflows` of the flake runs `actionlint` and fails on a workflow that calls `nix develop`, `cargo`, `gradle` or `mdbook`, unless `ownCommands` in `flake.nix` names it with its reason: the app for Android, the lab and the coverage.
 
+### The nightly
+
+A push to the branch `experimental` makes the nightly (`.github/workflows/nightly.yaml`), once the checks and the builds have passed: the release `nightly` is replaced whole, and its text names the commit and what changed since the last. Started by hand it makes the nightly of the branch it is started on. `main` is checked and built, and publishes nothing (`branch.yaml`).
+
 ### A release
 
 A tag `vX.Y.Z` on a commit of `main` starts `.github/workflows/release.yaml`. The tag has to be the version in the workspace's `Cargo.toml`, and that version needs its text, `.github/release-notes/vX.Y.Z.md`. Once the checks, the lab and the builds have passed it makes a draft with `SHA256SUMS`, which a maintainer tries and then publishes. Started by hand, on any branch, it is a rehearsal: it builds the same, signs the app, and publishes nothing.

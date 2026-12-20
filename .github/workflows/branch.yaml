@@ -1,14 +1,12 @@
 name: Branch Actions
 
+# main is checked and everything built, and nothing is published: the nightly
+# comes from the branch experimental (nightly.yaml), a release from a tag
+# (release.yaml).
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
-# one run at a time, so that an older run never publishes over a newer one
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -23,47 +21,16 @@ jobs:
     name: Build
     uses: ./.github/workflows/build.yml
     with:
-      channel: ${{ github.ref == 'refs/heads/main' && 'nightly' || 'check' }}
+      # the whole list, ARM64 too
+      channel: nightly
     secrets: inherit
 
   android:
     name: Android
     uses: ./.github/workflows/build-android.yml
-    with:
-      channel: ${{ github.ref == 'refs/heads/main' && 'nightly' || 'check' }}
     secrets: inherit
 
-  # not among what the nightly waits for, until the lab has run on GitHub's
-  # runner often enough to be known
   lab:
     name: Lab
     uses: ./.github/workflows/lab.yml
     secrets: inherit
-
-  publish:
-    name: Publish nightly
-    needs: [check, build, android]
-    if: ${{ github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: nightly-*
-          path: out
-          merge-multiple: true
-      - name: Move nightly tag to latest commit
-        uses: EndBug/latest-tag@v1
-        with:
-          ref: nightly
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Pre-Release
-        uses: softprops/action-gh-release@v3
-        with:
-          prerelease: true
-          tag_name: nightly
-          files: out/*
-          fail_on_unmatched_files: true
