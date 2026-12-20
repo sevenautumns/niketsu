@@ -110,6 +110,7 @@
       # other builds what is an output of this flake (`checks.workflows`)
       ownCommands = {
         "build-android.yml" = "Google's SDK may not go to cachix, so a package would cache nothing";
+        "build-ios.yml" = "a build of Nix's cannot hold Xcode";
         "lab.yml" = "the lab needs network namespaces and the kernel's modules";
         "coverage.yml" = "its result goes to Coveralls, and is no output";
       };
@@ -474,12 +475,13 @@
           # its own.
           shellHook = ''
             {
-              echo "niketsu: this is the dev shell ''${NIKETSU_SHELL:-default}, one of four:"
+              echo "niketsu: this is the dev shell ''${NIKETSU_SHELL:-default}, one of five:"
               echo "  default   the desktop client, the relay, the tests, the book"
               echo "  android   default, and the app for Android and the Kotlin bindings (Google's SDK)"
               echo "  web       default, and niketsu for a browser: wasm32, the page and its fonts"
               echo "  emulator  an Android on this machine, several GB"
-              echo "Enter another with: nix develop .#<name>. For iOS there is nothing to build yet."
+              echo "  ios       the library checked for iOS, on a Mac with Xcode; there is no app yet"
+              echo "Enter another with: nix develop .#<name>."
               echo "From this one, a debug build of what it is for, built and run:"
               case "''${NIKETSU_SHELL:-default}" in
                 default)
@@ -588,6 +590,28 @@
             } >&2
           '';
           ANDROID_HOME = android.emulatorHome;
+        };
+        # what checks the library for iOS, on a Mac. Xcode has the compiler and
+        # the SDK for the C of our dependencies, and Nix may not bring it: so
+        # no compiler of Nix's is here, and none of its SDK for macOS
+        devShells.ios = pkgs.mkShellNoCC {
+          nativeBuildInputs = [
+            (
+              with fenix.packages.${system};
+              combine [
+                stable.rustc
+                stable.cargo
+                targets.aarch64-apple-ios.stable.rust-std
+              ]
+            )
+          ];
+          shellHook = ''
+            unset SDKROOT DEVELOPER_DIR
+            {
+              echo "niketsu: this is the dev shell ios: the library for iOS, on a Mac with Xcode. There is no app yet."
+              echo "  cargo check -p niketsu --target aarch64-apple-ios"
+            } >&2
+          '';
         };
         # the default shell, and what builds niketsu for a browser, the page
         # among it (client/android/web). A shell of its own, so that no other

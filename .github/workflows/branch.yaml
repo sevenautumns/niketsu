@@ -30,6 +30,11 @@ jobs:
     uses: ./.github/workflows/build-android.yml
     secrets: inherit
 
+  ios:
+    name: iOS
+    uses: ./.github/workflows/build-ios.yml
+    secrets: inherit
+
   lab:
     name: Lab
     uses: ./.github/workflows/lab.yml

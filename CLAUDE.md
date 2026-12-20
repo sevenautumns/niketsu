@@ -81,6 +81,12 @@ nix develop .#web -c cargo check -p niketsu-ffi --target wasm32-unknown-unknown 
 
 CI runs neither as such: the page's build (`.#niketsu-web-zip`) builds `niketsu-ffi` for wasm32, and with it the library with its default features off, which is what both check. `.#web` also holds the `wasm-bindgen` of the version in `Cargo.lock`; the two change together.
 
+The library compiles for iOS as well. There is no app yet, and `niketsu-ffi` does not compile for it: `client/player/mpv/build.rs` refuses the target. The check wants a Mac with Xcode, which the shell takes the compiler and the SDK from; CI has one (`.github/workflows/build-ios.yml`).
+
+```bash
+nix develop .#ios -c cargo check -p niketsu --target aarch64-apple-ios
+```
+
 `client/webrtc` has a half for each side; nextest tests the native one. Its browser half is tested by a page in a headless Firefox against a native peer.
 
 ```bash
@@ -111,9 +117,11 @@ In Nix's sandbox the tests of Rust have loopback and no `/etc/resolv.conf`, whic
 
 ### What CI builds
 
-CI builds through the flake: a workflow chooses, signs, uploads and publishes, and calls no tool that builds. `.github/workflows/build.yml` builds the list `release` in `flake.nix` (package, system, the file's name in a release, the paths that make a pull request build it), so a package is added there and in no workflow. Its `channel` says how much of it: `check`, `nightly` or `release`. The check `workflows` of the flake runs `actionlint` and fails on a workflow that calls `nix develop`, `cargo`, `gradle` or `mdbook`, unless `ownCommands` in `flake.nix` names it with its reason: the app for Android, the lab and the coverage.
+CI builds through the flake: a workflow chooses, signs, uploads and publishes, and calls no tool that builds. `.github/workflows/build.yml` builds the list `release` in `flake.nix` (package, system, the file's name in a release, the paths that make a pull request build it), so a package is added there and in no workflow. Its `channel` says how much of it: `check`, `nightly` or `release`. The check `workflows` of the flake runs `actionlint` and fails on a workflow that calls `nix develop`, `cargo`, `gradle` or `mdbook`, unless `ownCommands` in `flake.nix` names it with its reason: the app for Android, the check for iOS, the lab and the coverage.
 
 ### The nightly
+
+Features go into the branch `experimental`, which is merged into `main` when it is fit to release.
 
 A push to the branch `experimental` makes the nightly (`.github/workflows/nightly.yaml`), once the checks and the builds have passed: the release `nightly` is replaced whole, and its text names the commit and what changed since the last. Started by hand it makes the nightly of the branch it is started on. `main` is checked and built, and publishes nothing (`branch.yaml`). A nightly starts with a relay of its own: what is built with `NIKETSU_NIGHTLY` set (the packages `…-nightly` of the flake, which the list `release` names beside the released ones, and the app with `-Pnightly`) takes `relay.nightly.niketsu.de` (`client/core/src/config.rs`).
 
@@ -138,6 +146,7 @@ Run a check after a change of what its row names. The whole commands, with the s
 | the workflows | `nix flake check` | `.github/workflows`, the list `release` in `flake.nix` | every pull request and `main` (`check.yaml`) | — |
 | the lab | `client/testlab/lab.sh` | how peers reach each other: core, communicator, webrtc, the library, relay, protocol, the testlab | `main`, a release, and a pull request within its paths (`lab.yml`) | Linux with user namespaces (not in a session's sandbox) and the kernel's modules |
 | the library and the bindings for a browser | the two `cargo check`s for wasm32 | core or communicator (both); `client/ffi` (the second) | in effect, by the page's build (`build.yml`) | `.#web` |
+| the library for iOS | `cargo check -p niketsu --target aarch64-apple-ios` | core, communicator, webrtc, protocol | `main`, and a pull request within its paths (`build-ios.yml`) | `.#ios`, a Mac with Xcode |
 | the browser half of WebRTC | `client/webrtc/browser.sh` | `client/webrtc`, `web-sys`, `wasm-bindgen` | no | `.#web`, firefox |
 | the bindings in a page | `client/ffi/browser.sh` | `client/ffi`, how a page reaches the relay and its peers | no | `.#web`, firefox, node 22 or later |
 | the app's screens in a page | `client/android/web/check.sh` | the screens (`client/android/ui`), `client/android/web`, the names `client/ffi/src/web/json.rs` hands over | no; the page is built (`build.yml`) | `.#web`, firefox; WebGL to draw |

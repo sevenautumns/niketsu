@@ -1,0 +1,40 @@
+name: Build iOS Action
+
+# The library compiles for iOS. There is no app yet, and nothing is uploaded.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/build-ios.yml'
+      - 'client/communicator/**'
+      - 'client/core/**'
+      - 'client/niketsu/**'
+      - 'client/webrtc/**'
+      - 'protocol/**'
+      - 'Cargo.*'
+      - 'flake.*'
+  workflow_call:
+
+jobs:
+  check:
+    name: Check iOS
+    # its Xcode has the SDK for iOS
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: cachix/cachix-action@v17
+        with:
+          name: niketsu
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cmd-format: nix develop .#ios -c {0}
+          # build outputs refer to nix store paths, which change with the flake
+          key: ${{ hashFiles('flake.nix', 'flake.lock') }}
+      - name: Check the library
+        run: nix develop .#ios --fallback --command cargo check -p niketsu --target aarch64-apple-ios
