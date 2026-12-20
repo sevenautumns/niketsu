@@ -5203,6 +5203,7 @@ dependencies = [
 name = "niketsu-protocol"
 version = "1.0.0"
 dependencies = [
+ "cbor4ii",
  "futures",
  "libp2p",
  "serde",
@@ -5244,6 +5245,7 @@ dependencies = [
  "directories",
  "futures",
  "libp2p",
+ "libp2p-stream",
  "niketsu-protocol",
  "niketsu-webrtc",
  "once_cell",

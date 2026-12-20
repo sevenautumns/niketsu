@@ -26,6 +26,8 @@ tracing-appender.workspace = true
 directories.workspace = true
 socket2 = "0.6"
 tokio = { workspace = true, features = ["full"] }
+# the peers' lines, over which the relay introduces two of them
+libp2p-stream = "0.5.0-alpha"
 
 
 [dev-dependencies]

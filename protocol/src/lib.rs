@@ -1,8 +1,12 @@
-//! What a peer and the relay say to each other about rooms. Both sides
+//! What a peer and the relay say to each other: about rooms, and on the
+//! line over which the relay introduces two peers ([`punch`]). Both sides
 //! build against these types, so the wire format cannot differ between them.
 
 use libp2p::PeerId;
 use serde::{Deserialize, Serialize};
+
+pub mod frame;
+pub mod punch;
 
 /// The request-response protocol the messages below travel on.
 pub const AUTH_PROTOCOL: &str = "/authorisation/1";

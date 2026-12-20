@@ -11,7 +11,9 @@ release = false
 [dependencies]
 serde.workspace = true
 libp2p = { workspace = true, features = [ "serde" ] }
+# the codec of libp2p's request_response::cbor, for the frames of a stream
+cbor4ii = { version = "1.2", features = [ "serde1", "use_std" ] }
+futures = "0.3"
 
 [dev-dependencies]
-futures = "0.3"
 libp2p = { workspace = true, features = [ "cbor", "request-response", "serde" ] }
