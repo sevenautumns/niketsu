@@ -47,13 +47,14 @@ Green across the board? Chef's kiss. 👨‍🍳
 
 ## UI Virtuosos 🎨
 
-Touching anything a user can see? Hold up. Our window and our terminal UI are one product: same actions, same words, same result. Synergy, but for real this time. 🤝
+Touching anything a user can see? Hold up. Our window, our terminal UI and the screens of the app (Android and the page for browsers) are one product: same actions, same words, same result. Synergy, but for real this time. 🤝
 
 The law of the land is [`client/ui/DESIGN.md`](https://github.com/sevenautumns/niketsu/blob/main/client/ui/DESIGN.md). It is the one document around here that is not joking. Read it first. The highlights:
 
 - Words, behaviour and what gets saved are decided once, in `niketsu-core`. The UIs just draw. 🖌️
-- A new action lands in both UIs in the same change. No UI left behind.
+- A new action lands in every UI in the same change. No UI left behind.
 - Changed a screen of the terminal UI? Its snapshot will tell on you. Review it with `cargo insta review` and commit it. 📸
+- Changed a screen of the app? Its tests run on your machine: `nix develop .#android -c gradle -p client/android :ui:jvmTest`.
 
 ## Peer Review Paladins 👀
 

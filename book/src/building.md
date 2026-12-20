@@ -46,7 +46,7 @@ Join the cutting edge — build niketsu from source.
     ./target/release/niketsu
     ```
 
-</br>
+<br>
 
 Want more control? Run your own niketsu relay after compiling using the instructions above:
 
@@ -94,6 +94,19 @@ nix develop .#android -c gradle -p client/android installDebug
 # The one that is released, signed with the key that NIKETSU_KEYSTORE names
 nix develop .#android -c gradle -p client/android assembleRelease -Pabis=arm64-v8a
 ```
+
+### The Page for Browsers
+
+The screens of the app, in a page, on niketsu's own WebAssembly. A shell of its own again, this one without Google's SDK:
+
+```bash
+# Into client/android/web/build/page, to serve as it is
+nix develop .#web -c gradle -p client/android :web:page
+# The same as niketsu-web.zip, the one that is released
+nix develop .#web -c gradle -p client/android :web:zip
+```
+
+Where to put it is in [Run your own relay](./usage.md#run-your-own-relay).
 
 <br>
 <hr>

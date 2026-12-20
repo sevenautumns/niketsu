@@ -239,16 +239,22 @@ once whether your browser may install apps. It brings its own mpv. Rooms and
 everything in them are the same, and what this page calls the window is spread
 over the screen:
 
-- A touch on the video shows its controls, with full screen and the playback's
-  options, where you also share the video.
-- The name of the playing video opens the playlist, and the name of the room
-  opens the users. The same touch closes them again.
+- A touch on the video shows its controls, with full screen at the bottom
+  right.
+- Below the video lies the chat, the playlist or the users. The three glyphs
+  at the end of the row with the name of the playing video choose which; on a
+  wide screen the chat stays beside the video, and the glyphs are two.
+- The row below that says who the room waits for and has **Ready**; a touch
+  on it shows the users. While a video plays, the button before **Ready**
+  opens the playback's options, where you also share the video, and closes
+  them again. On a full screen that button is on the video.
 - A touch on a video of the playlist plays it. Hold one to pick it, then touch
   others to pick more: you can remove them, or drag them by the grip at the
   end of their rows. To move a single video, hold it and drag it right away.
 - The `+` above the playlist adds videos below the playing one, from your
   library, the clipboard or a saved playlist. The videos you added to your
-  library lately are at the top there, until you type something.
+  library lately are at the top there, until you type something. While your
+  library has no folders, **Add folder** stands there in their place.
 - The three dots at the top lead to the library folders, the themes, the
   settings and the help. A folder is picked in Android's own dialog.
 

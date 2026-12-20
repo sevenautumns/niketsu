@@ -24,7 +24,7 @@ We're thrilled to announce the latest update to **niketsu**, featuring groundbre
 
 **Key Highlights:**
 - **Direct Connections**: Establish peer-to-peer connections for a smoother, more efficient streaming experience.
-- **Enhanced Privacy**: By eliminating central servers, your data stays between you and your peers.
+- **Enhanced Privacy**: A relay only introduces you to each other. Everything of the room goes between you and your peers, and the relay carries none of it.
 - **Optimized Performance**: Experience reduced latency and improved synchronization, ensuring everyone stays on the same frame.
 
 **niketsu** continues to redefine social video streaming. With this update, you get more control, better performance, and a truly decentralized experience. Upgrade now to explore the future of synced viewing!
@@ -35,7 +35,9 @@ We're thrilled to announce the latest update to **niketsu**, featuring groundbre
   
 - **Frontend Flexibility**: Choose from our high-speed Rust clients, be it [ratatui](https://github.com/ratatui-org/ratatui) for TUI or [iced](https://github.com/iced-rs/iced) for GUI. 🛠️
 
-- **Backend Brilliance**: Our relay infractructure is optimized for both cost-efficiency and scalability, all thanks to Rust. 🌐
+- **Pocket-Sized Synergy**: An app for Android takes the room along, and a page for Firefox and Chromium joins it without installing a thing. Same room, same words, smaller screen. 📱
+
+- **Backend Brilliance**: Our relay infrastructure is optimized for both cost-efficiency and scalability, all thanks to Rust. 🌐
 
 <br>
 <hr>
