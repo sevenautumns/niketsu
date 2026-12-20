@@ -214,6 +214,42 @@
                 }
               );
         };
+        # what Gradle builds in a package or a check, without the network: the
+        # page, and the tests of the app's screens
+        gradleBuild = {
+          src = lib.fileset.toSource {
+            root = ./client/android;
+            fileset = lib.fileset.unions [
+              ./client/android/build.gradle.kts
+              ./client/android/settings.gradle.kts
+              ./client/android/gradle.properties
+              ./client/android/ui
+              ./client/android/web
+            ];
+          };
+          nativeBuildInputs = web.gradleTools;
+          # what Gradle downloads, by its hash: written anew by
+          # client/android/update-deps.sh when a dependency changes
+          mitmCache = pkgs.gradle_8.fetchDeps {
+            pkg = gradleBuild.screens;
+            data = ./client/android/deps.json;
+          };
+          # the tests of the app's screens, which need no SDK
+          screens = pkgs.stdenvNoCC.mkDerivation {
+            pname = "niketsu-screens";
+            version = VERSION;
+            inherit (gradleBuild) src mitmCache nativeBuildInputs;
+            # what draws the screens
+            LD_LIBRARY_PATH = lib.makeLibraryPath (libraries ++ [ pkgs.libGL ]);
+            FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+            gradleBuildTask = ":ui:jvmTest";
+            # both are built to learn what they need, the page without its
+            # Rust, for which Gradle downloads nothing
+            gradleUpdateTask = ":ui:jvmTest :web:page -x :web:rust";
+            installPhase = "touch $out";
+            dontFixup = true;
+          };
+        };
       in
       rec {
         packages = {
@@ -298,35 +334,17 @@
             dontFixup = true;
           };
           # the page, as the folder to serve
-          niketsu-web = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
+          niketsu-web = pkgs.stdenvNoCC.mkDerivation {
             pname = "niketsu-web";
             version = VERSION;
-            src = lib.fileset.toSource {
-              root = ./client/android;
-              fileset = lib.fileset.unions [
-                ./client/android/build.gradle.kts
-                ./client/android/settings.gradle.kts
-                ./client/android/gradle.properties
-                ./client/android/ui
-                ./client/android/web
-              ];
-            };
-            nativeBuildInputs = web.gradleTools;
-            # what Gradle downloads, by its hash: written anew by
-            # client/android/update-deps.sh when a dependency changes
-            mitmCache = pkgs.gradle_8.fetchDeps {
-              pkg = finalAttrs.finalPackage;
-              data = ./client/android/deps.json;
-            };
+            inherit (gradleBuild) src mitmCache nativeBuildInputs;
             NIKETSU_FONTS = web.fonts;
             NIKETSU_WEB_RUST = web.rust;
             gradleBuildTask = ":web:page";
-            # the page itself is built to learn what it needs
-            gradleUpdateTask = ":web:page";
             installPhase = "cp -r web/build/page $out";
             allowedReferences = [ ];
             dontFixup = true;
-          });
+          };
         };
         devShells.default = pkgs.mkShell {
           inputsFrom = [ packages.niketsu-desktop ];
@@ -472,6 +490,56 @@
             mode = "clippy";
             C_INCLUDE_PATH = "$C_INCLUDE_PATH:${pkgs.mpv}/include";
           };
+          format =
+            pkgs.runCommand "niketsu-format"
+              {
+                src = lib.cleanSource ./.;
+                nativeBuildInputs = with pkgs; [
+                  rust-toolchain
+                  treefmt
+                  nixfmt
+                ];
+              }
+              ''
+                cp -r $src tree
+                chmod -R u+w tree
+                cd tree
+                HOME=$TMPDIR treefmt --walk filesystem --no-cache --fail-on-change
+                touch $out
+              '';
+          # every test but the lab's, which needs the kernel's NAT
+          # (.config/nextest.toml), and the examples built
+          tests = naersk-lib.buildPackage {
+            name = "niketsu-tests";
+            version = VERSION;
+            src = ./.;
+            nativeBuildInputs = with pkgs; [
+              cmake
+              pkg-config
+              rustPlatform.bindgenHook
+              cargo-nextest
+            ];
+            buildInputs = libraries;
+            C_INCLUDE_PATH = "$C_INCLUDE_PATH:${pkgs.mpv}/include";
+            LD_LIBRARY_PATH = lib.optionalString isLinux (lib.makeLibraryPath libraries);
+            ICED_TEST_BACKEND = "tiny-skia";
+            release = false;
+            # libp2p reads this file as it starts, to look up names, and a
+            # sandbox of Nix has none. Nobody is asked: the tests name no host
+            LD_PRELOAD = lib.optionalString isLinux "${pkgs.libredirect}/lib/libredirect.so";
+            NIX_REDIRECTS = "/etc/resolv.conf=${pkgs.writeText "resolv.conf" "nameserver 127.0.0.1\n"}";
+            # the build of the dependencies has no test in it
+            cargoBuild =
+              _:
+              "cargo nextest run --workspace --no-tests pass --no-fail-fast --status-level fail --failure-output final";
+            NEXTEST_HIDE_PROGRESS_BAR = "1";
+            copyBins = false;
+            postInstall = "mkdir -p $out";
+          };
+        }
+        # the lockfile of Gradle has Skia for this machine alone
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          inherit (gradleBuild) screens;
         };
       }
     );

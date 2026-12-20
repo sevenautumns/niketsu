@@ -45,8 +45,6 @@ jobs:
           cmd-format: nix develop .#android -c {0}
           # build outputs refer to nix store paths, which change with the flake
           key: ${{ hashFiles('flake.nix', 'flake.lock') }}
-      - name: Test the screens
-        run: $GRADLE :ui:jvmTest
       - name: Build without the key
         if: ${{ github.ref != 'refs/heads/main' && !inputs.release }}
         run: $GRADLE lintRelease assembleRelease

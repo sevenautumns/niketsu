@@ -20,14 +20,14 @@ Common commands:
 cargo build --release                      # everything
 cargo build --release --bin niketsu        # desktop client only
 cargo build --release --bin niketsu-relay
-cargo nextest run --tests                  # tests, without building the examples; CI runs it without --tests, which keeps them compiling
+cargo nextest run --tests                  # tests, without building the examples; `nix flake check` runs it without --tests, which keeps them compiling
 cargo insta review                         # look at and accept changed TUI screen snapshots
 treefmt                                    # rustfmt + nixfmt across the tree — use this instead of `cargo fmt`
 nix build .#niketsu-desktop
 nix build .#niketsu-relay
 nix build .#niketsu-book                   # the book, as the folder to serve
 nix build .#niketsu-web                    # the page, as the folder to serve
-nix flake check                            # what CI runs (clippy lives here)
+nix flake check                            # what CI runs: clippy, the format, the tests of Rust and of the app's screens (`checks` in flake.nix)
 book/pictures.sh window terminal           # the book's pictures of the window and the TUI, taken anew
 ```
 
@@ -69,7 +69,7 @@ nix develop .#android -c gradle -p client/android :ui:jvmTest     # its screens,
 
 niketsu's log on an Android is `adb logcat -s niketsu`.
 
-Both shells hold Google's SDK, under its own licence; the default shell does not. CI builds the app in the shell `.#android` (`.github/workflows/build-android.yml`), runs the tests of its screens, and on `main` signs it with the secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEYSTORE_PASSWORD`; without them the nightly has no app, and a release fails. A workflow that enters that shell must not push the SDK to cachix (`skipPush`). The emulator is several GB: keep it out of every other shell and of what CI runs.
+Both shells hold Google's SDK, under its own licence; the default shell does not. CI builds the app in the shell `.#android` (`.github/workflows/build-android.yml`), and on `main` signs it with the secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEYSTORE_PASSWORD`; without them the nightly has no app, and a release fails. A workflow that enters that shell must not push the SDK to cachix (`skipPush`). The emulator is several GB: keep it out of every other shell and of what CI runs.
 
 The library builds for a browser (WebAssembly) as well, which has no files:
 
@@ -106,6 +106,8 @@ nix develop .#web -c client/android/web/room.sh           # the page in the same
 client/android/update-deps.sh   # builds the page with the network open; a new file has to be known to git first
 ```
 
+In Nix's sandbox the tests of Rust have loopback and no `/etc/resolv.conf`, which libp2p reads as it starts: the check hands them one through `libredirect`. A test that needs more of the machine than that fails there alone.
+
 ### A release
 
 A tag `vX.Y.Z` on a commit of `main` starts `.github/workflows/release.yaml`. The tag has to be the version in the workspace's `Cargo.toml`, and that version needs its text, `.github/release-notes/vX.Y.Z.md`. Once the checks, the lab and the builds have passed it makes a draft with `SHA256SUMS`, which a maintainer tries and then publishes. Started by hand, on any branch, it is a rehearsal: it builds the same, signs the app, and publishes nothing.
@@ -116,10 +118,10 @@ Run a check after a change of what its row names. The whole commands, with the s
 
 | Check | Command | After a change of | Run by CI | Needs beyond the default shell |
 |---|---|---|---|---|
-| the tests | `cargo nextest run --tests` | any Rust | every pull request and `main`, without `--tests` (`check.yaml`) | — |
+| the tests | `cargo nextest run --tests` | any Rust | every pull request and `main`, by `nix flake check`, without `--tests` (`check.yaml`) | — |
 | the TUI's screens | `cargo insta review` | a screen of the TUI, once nextest says a snapshot changed | a snapshot not reviewed fails the tests | — |
-| format | `treefmt` | any file | every pull request and `main` (`check.yaml`) | — |
-| clippy | `nix flake check` | anything, before a pull request | every pull request and `main` (`check.yaml`) | — |
+| format | `treefmt` | any file | every pull request and `main`, by `nix flake check` (`check.yaml`) | — |
+| clippy, and the tests, the format and the app's screens as CI runs them | `nix flake check` | anything, before a pull request | every pull request and `main` (`check.yaml`) | — |
 | the lab | `client/testlab/lab.sh` | how peers reach each other: core, communicator, webrtc, the library, relay, protocol, the testlab | `main`, a release, and a pull request within its paths (`lab.yml`) | Linux with user namespaces (not in a session's sandbox) and the kernel's modules |
 | the library and the bindings for a browser | the two `cargo check`s for wasm32 | core or communicator (both); `client/ffi` (the second) | in effect, by the page's build (`build-web.yml`) | `.#web` |
 | the browser half of WebRTC | `client/webrtc/browser.sh` | `client/webrtc`, `web-sys`, `wasm-bindgen` | no | `.#web`, firefox |
@@ -127,7 +129,7 @@ Run a check after a change of what its row names. The whole commands, with the s
 | the app's screens in a page | `client/android/web/check.sh` | the screens (`client/android/ui`), `client/android/web`, the names `client/ffi/src/web/json.rs` hands over | no; the page is built (`build-web.yml`) | `.#web`, firefox; WebGL to draw |
 | the Kotlin bindings on the JVM | `client/ffi/kotlin/smoke.sh` | `client/ffi`, UniFFI's version, `niketsu-mpv` | no | `.#android` |
 | the same on Android | `client/ffi/kotlin/android.sh`, without a phone inside `emulator.sh` | what is Android's own: `client/ffi/src/android.rs`, `client/ffi/kotlin/android` (`SurfaceScreen`, `AndroidContext`), the NDK, mpv for Android | no | `.#android`; a phone over adb, or `.#emulator` and KVM |
-| the app's screens | `gradle -p client/android :ui:jvmTest` | `client/android/ui` | `main`, a release, and a pull request within its paths (`build-android.yml`) | `.#android` |
+| the app's screens | `gradle -p client/android :ui:jvmTest` | `client/android/ui` | every pull request and `main`, by `nix flake check` (`check.yaml`) | `.#android` |
 | the book's pictures | `book/pictures.sh` | what a front end shows in a room: the main screen of the window or the TUI, the app's room upright, the scene (`client/examples/scene`, `Scene.kt`) | no | Linux; `.#android` for the app's; Unix sockets (not in a session's sandbox) |
 
 Runtime: the client requires `mpv` to be reachable, which the nix shell provides on macOS.
