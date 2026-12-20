@@ -453,7 +453,16 @@ async function walk() {
 
   // A headless Firefox is granted no full screen, whoever asks: there the
   // film fills its window and no more, and Esc is the screens' to answer.
-  const whole = await page(`document.documentElement.requestFullscreen().then(() => document.exitFullscreen()).then(() => true, () => false)`);
+  // A window without the focus is refused as well, and a run in a window
+  // is there for the browser's own full screen: it fails without it.
+  if (process.env.WINDOW) await focused();
+  const refused = await page(`document.documentElement.requestFullscreen().then(() => document.exitFullscreen())
+    .then(() => null, error => error + ', focus ' + document.hasFocus() + ', ' + document.visibilityState)`);
+  const whole = refused === null;
+  if (process.env.WINDOW && !whole) {
+    failed++;
+    log('FAIL', `the browser grants its window a full screen (${refused})`);
+  }
   const filled = () => page(`(() => { const box = film.getBoundingClientRect(); return box.width > innerWidth - 2 && box.height > innerHeight - 2 })()`);
   await step('the button fills the screen with the film', async () => {
     await controls();
@@ -508,6 +517,20 @@ async function walk() {
   await shot('low');
   await resize(1280, 800);
   log(`     pictures in ${shots}`);
+}
+
+// A browser grants a full screen only to the window that has the focus, and
+// whether a new window gets it is the desktop's to decide: under Wayland one
+// started from a terminal often does not, and cannot take it. A click gives it.
+const focused = async () => {
+  await ask('browsingContext.activate', { context });
+  return page('document.hasFocus()');
+};
+if (process.env.WINDOW && !(await focused())) {
+  log('The desktop gave the Firefox window no focus, without which it is granted no full screen:');
+  log('click into that window once, and then leave it and the keyboard alone.');
+  for (const since = Date.now(); !(await focused()) && Date.now() - since < 60000;) await sleep(500);
+  log(await focused() ? 'The window has the focus.' : 'Still no focus after a minute: going on without.');
 }
 
 let drew = false;
