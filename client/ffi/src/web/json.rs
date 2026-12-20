@@ -150,6 +150,7 @@ pub(crate) fn words() -> Value {
         ("ready", label(Action::SetReady)),
         ("play", label(Action::Play)),
         ("remove", label(Action::Remove)),
+        ("move", label(Action::Move)),
         ("showFullName", label(Action::ShowFullName)),
         ("undo", label(Action::UndoPlaylistChange)),
         ("redo", label(Action::RedoPlaylistChange)),

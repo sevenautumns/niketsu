@@ -476,7 +476,8 @@ says it once it has answered, not while it looks.
   and the fonts it has to fetch to draw what a phone draws, for Japanese,
   for emoji and for what is bold.
 - In a page a mouse is a finger: a click is a touch, a held click holds, the
-  wheel scrolls. A narrow window is laid out as a phone, one as wide as a
+  wheel scrolls. What a finger finds by holding, a mouse finds where it
+  points: over a video of the playlist the grip shows. A narrow window is laid out as a phone, one as wide as a
   screen as a tablet held sideways.
 - **What is done to a thing stands on that thing**: to the video on its
   picture, to the playlist above it, to a video on its row. The three dots at
@@ -542,7 +543,11 @@ says it once it has answered, not while it looks.
   a finger has no Shift, so this is no `Selection`. The picked ones are
   removed, or dragged by the grip at the end of their rows. The finger that
   holds a video drags it at once, and a single one is picked no more where it
-  is dropped.
+  is dropped. While a pointer is over a video its grip shows, muted, before
+  it is picked: a click on it picks the video, as holding does, and pressing
+  it and moving drags the video at once. The grip says "Move" to who does not
+  see it. A finger is over nothing, so a phone shows no grip before a video
+  is held.
 - The search above the playlist lists what it finds in the playlist's place.
   A touch on a found video goes back to the playlist, to that video, which is
   picked there. Scrolled away from the playing video, the list has a button

@@ -42,6 +42,7 @@ internal val words = Words(
     ready = "Ready",
     play = "Play",
     remove = "Remove",
+    move = "Move",
     showFullName = "Show full name",
     undo = "Undo",
     redo = "Redo",

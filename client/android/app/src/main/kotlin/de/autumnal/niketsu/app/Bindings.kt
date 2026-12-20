@@ -68,6 +68,7 @@ internal fun words() = Words(
     ready = actionLabel(Action.SET_READY),
     play = actionLabel(Action.PLAY),
     remove = actionLabel(Action.REMOVE),
+    move = actionLabel(Action.MOVE),
     showFullName = actionLabel(Action.SHOW_FULL_NAME),
     undo = actionLabel(Action.UNDO_PLAYLIST_CHANGE),
     redo = actionLabel(Action.REDO_PLAYLIST_CHANGE),

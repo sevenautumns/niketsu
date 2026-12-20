@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -48,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -56,7 +61,8 @@ import kotlinx.coroutines.launch
 /**
  * The videos of the room. A touch plays one. Holding one picks it, and the
  * finger that holds it drags it elsewhere. While one is picked a touch picks
- * more: they are removed, or dragged together.
+ * more: they are removed, or dragged together. A pointer over a video finds
+ * its grip, which picks it as well, and drags it at once.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -240,20 +246,26 @@ private fun Videos(
         // in front of the next video that stays where it is
         move(shown.playlist.drop(at).firstOrNull { it.name !in picked }?.name)
     }
+    // the video a pointer is over, which shows its grip: a finger is over none
+    var pointed by remember { mutableStateOf<String?>(null) }
     val held by rememberUpdatedState { row: Int -> shown.playlist.getOrNull(row)?.name in picked }
-    val drags = Modifier.dragsRows(list, edge, { held(it) }, { finger = it }) { drop(it) }
+    val shows by rememberUpdatedState { row: Int -> held(row) || shown.playlist.getOrNull(row)?.name == pointed }
+    val grab by rememberUpdatedState { row: Int -> shown.playlist.getOrNull(row)?.name?.let(pick) }
+    val drags = Modifier.dragsRows(list, edge, { held(it) }, { shows(it) }, { grab(it) }, { finger = it }) { drop(it) }
     LazyColumn(Modifier.fillMaxSize().then(drags), list) {
         itemsIndexed(shown.playlist) { row, video ->
             val line = MaterialTheme.colorScheme.primary
             val last = row == shown.playlist.lastIndex
+            // a picked one is held to be dragged
+            val hold = { if (video.name !in picked) pick(video.name) }
             Video(
                 video,
                 words,
                 video.name in picked,
                 Modifier.dropLine(line, above = gap == row, below = last && gap == row + 1),
                 touch = { if (picked.isEmpty()) play(video.name) else pick(video.name) },
-                // a picked one is held to be dragged
-                hold = { if (video.name !in picked) pick(video.name) },
+                hold = hold,
+                point = { over -> if (over) pointed = video.name else if (pointed == video.name) pointed = null },
             )
         }
     }
@@ -277,6 +289,12 @@ private fun Videos(
     }
 }
 
+/**
+ * A video of the playlist. Its grip shows while it is picked, and while a
+ * pointer is over it, which it tells [point] of; a finger is over nothing.
+ * The grip picks it as holding does: by a click, which the list hears of
+ * first, and for who does not see it.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Video(
@@ -286,11 +304,21 @@ private fun Video(
     modifier: Modifier,
     touch: () -> Unit,
     hold: () -> Unit,
+    point: (Boolean) -> Unit,
 ) {
     val ground = MaterialTheme.colorScheme.run { if (picked) secondaryContainer else surface }
+    val pointer = remember { MutableInteractionSource() }
+    val over by pointer.collectIsHoveredAsState()
+    val tell by rememberUpdatedState(point)
+    DisposableEffect(over) {
+        tell(over)
+        // a row that goes while the pointer is over it has it no more
+        onDispose { if (over) tell(false) }
+    }
     Row(
         modifier.fillMaxWidth()
             .background(ground)
+            .hoverable(pointer)
             .combinedClickable(onClick = touch, onLongClick = hold)
             .semantics { selected = picked }
             .heightIn(min = Size.Row)
@@ -304,7 +332,15 @@ private fun Video(
         else Spacer(mark)
         Toned(Said(video.name, video.tone), Modifier.weight(1f))
         video.mark?.let { Toned(it) }
-        if (picked) Icon(Glyphs.Grip, null, Modifier.size(Size.Glyph), Tone.Muted.colour())
+        if (picked || over) {
+            val grip = Modifier.size(Size.Glyph).semantics(mergeDescendants = true) {
+                onClick(words.move) {
+                    hold()
+                    true
+                }
+            }
+            Icon(Glyphs.Grip, words.move, grip, Tone.Muted.colour())
+        }
     }
 }
 

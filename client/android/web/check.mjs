@@ -548,6 +548,18 @@ async function walk() {
       && !(await page('!!document.fullscreenElement')));
   await shot('low');
   await resize(1280, 800);
+  await sleep(1000);
+
+  // A mouse finds how videos are picked: the grip at the end of a row shows
+  // under the pointer. The last steps in the room, as a video goes.
+  await step('the pointer over a video shows its grip', async () => {
+    const [row, end] = [await place('ep2.webm'), await place(words.addToPlaylist)];
+    await act([{ ...mouse, actions: [{ type: 'pointerMove', x: Math.round(end.x), y: Math.round(row.y), duration: 30 }] }]);
+  }, () => seen(words.move));
+  await shot('hover');
+  await step('a click on the grip picks the video', () => click(words.move), () => seen(words.remove));
+  await step("Remove removes it: both desktops' playlists are without it", () => click(words.remove),
+    async () => (await desks()).every(desk => /playlist=1 /.test(desk.line)) && !(await seen('ep2.webm')));
   log(`     pictures in ${shots}`);
 }
 

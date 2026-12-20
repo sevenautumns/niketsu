@@ -283,6 +283,8 @@ data class Words(
     val ready: String,
     val play: String,
     val remove: String,
+    /** What the grip of a video of the playlist does: it picks the video, and drags it. */
+    val move: String,
     val showFullName: String,
     val undo: String,
     val redo: String,

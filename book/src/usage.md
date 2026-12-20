@@ -285,7 +285,9 @@ with your name, the room and its password, and choose **Library folders** in
 the menu, the three dots at the top. **Add folder** opens the browser's
 dialog: pick the folder with the videos of the playlist. The page looks and
 works as the app on Android does, with a click for a touch; `Esc` and the
-browser's **Back** go back.
+browser's **Back** go back. With the mouse over a video of the playlist, its
+grip shows at the end of the row: click it to pick the video, or drag it to
+move the video right away.
 
 <img src="./images/niketsu_page.png" alt="The page in a wide browser window, in a room: the chat beside the video, the playlist below it" style="max-width: 100%;"/>
 

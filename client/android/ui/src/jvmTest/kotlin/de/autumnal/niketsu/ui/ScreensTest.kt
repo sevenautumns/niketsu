@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
@@ -184,6 +185,30 @@ class ScreensTest {
         onNodeWithText(words.remove).performClick()
         assertEquals(listOf("remove [$FIRST, $THIRD]"), asks.asked)
         gone(words.remove)
+    }
+
+    @Test
+    fun `a mouse over a video finds its grip, which picks the video and drags it at once`() = screens {
+        openPlaylist()
+        // nothing is over a video: no grip shows
+        onAllNodesWithContentDescription(words.move).assertCountEquals(0)
+        val third = onNodeWithText(THIRD)
+        third.performMouseInput { moveTo(Offset(width - 20f, centerY)) }
+        onNodeWithContentDescription(words.move).assertIsDisplayed()
+        third.performMouseInput { click(Offset(width - 20f, centerY)) }
+        onNodeWithText("1 video").assertIsDisplayed()
+        third.assertIsSelected()
+        assertEquals(emptyList(), asks.asked)
+        // another one, picked as its grip is pressed, and dragged with the first
+        val first = onNodeWithText(FIRST)
+        first.performMouseInput { moveTo(Offset(width - 20f, centerY)) }
+        first.performMouseInput { press() }
+        onNodeWithText("2 videos").assertIsDisplayed()
+        first.performMouseInput {
+            moveBy(Offset(0f, height * 3f))
+            release()
+        }
+        assertEquals(listOf("move [$FIRST, $THIRD] before null"), asks.asked)
     }
 
     @Test

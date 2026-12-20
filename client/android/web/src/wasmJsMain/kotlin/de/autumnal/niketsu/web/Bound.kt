@@ -152,6 +152,7 @@ internal fun words(): Words {
         ready = word("ready"),
         play = word("play"),
         remove = word("remove"),
+        move = word("move"),
         showFullName = word("showFullName"),
         undo = word("undo"),
         redo = word("redo"),

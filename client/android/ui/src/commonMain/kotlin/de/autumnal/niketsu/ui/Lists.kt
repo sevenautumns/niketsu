@@ -37,14 +37,18 @@ internal fun LazyListState.pullAt(y: Float, edge: Float): Float {
 
 /**
  * Drags rows: by the grip at their end, which is as wide as [grip], where a
- * row [has] one, and from anywhere on a row by the finger that held it until
- * it had. It says where the [finger] is while it drags, and the row it is
- * [dropped] in front of. The list does not scroll with that finger.
+ * row [shows] one, and from anywhere on a row by the finger that held it
+ * until it [has] one, as a picked row has. A grip that is pressed [grabs]
+ * its row, which then has one. It says where the [finger] is while it drags,
+ * and the row it is [dropped] in front of. The list does not scroll with that
+ * finger.
  */
 internal fun Modifier.dragsRows(
     list: LazyListState,
     grip: Float,
     has: (Int) -> Boolean,
+    shows: (Int) -> Boolean,
+    grabs: (Int) -> Unit,
     finger: (Float?) -> Unit,
     dropped: (Int) -> Unit,
 ) = pointerInput(list, grip) {
@@ -54,8 +58,13 @@ internal fun Modifier.dragsRows(
         val y = down.position.y.toInt()
         val row = list.layoutInfo.visibleItemsInfo.find { y in it.offset until it.offset + it.size }
             ?: return@awaitEachGesture
-        val grips = down.position.x >= size.width - grip && has(row.index)
-        if (grips) down.consume() else if (!holds(down)) return@awaitEachGesture
+        val grips = down.position.x >= size.width - grip && shows(row.index)
+        if (grips) {
+            down.consume()
+            if (!has(row.index)) grabs(row.index)
+        } else if (!holds(down)) {
+            return@awaitEachGesture
+        }
         var at: Float? = null
         try {
             while (true) {
