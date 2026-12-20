@@ -3,18 +3,18 @@ use std::pin::Pin;
 use anyhow::{Result, bail};
 use async_trait::async_trait;
 pub(crate) use file_share::ChunkRoutes;
-use file_share::{ChunkRead, FileShareRequest, FileShareResponseResult, PendingChunks};
+use file_share::{
+    ChunkRead, FileShareRequest, FileShareResponseResult, PendingChunks, WaitingChunks,
+};
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
+use introduce::Introducer;
 use libp2p::core::ConnectedPoint;
 use libp2p::identity::Keypair;
 use libp2p::multiaddr::Protocol;
 use libp2p::request_response::{self, OutboundRequestId, ProtocolSupport, ResponseChannel};
 use libp2p::swarm::behaviour::toggle::Toggle;
-use libp2p::swarm::{
-    ConnectionError, ConnectionId, FromSwarm, NetworkBehaviour, NewExternalAddrCandidate, Swarm,
-    SwarmEvent,
-};
+use libp2p::swarm::{ConnectionError, ConnectionId, NetworkBehaviour, Swarm, SwarmEvent};
 use libp2p::{Multiaddr, PeerId, StreamProtocol, identify, ping, relay};
 use line::Line;
 use links::{Closed, Links, Opened};
@@ -34,7 +34,6 @@ use crate::timing::{DIRECT_CONNECT_TIMEOUT, FILE_REQUEST_TIMEOUT, PING_INTERVAL,
 
 mod auth;
 mod connecting;
-mod dcutr;
 mod direct_only;
 #[cfg(test)]
 mod direct_only_swarm_tests;
@@ -43,6 +42,7 @@ mod host_relay;
 mod client;
 mod file_share;
 mod host;
+mod introduce;
 mod line;
 mod links;
 mod meet;
@@ -160,15 +160,14 @@ pub(crate) type MessagingBehaviour = libp2p_stream::Behaviour;
 mod derived {
     use super::*;
 
-    /// Connection setup: relay, identify, hole-punching, keepalive, room
-    /// auth, and meeting a browser. `relay_server` is off until this peer
+    /// Connection setup: relay, identify, keepalive, room auth, and meeting
+    /// a browser. `relay_server` is off until this peer
     /// turns out to host the room (see [`host_relay`]).
     #[derive(NetworkBehaviour)]
     pub(crate) struct TransportBehaviour {
         pub(super) relay_client: relay::client::Behaviour,
         pub(super) relay_server: Toggle<relay::Behaviour>,
         pub(super) identify: identify::Behaviour,
-        pub(super) dcutr: dcutr::Punch,
         pub(super) ping: ping::Behaviour,
         pub(super) auth: auth::AuthBehaviour,
         pub(super) meet: meet::MeetBehaviour,
@@ -212,7 +211,6 @@ impl Behaviour {
                 relay_client,
                 relay_server: None.into(),
                 identify: identify::Behaviour::new(identify),
-                dcutr: dcutr::Punch::new(peer_id, browser),
                 ping: ping::Behaviour::new(
                     ping::Config::new()
                         .with_interval(PING_INTERVAL)
@@ -353,7 +351,7 @@ pub(crate) trait Role: Send {
                 info,
             }))) => {
                 let session = self.session();
-                session.net.swarm.seen_at(&info.observed_addr);
+                session.introducer.identified(*peer_id, &info.agent_version);
                 session.meet_on_identify(*peer_id, *connection_id, info);
             }
             SwarmEvent::OutgoingConnectionError { connection_id, .. } => {
@@ -382,8 +380,13 @@ pub(crate) trait Role: Send {
                 let opened = session
                     .links
                     .opened(peer_id, connection_id, endpoint.is_relayed());
+                if !endpoint.is_relayed() {
+                    let remote = endpoint.get_remote_address();
+                    session.introducer.connected(peer_id, connection_id, remote);
+                }
                 if let Opened::Linked { .. } = opened {
                     session.punches.linked(&peer_id);
+                    session.fs_linked(peer_id);
                 }
                 session.meet_on_opened(peer_id, connection_id, &endpoint);
                 self.on_opened(peer_id, connection_id, endpoint, opened);
@@ -396,6 +399,7 @@ pub(crate) trait Role: Send {
             } => {
                 let session = self.session();
                 session.meet_on_closed(connection_id);
+                session.introducer.closed(peer_id, connection_id);
                 let closed = session.links.closed(peer_id, connection_id);
                 self.on_closed(peer_id, connection_id, cause, closed);
             }
@@ -407,12 +411,6 @@ pub(crate) trait Role: Send {
 /// Shorthands for what the session asks of its swarm's behaviours.
 pub(super) trait SwarmExt {
     fn auth(&mut self) -> &mut auth::AuthBehaviour;
-    /// Has hole punches aim at `observed`, where another peer saw this one.
-    ///
-    /// Behind a NAT that changes ports this is the only address a punch gets
-    /// through to. Identify offers it with the port of a listener in place
-    /// of the NAT's (as of libp2p-identify 0.48.0; re-check when upgrading).
-    fn seen_at(&mut self, observed: &Multiaddr);
     fn send_file_response(
         &mut self,
         channel: ResponseChannel<FileShareResponseResult>,
@@ -423,12 +421,6 @@ pub(super) trait SwarmExt {
 impl SwarmExt for Swarm<Behaviour> {
     fn auth(&mut self) -> &mut auth::AuthBehaviour {
         &mut self.behaviour_mut().transport.auth
-    }
-
-    fn seen_at(&mut self, observed: &Multiaddr) {
-        let candidate = NewExternalAddrCandidate { addr: observed };
-        let dcutr = &mut self.behaviour_mut().transport.dcutr;
-        dcutr.on_swarm_event(FromSwarm::NewExternalAddrCandidate(candidate));
     }
 
     fn send_file_response(
@@ -541,6 +533,13 @@ pub(crate) struct Session {
     /// The line to the relay; none once a guest is linked to its host.
     line: Line,
     punches: Punches,
+    /// What a host knows to introduce its members to each other.
+    introducer: Introducer,
+    /// The chunks asked of a provider this peer is being introduced to,
+    /// which are asked once the two are linked.
+    waiting_chunks: WaitingChunks,
+    /// What the introductions count time from.
+    started: n0_future::time::Instant,
 }
 
 impl Session {
@@ -579,6 +578,9 @@ impl Session {
             meetings,
             line,
             punches: Punches::default(),
+            introducer: Introducer::default(),
+            waiting_chunks: WaitingChunks::default(),
+            started: n0_future::time::Instant::now(),
         }
     }
 

@@ -243,6 +243,12 @@ impl Streams {
         self.open.insert(peer, Ends { outgoing, incoming });
     }
 
+    /// Whether the stream with `peer` is open: whether it is a member, to
+    /// a host.
+    pub(super) fn is_open(&self, peer: &PeerId) -> bool {
+        self.open.contains_key(peer)
+    }
+
     /// Queues `msg` on the open stream of every peer that `to` picks.
     pub(super) fn send(&mut self, msg: NiketsuMessage, to: impl Fn(&PeerId) -> bool) {
         for (peer, ends) in &self.open {

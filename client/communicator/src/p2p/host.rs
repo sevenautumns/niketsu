@@ -242,11 +242,23 @@ impl Role for HostRole {
             StreamEvent::Received(peer, NiketsuMessage::Intent { intent }) => {
                 self.session.forward(PeerIntentMsg { peer, intent })
             }
+            StreamEvent::Received(peer, NiketsuMessage::Punch { punch }) => {
+                let session = &mut self.session;
+                let now = session.started.elapsed();
+                let streams = &session.streams;
+                let told =
+                    session
+                        .introducer
+                        .heard(peer, punch, |member| streams.is_open(member), now);
+                session.introduce(told);
+            }
             StreamEvent::Received(peer, other) => {
                 debug!(%peer, ?other, "Not for a member to send")
             }
             StreamEvent::Ended(peer) => {
                 info!(%peer, "A member's stream ended");
+                let told = self.session.introducer.gone(peer);
+                self.session.introduce(told);
                 self.session.forward(PeerDisconnectedMsg { peer });
             }
         }

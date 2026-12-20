@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,7 +18,8 @@ use libp2p::{
     PeerId, StreamProtocol, Swarm, Transport, identify, noise, ping, relay, tcp, websocket, yamux,
 };
 use niketsu_protocol::punch::{
-    BROWSER_AGENT, FromRelay, Introductions, LINE_PROTOCOL, Limiter, ToRelay, Told, quic_socket,
+    BROWSER_AGENT, FromRelay, Introductions, LINE_PROTOCOL, Limiter, Seen, ToRelay, Told,
+    quic_socket,
 };
 use niketsu_protocol::{AUTH_PROTOCOL, AuthRequest, AuthResponse, AuthStatus};
 use subtle::ConstantTimeEq;
@@ -541,20 +542,20 @@ impl Relay {
             debug!(%guest, %host, "Asked to meet a host that keeps no line");
             return vec![(guest, FromRelay::Outdated(host))];
         }
-        let (guest_seen, host_seen) = (self.quic_seen(&guest), self.quic_seen(&host));
+        let (guest_seen, host_seen) = (self.seen(&guest), self.seen(&host));
         debug!(%guest, ?guest_seen, %host, ?host_seen, "Introducing a guest to its host");
         let introductions = &mut self.introductions;
         introductions.meet(guest, &guest_seen, host, &host_seen, now)
     }
 
-    /// Where `peer` speaks QUIC, as the relay sees it; nowhere for a browser,
-    /// which cannot open a NAT, whatever it reaches the relay over.
-    fn quic_seen(&self, peer: &PeerId) -> Vec<SocketAddr> {
+    /// How the relay sees `peer`: a browser, whatever it reaches the relay
+    /// over, or where it speaks QUIC.
+    fn seen(&self, peer: &PeerId) -> Seen {
         if self.browsers.contains(peer) {
-            return Vec::new();
+            return Seen::Browser;
         }
         let seen = self.seen.get(peer).into_iter().flat_map(HashMap::values);
-        seen.filter_map(quic_socket).collect()
+        Seen::Quic(seen.filter_map(quic_socket).collect())
     }
 
     fn tell(&self, told: Told) {

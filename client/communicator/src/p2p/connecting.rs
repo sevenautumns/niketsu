@@ -248,9 +248,6 @@ impl Setup {
                     }),
                 )) => {
                     debug!(%observed_addr, %peer_id, "Relay identified");
-                    // before a circuit opens, which takes the addresses known
-                    // by then
-                    self.swarm.seen_at(&observed_addr);
                     if opening.is_none() && line.is_none() {
                         let open = line::open(control.clone(), peer_id).boxed();
                         opening = Some((peer_id, open));

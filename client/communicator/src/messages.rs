@@ -1,4 +1,5 @@
 use niketsu_core::communicator::*;
+use niketsu_protocol::punch::{FromRelay, ToRelay};
 use serde::{Deserialize, Serialize};
 
 /// The room messages, each a frame on the stream between the host and a
@@ -16,6 +17,12 @@ pub(super) enum NiketsuMessage {
     /// A client asks the host for a change of the room. A field rather
     /// than a newtype: the tag of a message needs a map to go in.
     Intent { intent: Intent },
+    /// A member asks the host to introduce it to another member, or says
+    /// that its NAT is open for one, as a guest tells the relay.
+    Punch { punch: ToRelay },
+    /// The host introduces a member to another, as the relay a guest to its
+    /// host.
+    Punched { punched: FromRelay },
 }
 
 impl From<Intent> for NiketsuMessage {
@@ -95,6 +102,15 @@ mod tests {
                 },
                 playback: false,
             }),
+            NiketsuMessage::Punch {
+                punch: ToRelay::Meet(PeerId::random()),
+            },
+            NiketsuMessage::Punched {
+                punched: FromRelay::Dial(niketsu_protocol::punch::Other {
+                    peer: PeerId::random(),
+                    addr: "198.51.100.1:4000".parse().unwrap(),
+                }),
+            },
         ];
         for msg in messages {
             assert_eq!(cbor_roundtrip(msg.clone()), msg);

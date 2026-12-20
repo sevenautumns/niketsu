@@ -64,7 +64,26 @@ pub enum FromRelay {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Other {
     pub peer: PeerId,
+    #[serde(with = "text")]
     pub addr: SocketAddr,
+}
+
+/// An address as its text, the same in every format: serde's buffering of
+/// an internally tagged enum, which the room's messages are, takes the
+/// binary form of `SocketAddr` for a map and then expects text.
+mod text {
+    use std::net::SocketAddr;
+
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(addr: &SocketAddr, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(addr)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<SocketAddr, D::Error> {
+        let text = <std::borrow::Cow<'de, str>>::deserialize(d)?;
+        text.parse().map_err(serde::de::Error::custom)
+    }
 }
 
 /// Where `addr` speaks QUIC, if it is an address of QUIC on an IP.
@@ -79,6 +98,16 @@ pub fn quic_socket(addr: &Multiaddr) -> Option<SocketAddr> {
         return None;
     };
     matches!(parts.next()?, Protocol::QuicV1).then_some(SocketAddr::new(ip, port))
+}
+
+/// How whoever introduces two peers sees one of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Seen {
+    /// A browser, which opens no NAT and meets others over WebRTC.
+    Browser,
+    /// Where it speaks QUIC; nowhere for a peer that reached whoever
+    /// introduces it over TCP alone, which no punch here reaches.
+    Quic(Vec<SocketAddr>),
 }
 
 /// What is told to whom.
@@ -113,23 +142,23 @@ fn pair(asker: &[SocketAddr], other: &[SocketAddr]) -> Option<(SocketAddr, Socke
 }
 
 impl Introductions {
-    /// `asker` asks to meet `other`, each seen where its QUIC is. Whether
-    /// the two may meet at all is the caller's to know. A peer seen nowhere
-    /// speaks no QUIC.
+    /// `asker` asks to meet `other`, each as seen. Whether the two may meet
+    /// at all is the caller's to know. Where one is a browser, the asker
+    /// offers to meet over WebRTC.
     pub fn meet(
         &mut self,
         asker: PeerId,
-        asker_seen: &[SocketAddr],
+        asker_seen: &Seen,
         other: PeerId,
-        other_seen: &[SocketAddr],
+        other_seen: &Seen,
         now: Duration,
     ) -> Told {
         self.under_way
             .retain(|_, meeting| now.saturating_sub(meeting.since) < MEETING_LIFETIME);
         self.under_way.remove(&(asker, other));
-        if asker_seen.is_empty() || other_seen.is_empty() {
+        let (Seen::Quic(asker_seen), Seen::Quic(other_seen)) = (asker_seen, other_seen) else {
             return vec![(asker, FromRelay::Offer(other))];
-        }
+        };
         let Some((asker_at, other_at)) = pair(asker_seen, other_seen) else {
             return vec![(asker, FromRelay::NoWay(other))];
         };
@@ -223,6 +252,10 @@ mod tests {
         addr.parse().unwrap()
     }
 
+    fn quic(seen: &[SocketAddr]) -> Seen {
+        Seen::Quic(seen.to_vec())
+    }
+
     const SECOND: Duration = Duration::from_secs(1);
 
     /// The other is asked to open its NAT first, for the asker at the
@@ -232,7 +265,7 @@ mod tests {
         let (guest, host) = (PeerId::random(), PeerId::random());
         let (guest_at, host_at) = (at("198.51.100.1:4000"), at("203.0.113.1:5000"));
         let mut introductions = Introductions::default();
-        let told = introductions.meet(guest, &[guest_at], host, &[host_at], SECOND);
+        let told = introductions.meet(guest, &quic(&[guest_at]), host, &quic(&[host_at]), SECOND);
         let open = Other {
             peer: guest,
             addr: guest_at,
@@ -259,9 +292,9 @@ mod tests {
         let mut introductions = Introductions::default();
         introductions.meet(
             guest,
-            &[at("198.51.100.1:4000")],
+            &quic(&[at("198.51.100.1:4000")]),
             host,
-            &[at("203.0.113.1:5000")],
+            &quic(&[at("203.0.113.1:5000")]),
             SECOND,
         );
         assert_eq!(introductions.opened(other, guest), []);
@@ -280,26 +313,44 @@ mod tests {
             [(_, FromRelay::Open(Other { addr, .. }))] => Some(*addr),
             _ => None,
         };
-        let both = introductions.meet(guest, &[v6, v4], host, &[host_v6, host_v4], SECOND);
+        let both = introductions.meet(
+            guest,
+            &quic(&[v6, v4]),
+            host,
+            &quic(&[host_v6, host_v4]),
+            SECOND,
+        );
         assert_eq!(opened(both), Some(v4));
-        let six = introductions.meet(guest, &[v6, v4], host, &[host_v6], SECOND);
+        let six = introductions.meet(guest, &quic(&[v6, v4]), host, &quic(&[host_v6]), SECOND);
         assert_eq!(opened(six), Some(v6));
-        let none = introductions.meet(guest, &[v6], host, &[host_v4], SECOND);
+        let none = introductions.meet(guest, &quic(&[v6]), host, &quic(&[host_v4]), SECOND);
         assert_eq!(none, [(guest, FromRelay::NoWay(host))]);
         assert_eq!(introductions.opened(host, guest), [], "nothing under way");
     }
 
-    /// Where one of the two speaks no QUIC, the asker offers to meet over
-    /// WebRTC.
+    /// Where one of the two is a browser, the asker offers to meet over
+    /// WebRTC; a desktop without QUIC cannot be met.
     #[test]
-    fn a_peer_without_quic_is_met_over_webrtc() {
+    fn a_browser_is_met_over_webrtc() {
         let (guest, host) = (PeerId::random(), PeerId::random());
-        let quic = [at("198.51.100.1:4000")];
+        let desktop = quic(&[at("198.51.100.1:4000")]);
         let mut introductions = Introductions::default();
-        for (guest_seen, host_seen) in [(&[][..], &quic[..]), (&quic, &[]), (&[], &[])] {
+        let browser = Seen::Browser;
+        for (guest_seen, host_seen) in [
+            (&browser, &desktop),
+            (&desktop, &browser),
+            (&browser, &browser),
+        ] {
             let told = introductions.meet(guest, guest_seen, host, host_seen, SECOND);
             assert_eq!(told, [(guest, FromRelay::Offer(host))]);
         }
+        let tcp = quic(&[]);
+        let told = introductions.meet(guest, &tcp, host, &desktop, SECOND);
+        assert_eq!(
+            told,
+            [(guest, FromRelay::NoWay(host))],
+            "no QUIC, no browser"
+        );
     }
 
     /// Who waits for a peer that goes is told so, and an introduction too
@@ -309,16 +360,16 @@ mod tests {
         let (guest, host, late) = (PeerId::random(), PeerId::random(), PeerId::random());
         let (guest_at, host_at) = (at("198.51.100.1:4000"), at("203.0.113.1:5000"));
         let mut introductions = Introductions::default();
-        introductions.meet(guest, &[guest_at], host, &[host_at], SECOND);
+        introductions.meet(guest, &quic(&[guest_at]), host, &quic(&[host_at]), SECOND);
         assert_eq!(introductions.gone(host), [(guest, FromRelay::NoWay(host))]);
         assert_eq!(introductions.opened(host, guest), []);
 
-        introductions.meet(guest, &[guest_at], host, &[host_at], SECOND);
+        introductions.meet(guest, &quic(&[guest_at]), host, &quic(&[host_at]), SECOND);
         introductions.meet(
             late,
-            &[guest_at],
+            &quic(&[guest_at]),
             host,
-            &[host_at],
+            &quic(&[host_at]),
             SECOND + MEETING_LIFETIME,
         );
         assert_eq!(introductions.opened(host, guest), [], "forgotten");

@@ -5,10 +5,8 @@ use anyhow::Result;
 use arcstr::ArcStr;
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use libp2p::multiaddr::Protocol;
+use libp2p::PeerId;
 use libp2p::request_response::{self, OutboundRequestId, ResponseChannel};
-use libp2p::swarm::DialError;
-use libp2p::swarm::dial_opts::DialOpts;
 use niketsu_core::chunk::{ChunkFetch, ChunkRequest, FetchRoute, ProvideRoute, Server, SharedFile};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::error::TrySendError;
@@ -71,6 +69,10 @@ fn server_of(provide: &ProvideRoute, video: &str) -> Result<Arc<Server<SharedFil
 /// tells the reader that waits for it.
 pub(super) type PendingChunks = HashMap<OutboundRequestId, oneshot::Sender<Vec<u8>>>;
 
+/// The chunks asked of providers this peer is not linked to yet, by
+/// provider, until it is. Dropped, they tell the readers that wait.
+pub(super) type WaitingChunks = HashMap<PeerId, Vec<ChunkRequest>>;
+
 impl Session {
     pub(super) fn fs_req_resp_event(
         &mut self,
@@ -111,38 +113,53 @@ impl Session {
     }
 
     /// Asks the provider of a file for a chunk of it. A provider this peer
-    /// has no connection to is dialed over the host's circuit, the
-    /// rendezvous for the hole punch; the request waits for the direct
-    /// connection and fails with the dial.
+    /// is not linked to is met first, which the host of the room introduces
+    /// it to; the request waits until the two are linked.
     pub(super) fn fs_fetch_chunk(&mut self, fetch: ChunkFetch) {
         let ChunkFetch { provider, request } = fetch;
+        let linked = self.links.is_linked(&provider);
+        if !linked && provider != self.net.host {
+            let first = !self.waiting_chunks.contains_key(&provider);
+            self.waiting_chunks
+                .entry(provider)
+                .or_default()
+                .push(request);
+            if first {
+                self.punch_meet(provider);
+            }
+            return;
+        }
+        self.fs_request(provider, request);
+    }
+
+    fn fs_request(&mut self, provider: PeerId, request: ChunkRequest) {
         let ChunkRequest {
             file_name,
             start,
             len,
             reply,
         } = request;
-        let net = &mut self.net;
-        if !net.swarm.is_connected(&provider)
-            && let Some(circuit) = net.host_circuit()
-        {
-            debug!(%provider, "Dialing the provider of a file over the host's circuit");
-            let dial = DialOpts::peer_id(provider)
-                .addresses(vec![circuit.with(Protocol::P2p(provider))])
-                .build();
-            match net.swarm.dial(dial) {
-                // the dial of an earlier request is still on its way
-                Ok(()) | Err(DialError::DialPeerConditionFalse(_)) => {}
-                Err(error) => warn!(%provider, %error, "Failed to dial the provider of a file"),
-            }
-        }
         let msg = FileShareRequest {
             video: file_name,
             start,
             len,
         };
-        let request_id = net.send_file_request(&provider, msg);
+        let request_id = self.net.send_file_request(&provider, msg);
         self.pending_chunks.insert(request_id, reply);
+    }
+
+    /// `peer` is linked: what waited for it is asked.
+    pub(super) fn fs_linked(&mut self, peer: PeerId) {
+        for request in self.waiting_chunks.remove(&peer).unwrap_or_default() {
+            self.fs_request(peer, request);
+        }
+    }
+
+    /// `peer` cannot be met, or not in time: what waited for it fails.
+    pub(super) fn fs_unmet(&mut self, peer: PeerId) {
+        if let Some(waiting) = self.waiting_chunks.remove(&peer) {
+            warn!(%peer, chunks = waiting.len(), "The provider of a file could not be met");
+        }
     }
 
     pub(super) fn fs_chunk_read(

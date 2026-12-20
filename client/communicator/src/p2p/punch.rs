@@ -2,6 +2,9 @@
 //! gives it (see [`niketsu_protocol::punch`]): the one asked for opens its
 //! NAT for the one that asked and says so, and only then the one that asked
 //! dials it, and again after a while, until they are linked. QUIC only.
+//!
+//! The relay introduces a guest to its host over their lines, the host two
+//! members of its room over their streams (see [`super::introduce`]).
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -13,17 +16,20 @@ use futures::{FutureExt, StreamExt};
 use libp2p::multiaddr::Protocol;
 use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
 use libp2p::{Multiaddr, PeerId};
-use niketsu_protocol::punch::{Other, ToRelay, quic_socket};
+use niketsu_protocol::punch::{FromRelay, Other, ToRelay, Told, quic_socket};
 use tracing::{debug, info, warn};
 
 use super::{Session, platform};
-use crate::timing::{LIBP2P_OPENS, REDIALS};
+use crate::messages::NiketsuMessage;
+use crate::timing::{DIRECT_CONNECT_TIMEOUT, LIBP2P_OPENS, REDIALS};
 
 /// Who introduced this peer to another, and hears back over what.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Via {
     /// The relay, over the line.
     Relay,
+    /// The host of the room, over the room's stream.
+    Host,
 }
 
 /// What comes of a punch in time.
@@ -33,6 +39,8 @@ pub(crate) enum Punched {
     Ready(PeerId, Via),
     /// The peer is to be dialed again, unless it is linked by now.
     Again(PeerId),
+    /// A member asked to be met is not linked in time, unless it is by now.
+    TooLate(PeerId),
 }
 
 /// The punches of this peer that are under way.
@@ -150,6 +158,55 @@ impl Session {
         match punched {
             Punched::Ready(peer, via) => self.say(via, ToRelay::Opened(peer)),
             Punched::Again(peer) => self.dial_punched(peer),
+            Punched::TooLate(peer) if !self.links.is_linked(&peer) => {
+                self.punches.linked(&peer);
+                self.fs_unmet(peer);
+            }
+            Punched::TooLate(_) => {}
+        }
+    }
+
+    /// Asks the host of the room to introduce this member to `peer`, a
+    /// member it is not linked to, and gives up on it after the time a guest
+    /// waits for its host.
+    pub(super) fn punch_meet(&mut self, peer: PeerId) {
+        info!(%peer, "Asking the host to meet a member");
+        self.say(Via::Host, ToRelay::Meet(peer));
+        self.punches
+            .after(DIRECT_CONNECT_TIMEOUT, Punched::TooLate(peer));
+    }
+
+    /// What the host of the room says of meeting another member.
+    pub(super) fn introduced(&mut self, msg: FromRelay) {
+        match msg {
+            FromRelay::Open(other) => self.punch_open(other, Via::Host),
+            FromRelay::Dial(other) => self.punch_dial(other),
+            FromRelay::Offer(peer) => {
+                let Some(circuit) = self.net.host_circuit() else {
+                    return self.fs_unmet(peer);
+                };
+                info!(%peer, "Dialing a member over the host's circuit, to meet over WebRTC");
+                let dial = DialOpts::peer_id(peer)
+                    .addresses(vec![circuit.with(Protocol::P2p(peer))])
+                    .build();
+                if let Err(error) = self.net.swarm.dial(dial) {
+                    warn!(%peer, %error, "Failed to dial a member over the host's circuit");
+                    self.fs_unmet(peer);
+                }
+            }
+            FromRelay::NoWay(peer) | FromRelay::Outdated(peer) => {
+                info!(%peer, "The host knows no way to a member");
+                self.punches.linked(&peer);
+                self.fs_unmet(peer);
+            }
+        }
+    }
+
+    /// Tells each member what the host, as who introduces them, tells it.
+    pub(super) fn introduce(&mut self, told: Told) {
+        for (peer, punched) in told {
+            let msg = NiketsuMessage::Punched { punched };
+            self.streams.send(msg, |member| *member == peer);
         }
     }
 
@@ -175,6 +232,11 @@ impl Session {
     fn say(&mut self, via: Via, msg: ToRelay) {
         match via {
             Via::Relay => self.line.say(msg),
+            Via::Host => {
+                let host = self.net.host;
+                let msg = NiketsuMessage::Punch { punch: msg };
+                self.streams.send(msg, |peer| *peer == host);
+            }
         }
     }
 }

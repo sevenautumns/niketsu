@@ -4,7 +4,7 @@ use libp2p::core::transport::ListenerId;
 use libp2p::multiaddr::Protocol;
 use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
 use libp2p::swarm::{ConnectionError, ConnectionId, DialError, Swarm, SwarmEvent};
-use libp2p::{Multiaddr, PeerId, dcutr, identify, ping};
+use libp2p::{Multiaddr, PeerId, identify, ping};
 use niketsu_core::communicator::{
     ConnectedMsg, HostRoundTripMsg, IncomingMessage, OutgoingMessage,
 };
@@ -116,23 +116,6 @@ impl ClientRole {
             .build();
         if let Err(error) = self.session.net.swarm.dial(dial) {
             warn!(%error, %host, "Failed to dial the host where it listens");
-        }
-    }
-
-    fn on_dcutr(&mut self, event: dcutr::Event) {
-        let host = self.session.net.host;
-        let peer = event.remote_peer_id;
-        // A successful punch shows up as a direct connection, like any other
-        // way of getting one.
-        let Err(error) = event.result else {
-            return;
-        };
-        warn!(%peer, %error, "Hole punching failed");
-        // A punch is one of several ways to a direct connection (the host
-        // also dials on the LAN), and a file-share peer is not needed for
-        // the room. Without the host there is no room, though.
-        if peer == host && !self.session.links.is_linked(&host) {
-            self.session.net.stop(Stop::HostUnreachable);
         }
     }
 
@@ -325,7 +308,6 @@ impl Role for ClientRole {
         match event {
             SwarmEvent::Behaviour(Transport(T::Ping(e))) => self.on_ping(e),
             SwarmEvent::Behaviour(Transport(T::Identify(e))) => self.on_identify(e),
-            SwarmEvent::Behaviour(Transport(T::Dcutr(e))) => self.on_dcutr(e),
             SwarmEvent::OutgoingConnectionError {
                 connection_id,
                 peer_id,
@@ -356,6 +338,9 @@ impl Role for ClientRole {
             }
             StreamEvent::Received(_, NiketsuMessage::RoomState(msg)) => self.session.forward(msg),
             StreamEvent::Received(_, NiketsuMessage::Line(msg)) => self.session.forward(msg),
+            StreamEvent::Received(_, NiketsuMessage::Punched { punched }) => {
+                self.session.introduced(punched)
+            }
             StreamEvent::Received(_, other) => debug!(?other, "Not for the host to send"),
             StreamEvent::Ended(_) => {
                 warn!("The stream to the host ended; leaving the room");
