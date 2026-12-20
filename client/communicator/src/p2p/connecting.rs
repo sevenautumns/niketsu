@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
 use libp2p::core::transport::ListenerId;
@@ -47,6 +47,19 @@ impl std::fmt::Display for RelayUnreachable {
 }
 
 impl std::error::Error for RelayUnreachable {}
+
+/// The relay keeps no line, over which it introduces peers: it is a
+/// niketsu older than this one, and asking it again gets the same answer.
+#[derive(Debug)]
+pub(crate) struct RelayOutdated;
+
+impl std::fmt::Display for RelayOutdated {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("The relay needs a newer version of niketsu.")
+    }
+}
+
+impl std::error::Error for RelayOutdated {}
 
 struct PeerInfo {
     relay: PeerId,
@@ -270,9 +283,10 @@ impl Setup {
                     .initiate(relay, self.room.clone(), self.password.clone());
                 Ok(line)
             }
-            Err(OpenStreamError::UnsupportedProtocol(_)) => Err(anyhow!(
-                "The relay keeps no line: it is older than this niketsu"
-            )),
+            Err(OpenStreamError::UnsupportedProtocol(_)) => {
+                warn!(%relay, "The relay keeps no line: it is an older niketsu");
+                Err(RelayOutdated.into())
+            }
             Err(error) => Err(error).context(RelayUnreachable::at(&self.relay)),
         }
     }

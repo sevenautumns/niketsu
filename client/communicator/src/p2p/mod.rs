@@ -46,7 +46,7 @@ mod punch;
 mod stream;
 
 pub(crate) use auth::AuthDenied;
-pub(crate) use connecting::RelayUnreachable;
+pub(crate) use connecting::{RelayOutdated, RelayUnreachable};
 use member::{Membership, Tagged};
 
 /// Result of one iteration of the shared event loop in

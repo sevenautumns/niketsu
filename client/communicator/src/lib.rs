@@ -9,7 +9,7 @@ use n0_future::task::JoinHandle;
 use n0_future::time::Instant;
 use niketsu_core::chunk::{FetchRoute, ProvideRoute};
 use niketsu_core::communicator::*;
-use p2p::{AuthDenied, ChunkRoutes, RelayUnreachable, SessionHandle};
+use p2p::{AuthDenied, ChunkRoutes, RelayOutdated, RelayUnreachable, SessionHandle};
 use timing::CONNECT_TIMEOUT;
 use tracing::error;
 
@@ -121,7 +121,7 @@ impl Connecting {
             Ok(Ok(session)) => Connection::Connected(Connected { session }),
             Err(error) | Ok(Err(error)) => {
                 error!(error = format!("{error:#}"), "Connection error");
-                if error.is::<AuthDenied>() {
+                if error.is::<AuthDenied>() || error.is::<RelayOutdated>() {
                     Connection::Denied(Denied {
                         reason: Some(error),
                     })
@@ -163,8 +163,9 @@ impl Disconnected {
     }
 }
 
-/// The relay denied the room. Asking again would get the same answer, so
-/// the connection stays down until the core connects anew.
+/// The relay denied the room, or is older than this niketsu. Asking again
+/// would get the same answer, so the connection stays down until the core
+/// connects anew.
 #[derive(Debug)]
 pub struct Denied {
     /// Why, until the user has been told.
@@ -282,24 +283,31 @@ mod test {
         }
     }
 
-    /// After a denial the user is told once, and no attempt follows.
+    /// After a denial the user is told once, and no attempt follows; as
+    /// after a relay older than this niketsu.
     #[tokio::test]
     async fn a_denied_room_is_not_asked_for_again() {
-        let mut communicator = communicator();
-        communicator.connection =
-            Connection::Connecting(attempt(Err(AuthDenied.into()), Backoff::default()));
+        let denials: [(fn() -> Error, String); 2] = [
+            (|| AuthDenied.into(), AuthDenied.to_string()),
+            (|| RelayOutdated.into(), RelayOutdated.to_string()),
+        ];
+        for (denial, reason) in denials {
+            let mut communicator = communicator();
+            communicator.connection =
+                Connection::Connecting(attempt(Err(denial()), Backoff::default()));
 
-        let IncomingMessage::Disconnected(told) = communicator.receive().await else {
-            panic!("the user was not told of the denial");
-        };
-        assert_eq!(told.reason, AuthDenied.to_string());
+            let IncomingMessage::Disconnected(told) = communicator.receive().await else {
+                panic!("the user was not told of the denial");
+            };
+            assert_eq!(told.reason, reason);
 
-        for _ in 0..2 {
-            let waited =
-                tokio::time::timeout(Backoff::default().next().delay(), communicator.receive())
-                    .await;
-            assert!(waited.is_err(), "a denied connection said more");
-            assert!(matches!(communicator.connection, Connection::Denied(_)));
+            for _ in 0..2 {
+                let waited =
+                    tokio::time::timeout(Backoff::default().next().delay(), communicator.receive())
+                        .await;
+                assert!(waited.is_err(), "a denied connection said more");
+                assert!(matches!(communicator.connection, Connection::Denied(_)));
+            }
         }
     }
 

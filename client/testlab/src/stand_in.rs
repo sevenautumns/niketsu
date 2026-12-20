@@ -1,5 +1,6 @@
-//! Fake hosts: the room's host as niketsu was before it kept a line to the
-//! relay, and one whose answers lead nowhere.
+//! Fake peers: the room's host as niketsu was before it kept a line to the
+//! relay, one whose answers lead nowhere, and a relay as niketsu's was
+//! before it kept lines.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -174,4 +175,70 @@ impl Drop for OlderHost {
     fn drop(&mut self) {
         self.0.abort();
     }
+}
+
+/// In a module of its own for the `allow`, as [`older`].
+#[allow(unreachable_code)]
+mod older_relay {
+    use super::*;
+
+    #[derive(libp2p::swarm::NetworkBehaviour)]
+    pub(super) struct OlderRelayBehaviour {
+        pub(super) identify: libp2p::identify::Behaviour,
+        pub(super) ping: libp2p::ping::Behaviour,
+        pub(super) auth: libp2p::request_response::cbor::Behaviour<AuthRequest, AuthResponse>,
+    }
+}
+use older_relay::{OlderRelayBehaviour, OlderRelayBehaviourEvent};
+
+/// A relay that lets everyone into every room, as the host, and keeps no
+/// line, on QUIC at `port` of loopback.
+pub(crate) fn older_relay(port: u16) -> JoinHandle<()> {
+    let mut swarm = libp2p::SwarmBuilder::with_new_identity()
+        .with_tokio()
+        .with_quic()
+        .with_behaviour(|key| OlderRelayBehaviour {
+            identify: libp2p::identify::Behaviour::new(libp2p::identify::Config::new(
+                "/identify/1".into(),
+                key.public(),
+            )),
+            ping: libp2p::ping::Behaviour::default(),
+            auth: libp2p::request_response::cbor::Behaviour::new(
+                [(
+                    libp2p::StreamProtocol::new(AUTH_PROTOCOL),
+                    libp2p::request_response::ProtocolSupport::Inbound,
+                )],
+                Default::default(),
+            ),
+        })
+        .unwrap()
+        .with_swarm_config(|c| c.with_idle_connection_timeout(PATIENCE))
+        .build();
+    let at = format!("/ip4/127.0.0.1/udp/{port}/quic-v1")
+        .parse()
+        .unwrap();
+    swarm.listen_on(at).unwrap();
+    tokio::spawn(async move {
+        loop {
+            let SwarmEvent::Behaviour(OlderRelayBehaviourEvent::Auth(
+                libp2p::request_response::Event::Message {
+                    message: libp2p::request_response::Message::Request { channel, .. },
+                    ..
+                },
+            )) = swarm.select_next_some().await
+            else {
+                continue;
+            };
+            let granted = AuthResponse {
+                status: niketsu_protocol::AuthStatus::Ok,
+                peer_id: None,
+                stun_port: None,
+            };
+            swarm
+                .behaviour_mut()
+                .auth
+                .send_response(channel, granted)
+                .ok();
+        }
+    })
 }

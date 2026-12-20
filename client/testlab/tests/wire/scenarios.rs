@@ -5,7 +5,7 @@ use std::time::Duration;
 use niketsu_core::playlist::{Playlist, Video};
 use niketsu_core::stream::ReadError;
 use niketsu_core::ui;
-use niketsu_testlab::{Episode, Forwarder, Joiner, Net, Peer, eventually, select};
+use niketsu_testlab::{Episode, Forwarder, Joiner, Net, Peer, Relay, eventually, select};
 
 /// What a viewer is told when the stream its player reads fails.
 const STREAM_FAILED: &str = "The stream of the video failed";
@@ -34,6 +34,20 @@ async fn a_hole_punch_goes_to_the_port_a_nat_opened() {
 
     eventually("bob punches to alice's NAT", || alices.knocked()).await;
     eventually("alice punches to bob's NAT", || bobs.knocked()).await;
+}
+
+/// A relay that keeps no line is an older one, and whoever comes to it is
+/// told so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_is_told_that_an_older_relay_needs_a_newer_niketsu() {
+    let net = Net::loopback_with(Relay::older).await;
+    let alice = net.home().desktop("alice", &[]).await;
+    eventually("alice is told", || {
+        let told = alice.ui.state().messages;
+        told.iter()
+            .any(|m| m == "The relay needs a newer version of niketsu.")
+    })
+    .await;
 }
 
 /// A peer with the wrong password is told so and stays out of the room.

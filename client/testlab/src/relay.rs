@@ -28,6 +28,21 @@ impl Relay {
         Self::started(true, port)
     }
 
+    /// A relay as niketsu's was before it introduced peers over their
+    /// lines, which keeps none.
+    pub fn older() -> Self {
+        log(false);
+        let port = UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        Self {
+            addr: SocketAddr::from(([127, 0, 0, 1], port)),
+            task: crate::stand_in::older_relay(port),
+        }
+    }
+
     /// Without a `websocket_port`, at one that is free.
     fn started(stun: bool, websocket_port: u16) -> Self {
         log(false);
