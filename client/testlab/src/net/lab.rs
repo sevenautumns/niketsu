@@ -515,7 +515,11 @@ impl Place {
             built.peers - 1
         };
         let device = self.device(next).await;
-        let ip = device.ip().unwrap();
+        let ip = match device.ip() {
+            Some(ip) => IpAddr::from(ip),
+            // in a home on IPv6 alone
+            None => IpAddr::from(device.ip6().unwrap()),
+        };
         eprintln!("lab: {name} stands in {} at {ip}", self.built().await.name);
         let owner = name.to_string();
         let run = move |_| async move {
@@ -640,7 +644,10 @@ impl Home {
     }
 
     /// Whether what a device of this home sends reaches the relay, on
-    /// IPv6 where the home is on IPv6.
+    /// IPv6 where the home is on IPv6. Over a link that loses it is asked
+    /// a few times: the device's first question for its router's address
+    /// may be lost, which it asks again only after a second, and all that
+    /// was sent meanwhile waits for the answer.
     pub async fn reaches_the_relay(&self) -> bool {
         let place = self.in_lab("the relay's address");
         let from = place.device(0).await;
@@ -649,7 +656,13 @@ impl Home {
             true => IpAddr::from(relay.ip6().unwrap()),
             false => IpAddr::from(relay.ip().unwrap()),
         };
-        reaches(&from, relay, at).await
+        let asked = if place.link.loss > 0.0 { 6 } else { 1 };
+        for _ in 0..asked {
+            if reaches(&from, relay, at).await {
+                return true;
+            }
+        }
+        false
     }
 
     /// Whether a device of this home has an address of IPv4.
