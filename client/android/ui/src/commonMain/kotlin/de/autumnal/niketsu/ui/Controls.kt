@@ -3,6 +3,7 @@ package de.autumnal.niketsu.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -33,10 +34,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -99,13 +103,17 @@ internal fun Heading(text: String) = Text(
     style = MaterialTheme.typography.titleSmall,
 )
 
-/** One of several short ones that stand beside each other, of which one is chosen. */
+/**
+ * One of several short ones that stand beside each other, of which one is
+ * chosen. It answers a touch on its own ground.
+ */
 @Composable
 internal fun Chip(name: String, chosen: Boolean, modifier: Modifier, choose: () -> Unit) {
     val colours = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(Size.Round)
     Surface(
-        modifier.selectable(chosen, role = Role.RadioButton, onClick = choose),
-        RoundedCornerShape(Size.Round),
+        modifier.clip(shape).selectable(chosen, role = Role.RadioButton, onClick = choose),
+        shape,
         color = if (chosen) colours.primary else colours.surfaceContainerHighest,
         contentColor = if (chosen) colours.onPrimary else colours.onSurface,
     ) {
@@ -189,7 +197,10 @@ internal fun Plain(
     }
 }
 
-/** Something that is or is not, and the way to turn it around. */
+/**
+ * Something that is or is not, and the way to turn it around: a row of a
+ * list, which answers a touch as a whole, as the choices beside it do.
+ */
 @Composable
 internal fun Switched(
     name: String,
@@ -205,11 +216,45 @@ internal fun Switched(
     val colour = LocalContentColor.current
     val style = MaterialTheme.typography.labelLarge
     Text(name, color = if (enabled) colour else colour.faded(), style = style)
+    SwitchMark(on, enabled)
+}
+
+/**
+ * Something that is or is not, in a bar: the switch alone answers a touch,
+ * and shows it on its handle. Its [name] stands before it, and is said once,
+ * by the switch, to who does not see it.
+ */
+@Composable
+internal fun BarSwitch(name: String, on: Boolean, modifier: Modifier = Modifier, toggle: () -> Unit) =
+    Row(modifier, Arrangement.spacedBy(Size.S), Alignment.CenterVertically) {
+        Text(name, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
+        val touch = remember { MutableInteractionSource() }
+        Box(
+            Modifier.toggleable(on, touch, indication = null, role = Role.Switch) { toggle() }
+                .semantics { contentDescription = name },
+            Alignment.Center,
+        ) { SwitchMark(on, enabled = true, touch) }
+    }
+
+/** Material's switch, which tells of what is done to it by [touch]: it takes none itself. */
+@Composable
+private fun SwitchMark(
+    on: Boolean,
+    enabled: Boolean,
+    touch: MutableInteractionSource = remember { MutableInteractionSource() },
+) {
     val colours = SwitchDefaults.colors(
         checkedTrackColor = Tone.Good.colour(),
         checkedThumbColor = MaterialTheme.colorScheme.surface,
     )
-    Switch(on, onCheckedChange = null, Modifier.scale(Size.SWITCH), enabled = enabled, colors = colours)
+    Switch(
+        on,
+        onCheckedChange = null,
+        Modifier.scale(Size.SWITCH),
+        enabled = enabled,
+        colors = colours,
+        interactionSource = touch,
+    )
 }
 
 /** A name that a list cuts. */

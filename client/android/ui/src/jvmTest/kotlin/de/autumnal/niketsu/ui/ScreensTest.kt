@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.ExperimentalTime
@@ -572,7 +574,7 @@ class ScreensTest {
         touchPicture()
         gone(words.menu)
         // the room's switch is on the picture meanwhile
-        onNodeWithText(words.ready).assertIsDisplayed()
+        onNodeWithContentDescription(words.ready).assertIsDisplayed()
         press(words.leaveFullScreen)
         waitForIdle()
         assertEquals(false, display.sideways)
@@ -584,9 +586,9 @@ class ScreensTest {
     @Test
     fun `a full screen is the video alone again, paused as well`() = screens(window = Sideways) {
         touchPicture()
-        onNodeWithText(words.ready).assertIsDisplayed()
+        onNodeWithContentDescription(words.ready).assertIsDisplayed()
         mainClock.advanceTimeBy(4_000)
-        gone(words.ready)
+        onAllNodesWithContentDescription(words.ready).assertCountEquals(0)
     }
 
     @Test
@@ -612,14 +614,14 @@ class ScreensTest {
     @Test
     fun `sideways the video is alone, and the user is ready from there`() = screens(window = Sideways) {
         gone("Room lounge")
-        gone(words.ready)
+        onAllNodesWithContentDescription(words.ready).assertCountEquals(0)
         assertEquals(false, display.bars)
         touchPicture()
         onNodeWithText(inRoom.roomNote.text).assertIsDisplayed()
-        onNodeWithText(words.ready).performClick()
+        press(words.ready)
         assertEquals(listOf("ready"), asks.asked)
         touchPicture()
-        gone(words.ready)
+        onAllNodesWithContentDescription(words.ready).assertCountEquals(0)
     }
 
     @Test
@@ -727,8 +729,24 @@ class ScreensTest {
     }
 
     @Test
-    fun `the switch says that the user is ready or not`() = screens {
-        onNodeWithText(words.ready).performClick()
+    fun `the switch says that the user is ready or not, and it alone takes the touch`() = screens {
+        val switch = onNodeWithContentDescription(words.ready)
+        switch.assertIsOn()
+        // the word before it is said once, by the switch, and answers no touch
+        gone(words.ready)
+        switch.performClick()
         assertEquals(listOf("ready"), asks.asked)
+    }
+
+    @Test
+    fun `what is done to picked videos answers a touch on itself, not on its share of the bar`() = screens {
+        openPlaylist()
+        onNodeWithText(THIRD).performTouchInput { longClick() }
+        val remove = onNodeWithText(words.remove)
+        val bar = onRoot().fetchSemanticsNode().boundsInRoot
+        // a third of the bar is wider than the glyph and the name
+        assertTrue(remove.fetchSemanticsNode().boundsInRoot.width < bar.width / 4)
+        remove.performClick()
+        assertEquals(listOf("remove [$THIRD]"), asks.asked)
     }
 }

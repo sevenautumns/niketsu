@@ -482,6 +482,15 @@ says it once it has answered, not while it looks.
   picture, to the playlist above it, to a video on its row. The three dots at
   the top right hold only what changes nothing of these, a page for each
   topic, and each entry says how it is now.
+- **A control that stands in a bar answers a touch on itself, and shows it
+  in its own shape**: a glyph in its circle, a switch on itself, a button on
+  its ground, and what is done to picked videos on the rounded ground of its
+  glyph and name, spread over the bar as they are. The word before a switch
+  in a bar, as Ready's, answers no touch, and is said once, by the switch,
+  to who does not see it. **A row of a list answers as a whole**: a video, a
+  found video, a choice among the options or the themes, an entry of the
+  menu, and a switch among such rows, as "Share this video" and those of the
+  settings.
 - **Upright, below the video lie the video's row, the room's bar and one
   thing more: the chat, the playlist or the users.** The video's row has the
   name of the playing video, and at its end the Playback button, while a

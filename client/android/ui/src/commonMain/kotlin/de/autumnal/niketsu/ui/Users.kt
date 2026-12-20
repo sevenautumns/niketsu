@@ -34,7 +34,7 @@ private fun UserRow(user: User) = Row(
     Toned(user.status)
 }
 
-/** Whether the user is ready, and the way to say so. */
+/** Whether the user is ready, and the way to say so. It stands in a bar. */
 @Composable
 internal fun ReadySwitch(ready: Boolean, words: Words, asks: Asks, modifier: Modifier = Modifier) =
-    Switched(words.ready, ready, modifier, toggle = asks::toggleReady)
+    BarSwitch(words.ready, ready, modifier, toggle = asks::toggleReady)

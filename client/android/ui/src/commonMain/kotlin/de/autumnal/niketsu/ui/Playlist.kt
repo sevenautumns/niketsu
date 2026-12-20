@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -177,7 +179,11 @@ private fun Search(
     }
 }
 
-/** Something that can be done to what is picked. */
+/**
+ * Something that can be done to what is picked. It stands in its share of
+ * the bar, and answers a touch on its glyph and name, which it shows on a
+ * rounded ground.
+ */
 @Composable
 private fun Deed(
     glyph: ImageVector,
@@ -186,14 +192,18 @@ private fun Deed(
     tone: Tone,
     modifier: Modifier,
     press: () -> Unit,
-) = Column(
-    modifier.clickable(enabled, role = Role.Button, onClick = press).padding(vertical = Size.M),
-    Arrangement.spacedBy(Size.XS),
-    Alignment.CenterHorizontally,
-) {
-    val colour = if (enabled) tone.colour() else tone.colour().faded()
-    Icon(glyph, null, Modifier.size(Size.Glyph), colour)
-    Text(name, color = colour, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+) = Box(modifier.padding(vertical = Size.S), Alignment.Center) {
+    Column(
+        Modifier.clip(RoundedCornerShape(Size.Round))
+            .clickable(enabled, role = Role.Button, onClick = press)
+            .padding(horizontal = Size.M, vertical = Size.S),
+        Arrangement.spacedBy(Size.XS),
+        Alignment.CenterHorizontally,
+    ) {
+        val colour = if (enabled) tone.colour() else tone.colour().faded()
+        Icon(glyph, null, Modifier.size(Size.Glyph), colour)
+        Text(name, color = colour, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
 }
 
 @Composable

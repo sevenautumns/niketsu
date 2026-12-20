@@ -425,7 +425,14 @@ async function walk() {
   const controls = async () => {
     if (!(await seen(words.position))) await clickAt(await picture());
   };
-  await click(words.ready).catch(error => log('     ', error.message));
+  // Ready is a switch in a bar: the word before it answers no click, the switch does
+  const notReady = () => page(`${tree}.some(node => /not ready: .*\\bpage\\b/.test(node.innerText ?? ''))`);
+  await step('a click on the word Ready leaves the user as they were', async () => {
+    const at = await place(words.ready);
+    await clickAt({ x: at.left - 16, y: at.y });
+    await sleep(1000);
+  }, notReady);
+  await step('a click on the switch sets the user ready', () => click(words.ready), async () => !(await notReady()));
   await tell('play');
   await until('alice plays: the film plays', async () => !(await film()).paused);
   await sleep(2000);
