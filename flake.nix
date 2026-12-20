@@ -96,7 +96,7 @@
                 "client/testlab/"
               ];
             }
-            # book.yaml puts it on GitHub Pages
+            # pages.yaml puts it on GitHub Pages
             {
               package = "niketsu-book";
               system = "x86_64-linux";

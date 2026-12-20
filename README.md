@@ -10,7 +10,7 @@ Refer to https://sevenautumns.github.io/niketsu for news and documentation.
 <div align="center">
 
 ![[Branch Card](https://github.com/sevenautumns/niketsu/actions/workflows/branch.yaml/badge.svg)](https://github.com/sevenautumns/niketsu/actions/workflows/branch.yaml/badge.svg)
-![[Docs Card](https://github.com/sevenautumns/niketsu/actions/workflows/book.yaml/badge.svg)](https://github.com/sevenautumns/niketsu/actions/workflows/book.yaml/badge.svg)
+![[Docs Card](https://github.com/sevenautumns/niketsu/actions/workflows/pages.yaml/badge.svg)](https://github.com/sevenautumns/niketsu/actions/workflows/pages.yaml/badge.svg)
 [![Rust Report Card](https://rust-reportcard.xuri.me/badge/github.com/sevenautumns/niketsu)](https://rust-reportcard.xuri.me/report/github.com/sevenautumns/niketsu)
 [![Coverage Status](https://coveralls.io/repos/github/sevenautumns/niketsu/badge.svg?branch=main)](https://coveralls.io/github/sevenautumns/niketsu?branch=main)
 [![License](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](https://github.com/sevenautumns/niketsu/blob/main/LICENSE)

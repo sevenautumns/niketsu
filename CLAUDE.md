@@ -93,7 +93,7 @@ The face of `client/ffi` for a page is tested the same way: a page with a `<vide
 nix develop .#web -c client/ffi/browser.sh   # needs firefox and node (22 or later) on the PATH
 ```
 
-The page is the app's screens in a browser, on niketsu's own WebAssembly (`client/android/web`). `.#web` has what builds it, without Google's SDK, and the fonts it fetches for Japanese and emoji, and for what is bold (`NIKETSU_FONTS`); CI builds it as `niketsu-web.zip` (`.#niketsu-web-zip`). A room in a browser is checked by `check.sh` beside it: without drawing always, through a probe that is never shipped and asks through the Kotlin the screens ask through; drawn where Firefox has WebGL (not in a sandbox), walking the page by clicks at the places it tells of, with pictures in `client/android/web/build/check/shots`. It says which it did. The browser's own full screen is checked only in a window (`WINDOW=1`): a headless Firefox is granted none.
+The page is the app's screens in a browser, on niketsu's own WebAssembly (`client/android/web`). `.#web` has what builds it, without Google's SDK, and the fonts it fetches for Japanese and emoji, and for what is bold (`NIKETSU_FONTS`); CI builds it as `niketsu-web.zip` (`.#niketsu-web-zip`). All its files but `index.html` lie in a folder named by their content, which a `<base>` names, so that a cache never mixes two builds; what a nightly keeps in `localStorage` has keys of its own (`client/ffi/src/web/kept.rs`). A room in a browser is checked by `check.sh` beside it: without drawing always, through a probe that is never shipped and asks through the Kotlin the screens ask through; drawn where Firefox has WebGL (not in a sandbox), walking the page by clicks at the places it tells of, with pictures in `client/android/web/build/check/shots`. It says which it did. The browser's own full screen is checked only in a window (`WINDOW=1`): a headless Firefox is granted none.
 
 ```bash
 nix develop .#web -c gradle -p client/android :web:page   # web/build/page, to serve as it is; :web:zip packs it
@@ -116,6 +116,10 @@ CI builds through the flake: a workflow chooses, signs, uploads and publishes, a
 ### The nightly
 
 A push to the branch `experimental` makes the nightly (`.github/workflows/nightly.yaml`), once the checks and the builds have passed: the release `nightly` is replaced whole, and its text names the commit and what changed since the last. Started by hand it makes the nightly of the branch it is started on. `main` is checked and built, and publishes nothing (`branch.yaml`). A nightly starts with a relay of its own: what is built with `NIKETSU_NIGHTLY` set (the packages `…-nightly` of the flake, which the list `release` names beside the released ones, and the app with `-Pnightly`) takes `relay.nightly.niketsu.de` (`client/core/src/config.rs`).
+
+### GitHub Pages
+
+`.github/workflows/pages.yaml` puts the whole site together on every deploy, always on `main`: the book from `main`, the page of the latest release at `/niketsu/app/` and the nightly's at `/niketsu/app/nightly/`, each from the `niketsu-web.zip` of its release. Publishing either one starts it again.
 
 ### A release
 
